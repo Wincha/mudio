@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: 'Rack de canais',
   'channel.add': 'Adicionar canal',
-  'channel.add.tip': 'Adicionar canal a partir de um ficheiro',
+  'channel.empty': 'Vazio. Carregue um sample ou arraste-o para aqui',
   'channel.on': 'Canal ligado',
   'channel.select': 'Selecionar canal',
   'channel.remove': 'Eliminar «{name}» e os seus passos?',

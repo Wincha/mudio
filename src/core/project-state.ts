@@ -19,6 +19,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 4: los efectos del sample. Los canales que no los traen suenan como estaban.
   (p) => p,
+  // 5: canales vacíos, con el sample `empty`. Las versiones anteriores lo dan por perdido, y también callan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -32,7 +34,7 @@ export type PackedNote = [number, number, number, number, number, number];
 
 export interface ChannelState extends Omit<ChannelSettings, 'params'> {
   id: number;
-  /** Clave del sample: `kit:` y su nombre, o la de un archivo del usuario. */
+  /** Clave del sample: `kit:` y su nombre, la de un archivo del usuario o `empty`, sin ninguno. */
   sample: string;
   /** `end` es `null` si llega hasta el final, porque JSON no tiene infinito. */
   params: Omit<SamplerParams, 'end'> & { end: number | null };

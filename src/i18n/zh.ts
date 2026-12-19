@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: '通道机架',
   'channel.add': '添加通道',
-  'channel.add.tip': '从文件添加通道',
+  'channel.empty': '空。加载采样或将其拖到此处',
   'channel.on': '通道开启',
   'channel.select': '选择通道',
   'channel.remove': '删除“{name}”及其步进?',

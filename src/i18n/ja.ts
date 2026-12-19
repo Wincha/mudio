@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: 'チャンネルラック',
   'channel.add': 'チャンネルを追加',
-  'channel.add.tip': 'ファイルからチャンネルを追加',
+  'channel.empty': '空です。サンプルを読み込むか、ここにドラッグしてください',
   'channel.on': 'チャンネルオン',
   'channel.select': 'チャンネルを選択',
   'channel.remove': '「{name}」とそのステップを削除しますか?',

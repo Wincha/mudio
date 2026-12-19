@@ -20,14 +20,19 @@ export function pickSample(chosen: (file: File) => void): void {
 
 export interface ChannelActions {
   load(file: File): void;
-  /** Canal nuevo, justo antes de este. */
-  insert(file: File): void;
+  /** Canal nuevo y vacío, justo antes de este. */
+  insert(): void;
   clone(): void;
   openRoll(): void;
   toggleGraph(): void;
   /** Si el graph editor está abierto. */
   graph: boolean;
   remove(): void;
+}
+
+/** Qué clase de canal añadir. */
+export function openAddMenu(x: number, y: number, sample: () => void): void {
+  openMenu(x, y, t('channel.add'), [[[{ label: t('sample'), run: sample }]]]);
 }
 
 // Común a todos los canales: se puede copiar de uno y pegar en otro.
@@ -54,7 +59,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       },
     ],
     [
-      { label: t('menu.insert'), run: () => pickSample(actions.insert) },
+      { label: t('menu.insert'), run: () => openAddMenu(x, y, actions.insert) },
       { label: t('menu.clone'), run: actions.clone },
       { label: t('menu.remove'), run: () => openConfirm(t('channel.remove', { name: channel.name }), t('remove'), x, y, actions.remove) },
     ],

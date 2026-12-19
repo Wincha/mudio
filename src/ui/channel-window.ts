@@ -38,12 +38,13 @@ function button(label: Key, onclick: () => void): HTMLButtonElement {
 
 export interface ChannelWindowEvents {
   hint: Hint;
+  isEmpty(): boolean;
   /** Carga un archivo en el canal. Rechaza con un mensaje legible. */
   load(file: File): Promise<void>;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
-export function toggleChannelWindow(id: string, channel: Channel, { hint, load }: ChannelWindowEvents): void {
+export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpty, load }: ChannelWindowEvents): void {
   const current = findWindow(id);
   if (current) {
     if (!current.rescue()) current.close();
@@ -112,7 +113,7 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       }, 'big ring orange')));
       const wave = use(createWaveform(channel, hint));
       destroyWave = wave.destroy;
-      const file = use({ el: name, refresh: () => { name.textContent = channel.name; } });
+      const file = use({ el: name, refresh: () => { name.classList.toggle('empty', isEmpty()); name.textContent = isEmpty() ? t('channel.empty') : channel.name; } });
       file.refresh();
       return make('div', 'tab-sample',
         make('div', 'columns sample-columns',

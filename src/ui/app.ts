@@ -2,14 +2,14 @@ import { Channel } from '../core/channel.ts';
 import { loadEnvironment } from '../core/environment.ts';
 import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
-import { SampleLibrary } from '../core/sample-library.ts';
+import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
-import { openChannelMenu, pickSample } from './channel-menu.ts';
+import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openConfirm, openRename } from './forms.ts';
@@ -100,13 +100,13 @@ export async function startApp(): Promise<void> {
         select: () => { if (selected !== entry) select(entry); },
         open() {
           select(entry);
-          toggleChannelWindow(windowOf(entry), channel, { hint, load: (file) => load(entry, file) });
+          toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (file) => load(entry, file) });
         },
         menu(x, y) {
           select(entry);
           openChannelMenu(channel, x, y, {
             load: (file) => report(load(entry, file)),
-            insert: (file) => report(insert(file, entry)),
+            insert: () => report(insertEmpty(entry)),
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
             openRoll: () => toggleRoll(true),
@@ -224,7 +224,7 @@ export async function startApp(): Promise<void> {
       playlist?.setPosition(0);
       select(entries[0]);
     }
-    markMissing();
+    markSilent();
   }
   const project = createProject({
     capture, apply, pattern: () => song.current.id, isTyping, hint,
@@ -250,10 +250,12 @@ export async function startApp(): Promise<void> {
     name: () => project.name || t('file.untitled'),
     missing: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source))).length,
   });
-  /** Señala los canales que no suenan porque les falta el sample. */
-  function markMissing(): void {
+  const isEmpty = (channel: Channel) => library.idOf(channel.source) === EMPTY;
+  /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
+  function markSilent(): void {
     for (const { channel, row } of entries) {
       row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.source)]).length > 0);
+      row.el.classList.toggle('empty', isEmpty(channel));
     }
   }
 
@@ -273,18 +275,24 @@ export async function startApp(): Promise<void> {
 
   async function load(entry: Entry, file: File): Promise<void> {
     await entry.channel.load(title(file), await decode(file));
-    markMissing();
+    markSilent();
     if (entries.includes(entry)) select(entry);
   }
 
-  /** Canal nuevo con ese archivo, antes de `before` o al final. */
-  async function insert(file: File, before?: Entry): Promise<void> {
-    const channel = await Channel.create(ctx, title(file), await decode(file), master);
+  /** Canal nuevo con ese sample, antes de `before` o al final. */
+  async function insert(name: string, sample: SampleData, before?: Entry): Promise<void> {
+    const channel = await Channel.create(ctx, name, sample, master);
     channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
+    markSilent();
   }
-  $('add').onclick = () => pickSample((file) => report(insert(file)));
+  const insertEmpty = async (before?: Entry) => insert(t('sample'), await library.get(EMPTY), before);
+  $('add').onclick = () => {
+    const { left, top } = $('add').getBoundingClientRect();
+    // Por encima del botón: el «+» está al pie. Si no cabe, el menú se recoloca solo.
+    openAddMenu(left, top - 40, () => report(insertEmpty()));
+  };
 
   $('foot').append(createStepScroll((to) => {
     first = to;

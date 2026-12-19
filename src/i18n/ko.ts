@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: '채널 랙',
   'channel.add': '채널 추가',
-  'channel.add.tip': '파일에서 채널 추가',
+  'channel.empty': '비어 있음. 샘플을 불러오거나 여기로 끌어다 놓으세요',
   'channel.on': '채널 켜짐',
   'channel.select': '채널 선택',
   'channel.remove': '‘{name}’ 및 해당 스텝을 삭제할까요?',

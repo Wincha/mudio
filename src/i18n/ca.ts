@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: 'Rack de canals',
   'channel.add': 'Afegeix un canal',
-  'channel.add.tip': 'Afegeix un canal des d’un fitxer',
+  'channel.empty': 'Buit. Carrega un sample o arrossega’l fins aquí',
   'channel.on': 'Canal encès',
   'channel.select': 'Selecciona el canal',
   'channel.remove': 'Vols eliminar «{name}» i els seus passos?',

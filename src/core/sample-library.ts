@@ -3,6 +3,10 @@ import { createKit } from './kit.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
 import type { SampleData } from './types.ts';
 
+/** Clave del sample de un canal vacío: silencio, sin que falte nada. */
+export const EMPTY = 'empty';
+const SILENCE: SampleData = { sampleRate: 48000, channels: [new Float32Array(4800)] };
+
 /**
  * Samples del proyecto por clave. De los del usuario se guarda el archivo original, que ocupa
  * mucho menos que el audio decodificado; este se vuelve a sacar si hace falta, por ejemplo al deshacer.
@@ -14,7 +18,9 @@ export class SampleLibrary {
   private readonly decoded = new Map<string, WeakRef<SampleData>>();
   private readonly keys = new WeakMap<SampleData, string>();
 
-  constructor(private readonly ctx: BaseAudioContext) {}
+  constructor(private readonly ctx: BaseAudioContext) {
+    this.keys.set(SILENCE, EMPTY);
+  }
 
   /** Lee un archivo del usuario y se lo queda. */
   async add(file: File): Promise<SampleData> {
@@ -48,6 +54,7 @@ export class SampleLibrary {
 
   /** Nunca falla: si el sample no está o no se puede leer, queda apuntado como que falta. */
   async get(id: string): Promise<SampleData> {
+    if (id === EMPTY) return SILENCE;
     const ready = this.decoded.get(id)?.deref();
     if (ready) return ready;
     const kit = id.startsWith('kit:') && createKit().find(({ name }) => `kit:${name}` === id);

@@ -112,8 +112,7 @@ test('el menú de una pista le pone nombre, la deja sola y recibe el canal elegi
 });
 
 test('un canal nuevo va a la primera pista libre', async ({ page }) => {
-  const chooser = page.waitForEvent('filechooser');
   await page.locator('#add').click();
-  await (await chooser).setFiles('tests/fixtures/sine.wav');
+  await page.getByRole('menuitem', { name: 'Sample' }).click();
   await expect(page.locator('.channel .track').nth(4)).toHaveText('5');
 });

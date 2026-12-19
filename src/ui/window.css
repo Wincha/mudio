@@ -48,6 +48,7 @@
 .knobs { gap: 28px; padding: 14px 4px 0; }
 .box .line:has(.big) { gap: 32px; }
 .file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.file-name.empty { color: var(--dim); white-space: normal; }
 .file-button { margin-left: auto; padding: 4px 12px; }
 .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }

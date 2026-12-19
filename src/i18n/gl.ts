@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: 'Rack de canles',
   'channel.add': 'Engadir canle',
-  'channel.add.tip': 'Engadir canle desde un ficheiro',
+  'channel.empty': 'Baleiro. Carga un sample ou arrástrao ata aquí',
   'channel.on': 'Canle acesa',
   'channel.select': 'Seleccionar canle',
   'channel.remove': 'Eliminar «{name}» e os seus pasos?',

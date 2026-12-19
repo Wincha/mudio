@@ -208,4 +208,5 @@ pre { white-space: pre-wrap; }
 .select-box span { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .select-box::after { content: ''; flex: none; width: 5px; height: 5px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 /* Le falta el sample. */
+.empty .name { outline: 1px dashed var(--dim); outline-offset: -1px; color: var(--dim); }
 .missing .name { outline: 1px dashed var(--warning); outline-offset: -1px; color: var(--warning); }

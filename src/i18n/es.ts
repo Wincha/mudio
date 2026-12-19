@@ -78,7 +78,7 @@ export const es = {
 
   rack: 'Rack de canales',
   'channel.add': 'Añadir canal',
-  'channel.add.tip': 'Añadir canal desde un archivo',
+  'channel.empty': 'Vacío. Carga un sample o arrástralo hasta aquí',
   'channel.on': 'Canal encendido',
   'channel.select': 'Seleccionar canal',
   'channel.remove': '¿Eliminar «{name}» y sus pasos?',

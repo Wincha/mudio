@@ -75,7 +75,7 @@ export const messages: Messages = {
 
   rack: 'Kanalen racka',
   'channel.add': 'Gehitu kanala',
-  'channel.add.tip': 'Gehitu kanala fitxategi batetik',
+  'channel.empty': 'Hutsik. Kargatu sample bat edo arrastatu hona',
   'channel.on': 'Kanala piztuta',
   'channel.select': 'Hautatu kanala',
   'channel.remove': '«{name}» eta bere urratsak ezabatu?',
