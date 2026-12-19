@@ -1,5 +1,5 @@
 import type { Clip, Pattern, Song } from '../core/song.ts';
-import { STEPS } from '../core/step-sequencer.ts';
+import { STEPS, type PatternNote } from '../core/notes.ts';
 import { isLight } from './forms.ts';
 
 const TRACKS = 100;
@@ -32,18 +32,24 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
   return el;
 }
 
-/** Dibujo de los pasos de un patrón, una fila por canal. */
-function preview(pattern: Pattern, length: number): SVGSVGElement {
+/** Dibujo de las notas de un patrón: una banda por canal y, dentro, más arriba las más agudas. */
+export function preview(channels: Iterable<readonly PatternNote[]>, from: number, length: number): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${length} ${Math.max(1, pattern.steps.size)}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
   let d = '';
-  let y = 0;
-  for (const steps of pattern.steps.values()) {
-    for (let i = 0; i < length; i++) if (steps[i]) d += `M${i} ${y}h.8v.7h-.8z`;
-    y++;
+  let band = 0;
+  for (const notes of channels) {
+    const pitches = notes.map((n) => n.note);
+    const high = Math.max(...pitches);
+    const row = 0.9 / (high - Math.min(...pitches) + 1);
+    for (const n of notes) {
+      if (n.start + n.length < from || n.start >= from + length) continue;
+      d += `M${n.start - from} ${band + (high - n.note) * row}h${n.length || 0.8}v${Math.max(0.1, row * 0.8)}h-${n.length || 0.8}z`;
+    }
+    band++;
   }
+  svg.setAttribute('viewBox', `0 0 ${length} ${Math.max(1, band)}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', d);
   return svg;
 }
@@ -137,7 +143,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       const length = song.clipLength(c);
       const color = c.pattern.color ?? DEFAULT_COLOR;
       const clip = make('div', 'clip');
-      clip.append(make('span', '', c.pattern.name), preview(c.pattern, length));
+      clip.append(make('span', '', c.pattern.name), preview(c.pattern.notes.values(), 0, length));
       Object.assign(clip.dataset, { start: c.start, length, track: c.track });
       clip.classList.toggle('light', isLight(color));
       clip.classList.toggle('off', song.mutedTracks.has(c.track));

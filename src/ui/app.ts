@@ -151,8 +151,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
 
   const play = $<HTMLButtonElement>('play');
   let playlist: Playlist | undefined;
-  /** Último paso ya mostrado, contado desde que se pulsó play. */
-  let shown = -1;
+  /** Posición ya mostrada, en pasos del transporte. */
+  let shown = 0;
   let frame = 0;
   transport.onSegment = (segment) => entries.forEach(({ channel }) => channel.follow(segment));
   function start(): void {
@@ -160,7 +160,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     if (transport.playing) transport.stop();
     song.rewind();
     transport.play(from);
-    shown = from - 1;
+    shown = from;
     frame ||= requestAnimationFrame(showPosition);
   }
   async function togglePlay(): Promise<void> {
@@ -177,20 +177,16 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
     const last = transport.playing ? Math.floor(position) : -1;
+    const heard = transport.playing ? Math.max(shown, position) : shown;
     // Antes del primer paso todavía no suena nada.
-    const index = last >= 0 && last >= shown ? song.indexAt(last) : -1;
+    const index = last >= 0 && position >= shown ? song.indexAt(last) : -1;
     for (const { channel, row } of entries) {
       // En modo canción, los pasos a la vista pueden no ser los que suenan.
       row.setNow(song.mode === 'pattern' ? index : -1);
-      // Entre dos fotogramas pueden caber varios pasos.
-      for (let k = Math.max(shown + 1, last - song.length + 1); k <= last; k++) {
-        if (!channel.soundsAt(song.indexAt(k))) continue;
-        row.flash();
-        break;
-      }
+      if (channel.soundsIn(shown, heard)) row.flash();
     }
     playlist?.setPosition(song.mode === 'song' && index >= 0 ? index : song.start);
-    shown = Math.max(shown, last);
+    shown = heard;
     if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
   play.onclick = () => void togglePlay();

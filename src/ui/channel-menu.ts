@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { stepNote, type PatternNote } from '../core/notes.ts';
 import { openRemove, openRename } from './forms.ts';
 import { openMenu } from './popup.ts';
 
@@ -25,15 +26,15 @@ export interface ChannelActions {
 }
 
 // Común a todos los canales: se puede copiar de uno y pegar en otro.
-let clipboard: boolean[] | undefined;
+let clipboard: PatternNote[] | undefined;
 
 /** Menú del botón derecho sobre el nombre del canal. */
 export function openChannelMenu(channel: Channel, x: number, y: number, actions: ChannelActions): void {
   const fill = (every: number) => ({
     label: `Rellenar cada ${every} pasos`,
-    run: () => channel.setSteps(channel.steps.map((_, i) => i < channel.length && i % every === 0)),
+    run: () => channel.setNotes(Array.from({ length: channel.length / every }, (_, i) => stepNote(i * every))),
   });
-  const copy = () => { clipboard = [...channel.steps]; };
+  const copy = () => { clipboard = channel.notes.map((n) => ({ ...n })); };
   openMenu(x, y, channel.name, [[
     [{ label: 'Renombrar y color…', run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
     [
@@ -54,11 +55,11 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
         label: 'Cortar pasos',
         run() {
           copy();
-          channel.setSteps(channel.steps.map(() => false));
+          channel.setNotes([]);
         },
       },
       { label: 'Copiar pasos', run: copy },
-      { label: 'Pegar pasos', disabled: !clipboard, run: () => { if (clipboard) channel.setSteps(clipboard); } },
+      { label: 'Pegar pasos', disabled: !clipboard, run: () => { if (clipboard) channel.setNotes(clipboard); } },
     ],
     [fill(2), fill(4), fill(8)],
     [

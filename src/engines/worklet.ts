@@ -15,7 +15,7 @@ export interface WasmEngine extends Engine {
   setParams(params: LiveParams): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
-  /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso; con `cut`, apaga lo anterior. */
+  /** Notas en bucle y lo que tienen en común. Con `gate` duran lo suyo; con `cut`, cada paso apaga lo anterior. */
   setSteps(sequence: Sequence, note: LiveNote, gate: boolean, cut: boolean): void;
   follow(segment: Segment | null): void;
 }

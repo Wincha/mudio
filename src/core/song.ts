@@ -1,14 +1,15 @@
 import type { Channel } from './channel.ts';
-import { MAX_STEPS, patternLength, STEPS } from './step-sequencer.ts';
+import { noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
+import { pack, type NoteEvent } from './step-sequencer.ts';
 
 /** Lo que la canción necesita de un canal. */
-export type Player = Pick<Channel, 'steps' | 'length' | 'onStepsChange' | 'showSteps' | 'setSequence'>;
+export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'>;
 
 export interface Pattern {
   name: string;
   /** Como `#rrggbb`. */
   color?: string;
-  readonly steps: Map<Player, boolean[]>;
+  readonly notes: Map<Player, PatternNote[]>;
 }
 
 /** Un patrón colocado en el playlist. Posición y duración, en pasos. */
@@ -23,7 +24,7 @@ export interface Clip {
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
 /**
- * Patrones y playlist. Compila para cada canal la lista de pasos que tiene que tocar: el hilo de
+ * Patrones y playlist. Compila para cada canal la lista de notas que tiene que tocar: el hilo de
  * audio no sabe de patrones ni de clips, así que una canción le cuesta lo mismo que un compás.
  */
 export class Song {
@@ -56,14 +57,14 @@ export class Song {
 
   addChannel(channel: Player): void {
     this.channels.add(channel);
-    channel.showSteps(this.stepsOf(this.current, channel));
-    channel.onStepsChange = () => this.update();
+    channel.showNotes(this.notesOf(this.current, channel));
+    channel.onNotesChange = () => this.update();
     this.update();
   }
 
   removeChannel(channel: Player): void {
     this.channels.delete(channel);
-    for (const p of this.patterns) p.steps.delete(channel);
+    for (const p of this.patterns) p.notes.delete(channel);
     this.update();
   }
 
@@ -78,7 +79,7 @@ export class Song {
   clonePattern(from: Pattern): Pattern {
     const pattern = this.newPattern();
     pattern.color = from.color;
-    for (const [channel, steps] of from.steps) pattern.steps.set(channel, [...steps]);
+    for (const [channel, notes] of from.notes) pattern.notes.set(channel, notes.map((n) => ({ ...n })));
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, pattern);
     this.update();
     return pattern;
@@ -103,7 +104,7 @@ export class Song {
   /** Elige el patrón que se edita y que suena en modo patrón. */
   select(pattern: Pattern): void {
     this.current = pattern;
-    for (const c of this.channels) c.showSteps(this.stepsOf(pattern, c));
+    for (const c of this.channels) c.showNotes(this.notesOf(pattern, c));
     this.update();
   }
 
@@ -131,7 +132,7 @@ export class Song {
     this.update();
   }
 
-  patternLength(pattern: Pattern): number { return patternLength(pattern.steps.values()); }
+  patternLength(pattern: Pattern): number { return patternLength(pattern.notes.values()); }
   clipLength(clip: Clip): number { return clip.length ?? this.patternLength(clip.pattern); }
 
   /** Lugar dentro de la vuelta de un paso contado desde que se pulsó play. */
@@ -144,13 +145,13 @@ export class Song {
   }
 
   private newPattern(): Pattern {
-    return { name: `Patrón ${++this.created}`, steps: new Map() };
+    return { name: `Patrón ${++this.created}`, notes: new Map() };
   }
 
-  private stepsOf(pattern: Pattern, channel: Player): boolean[] {
-    let steps = pattern.steps.get(channel);
-    if (!steps) pattern.steps.set(channel, steps = Array<boolean>(MAX_STEPS).fill(false));
-    return steps;
+  private notesOf(pattern: Pattern, channel: Player): PatternNote[] {
+    let notes = pattern.notes.get(channel);
+    if (!notes) pattern.notes.set(channel, notes = []);
+    return notes;
   }
 
   private update(): void {
@@ -180,14 +181,19 @@ export class Song {
       .map((c) => ({ ...c, length: this.clipLength(c) }));
     for (const channel of this.channels) {
       channel.length = patternSteps;
-      const steps = new Uint8Array(this.length);
-      const add = (from: readonly boolean[] | undefined, start: number, length: number) => {
-        if (!from) return;
-        for (let i = 0; i < Math.min(length, MAX_STEPS); i++) if (from[i]) steps[start + i]++;
-      };
-      if (this.mode === 'pattern') add(channel.steps, 0, this.length);
-      else for (const c of clips) add(c.pattern.steps.get(channel), c.start, c.length);
-      channel.setSequence({ steps, offset });
+      const events: NoteEvent[] = [];
+      if (this.mode === 'pattern') {
+        events.push(...channel.notes.map(noteEvent));
+      } else {
+        for (const c of clips) {
+          for (const n of c.pattern.notes.get(channel) ?? []) {
+            if (n.start >= c.length) continue;
+            // Lo que se sale del clip no suena.
+            events.push({ ...noteEvent(n), start: c.start + n.start, length: Math.min(n.length, c.length - n.start) });
+          }
+        }
+      }
+      channel.setSequence({ events: pack(events), length: this.length, offset });
     }
   }
 }

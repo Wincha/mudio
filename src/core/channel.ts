@@ -1,7 +1,8 @@
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
-import { MAX_STEPS, patternLength, STEPS, type Segment, type Sequence } from './step-sequencer.ts';
+import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
+import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
@@ -10,15 +11,15 @@ export const DEFAULT_VOLUME = 0.78;
 /** Un canal del rack: sample, pasos, volumen, panorama y mute. */
 export class Channel {
   params: SamplerParams = DEFAULTS;
-  /** Los pasos que se ven y se editan: los del patrón elegido. */
-  steps = Array<boolean>(MAX_STEPS).fill(false);
+  /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
+  notes: PatternNote[] = [];
   /** Duración de ese patrón, para rellenar y rotar. */
   length = STEPS;
-  /** Avisa a la canción de que los pasos han cambiado. */
-  onStepsChange: () => void = () => {};
-  /** Lo que ha compilado la canción. Sin canción, el canal repite sus propios pasos. */
+  /** Avisa a la canción de que las notas han cambiado. */
+  onNotesChange: () => void = () => {};
+  /** Lo que ha compilado la canción. Sin canción, el canal repite sus propias notas. */
   private sequence?: Sequence;
-  private sent: Sequence = { steps: new Uint8Array(), offset: 0 };
+  private sent: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
   /** Color del botón, como `#rrggbb`. */
   color?: string;
   private level = DEFAULT_VOLUME;
@@ -148,38 +149,53 @@ export class Channel {
     this.changed();
   }
 
+  /** Enciende o apaga un paso. Apagarlo quita todas las notas que empiezan en él. */
   setStep(index: number, on: boolean): void {
-    this.steps[index] = on;
+    const here = this.notes.some((n) => stepOf(n) === index);
+    if (here === on) return;
+    if (on) this.notes.push(stepNote(index));
+    else this.notes.splice(0, Infinity, ...this.notes.filter((n) => stepOf(n) !== index));
     this.edited();
   }
 
-  setSteps(steps: readonly boolean[]): void {
-    steps.forEach((on, i) => { this.steps[i] = on; });
+  /** Sustituye todas las notas por copias de estas. */
+  setNotes(notes: readonly PatternNote[]): void {
+    this.notes.splice(0, Infinity, ...notes.map((n) => ({ ...n })));
     this.edited();
   }
 
-  /** Cambia los pasos que se ven y se editan. */
-  showSteps(steps: boolean[]): void {
-    this.steps = steps;
+  /** Cambia las notas que se ven y se editan. */
+  showNotes(notes: PatternNote[]): void {
+    this.notes = notes;
     this.changed();
   }
 
   setSequence(next: Sequence): void {
     const now = this.sequence;
-    const same = now && now.offset === next.offset && now.steps.length === next.steps.length
-      && now.steps.every((n, i) => n === next.steps[i]);
+    const same = now && now.offset === next.offset && now.length === next.length
+      && now.events.length === next.events.length && now.events.every((n, i) => n === next.events[i]);
     if (same) return;
     this.sequence = next;
     this.sendSteps();
   }
 
-  /** Si toca algo en ese punto de la vuelta. Silenciado, nunca. */
-  soundsAt(index: number): boolean { return this.sent.steps[index] > 0; }
+  /** Si alguna nota empieza en ese tramo del transporte. Silenciado, nunca. */
+  soundsIn(from: number, to: number): boolean {
+    let any = false;
+    eventsIn(this.sent, from, to, () => { any = true; });
+    return any;
+  }
 
-  /** Desplaza los pasos dentro del patrón; lo que sale por un lado entra por el otro. */
+  /** Desplaza las notas dentro del patrón; lo que sale por un lado entra por el otro. */
   rotate(by: number): void {
     const { length } = this;
-    this.setSteps(this.steps.slice(0, length).map((_, i) => this.steps[(i - by + length) % length]));
+    this.setNotes(this.notes.map((n) => ({ ...n, start: (n.start + by + length) % length })));
+  }
+
+  edited(): void {
+    if (!this.sequence) this.sendSteps();
+    this.changed();
+    this.onNotesChange();
   }
 
   setParams(changes: ParamChanges): void {
@@ -207,12 +223,6 @@ export class Channel {
     return this.sample.channels[0].length / this.sample.sampleRate;
   }
 
-  private edited(): void {
-    if (!this.sequence) this.sendSteps();
-    this.changed();
-    this.onStepsChange();
-  }
-
   private applyTune(): void {
     this.setParams({ tune: this.bend * this.range + this.cents / 100 });
   }
@@ -228,8 +238,9 @@ export class Channel {
   }
 
   private sendSteps(): void {
-    const own = () => ({ steps: Uint8Array.from(this.steps.slice(0, patternLength([this.steps])), Number), offset: 0 });
-    this.sent = this.silent ? { steps: new Uint8Array(), offset: 0 } : this.sequence ?? own();
+    const own = () => ({ events: pack(this.notes.map(noteEvent)), length: patternLength([this.notes]), offset: 0 });
+    const sequence = this.sequence ?? own();
+    this.sent = this.silent ? { ...sequence, events: new Float64Array() } : sequence;
     this.instrument.setSteps(this.sent);
   }
 }

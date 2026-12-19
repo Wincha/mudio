@@ -1,9 +1,12 @@
 import { expect, test } from 'vitest';
-import { patternLength, StepSequencer } from '../../src/core/step-sequencer.ts';
+import { stepNote, patternLength } from '../../src/core/notes.ts';
+import { eventsIn, pack, StepSequencer } from '../../src/core/step-sequencer.ts';
 import { Transport } from '../../src/core/transport.ts';
 
 const SR = 48000;
-const all = new Uint8Array(16).fill(1);
+const loop = (length: number, ...starts: number[]) =>
+  ({ events: pack(starts.map((start) => ({ start, length: 0, note: 60, gain: 1, pan: 0 }))), length, offset: 0 });
+const all = loop(16, ...Array(16).keys());
 
 function run(seq: StepSequencer, from: number, to: number): number[] {
   const hits: number[] = [];
@@ -13,14 +16,14 @@ function run(seq: StepSequencer, from: number, to: number): number[] {
 
 test('dispara los pasos encendidos en su frame exacto y repite el patrón', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = all.map((_, i) => Number(i % 4 === 0));
+  seq.sequence = loop(16, 0, 4, 8, 12);
   seq.addSegment({ time: 0.1, step: 0, stepSeconds: 0.01 });
   expect(run(seq, 0, 14336)).toEqual([0, 4, 8, 12, 16].map((k) => 4800 + k * 480));
 });
 
 test('con un tempo que no cae en frames enteros no se acumula error', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = all;
+  seq.sequence = all;
   const stepSeconds = 60 / 133 / 4;
   seq.addSegment({ time: 0, step: 0, stepSeconds });
   const hits = run(seq, 0, SR * 60);
@@ -30,7 +33,7 @@ test('con un tempo que no cae en frames enteros no se acumula error', () => {
 
 test('un cambio de tempo no repite ni pierde pasos, aunque lleguen varios juntos', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = all;
+  seq.sequence = all;
   seq.addSegment({ time: 0, step: 0, stepSeconds: 0.1 });
   seq.addSegment({ time: 0.25, step: 2.5, stepSeconds: 0.2 });
   seq.addSegment({ time: 0.35, step: 3, stepSeconds: 0.05 });
@@ -39,7 +42,7 @@ test('un cambio de tempo no repite ni pierde pasos, aunque lleguen varios juntos
 
 test('parar lo detiene y lo muy atrasado no se amontona', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = all;
+  seq.sequence = all;
   seq.addSegment({ time: 0, step: 0, stepSeconds: 0.1 });
   expect(run(seq, 48000, 48000 + 1280)).toEqual([48000]);
   seq.stop();
@@ -62,27 +65,55 @@ test('el transporte conserva la posición al cambiar el tempo', () => {
   expect([segments.length, segments[2], t.playing]).toEqual([3, null, false]);
 });
 
-test('el patrón dura los compases que hagan falta hasta el último paso encendido', () => {
-  const steps = (...on: number[]) => Array.from({ length: 512 }, (_, i) => on.includes(i));
+test('el patrón dura los compases que hagan falta hasta su última nota', () => {
+  const steps = (...on: number[]) => on.map(stepNote);
   expect(patternLength([])).toBe(16);
   expect(patternLength([steps(), steps(15)])).toBe(16);
   expect(patternLength([steps(0), steps(3, 16)])).toBe(32);
   expect(patternLength([steps(511), steps(0)])).toBe(512);
+  // Un paso retrasado sigue siendo de su compás, y una nota cuenta hasta donde acaba.
+  expect(patternLength([[{ ...stepNote(15), start: 15.9 }]])).toBe(16);
+  expect(patternLength([[{ ...stepNote(12), length: 4 }]])).toBe(16);
+  expect(patternLength([[{ ...stepNote(12), length: 5 }]])).toBe(32);
 });
 
 test('un patrón de dos compases suena entero antes de repetirse', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = Uint8Array.from({ length: 32 }, (_, i) => Number(i === 0 || i === 20));
+  seq.sequence = loop(32, 20, 0);
   seq.addSegment({ time: 0, step: 0, stepSeconds: 0.01 });
   expect(run(seq, 0, 480 * 54)).toEqual([0, 20, 32, 52].map((k) => k * 480));
 });
 
-test('el desplazamiento mueve el inicio de la vuelta, y un paso doble da dos golpes', () => {
+test('el desplazamiento mueve el inicio de la vuelta, y dos notas a la vez suenan las dos', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? 2 : 0));
-  seq.offset = 4;
+  seq.sequence = { ...loop(16, 0, 0), offset: 4 };
   seq.addSegment({ time: 0, step: 0, stepSeconds: 0.01 });
+  expect(run(seq, 0, 480 * 24)).toEqual([4, 4, 20, 20].map((k) => k * 480));
+});
+
+test('las notas entre pasos suenan en su sitio, cada una con sus valores', () => {
+  const seq = new StepSequencer(SR);
+  seq.sequence = {
+    events: pack([
+      { start: 2.25, length: 3, note: 67.5, gain: 0.5, pan: -1 },
+      { start: 1 / 3, length: 0, note: 60, gain: 1, pan: 0 },
+    ]), length: 16, offset: 0,
+  };
+  seq.addSegment({ time: 0, step: 0, stepSeconds: 0.1 });
   const hits: number[][] = [];
-  for (let f = 0; f < 480 * 24; f += 128) seq.process(f, 128, (frame, _, times) => hits.push([frame, times]));
-  expect(hits).toEqual([[4 * 480, 2], [20 * 480, 2]]);
+  for (let f = 0; f < 480 * 60; f += 128) {
+    seq.process(f, 128, (frame, stepSeconds, e, i) => hits.push([frame, stepSeconds, ...e.slice(i + 1, i + 5)]));
+  }
+  expect(hits).toEqual([[1600, 0.1, 0, 60, 1, 0], [10800, 0.1, 3, 67.5, 0.5, -1]]);
+});
+
+test('eventsIn reparte cada nota en un solo tramo, también al cruzar la vuelta', () => {
+  const sequence = loop(16, 0, 5.1, 15.95);
+  const seen: number[] = [];
+  let from = 3;
+  for (let to = 3; to < 40; to += 0.37) {
+    eventsIn(sequence, from, to, (step) => seen.push(Number(step.toFixed(2))));
+    from = to;
+  }
+  expect(seen).toEqual([5.1, 15.95, 16, 21.1, 31.95, 32, 37.1]);
 });

@@ -1,4 +1,4 @@
-import { MAX_STEPS, STEPS } from '../core/step-sequencer.ts';
+import { MAX_STEPS, STEPS } from '../core/notes.ts';
 
 // Se mueve por tiempos enteros, para que los grupos de color no se descoloquen.
 const BEAT = 4;

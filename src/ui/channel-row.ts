@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { STEPS } from '../core/step-sequencer.ts';
+import { stepOf, STEPS } from '../core/notes.ts';
 import { isLight } from './forms.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
@@ -58,7 +58,8 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     name.classList.toggle('tinted', channel.color !== undefined);
     name.classList.toggle('light', channel.color !== undefined && isLight(channel.color));
     name.style.setProperty('--tint', channel.color ?? '');
-    buttons.forEach((b, i) => setOn(b, channel.steps[first + i]));
+    const on = new Set(channel.notes.map(stepOf));
+    buttons.forEach((b, i) => setOn(b, on.has(first + i)));
   };
 
   const steps = document.createElement('div');

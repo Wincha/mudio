@@ -1,4 +1,5 @@
 import { createWasm } from '../engines/worklet.ts';
+import { STEP_NOTE, STEPS } from './notes.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
@@ -43,7 +44,7 @@ export interface Instrument {
   setParams(changes: ParamChanges): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
-  /** Pasos encendidos. Cada uno toca C5: con envolvente dura un paso; sin ella, el sample entero. */
+  /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
   setSteps(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
@@ -62,7 +63,6 @@ export const DEFAULTS: SamplerParams = {
 /** Solo se suaviza el final; el ataque queda intacto. */
 const DECLICK = 0.01;
 const SCHEDULED = -1;
-const STEP_NOTE = 60;
 
 /** De `performance.now()` a `Date.now()`, el único reloj que hay también en el hilo de audio. */
 const toWallClock = (t?: number) => (t === undefined ? undefined : Date.now() - (performance.now() - t));
@@ -75,7 +75,7 @@ export async function createInstrument(
   ctx: BaseAudioContext, sample: SampleData, changes: ParamChanges = {}, output: AudioNode = ctx.destination,
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
-  let sequence: Sequence = { steps: new Uint8Array(), offset: 0 };
+  let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
   const root = () => params.root - params.tune;
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
@@ -97,7 +97,7 @@ export async function createInstrument(
     setParams(next) {
       params = mergeParams(params, next);
       engine.setParams({ root: root(), end: params.end, envelope: envelope() });
-      if (sequence.steps.some(Boolean)) sendSteps();
+      if (sequence.events.length > 0) sendSteps();
     },
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {

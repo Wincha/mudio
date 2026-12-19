@@ -27,6 +27,8 @@ pub struct Note {
     pub note: f64,
     pub root: f64,
     pub velocity: f64,
+    /// De -1 a 1. Como el del canal, solo baja el lado contrario.
+    pub pan: f64,
     pub start: f64,
     pub end: f64,
     pub delay: f64,
@@ -66,7 +68,8 @@ struct Voice {
     trimmed: bool,
     note: f64,
     rate: f64,
-    gain: f32,
+    /// Izquierda y derecha.
+    gain: [f32; 2],
     gate_left: f64,
     stage: Stage,
     stage_left: f64,
@@ -89,7 +92,7 @@ impl Voice {
     fn idle() -> Self {
         Voice {
             active: false, fading: false, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
-            end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: 1.0, gate_left: 0.0,
+            end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
         }
@@ -350,7 +353,7 @@ impl Sampler {
             trimmed: end_pos < self.frames as f64,
             note: n.note,
             rate: playback_rate(n.note, n.root, self.sample_rate, out),
-            gain: n.velocity as f32,
+            gain: [n.velocity * (1.0 - n.pan).min(1.0), n.velocity * (1.0 + n.pan).min(1.0)].map(|g| g as f32),
             gate_left: frames(n.duration),
             min_attack,
             attack: frames(n.attack).max(min_attack),
@@ -440,7 +443,7 @@ fn render_voice(
             let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
             let (l, r) = (&mut l[i..stop], &mut r[i..stop]);
             (v.pos, v.level) = if v.smooth {
-                let gain = v.gain * v.peak as f32;
+                let gain = v.gain.map(|g| g * v.peak as f32);
                 mix::<true>(left, right, l, r, Ramp { gain, ..ramp })
             } else {
                 mix::<false>(left, right, l, r, ramp)
@@ -462,7 +465,7 @@ struct Ramp {
     rate: f64,
     level: f64,
     inc: f64,
-    gain: f32,
+    gain: [f32; 2],
 }
 
 /// Bucle caliente. Mono o estéreo se decide fuera del bucle: si se comprueba en cada muestra,
@@ -471,16 +474,15 @@ struct Ramp {
 fn mix<const SMOOTH: bool>(
     left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: Ramp,
 ) -> (f64, f64) {
-    let Ramp { mut pos, rate, mut level, inc, gain } = ramp;
+    let Ramp { mut pos, rate, mut level, inc, gain: [gain_l, gain_r] } = ramp;
     if let Some(right) = right {
         for (ol, or) in l.iter_mut().zip(r) {
             let k = pos as usize;
             let t = (pos - k as f64) as f32;
             let x = level as f32;
-            let g = if SMOOTH { smoothstep(x) } else { x } * gain;
-            let a = hermite(left, k, t) * g;
-            *ol += a;
-            *or += hermite(right, k, t) * g;
+            let g = if SMOOTH { smoothstep(x) } else { x };
+            *ol += hermite(left, k, t) * g * gain_l;
+            *or += hermite(right, k, t) * g * gain_r;
             pos += rate;
             level += inc;
         }
@@ -489,10 +491,10 @@ fn mix<const SMOOTH: bool>(
             let k = pos as usize;
             let t = (pos - k as f64) as f32;
             let x = level as f32;
-            let g = if SMOOTH { smoothstep(x) } else { x } * gain;
+            let g = if SMOOTH { smoothstep(x) } else { x };
             let a = hermite(left, k, t) * g;
-            *ol += a;
-            *or += a;
+            *ol += a * gain_l;
+            *or += a * gain_r;
             pos += rate;
             level += inc;
         }
@@ -528,7 +530,7 @@ mod tests {
 
     fn note() -> Note {
         Note {
-            id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, start: 0.0,
+            id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, pan: 0.0, start: 0.0,
             end: f64::INFINITY, attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.0,
         }
     }
@@ -774,6 +776,16 @@ mod tests {
         s.cut(1536.0 / SR);
         run(&mut s, 1536, 1280);
         assert_eq!(s.active_voices(), 0);
+    }
+
+    #[test]
+    fn each_note_has_its_own_pan() {
+        let mut s = dc(8);
+        s.note_on(&Note { pan: -1.0, velocity: 0.5, ..held(1.0) });
+        s.note_on(&Note { pan: 0.5, velocity: 0.25, ..held(2.0) });
+        let (mut l, mut r) = (vec![0.0; 128], vec![0.0; 128]);
+        s.process(&mut l, &mut r, 0.0);
+        assert_eq!((l[64], r[64]), (0.625, 0.25));
     }
 
     #[test]

@@ -1,25 +1,26 @@
 import { expect, test } from 'vitest';
 import { Song, type Player } from '../../src/core/song.ts';
-import { MAX_STEPS, type Sequence } from '../../src/core/step-sequencer.ts';
+import { stepNote } from '../../src/core/notes.ts';
+import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
 function player(): Player & { sequence: Sequence; on(...steps: number[]): void } {
   return {
-    steps: Array<boolean>(MAX_STEPS).fill(false),
+    notes: [],
     length: 16,
-    sequence: { steps: new Uint8Array(), offset: 0 },
-    onStepsChange: () => {},
-    showSteps(steps) { this.steps = steps; },
+    sequence: { events: new Float64Array(), length: 0, offset: 0 },
+    onNotesChange: () => {},
+    showNotes(notes) { this.notes = notes; },
     setSequence(sequence) { this.sequence = sequence; },
     on(...steps) {
-      for (const s of steps) this.steps[s] = true;
-      this.onStepsChange();
+      this.notes.push(...steps.map(stepNote));
+      this.onNotesChange();
     },
   };
 }
 
 /** Pasos que tocará el canal, y lo que dura la vuelta. */
 const heard = (p: { sequence: Sequence }) =>
-  [[...p.sequence.steps].flatMap((n, i) => Array<number>(n).fill(i)), p.sequence.steps.length];
+  [[...p.sequence.events].filter((_, i) => i % STRIDE === 0), p.sequence.length];
 
 function song() {
   const s = new Song();
@@ -40,7 +41,7 @@ test('cada patrón tiene sus pasos, y suena el elegido', () => {
   kick.on(8);
   s.select(first);
   expect(heard(kick)).toEqual([[0, 4], 32]);
-  expect(kick.steps[8]).toBe(false);
+  expect(kick.notes.map((n) => n.start)).toEqual([0, 4]);
   expect(s.patterns.map((p) => p.name)).toEqual(['Patrón 1', 'Patrón 2']);
 });
 
@@ -120,4 +121,18 @@ test('un canal eliminado deja de contar en la duración', () => {
   expect(s.length).toBe(112);
   s.removeChannel(hat);
   expect(heard(kick)).toEqual([[0], 16]);
+});
+
+test('un clip recortado corta la nota que lo cruza, y cada nota lleva sus valores', () => {
+  const { s, kick } = song();
+  kick.notes.push({ start: 2, length: 8, note: 64, fine: 50, velocity: 0.39, pan: 0.5 });
+  kick.onNotesChange();
+  s.place(s.current, 0, 16);
+  s.change(s.clips[0], { length: 6 });
+  s.mode = 'song';
+  expect([...kick.sequence.events]).toEqual([18, 4, 64.5, 0.5, 0.5]);
+  // El clon tiene sus propias notas.
+  const copy = s.clonePattern(s.current);
+  copy.notes.get(kick)![0].note = 40;
+  expect(kick.notes[0].note).toBe(64);
 });

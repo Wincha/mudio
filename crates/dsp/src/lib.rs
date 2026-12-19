@@ -48,10 +48,10 @@ pub extern "C" fn alloc_sample(frames: usize, channels: usize, sample_rate: f64)
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn note_on(
     id: f64, when: f64, duration: f64, note: f64, root: f64, velocity: f64, start: f64, end: f64,
-    delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64,
+    delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64, pan: f64,
 ) {
     engine().sampler.note_on(&Note {
-        id, when, duration, note, root, velocity, start, end,
+        id, when, duration, note, root, velocity, pan, start, end,
         delay, attack, hold, decay, sustain, release, declick,
     });
 }
