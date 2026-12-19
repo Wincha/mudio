@@ -1,5 +1,6 @@
 import { LiveClock } from '../core/live-clock.ts';
-import { MAX_VOICES } from '../core/types.ts';
+import { StepSequencer } from '../core/step-sequencer.ts';
+import { MAX_VOICES, type LiveNote, type Note } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from './protocol.ts';
 
 interface Dsp {
@@ -20,6 +21,11 @@ class WasmProcessor extends AudioWorkletProcessor {
   private closeFrame = Infinity;
   private nextFrame = currentFrame;
   private readonly clock = new LiveClock(sampleRate);
+  private readonly sequencer = new StepSequencer(sampleRate);
+  private stepNote?: LiveNote;
+  private readonly hit = (frame: number) => {
+    if (this.stepNote) this.play(this.stepNote, frame / sampleRate);
+  };
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
@@ -34,14 +40,26 @@ class WasmProcessor extends AudioWorkletProcessor {
     return this.clock.frameAt(pressedAt, this.nextFrame) / sampleRate;
   }
 
+  private play(n: Note | LiveNote, when: number): void {
+    const live = 'id' in n ? n : undefined;
+    const { attack, decay, sustain, release } = n.adsr;
+    this.dsp.note_on(live?.id ?? -1, when, n.duration, n.note, n.root, n.velocity, n.start, n.end,
+      live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0);
+  }
+
   private receive(msg: ToProcessor): void {
     if (msg.type === 'note') {
-      const { duration, note, root, velocity, start, end } = msg.note;
-      const live = 'id' in msg.note ? msg.note : undefined;
-      const when = msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt);
-      const { attack, decay, sustain, release } = msg.note.adsr;
-      this.dsp.note_on(live?.id ?? -1, when, duration, note, root, velocity, start, end,
-        live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0);
+      this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
+    } else if (msg.type === 'steps') {
+      this.sequencer.steps = msg.steps;
+      this.stepNote = msg.note;
+    } else if (msg.type === 'transport') {
+      if (msg.segment) {
+        this.sequencer.addSegment(msg.segment);
+      } else {
+        this.sequencer.stop();
+        this.dsp.stop_all();
+      }
     } else if (msg.type === 'params') {
       const { root, end, envelope: e } = msg.params;
       this.dsp.set_params(root, end, e.delay, e.attack, e.hold, e.decay, e.sustain, e.release);
@@ -65,6 +83,7 @@ class WasmProcessor extends AudioWorkletProcessor {
 
   process(_in: Float32Array[][], [out]: Float32Array[][]): boolean {
     const frames = out[0].length;
+    this.sequencer.process(currentFrame, frames, this.hit);
     this.dsp.process(currentFrame, frames);
     this.nextFrame = currentFrame + frames;
     this.clock.observe(this.nextFrame, Date.now());

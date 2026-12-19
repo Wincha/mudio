@@ -3,32 +3,50 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>web-studio · banco de audio</title>
-    <style>
-      body { font: 16px/1.5 system-ui; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
-      pre { white-space: pre-wrap; }
-      #params { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: .25rem 2rem; }
-      #params label { display: grid; grid-template-columns: 6rem 1fr 5rem; gap: .5rem; align-items: center; }
-    </style>
+    <title>web-studio</title>
+    <link rel="stylesheet" href="/src/ui/rack.css" />
   </head>
   <body>
-    <h1>Banco de audio</h1>
-    <p><label>Sample <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" /></label></p>
-    <p>Toca con el teclado: Z–M es la octava central y Q–U la siguiente. La nota suena mientras mantienes la tecla.</p>
-    <form id="params">
-      <label>Nota base <input name="root" type="range" min="0" max="127" step="1" value="60" /><output></output></label>
-      <label>Inicio <input name="start" type="range" min="0" max="1" step="any" value="0" /><output></output></label>
-      <label>Fin <input name="end" type="range" min="0" max="1" step="any" value="1" /><output></output></label>
-      <label>Delay <input name="delay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-      <label>Attack <input name="attack" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-      <label>Hold <input name="hold" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-      <label>Decay <input name="decay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-      <label>Sustain <input name="sustain" type="range" min="0" max="1" step="0.01" value="1" /><output></output></label>
-      <label>Release <input name="release" type="range" min="0" max="3" step="0.001" value="0" /><output></output></label>
-    </form>
-    <button id="run">Medir los 4 motores</button>
-    <button id="copy">Copiar resultado</button>
-    <pre id="log"></pre>
+    <main>
+      <section class="rack" aria-label="Rack de canales">
+        <div class="bar">
+          <button id="play" class="key" type="button" aria-pressed="false" aria-label="Reproducir" title="Reproducir o parar (espacio)"></button>
+          <label class="tempo"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
+          <span class="hint" id="hint"></span>
+        </div>
+        <div class="channels" id="channels"></div>
+      </section>
+
+      <section class="panel" aria-label="Ajustes del canal">
+        <header>
+          <h2 id="selected"></h2>
+          <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" aria-label="Cargar sample" />
+          <span id="status"></span>
+        </header>
+        <form id="params">
+          <label>Nota base <input name="root" type="range" min="0" max="127" step="1" value="60" /><output></output></label>
+          <label>Inicio <input name="start" type="range" min="0" max="1" step="any" value="0" /><output></output></label>
+          <label>Fin <input name="end" type="range" min="0" max="1" step="any" value="1" /><output></output></label>
+          <label>Delay <input name="delay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+          <label>Attack <input name="attack" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+          <label>Hold <input name="hold" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+          <label>Decay <input name="decay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+          <label>Sustain <input name="sustain" type="range" min="0" max="1" step="0.01" value="1" /><output></output></label>
+          <label>Release <input name="release" type="range" min="0" max="3" step="0.001" value="0" /><output></output></label>
+        </form>
+      </section>
+
+      <p class="help">Espacio: reproducir o parar. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
+        Mandos: arrastra en vertical; doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal seleccionado.
+        Arrastra un archivo sobre un canal para cambiar su sample.</p>
+
+      <details id="bench">
+        <summary>Banco de audio</summary>
+        <button id="run" class="key" type="button">Medir los 4 motores</button>
+        <button id="copy" class="key" type="button">Copiar resultado</button>
+        <pre id="log"></pre>
+      </details>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

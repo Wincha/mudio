@@ -1,5 +1,6 @@
 import { createWasm } from '../engines/worklet.ts';
-import type { Envelope, SampleData } from './types.ts';
+import type { Segment } from './step-sequencer.ts';
+import type { Envelope, LiveNote, SampleData } from './types.ts';
 
 export interface SamplerParams {
   /** Nota MIDI a la que el sample suena sin transponer. */
@@ -34,45 +35,61 @@ export interface Instrument {
    * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
    */
   setParams(changes: ParamChanges): void;
+  /** Pasos encendidos: cada uno toca C5 y deja sonar el sample entero. */
+  setSteps(steps: readonly boolean[]): void;
+  /** Sigue al transporte. `null` para y apaga lo que suene. */
+  follow(segment: Segment | null): void;
   stopAll(): void;
   flush(): Promise<void>;
   dispose(): void;
 }
 
 /** Sin envolvente: volumen pleno mientras dura la nota. 60 es C5. */
-const DEFAULTS: SamplerParams = {
+export const DEFAULTS: SamplerParams = {
   root: 60, start: 0, end: Infinity,
   envelope: { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 },
 };
 /** Solo se suaviza el final; el ataque queda intacto. */
 const DECLICK = 0.01;
 const SCHEDULED = -1;
+const STEP_NOTE = 60;
 
 /** De `performance.now()` a `Date.now()`, el único reloj que hay también en el hilo de audio. */
 const toWallClock = (t?: number) => (t === undefined ? undefined : Date.now() - (performance.now() - t));
 
+export function mergeParams(p: SamplerParams, c: ParamChanges): SamplerParams {
+  return { ...p, ...c, envelope: { ...p.envelope, ...c.envelope } };
+}
+
 export async function createInstrument(
   ctx: BaseAudioContext, sample: SampleData, changes: ParamChanges = {}, output: AudioNode = ctx.destination,
 ): Promise<Instrument> {
-  const merge = (p: SamplerParams, c: ParamChanges): SamplerParams =>
-    ({ ...p, ...c, envelope: { ...p.envelope, ...c.envelope } });
-  let params = merge(DEFAULTS, changes);
+  let params = mergeParams(DEFAULTS, changes);
+  let steps: readonly boolean[] = [];
   const engine = await createWasm(ctx, sample, output);
+
+  const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
+    id, when, duration, note, velocity, root: params.root, start: params.start, end: params.end,
+    adsr: params.envelope, declick: DECLICK,
+  });
+  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity));
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration, pressedAt } = {}) {
-      engine.noteOn({
-        id: duration === undefined ? note : SCHEDULED,
-        when, duration: duration ?? Infinity, note, velocity,
-        root: params.root, start: params.start, end: params.end,
-        adsr: params.envelope, declick: DECLICK,
-      }, toWallClock(pressedAt));
+      const id = duration === undefined ? note : SCHEDULED;
+      engine.noteOn(makeNote(id, note, velocity, when, duration ?? Infinity), toWallClock(pressedAt));
     },
     noteOff: (note, releasedAt) => engine.noteOff(note, toWallClock(releasedAt)),
     setParams(next) {
-      params = merge(params, next);
+      params = mergeParams(params, next);
       engine.setParams({ root: params.root, end: params.end, envelope: params.envelope });
+      if (steps.includes(true)) sendSteps();
     },
+    setSteps(next) {
+      steps = next;
+      sendSteps();
+    },
+    follow: (segment) => engine.follow(segment),
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),
     dispose: () => engine.dispose(),

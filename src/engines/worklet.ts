@@ -1,3 +1,4 @@
+import type { Segment } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
 import samplerUrl from '../worklets/sampler.worklet.ts?worker&url';
@@ -11,6 +12,9 @@ export interface WasmEngine extends Engine {
   noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
+  /** Pasos encendidos y la nota que toca cada uno. */
+  setSteps(steps: boolean[], note: LiveNote): void;
+  follow(segment: Segment | null): void;
 }
 
 export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<Engine> {
@@ -31,6 +35,8 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
+    setSteps: (steps, note) => send({ type: 'steps', steps, note }),
+    follow: (segment) => send({ type: 'transport', segment }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.
       node.port.addEventListener('message', ({ data }) => { if (data === 'closed') node.disconnect(); });

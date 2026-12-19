@@ -71,7 +71,8 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
     };
   });
   await page.setInputFiles('#file', 'tests/fixtures/sine.wav');
-  await expect(page.locator('#log')).toContainText('1.00 s');
+  await expect(page.locator('#selected')).toHaveText('sine');
+  await expect(page.locator('#status')).toHaveText('estéreo, 1.00 s');
   await page.locator('[name=root]').fill('48');
   await page.locator('[name=release]').fill('0.5');
   await page.locator('[name=end]').fill('0.5');
@@ -154,6 +155,7 @@ test('el botón copia el resultado', async ({ page }) => {
     });
     document.getElementById('log')!.textContent = 'resultado';
   });
+  await page.click('#bench summary');
   await page.click('#copy');
   await expect(page).toHaveTitle('resultado');
   await expect(page.locator('#copy')).toHaveText('Copiado');
