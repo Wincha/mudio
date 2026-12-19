@@ -202,4 +202,13 @@ export const messages: Messages = {
   'compression.zstd': 'Zstandard: azkarrago irekitzen da',
   'compression.store': 'Konprimitu gabe',
   'compression.tip': 'Gordetzen dituzun proiektu eta inguruneetarako. Fitxategi bakoitzak zeinekin gorde zen esaten du, beraz, beti ireki daitezke guztiak. ZIP fitxategiak dira; ZIP programa batzuek ez dute Zstandard irakurtzen.',
+
+  'zoom.in': 'Handitu',
+  'zoom.out': 'Txikitu',
+  'select.many': 'Hautatu hainbat',
+  'length.steps': 'Iraupena urratsetan',
+  'length.bars': 'Iraupena konpasetan',
+  'length.shorter': 'Laburtu',
+  'length.longer': 'Luzatu',
+  duplicate: 'Bikoiztu',
 };

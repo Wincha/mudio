@@ -1,0 +1,509 @@
+import { STEPS } from '../core/notes.ts';
+import { tag, type Key } from '../i18n/index.ts';
+import { onLongPress, SLACK } from './long-press.ts';
+import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
+
+/** Dónde está y cuánto ocupa algo en la rejilla, en pasos y filas. */
+export interface Place {
+  start: number;
+  length: number;
+  row: number;
+}
+
+/** Lo que se coloca en la rejilla: notas en el piano roll, clips en el playlist. */
+export interface GridModel<T> {
+  items(): readonly T[];
+  read(item: T): Place;
+  /** Cambia el elemento, sin avisar. */
+  set(item: T, to: Partial<Place>): void;
+  clone(item: T): T;
+  /** Añade esos elementos, sin avisar. Devuelve los que hayan quedado. */
+  add(items: T[]): T[];
+  remove(items: ReadonlySet<T>): void;
+  /** Crea uno en un hueco, sin avisar. Nada si ahí no cabe. */
+  create(start: number, row: number): T | undefined;
+  /** Avisa de que algo ha cambiado. Después hay que llamar a `draw`. */
+  changed(): void;
+  draw(item: T): HTMLElement;
+}
+
+export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZoom'> {
+  model: GridModel<T>;
+  /** Alto de cada fila en píxeles, con ratón y con el dedo. */
+  rowHeight: { mouse: number; touch: number };
+  /** Píxeles del borde derecho que sirven, con el ratón, para cambiar la duración. */
+  edge: number;
+  minLength: number;
+  /** Paso donde acaba la rejilla. */
+  end: number;
+  /** Al arrastrar desde un hueco se repite uno detrás de otro; si no, se mueve el recién creado. */
+  repeat?: boolean;
+  /** Duraciones de la barra: 1 equivale a `unit` pasos. */
+  lengths: { label: Key; unit: number };
+  /** Se comparte entre ventanas: se puede copiar de un canal a otro. */
+  clipboard: { items: T[] };
+  /** Filas que se mueven con Ctrl y las flechas. */
+  jump?: number;
+  /** Hay que volver a dibujar: ha cambiado la selección o el zoom. */
+  refresh(): void;
+  /** El puntero pasa por ahí sin pulsar. */
+  hover?(step: number, row: number): void;
+  /** Se ha cogido o se ha cambiado la duración. */
+  picked?(item: T): void;
+  /** Se está moviendo, o acaba de crearse. */
+  moving?(item: T, e: PointerEvent): void;
+  released?(at: number): void;
+}
+
+export interface GridEditor<T> extends Timeline {
+  selection: Set<T>;
+  /** Barra con la duración y las acciones de lo elegido. Solo se ve al usar el dedo. */
+  bar: HTMLElement;
+  /** Ajuste, zoom y elegir varias. */
+  tools: HTMLElement;
+  draw(): void;
+  onkeydown(e: KeyboardEvent): void;
+}
+
+type Drag<T> =
+  // El dedo acaba de apoyarse: aún puede ser un toque, un arrastre, una pulsación larga o el primero de dos.
+  | { kind: 'wait'; down: PointerEvent; hit: T | undefined }
+  | { kind: 'move'; item: T; from: Map<T, Place>; step: number; row: number }
+  | { kind: 'resize'; item: T; from: Map<T, Place>; grab: number }
+  | { kind: 'paint'; start: number; row: number; length: number }
+  | { kind: 'frame'; step: number; row: number; base: Set<T> }
+  | { kind: 'erase' };
+
+const LENGTHS: [string, number][] = [['¼', 0.25], ['½', 0.5], ['1', 1], ['2', 2], ['4', 4]];
+const ICONS = {
+  zoomOut: '<circle cx="7" cy="7" r="5"/><path d="M11 11l4 4M4.5 7h5"/>',
+  zoomIn: '<circle cx="7" cy="7" r="5"/><path d="M11 11l4 4M4.5 7h5M7 4.5v5"/>',
+  many: '<path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11"/><path d="M5 8l2 2 4-4"/>',
+  duplicate: '<rect x="1.5" y="1.5" width="9" height="9" rx="1"/><path d="M13 5.5h1.5v9h-9V13"/>',
+  remove: '<path d="M2 4h12M6 4V2h4v2M3.5 4l1 10.5h7l1-10.5M6.5 7v5M9.5 7v5"/>',
+};
+
+function div(className: string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = className;
+  return el;
+}
+
+function button(label: Key, content: string, onclick: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tool';
+  b.innerHTML = content.startsWith('<') ? `<svg viewBox="0 0 16 16">${content}</svg>` : content;
+  b.onclick = () => {
+    onclick();
+    // Si se queda el foco, el espacio volvería a pulsarlo en vez de reproducir.
+    b.blur();
+  };
+  return tag(tag(b, 'label', label), 'title', label);
+}
+
+/**
+ * La rejilla donde se edita, común al piano roll y al playlist. Con ratón: clic crea, arrastrar mueve, el
+ * borde estira, el botón derecho borra, Ctrl elige y Mayús copia. Con el dedo: un toque crea o elige, el
+ * tirador estira, mantener borra y dos dedos amplían y desplazan.
+ */
+export function createGridEditor<T extends object>(view: View, o: GridOptions<T>): GridEditor<T> {
+  const { model } = o;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const timeline = createTimeline(view, { ...o, rowHeight: coarse ? o.rowHeight.touch : o.rowHeight.mouse, onZoom: o.refresh });
+  const { scroll, lanes, playhead, at, grid } = timeline;
+  const selection = new Set<T>();
+  /** El último que se tocó: lleva el tirador. */
+  let anchor: T | undefined;
+  /** Elegir varias sin teclado: pulsar añade o quita, y arrastrar en vacío rodea. */
+  let many = false;
+  let touching = false;
+  lanes.tabIndex = 0;
+
+  const frame = div('frame');
+  frame.hidden = true;
+  const grip = div('grip');
+  // Aparte, para no sacar el tirador de la página al volver a dibujar: el dedo lo tiene cogido.
+  const layer = div('layer');
+  lanes.append(layer, playhead, frame, grip);
+
+  // --- herramientas ---
+  const tools = div('timeline-tools');
+  const manyButton = button('select.many', ICONS.many, () => {
+    many = !many;
+    manyButton.setAttribute('aria-pressed', String(many));
+  });
+  manyButton.setAttribute('aria-pressed', 'false');
+  tools.append(timeline.snap, button('zoom.out', ICONS.zoomOut, () => timeline.zoom(-1)),
+    button('zoom.in', ICONS.zoomIn, () => timeline.zoom(1)), manyButton);
+
+  const bar = div('item-bar');
+  bar.hidden = true;
+  const presets = LENGTHS.map(([text, units]) => {
+    const b = button(o.lengths.label, text, () => resize(() => units * o.lengths.unit));
+    // Su nombre es el número: la etiqueta del grupo ya dice de qué.
+    b.removeAttribute('data-t-label');
+    b.setAttribute('aria-label', text);
+    return { b, length: units * o.lengths.unit };
+  });
+  bar.append(tag(document.createElement('span'), 'text', o.lengths.label),
+    button('length.shorter', '−', () => resize((length) => length - view.snap)),
+    button('length.longer', '+', () => resize((length) => length + view.snap)),
+    ...presets.map((p) => p.b),
+    button('duplicate', ICONS.duplicate, duplicate), button('remove', ICONS.remove, () => remove(selection)));
+
+  // --- cambios ---
+  const choose = (items: Iterable<T>) => {
+    selection.clear();
+    for (const item of items) selection.add(item);
+  };
+  const places = (items: Iterable<T> = selection) => new Map([...items].map((item) => [item, model.read(item)]));
+  const itemAt = (step: number, row: number) => model.items().findLast((item) => {
+    const p = model.read(item);
+    return p.row === row && step >= p.start && step < p.start + p.length;
+  });
+
+  function remove(items: Iterable<T>): void {
+    const gone = new Set(items);
+    if (gone.size === 0) return;
+    model.remove(gone);
+    model.changed();
+  }
+
+  /** Mueve desde donde estaban al empezar, sin deformar el grupo contra los bordes. */
+  function shift(from: Map<T, Place>, steps: number, rows: number): void {
+    const all = [...from.values()];
+    const by = Math.max(-Math.min(...all.map((p) => p.start)), Math.min(o.end - Math.max(...all.map((p) => p.start + p.length)), steps));
+    const down = Math.max(-Math.min(...all.map((p) => p.row)), Math.min(o.rows - 1 - Math.max(...all.map((p) => p.row)), rows));
+    let changed = false;
+    for (const [item, p] of from) {
+      const now = model.read(item);
+      if (now.start === p.start + by && now.row === p.row + down) continue;
+      model.set(item, { start: p.start + by, row: p.row + down });
+      changed = true;
+    }
+    if (changed) model.changed();
+  }
+
+  function stretch(from: Map<T, Place>, to: (length: number) => number): void {
+    let changed = false;
+    for (const [item, p] of from) {
+      const length = Math.max(o.minLength, Math.min(o.end - p.start, to(p.length)));
+      if (length === model.read(item).length) continue;
+      model.set(item, { length });
+      changed = true;
+    }
+    if (changed) model.changed();
+  }
+
+  function resize(to: (length: number) => number): void {
+    stretch(places(), to);
+    if (anchor) o.picked?.(anchor);
+  }
+
+  function insert(items: T[]): void {
+    const added = model.add(items.filter((item) => model.read(item).start < o.end));
+    choose(added);
+    anchor = added.at(-1);
+    model.changed();
+  }
+
+  /** Pone una copia justo detrás, en la rejilla. */
+  function duplicate(): void {
+    const all = [...places().values()];
+    if (all.length === 0) return;
+    const span = Math.max(...all.map((p) => p.start + p.length)) - Math.min(...all.map((p) => p.start));
+    const by = Math.ceil(span / view.snap - 1e-9) * view.snap;
+    insert([...selection].map((item) => {
+      const copy = model.clone(item);
+      model.set(copy, { start: model.read(copy).start + by });
+      return copy;
+    }));
+  }
+
+  /** Pega detrás de lo copiado, en compases enteros; varias veces seguidas, una copia tras otra. */
+  function paste(): void {
+    const { clipboard } = o;
+    if (clipboard.items.length === 0) return;
+    const all = clipboard.items.map((item) => model.read(item));
+    const from = Math.floor(Math.min(...all.map((p) => p.start)) / STEPS);
+    const to = Math.ceil(Math.max(...all.map((p) => p.start + p.length)) / STEPS - 1e-9);
+    for (const item of clipboard.items) model.set(item, { start: model.read(item).start + (to - from) * STEPS });
+    insert(clipboard.items.map((item) => model.clone(item)));
+  }
+
+  // --- un puntero ---
+  let drag: Drag<T> | undefined;
+  let owner: number | undefined;
+  let stopHold = () => {};
+
+  const erase = (e: PointerEvent) => {
+    const { step, row } = at(e);
+    const hit = itemAt(step, row);
+    if (hit) remove([hit]);
+  };
+  const atEdge = (item: T, step: number) => {
+    const p = model.read(item);
+    return (p.start + p.length - step) * view.px <= o.edge;
+  };
+  /** Elige el que se ha cogido, salvo que ya estuviera en el grupo. */
+  const pick = (item: T) => {
+    if (!selection.has(item)) {
+      if (!many) selection.clear();
+      selection.add(item);
+    }
+    anchor = item;
+    o.picked?.(item);
+  };
+
+  function begin(e: PointerEvent, hit: T | undefined): void {
+    const { step, row } = at(e);
+    if (!hit && (e.ctrlKey || many)) {
+      if (!many) selection.clear();
+      drag = { kind: 'frame', step, row, base: new Set(selection) };
+      return o.refresh();
+    }
+    if (!hit) {
+      const start = grid(step, Math.floor);
+      const item = model.create(start, row);
+      if (!item) return;
+      // Con el dedo queda elegido, para poder estirarlo enseguida.
+      choose(touching ? [item] : []);
+      anchor = item;
+      const from = places([item]);
+      drag = o.repeat ? { kind: 'paint', start, row, length: model.read(item).length } : { kind: 'move', item, from, step, row };
+      model.changed();
+      return o.moving?.(item, e);
+    }
+    pick(hit);
+    if (!touching && atEdge(hit, step)) {
+      const p = model.read(hit);
+      drag = { kind: 'resize', item: hit, from: places(), grab: Math.min(0, step - p.start - p.length) };
+    } else {
+      // Con Mayús se arrastran los originales y queda una copia en su sitio.
+      if (e.shiftKey) {
+        model.add([...selection].map((item) => model.clone(item)));
+        model.changed();
+      }
+      drag = { kind: 'move', item: hit, from: places(), step, row };
+      o.moving?.(hit, e);
+    }
+    o.refresh();
+  }
+
+  function follow(e: PointerEvent): void {
+    const { step, row } = at(e);
+    if (drag?.kind === 'wait') {
+      const { down, hit } = drag;
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <= SLACK) return;
+      begin(down, hit);
+    }
+    if (!drag) return;
+    if (drag.kind === 'erase') {
+      erase(e);
+    } else if (drag.kind === 'move') {
+      const was = drag.from.get(drag.item)!;
+      // Sin moverse a otro sitio de la rejilla, conserva su posición exacta.
+      const by = Math.round((step - drag.step) / view.snap) * view.snap;
+      const to = by === 0 ? was.start : Math.round((was.start + by) / view.snap) * view.snap;
+      shift(drag.from, to - was.start, row - drag.row);
+      o.moving?.(drag.item, e);
+    } else if (drag.kind === 'resize') {
+      const was = drag.from.get(drag.item)!;
+      const by = Math.max(view.snap, grid(step - drag.grab, Math.round) - was.start) - was.length;
+      stretch(drag.from, (length) => length + by);
+      o.picked?.(drag.item);
+    } else if (drag.kind === 'paint') {
+      // Uno detrás de otro, también los que el puntero se haya saltado.
+      const { length, row: lane } = drag;
+      let added = false;
+      for (let start = drag.start; start <= step; start += length) {
+        const busy = model.items().some((item) => {
+          const p = model.read(item);
+          return p.row === lane && p.start < start + length && p.start + p.length > start;
+        });
+        added = (!busy && model.create(start, lane) !== undefined) || added;
+      }
+      if (added) model.changed();
+    } else if (drag.kind === 'frame') {
+      const [x, y] = [Math.min(step, drag.step), Math.min(row, drag.row)];
+      const [w, h] = [Math.abs(step - drag.step), Math.abs(row - drag.row) + 1];
+      frame.hidden = false;
+      frame.style.cssText = `--start:${x};--length:${w};--track:${y};--rows:${h}`;
+      choose(drag.base);
+      for (const item of model.items()) {
+        const p = model.read(item);
+        if (p.start < x + w && p.start + p.length > x && p.row >= y && p.row < y + h) selection.add(item);
+      }
+      o.refresh();
+    }
+  }
+
+  /** Un toque, o un clic en el modo de elegir varias. */
+  function toggle(item: T): void {
+    if (many && selection.has(item)) {
+      selection.delete(item);
+    } else {
+      if (!many) selection.clear();
+      selection.add(item);
+      anchor = item;
+      o.picked?.(item);
+    }
+    o.refresh();
+  }
+
+  function finish(time: number): void {
+    stopHold();
+    drag = undefined;
+    owner = undefined;
+    frame.hidden = true;
+    o.released?.(time);
+  }
+
+  // --- dos dedos ---
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pinch: { width: number; x: number; y: number; px: number } | undefined;
+  /** Tras usar dos dedos, el que quede no dibuja nada hasta levantarlos todos. */
+  let spent = false;
+  const measure = () => {
+    const [a, b] = [...fingers.values()];
+    return { width: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  function startPinch(time: number): void {
+    // Lo que hubiera empezado el primer dedo se deshace.
+    if (drag?.kind === 'move' || drag?.kind === 'resize') {
+      for (const [item, p] of drag.from) model.set(item, p);
+      model.changed();
+    }
+    finish(time);
+    pinch = { ...measure(), px: view.px };
+    spent = true;
+  }
+  let pinchFrame = 0;
+  function movePinch(): void {
+    pinchFrame = 0;
+    if (!pinch) return;
+    const now = measure();
+    const { x, y, width, px } = pinch;
+    scroll.scrollLeft -= now.x - x;
+    scroll.scrollTop -= now.y - y;
+    Object.assign(pinch, { x: now.x, y: now.y });
+    // Muy juntos, un temblor sería un zoom enorme.
+    if (width > 24) timeline.zoomTo(px * (now.width / width), now.x);
+  }
+
+  lanes.oncontextmenu = (e) => e.preventDefault();
+  // Si no, el navegador toma un arrastre brusco por un lanzamiento y se come el toque siguiente, p. ej. en la barra.
+  lanes.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  lanes.onpointerdown = (e) => {
+    if (e.button !== 0 && e.button !== 2) return;
+    if (touching !== (e.pointerType !== 'mouse')) {
+      touching = !touching;
+      o.refresh();
+    }
+    if (e.pointerType === 'touch') {
+      if (fingers.size === 0) spent = false;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      lanes.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) return startPinch(e.timeStamp);
+      if (spent) return;
+    }
+    if (owner !== undefined) return;
+    lanes.setPointerCapture(e.pointerId);
+    owner = e.pointerId;
+    if (e.button === 2) {
+      drag = { kind: 'erase' };
+      return erase(e);
+    }
+    const { step, row } = at(e);
+    if (e.target instanceof Node && grip.contains(e.target) && anchor) {
+      const p = model.read(anchor);
+      drag = { kind: 'resize', item: anchor, from: places(), grab: step - p.start - p.length };
+      return;
+    }
+    const hit = e.ctrlKey ? undefined : itemAt(step, row);
+    if (!touching) {
+      if (hit && many) drag = { kind: 'wait', down: e, hit };
+      else begin(e, hit);
+      return;
+    }
+    drag = { kind: 'wait', down: e, hit };
+    if (hit) {
+      o.moving?.(hit, e);
+      stopHold = onLongPress(e, () => {
+        drag = { kind: 'erase' };
+        o.released?.(performance.now());
+        remove([hit]);
+      });
+    }
+  };
+  lanes.onpointermove = (e) => {
+    const finger = fingers.get(e.pointerId);
+    if (finger) Object.assign(finger, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      // Cada dedo avisa por su lado: una vez por fotograma, con los dos ya en su sitio.
+      if (finger) pinchFrame ||= requestAnimationFrame(movePinch);
+    } else if (owner === e.pointerId) {
+      follow(e);
+    } else if (owner === undefined && e.pointerType === 'mouse') {
+      const { step, row } = at(e);
+      const hit = itemAt(step, row);
+      lanes.style.cursor = hit ? (atEdge(hit, step) ? 'ew-resize' : 'move') : '';
+      o.hover?.(step, row);
+    }
+  };
+  lanes.onpointerup = (e) => {
+    if (owner !== e.pointerId || drag?.kind !== 'wait') return;
+    const { down, hit } = drag;
+    if (hit) toggle(hit);
+    else begin(down, undefined);
+  };
+  lanes.onlostpointercapture = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = undefined;
+    if (owner === e.pointerId) finish(e.timeStamp);
+  };
+
+  function onkeydown(e: KeyboardEvent): void {
+    const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      remove(selection);
+    } else if (down && (e.shiftKey || (e.ctrlKey && o.jump)) && selection.size > 0) {
+      shift(places(), 0, e.ctrlKey ? down * o.jump! : down);
+    } else if (e.ctrlKey && e.code === 'KeyA') {
+      choose(model.items());
+      o.refresh();
+    } else if (e.ctrlKey && (e.code === 'KeyC' || e.code === 'KeyX')) {
+      if (selection.size > 0) o.clipboard.items = [...selection].map((item) => model.clone(item));
+      if (e.code === 'KeyX') remove(selection);
+    } else if (e.ctrlKey && e.code === 'KeyV') {
+      paste();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function draw(): void {
+    const items = model.items();
+    for (const item of selection) if (!items.includes(item)) selection.delete(item);
+    if (!anchor || !selection.has(anchor)) anchor = [...selection].at(-1);
+    layer.replaceChildren(...items.map((item) => {
+      const el = model.draw(item);
+      const { start, length, row } = model.read(item);
+      for (const [name, value] of Object.entries({ start, length, track: row })) el.style.setProperty(`--${name}`, String(value));
+      el.classList.toggle('chosen', selection.has(item));
+      return el;
+    }));
+    const active = touching && anchor !== undefined;
+    grip.hidden = !active;
+    if (bar.hidden === active) bar.hidden = !active;
+    if (!active) return;
+    const { start, length, row } = model.read(anchor!);
+    grip.style.cssText = `--start:${start};--length:${length};--track:${row}`;
+    for (const p of presets) p.b.setAttribute('aria-pressed', String([...selection].every((item) => model.read(item).length === p.length)));
+  }
+
+  return { ...timeline, selection, bar, tools, draw, onkeydown };
+}

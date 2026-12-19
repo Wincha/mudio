@@ -202,4 +202,13 @@ export const messages: Messages = {
   'compression.zstd': 'Zstandard: opens faster',
   'compression.store': 'Uncompressed',
   'compression.tip': 'For the projects and environments you save. Each file says which one it was saved with, so all of them can always be opened. They are ZIP files; some ZIP programs cannot read Zstandard.',
+
+  'zoom.in': 'Zoom in',
+  'zoom.out': 'Zoom out',
+  'select.many': 'Select several',
+  'length.steps': 'Length in steps',
+  'length.bars': 'Length in bars',
+  'length.shorter': 'Shorten',
+  'length.longer': 'Lengthen',
+  duplicate: 'Duplicate',
 };

@@ -1,13 +1,13 @@
 const HOLD = 500;
 // Un dedo nunca está quieto del todo.
-const SLACK = 10;
+export const SLACK = 10;
 
 /**
  * Con el dedo o el lápiz no hay botón derecho: hace `run` si se mantienen quietos desde ese
- * `pointerdown`. No se usa `contextmenu` porque Safari no lo lanza en las tablets.
+ * `pointerdown`. Devuelve cómo cancelarlo. No se usa `contextmenu` porque Safari no lo lanza en las tablets.
  */
-export function onLongPress(down: PointerEvent, run: () => void): void {
-  if (down.pointerType === 'mouse') return;
+export function onLongPress(down: PointerEvent, run: () => void): () => void {
+  if (down.pointerType === 'mouse') return () => {};
   const over = new AbortController();
   const timer = setTimeout(() => {
     over.abort();
@@ -22,4 +22,5 @@ export function onLongPress(down: PointerEvent, run: () => void): void {
   on('pointermove', (e) => { if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > SLACK) cancel(); });
   on('pointerup', cancel);
   on('pointercancel', cancel);
+  return cancel;
 }

@@ -107,6 +107,8 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     paint = e.button === 0 && !isOn(b);
     set(b, paint);
   };
+  // Con el dedo, el siguiente toque entra en el paso antes de pulsarlo: no puede seguir el trazo anterior.
+  for (const type of ['pointerup', 'pointercancel']) steps.addEventListener(type, () => { paint = undefined; });
   steps.onpointerover = (e) => {
     if (e.buttons === 0) paint = undefined;
     const b = target(e);

@@ -205,6 +205,15 @@ export const es = {
   'compression.zstd': 'Zstandard: abre más rápido',
   'compression.store': 'Sin comprimir',
   'compression.tip': 'Para los proyectos y entornos que guardes. Cada archivo dice con cuál se guardó, así que siempre se pueden abrir todos. Son archivos ZIP; algunos programas de ZIP no leen Zstandard.',
+
+  'zoom.in': 'Ampliar',
+  'zoom.out': 'Reducir',
+  'select.many': 'Elegir varias',
+  'length.steps': 'Duración en pasos',
+  'length.bars': 'Duración en compases',
+  'length.shorter': 'Acortar',
+  'length.longer': 'Alargar',
+  duplicate: 'Duplicar',
 };
 
 export type Key = keyof typeof es;

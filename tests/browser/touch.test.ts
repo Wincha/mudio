@@ -25,6 +25,15 @@ async function cell(lanes: Locator, x: number, y: number) {
   return [box.x + x, box.y + y] as const;
 }
 
+test('en el rack entran todos los toques seguidos', async ({ page }) => {
+  const steps = page.locator('.channel').first().locator('.step');
+  for (const i of [0, 4, 8, 12]) await steps.nth(i).tap();
+  const on = () => steps.evaluateAll((all) => all.flatMap((b, i) => (b.getAttribute('aria-pressed') === 'true' ? [i] : [])));
+  expect(await on()).toEqual([0, 4, 8, 12]);
+  for (const i of [4, 8]) await steps.nth(i).tap();
+  expect(await on()).toEqual([0, 12]);
+});
+
 test('en el piano roll, mantener el dedo sobre una nota la borra; un toque o arrastrarla, no', async ({ page }) => {
   await page.locator('#open-roll').click();
   const lanes = page.locator('.roll .lanes');
@@ -55,3 +64,100 @@ test('en el playlist, mantener el dedo sobre un clip lo borra', async ({ page })
   await finger(page, x, y, 800);
   await expect(clips).toHaveCount(0);
 });
+
+/** Dos dedos que pasan de unas posiciones a otras. */
+async function pinch(page: Page, from: [number, number][], to: [number, number][]) {
+  const cdp = await page.context().newCDPSession(page);
+  const points = (k: number) => from.map(([x, y], i) => ({ x: x + (to[i][0] - x) * k, y: y + (to[i][1] - y) * k, id: i }));
+  // El primer dedo llega siempre un poco antes.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0).slice(0, 1) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0) });
+  for (const k of [0.25, 0.5, 0.75, 1]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(k) });
+    await page.waitForTimeout(20);
+  }
+  await page.waitForTimeout(50);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+for (const { name, button, root, item, px } of [
+  { name: 'piano roll', button: '#open-roll', root: '.roll', item: '.note', px: 16 },
+  { name: 'playlist', button: '#open-playlist', root: '.playlist', item: '.clip', px: 4 },
+]) {
+  test.describe(name, () => {
+    const items = (page: Page) => page.locator(`${root} ${item}`);
+    const data = (page: Page, key: string) => items(page).evaluateAll((all, k) => all.map((e) => Number((e as HTMLElement).dataset[k])), key);
+    const bar = (page: Page) => page.locator(`${root} .item-bar`);
+    const zoom = (page: Page) => page.locator(`${root} .timeline`).evaluate((e) => Number(e.style.getPropertyValue('--px')));
+
+    test.beforeEach(async ({ page }) => { await page.locator(button).click(); });
+
+    test('el tirador y la barra cambian la duración', async ({ page }) => {
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 250, 110);
+      const grip = page.locator(`${root} .grip`);
+      await expect(grip).toBeHidden();
+      await finger(page, x, y, 30);
+      await expect(items(page)).toHaveCount(1);
+      await expect(bar(page)).toBeVisible();
+      const [length] = await data(page, 'length');
+      const box = (await grip.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(36);
+      await finger(page, box.x + box.width / 2, box.y + box.height / 2, 30, [[15, 0], [8 * px, 0]]);
+      await expect.poll(() => data(page, 'length')).toEqual([length + 8]);
+      await bar(page).getByRole('button', { name: 'Acortar' }).tap();
+      await expect.poll(async () => (await data(page, 'length'))[0]).toBeLessThan(length + 8);
+      await bar(page).getByRole('button', { name: 'Alargar' }).tap();
+      await expect.poll(() => data(page, 'length')).toEqual([length + 8]);
+      await bar(page).getByRole('button', { name: '2', exact: true }).tap();
+      await expect.poll(() => data(page, 'length')).toEqual([root === '.roll' ? 2 : 32]);
+      await bar(page).getByRole('button', { name: 'Duplicar' }).tap();
+      await expect(items(page)).toHaveCount(2);
+      const starts = await data(page, 'start');
+      expect(starts[1] - starts[0]).toBe(root === '.roll' ? 2 : 32);
+      await bar(page).getByRole('button', { name: 'Eliminar' }).tap();
+      await expect(items(page)).toHaveCount(1);
+      await expect(bar(page)).toBeHidden();
+    });
+
+    test('con dos dedos se amplía y se desplaza, sin crear ni mover nada', async ({ page }) => {
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 300, 60);
+      await pinch(page, [[x - 40, y], [x + 40, y]], [[x - 80, y], [x + 80, y]]);
+      expect(await zoom(page)).toBeCloseTo(px * 2, 0);
+      const scroll = () => page.locator(`${root} .timeline`).evaluate((e) => [e.scrollLeft, e.scrollTop]);
+      const [left, top] = await scroll();
+      await pinch(page, [[x - 40, y + 60], [x + 40, y + 60]], [[x - 100, y], [x - 20, y]]);
+      const [right, down] = await scroll();
+      expect(Math.abs(right - left - 60)).toBeLessThan(3);
+      expect(Math.abs(down - top - 60)).toBeLessThan(3);
+      await expect(items(page)).toHaveCount(0);
+      // Con un dedo se sigue dibujando.
+      await finger(page, x, y, 30);
+      await expect(items(page)).toHaveCount(1);
+    });
+
+    test('los botones de zoom y el de elegir varias sirven también con el ratón', async ({ page }) => {
+      await page.locator(root).getByRole('button', { name: 'Ampliar' }).click();
+      expect(await zoom(page)).toBe(px * 2);
+      await page.locator(root).getByRole('button', { name: 'Reducir' }).click();
+      expect(await zoom(page)).toBe(px);
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 200, 60);
+      for (const i of [0, 1, 2]) await page.mouse.click(x + i * 100, y);
+      await expect(items(page)).toHaveCount(3);
+      await expect(page.locator(`${root} .grip`)).toBeHidden();
+      await page.locator(root).getByRole('button', { name: 'Elegir varias' }).click();
+      const chosen = page.locator(`${root} ${item}.chosen`);
+      const before = await chosen.count();
+      await page.mouse.click(x + 5, y);
+      await page.mouse.click(x + 205, y);
+      await expect(chosen).toHaveCount(before + 2);
+      await page.mouse.click(x + 205, y);
+      await expect(chosen).toHaveCount(before + 1);
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Control+c');
+      await page.keyboard.press('Control+v');
+      await expect(items(page)).toHaveCount(6);
+      await page.keyboard.press('Delete');
+      await expect(items(page)).toHaveCount(3);
+    });
+  });
+}

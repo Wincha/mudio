@@ -147,3 +147,15 @@ test('el panel de ayuda dice qué es cada botón', async ({ page }) => {
   await page.locator('#workspace').hover({ position: { x: 900, y: 500 } });
   await expect(page.locator('#hint')).toBeEmpty();
 });
+
+test('cada clip dibuja el sonido que más notas tiene en su patrón', async ({ page }) => {
+  for (const i of [1, 9]) await step(page, 0, i).click();
+  for (const i of [5, 7, 13]) await step(page, 2, i).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  const drawn = () => playlist(page).locator('.clip path').evaluateAll((all) =>
+    all.map((e) => [...e.getAttribute('d')!.matchAll(/M([\d.]+) /g)].map((m) => Number(m[1])).sort((a, b) => a - b)));
+  expect(await drawn()).toEqual([[4, 6, 12]]);
+  for (const i of [3, 11]) await step(page, 0, i).dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await expect.poll(drawn).toEqual([[0, 2, 8, 10]]);
+});

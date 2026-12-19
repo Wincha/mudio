@@ -202,4 +202,13 @@ export const messages: Messages = {
   'compression.zstd': 'Zstandard: 더 빨리 열림',
   'compression.store': '압축 안 함',
   'compression.tip': '저장하는 프로젝트와 환경에 사용됩니다. 각 파일에 사용한 방식이 기록되므로 언제든 모두 열 수 있습니다. ZIP 파일이며, 일부 ZIP 프로그램은 Zstandard를 읽지 못합니다.',
+
+  'zoom.in': '확대',
+  'zoom.out': '축소',
+  'select.many': '여러 개 선택',
+  'length.steps': '길이(스텝)',
+  'length.bars': '길이(마디)',
+  'length.shorter': '짧게',
+  'length.longer': '길게',
+  duplicate: '복제',
 };

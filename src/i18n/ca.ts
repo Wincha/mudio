@@ -202,4 +202,13 @@ export const messages: Messages = {
   'compression.zstd': 'Zstandard: obre més ràpid',
   'compression.store': 'Sense comprimir',
   'compression.tip': 'Per als projectes i entorns que desis. Cada fitxer diu amb quina es va desar, així que sempre es poden obrir tots. Són fitxers ZIP; alguns programes de ZIP no llegeixen Zstandard.',
+
+  'zoom.in': 'Amplia',
+  'zoom.out': 'Redueix',
+  'select.many': 'Tria’n diverses',
+  'length.steps': 'Durada en passos',
+  'length.bars': 'Durada en compassos',
+  'length.shorter': 'Escurça',
+  'length.longer': 'Allarga',
+  duplicate: 'Duplica',
 };

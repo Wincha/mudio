@@ -153,6 +153,9 @@ export class Song {
     this.update();
   }
 
+  /** Hay que llamarlo tras cambiar `clips` directamente. */
+  edited(): void { this.update(); }
+
   toggleTrack(track: number): void {
     if (!this.mutedTracks.delete(track)) this.mutedTracks.add(track);
     this.update();

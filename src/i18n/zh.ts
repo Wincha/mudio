@@ -202,4 +202,13 @@ export const messages: Messages = {
   'compression.zstd': 'Zstandard：打开更快',
   'compression.store': '不压缩',
   'compression.tip': '用于你保存的项目和环境。每个文件都会注明所用的压缩方式，因此始终都能打开。它们是 ZIP 文件；部分 ZIP 程序无法读取 Zstandard。',
+
+  'zoom.in': '放大',
+  'zoom.out': '缩小',
+  'select.many': '多选',
+  'length.steps': '时长（步）',
+  'length.bars': '时长（小节）',
+  'length.shorter': '缩短',
+  'length.longer': '延长',
+  duplicate: '复制一份',
 };

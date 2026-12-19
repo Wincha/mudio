@@ -23,6 +23,10 @@ export interface Timeline {
   /** Compases que se ven. */
   setBars(count: number): void;
   setPosition(step: number): void;
+  /** Al nivel de zoom siguiente o anterior. El punto `clientX`, si no el centro, no se mueve. */
+  zoom(by: 1 | -1, clientX?: number): void;
+  /** A esos píxeles por paso, sin salirse de los niveles que hay. */
+  zoomTo(px: number, clientX?: number): void;
   /** Paso y fila bajo el puntero. */
   at(e: MouseEvent): { step: number; row: number };
   /** Ajusta a la rejilla, redondeando como se diga. */
@@ -69,7 +73,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
   function layout(): void {
     scroll.style.setProperty('--px', String(view.px));
     scroll.style.setProperty('--width', `${bars * STEPS * view.px}px`);
-    const every = view.px === 1 ? 4 : 1;
+    const every = view.px < 2 ? 4 : 1;
     ruler.replaceChildren(...Array.from({ length: Math.ceil(bars / every) }, (_, i) => {
       const number = document.createElement('span');
       if ((i * every) % 4 === 0) number.className = 'strong';
@@ -80,18 +84,23 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
     setPosition(position);
   }
 
-  scroll.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    const x = e.clientX - lanes.getBoundingClientRect().left;
-    const zoom = zooms.indexOf(view.px) - Math.sign(e.deltaY);
-    const next = zooms[Math.max(0, Math.min(zooms.length - 1, zoom))];
+  function zoomTo(px: number, clientX?: number): void {
+    const next = Math.max(zooms[0], Math.min(zooms.at(-1)!, px));
+    if (next === view.px) return;
+    const box = scroll.getBoundingClientRect();
+    const x = (clientX ?? (box.left + heads.offsetWidth + box.right) / 2) - lanes.getBoundingClientRect().left;
     const grow = next / view.px;
     view.px = next;
     layout();
     onZoom?.();
-    // El punto bajo el ratón no se mueve.
     scroll.scrollLeft += x * (grow - 1);
+  }
+  const zoom = (by: 1 | -1, clientX?: number) =>
+    zoomTo((by > 0 ? zooms.find((z) => z > view.px) : zooms.findLast((z) => z < view.px)) ?? view.px, clientX);
+  scroll.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (e.deltaY !== 0) zoom(e.deltaY < 0 ? 1 : -1, e.clientX);
   }, { passive: false });
   const { left, top } = view;
   scroll.addEventListener('scroll', () => Object.assign(view, { left: scroll.scrollLeft, top: scroll.scrollTop }));
@@ -99,7 +108,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
   requestAnimationFrame(() => scroll.scrollTo(left, top));
 
   return {
-    scroll, ruler, heads, lanes, playhead, snap, setPosition,
+    scroll, ruler, heads, lanes, playhead, snap, setPosition, zoom, zoomTo,
     setBars(count) {
       if (count === bars) return;
       bars = count;
