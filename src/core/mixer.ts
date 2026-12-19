@@ -27,6 +27,8 @@ export type ToMixer =
   /** Deja una ranura así. Con `kind` 0, vacía; si ya está ese efecto, sigue sonando. */
   | { type: 'effect'; track: number; slot: number; kind: number; wet: number; params: number[] }
   | { type: 'swap'; track: number; a: number; b: number }
+  /** Contesta 'pong' cuando ha recibido todo lo anterior. */
+  | { type: 'ping' }
   /** Mandar también el nivel de cada pista, y no solo el general. */
   | { type: 'watch'; on: boolean };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
@@ -45,11 +47,23 @@ export class Mixer {
   /** Pista en solo y, para cuando se quite, cuáles estaban calladas. */
   private alone?: { track: number; muted: boolean[] };
   private tempo = 130;
+  private readonly pings: (() => void)[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly levels = new Set<(levels: Levels) => void>();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels>) => { for (const listener of this.levels) listener(data); };
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong'>) => {
+      if (data === 'pong') this.pings.shift()?.();
+      else for (const listener of this.levels) listener(data);
+    };
+  }
+
+  /** Espera a que el hilo de audio tenga todos los ajustes. */
+  flush(): Promise<void> {
+    return new Promise((resolve) => {
+      this.pings.push(resolve);
+      this.post({ type: 'ping' });
+    });
   }
 
   onChange(listener: () => void): () => void {

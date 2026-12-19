@@ -1,0 +1,134 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+
+test('lo exportado es lo que suena: canción, finales y bucle', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s; un compás, 76800 muestras.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(clap, { volume: 1, mixerTrack: 2 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    state.patterns[0].notes = { [kick.id]: [note(0), note(15)] };
+    state.patterns.push({ id: 2, name: 'B', notes: { [clap.id]: [note(0)] } });
+    state.clips = [{ pattern: 1, track: 0, start: 0 }, { pattern: 2, track: 1, start: 16 }];
+    // Medio segundo: la nota del último paso se sale 0,4 s.
+    const sample = async (id: string) => synthSample(() => (id === 'kit:Kick' ? 0.25 : 0.5), 0.5);
+    const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)].toFixed(4));
+    const render = async (options: object) => {
+      const { channels: [l], sampleRate } = await renderProject(state, sample, { ending: 'tail', sampleRate: 48000, ...options });
+      return { l, seconds: l.length / sampleRate };
+    };
+    const seen: number[] = [];
+    const song = await render({ progress: (x: number) => seen.push(x) });
+    const pattern = await render({ pattern: 1 });
+    const cut = await render({ pattern: 1, ending: 'cut' });
+    const loop = await render({ pattern: 1, ending: 'loop' });
+    state.mixer = [{ track: 1, name: '', volume: 1, pan: 0, muted: false, effects: [{ slot: 0, id: 'reverb', on: true, mix: 0.5, params: { size: 0.5, seconds: 2, predelay: 0, lowCut: 20, highCut: 20000 } }] }];
+    const reverb = await render({ pattern: 1 });
+    clap.muted = true;
+    const muted = await render({});
+    return {
+      song: [song.seconds, at(song.l, 0), at(song.l, 0.2), at(song.l, 1), at(song.l, 1.55), at(song.l, 1.7), at(song.l, 2.2)],
+      pattern: [pattern.seconds, at(pattern.l, 1.9)],
+      cut: [cut.seconds, at(cut.l, 1.59)],
+      // Al empezar suena además lo que quedaba de la vuelta anterior.
+      loop: [loop.seconds, at(loop.l, 0.2), at(loop.l, 0.45), at(loop.l, 1), at(loop.l, 1.59)],
+      reverb: reverb.seconds,
+      muted: at(muted.l, 1.95),
+      progress: seen.length > 5 && seen.every((x, i) => x <= 1 && (i === 0 || x >= seen[i - 1])),
+    };
+  });
+  expect(r.song).toEqual([3.2, 0.25, 0.25, 0, 0.25, 0.75, 0]);
+  expect(r.pattern).toEqual([2, 0.25]);
+  expect(r.cut).toEqual([1.6, 0.25]);
+  expect(r.loop).toEqual([1.6, 0.5, 0.25, 0, 0.25]);
+  expect(r.reverb).toBeGreaterThan(3.5);
+  expect(r.reverb).toBeLessThan(8);
+  expect(Math.abs(r.muted)).toBeLessThan(0.45);
+  expect(r.progress).toBe(true);
+});
+
+test('cancelar a medias acaba enseguida', async ({ page }) => {
+  await page.goto('/bench.html');
+  const name = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.patterns[0].notes = { 1: [[0, 0, 60, 0, 0.78, 0]] };
+    state.clips = [{ pattern: 1, track: 0, start: 0 }, { pattern: 1, track: 0, start: 16000 }];
+    const stop = new AbortController();
+    try {
+      await renderProject(state, async () => synthSample(() => 0.5, 1), {
+        ending: 'cut', sampleRate: 48000, signal: stop.signal, progress: () => stop.abort(),
+      });
+      return 'acabó';
+    } catch (e) {
+      return (e as Error).name;
+    }
+  });
+  expect(name).toBe('AbortError');
+});
+
+const win = (page: Page) => page.getByRole('dialog', { name: 'Exportar audio' });
+async function openExport(page: Page) {
+  await page.getByRole('button', { name: 'Archivo' }).click();
+  await page.getByRole('menu').getByText('Exportar audio…').click();
+  await expect(win(page)).toBeVisible();
+}
+
+test('se exporta desde el menú Archivo, y el archivo se puede abrir', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await openExport(page);
+  // Sin playlist, se ofrece el patrón.
+  await expect(win(page).locator('.export-info')).toContainText('Patrón 1 · 0:02');
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('WAV de 16 bits').click();
+  const download = page.waitForEvent('download');
+  await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.wav');
+  await expect(win(page).getByRole('status')).toHaveText('Exportado: Sin título - Patrón 1.wav');
+  const bytes = [...await readFile(await file.path())];
+  const [seconds, channels, peak] = await page.evaluate(async (bytes) => {
+    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer);
+    return [audio.duration, audio.numberOfChannels, Math.max(...audio.getChannelData(0))];
+  }, bytes);
+  expect(seconds).toBeCloseTo((16 * 15) / 130, 2);
+  expect(channels).toBe(2);
+  expect(peak).toBeGreaterThan(0.3);
+
+  await win(page).getByRole('button', { name: 'Qué' }).click();
+  await page.getByRole('menu').getByText('Canción').click();
+  await expect(win(page).locator('.export-info')).toContainText('El playlist está vacío');
+  await expect(win(page).getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
+});
+
+test('con selector de archivos escribe donde se elige; si se cancela, no deja un archivo vacío', async ({ page }) => {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, {
+      log,
+      showSaveFilePicker: async ({ suggestedName: name }: { suggestedName: string }) => ({
+        name, getFile: async () => new File([], name), remove: async () => { log.push('quitado'); },
+        createWritable: async () => ({ write: async (b: Blob) => { log.push(b.size > 1000 ? 'escrito' : 'vacío'); }, close: async () => {} }),
+      }),
+    });
+  });
+  const log = () => page.evaluate(() => (window as unknown as { log: string[] }).log);
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await openExport(page);
+  const go = win(page).getByRole('button', { name: 'Exportar', exact: true });
+  await go.click();
+  await expect(win(page).getByRole('status')).toContainText('Exportado');
+  expect(await log()).toEqual(['escrito']);
+  await go.click();
+  await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>('.export .key')].find((b) => b.textContent === 'Cancelar')!.click());
+  await expect(go).toBeVisible();
+  await expect.poll(log).toEqual(['escrito', 'quitado']);
+  await expect(win(page).getByRole('status')).toBeEmpty();
+});

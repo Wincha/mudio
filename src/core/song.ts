@@ -34,6 +34,9 @@ export interface SongContent {
   current: Pattern;
 }
 
+/** Vuelta que nunca llega a repetirse, en pasos. */
+const ENDLESS = 1e9;
+
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
 /**
@@ -49,6 +52,8 @@ export class Song {
   start = 0;
   /** Pasos que dura una vuelta de lo que suena, sea el patrón o la canción. */
   length = STEPS;
+  /** Si vuelve a empezar al acabar. Para exportar, no. Hay que llamar a `rewind` tras cambiarlo. */
+  loops = true;
   onChange: () => void = () => {};
   /** Paso por el que va el transporte, contado desde que se pulsó play; `null` si está parado. */
   position: () => number | null = () => null;
@@ -222,7 +227,7 @@ export class Song {
           }
         }
       }
-      channel.setSequence({ events: pack(events), length: this.length, offset });
+      channel.setSequence({ events: pack(events), length: this.loops ? this.length : ENDLESS, offset });
     }
   }
 }

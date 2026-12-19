@@ -27,6 +27,7 @@ export interface ProjectHost {
   opened(): void;
   /** Enseña los samples que faltan. */
   showMissing(): void;
+  exportAudio(): void;
   isTyping(e: KeyboardEvent): boolean;
   hint(text: string): void;
 }
@@ -243,6 +244,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       { label: t('file.save'), shortcut: 'Ctrl+S', run: () => save() },
       { label: t('file.saveAs'), shortcut: shortcut('Ctrl+Shift+S'), run: () => save(true) },
     ],
+    [{ label: t('export.menu'), run: host.exportAudio }],
     [{ label: t('missing.menu'), disabled: missingOf(history.state).length === 0, run: host.showMissing }],
   ]]);
 
@@ -283,6 +285,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   return {
     touch,
+    /** Nombre del archivo, sin extensión. Vacío si no tiene. */
+    get name() { return name; },
     /** Vuelve a escribir el título de la página. */
     refresh: show,
     /** Pone en los canales los samples que hayan aparecido. No es un cambio del proyecto. */

@@ -1,7 +1,7 @@
 import { Channel } from '../core/channel.ts';
 import { loadEnvironment } from '../core/environment.ts';
 import { Mixer } from '../core/mixer.ts';
-import { packNote, PROJECT_VERSION, unpackNote, type ProjectState } from '../core/project-state.ts';
+import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
@@ -13,6 +13,7 @@ import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openConfirm, openRename } from './forms.ts';
+import { createExport } from './export.ts';
 import { createMissing } from './missing.ts';
 import { patternName } from './names.ts';
 import { createSettings } from './settings.ts';
@@ -207,23 +208,14 @@ export async function startApp(): Promise<void> {
     if (fresh && transport.playing) await togglePlay();
     for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
     channels.forEach((channel, i) => {
-      const { id, params, sample: _, ...settings } = state.channels[i];
+      const { id } = state.channels[i];
       if (!known.has(id)) add(channel, i, id);
-      channel.restore({ ...settings, params: { ...params, end: params.end ?? Infinity } });
+      channel.restore(settingsOf(state.channels[i]));
     });
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
     mixer.restore(state.mixer);
-    const patterns = state.patterns.map(({ id, name, color, notes }): Pattern => ({
-      id, name, color,
-      notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
-    }));
-    const find = (id: number) => patterns.find((p) => p.id === id);
-    song.restore({
-      patterns, mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
-      clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
-      current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
-    });
+    restoreSong(song, state, channels, pattern);
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
     mixer.bpm = state.bpm;
     bpm.value = String(state.bpm);
@@ -236,7 +228,7 @@ export async function startApp(): Promise<void> {
   }
   const project = createProject({
     capture, apply, pattern: () => song.current.id, isTyping, hint,
-    opened: () => void missing.check(), showMissing: () => missing.open(),
+    opened: () => void missing.check(), showMissing: () => missing.open(), exportAudio: () => exporter.open(),
   }, library, env);
   mixer.onChange(project.touch);
   const settings = createSettings(env, hint);
@@ -251,6 +243,12 @@ export async function startApp(): Promise<void> {
     found: project.relink,
     addFolder: settings.addFolder,
     hint,
+  });
+  const exporter = createExport({
+    capture, sampleRate: ctx.sampleRate, sample: (id) => library.get(id),
+    pattern: () => ({ id: song.current.id, name: patternName(song.current) }),
+    name: () => project.name || t('file.untitled'),
+    missing: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source))).length,
   });
   /** Señala los canales que no suenan porque les falta el sample. */
   function markMissing(): void {
@@ -526,6 +524,7 @@ export async function startApp(): Promise<void> {
     findWindow('playlist')?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
+    exporter.refresh();
     project.touch();
   };
 
@@ -552,6 +551,7 @@ export async function startApp(): Promise<void> {
   bpm.oninput = () => {
     if (!bpmValid()) return;
     transport.bpm = mixer.bpm = bpm.valueAsNumber;
+    exporter.refresh();
     project.touch();
   };
   bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };

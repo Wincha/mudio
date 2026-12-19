@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Song, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
-import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
+import { eventsIn, STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
 function player(): Player & { sequence: Sequence; on(...steps: number[]): void } {
   return {
@@ -135,4 +135,15 @@ test('un clip recortado corta la nota que lo cruza, y cada nota lleva sus valore
   const copy = s.clonePattern(s.current);
   copy.notes.get(kick)![0].note = 40;
   expect(kick.notes[0].note).toBe(64);
+});
+
+test('sin repetir, lo que suena es una sola vuelta', () => {
+  const { s, kick } = song();
+  kick.on(0, 4);
+  s.loops = false;
+  s.rewind();
+  const seen: number[] = [];
+  eventsIn(kick.sequence, 0, 5000, (step) => seen.push(step));
+  expect(seen).toEqual([0, 4]);
+  expect(s.length).toBe(16);
 });

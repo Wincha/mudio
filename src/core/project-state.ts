@@ -1,6 +1,7 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
 import { readEffects } from './effects.ts';
+import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { MAX_VOLUME, TRACKS, type TrackState } from './mixer.ts';
@@ -62,6 +63,25 @@ export interface ProjectState {
 export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
 export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNote): PatternNote =>
   ({ start, length, note, fine, velocity, pan });
+
+/** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
+export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
+  const patterns = state.patterns.map(({ id, name, color, notes }): Pattern => ({
+    id, name, color,
+    notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
+  }));
+  const find = (id: number) => patterns.find((p) => p.id === id);
+  song.restore({
+    patterns, mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
+    clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
+    current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
+  });
+}
+
+/** Los ajustes de un canal guardado, como los quiere `Channel.restore`. */
+export function settingsOf({ id: _, sample: __, params, ...settings }: ChannelState): ChannelSettings {
+  return { ...settings, params: { ...params, end: params.end ?? Infinity } };
+}
 
 /** Los cuatro canales de fábrica y un patrón vacío. */
 export function defaultProject(): ProjectState {

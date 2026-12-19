@@ -1,0 +1,156 @@
+import { ENDINGS, lapSeconds, renderProject, type Ending } from '../core/export.ts';
+import type { ProjectState } from '../core/project-state.ts';
+import type { SampleData } from '../core/types.ts';
+import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
+import { canSave, download, pickDestination, writeFile, type FileKind } from './files.ts';
+import { createSelect } from './select.ts';
+import { button } from './settings.ts';
+import { findWindow, openWindow } from './window.ts';
+
+export interface ExportHost {
+  capture(): ProjectState;
+  /** Patrón elegido, y su nombre. */
+  pattern(): { id: number; name: string };
+  /** Nombre que se propone para el archivo. */
+  name(): string;
+  sample(id: string): Promise<SampleData>;
+  /** Samples del proyecto que faltan. */
+  missing(): number;
+  sampleRate: number;
+}
+
+const KIND: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
+type Source = 'song' | 'pattern';
+
+function div(className: string, ...children: (Node | string)[]): HTMLElement {
+  const el = document.createElement('div');
+  el.className = className;
+  el.append(...children);
+  return el;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
+
+/** Ventana para exportar la canción o un patrón a un archivo de audio. */
+export function createExport(host: ExportHost) {
+  // Se recuerda hasta que se recarga la página.
+  let source: Source = 'song';
+  let ending: Ending = 'tail';
+  let format: WavFormat = '24';
+  let running: AbortController | undefined;
+  let refresh = () => {};
+
+  function open(): void {
+    const opened = findWindow('export');
+    if (opened) {
+      opened.raise();
+      return refresh();
+    }
+    // Sin nada en el playlist, lo que hay es el patrón.
+    source = host.capture().clips.length > 0 ? 'song' : 'pattern';
+    openWindow({
+      id: 'export', title: () => t('export'),
+      tabs: [{
+        id: 'export', label: () => t('export'), icon: '', createGui,
+        // Cerrar la ventana no es dejarlo a medias sin avisar: se cancela.
+        destroyGui() {
+          refresh = () => {};
+          running?.abort();
+        },
+      }],
+    });
+  }
+
+  function createGui(): HTMLElement {
+    const row = (label: Key, control: HTMLElement) => div('export-row', tag(document.createElement('span'), 'text', label), control);
+    const what = createSelect<Source>('export.what',
+      [{ value: 'song', label: 'song' }, { value: 'pattern', label: 'export.pattern' }],
+      () => source, (v) => { source = v; refresh(); });
+    const end = createSelect<Ending>('export.end', ENDINGS.map((value) => ({ value, label: `export.end.${value}` as const })),
+      () => ending, (v) => { ending = v; refresh(); });
+    const quality = createSelect<WavFormat>('export.format', WAV_FORMATS.map((value) => ({ value, label: `export.format.${value}` as const })),
+      () => format, (v) => { format = v; refresh(); });
+    const info = div('dim export-info');
+    const bar = document.createElement('progress');
+    bar.max = 1;
+    tag(bar, 'label', 'export.working');
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    const go = button('export.go', () => void run());
+    go.classList.add('primary');
+    const cancel = button('cancel', () => running?.abort());
+
+    let empty = false;
+    refresh = () => {
+      const state = host.capture();
+      const pattern = host.pattern();
+      empty = source === 'song' && state.clips.length === 0;
+      const seconds = lapSeconds(state, source === 'song' ? undefined : pattern.id);
+      const size = wavSize(seconds * host.sampleRate, 2, format) / 1e6;
+      info.textContent = empty ? t('export.empty') : [
+        ...(source === 'pattern' ? [pattern.name] : []), clock(seconds),
+        `${host.sampleRate / 1000} kHz`, `${size < 10 ? size.toFixed(1) : Math.round(size)} MB`,
+      ].join(' · ');
+      const busy = running !== undefined;
+      go.hidden = busy;
+      go.disabled = empty;
+      cancel.hidden = bar.hidden = !busy;
+      for (const { el } of [what, end, quality]) (el as HTMLButtonElement).disabled = busy;
+    };
+    const say = (text: string) => { status.textContent = text; };
+
+    async function run(): Promise<void> {
+      const state = host.capture();
+      const pattern = source === 'pattern' ? host.pattern() : undefined;
+      const name = [host.name(), ...(pattern ? [pattern.name] : [])].join(' - ').replace(/[\\/:*?"<>|]/g, '_');
+      const controller = running = new AbortController();
+      const { signal } = controller;
+      bar.removeAttribute('value');
+      say('');
+      refresh();
+      let to: FileSystemFileHandle | undefined;
+      let written = false;
+      try {
+        // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
+        if (canSave()) to = await pickDestination(KIND, name);
+        const audio = await renderProject(state, host.sample, {
+          pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, progress: (done) => { bar.value = done; },
+        });
+        bar.removeAttribute('value');
+        const file = await encodeWav(audio, format);
+        signal.throwIfAborted();
+        if (to) await writeFile(to, file);
+        else download(file, name + KIND.extension);
+        written = true;
+        say([t('export.done', { file: to?.name ?? name + KIND.extension }),
+          ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : [])].join(' '));
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          console.error(e);
+          say(t('export.failed'));
+        }
+      } finally {
+        if (to && !written) await discard(to);
+        if (running === controller) running = undefined;
+        refresh();
+      }
+    }
+
+    refresh();
+    return div('export',
+      row('export.what', what.el), row('export.end', end.el), row('export.format', quality.el),
+      info, div('line', go, bar, cancel), status);
+  }
+
+  return { open, refresh: () => refresh() };
+}
+
+/** El selector crea el archivo vacío al elegirlo. Si al final no se escribe, sobra; uno con contenido no se toca. */
+async function discard(file: FileSystemFileHandle & { remove?(): Promise<void> }): Promise<void> {
+  try {
+    if ((await file.getFile()).size === 0) await file.remove?.();
+  } catch (e) {
+    console.error(e);
+  }
+}

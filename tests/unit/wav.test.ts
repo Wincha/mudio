@@ -1,0 +1,56 @@
+import { expect, test } from 'vitest';
+import { encodeWav, WAV_FORMATS, wavSize } from '../../src/core/wav.ts';
+
+const audio = (...channels: number[][]) => ({ sampleRate: 48000, channels: channels.map((c) => Float32Array.from(c)) });
+const read = async (blob: Blob) => new DataView(await blob.arrayBuffer());
+const text = (v: DataView, at: number) => String.fromCharCode(...[0, 1, 2, 3].map((i) => v.getUint8(at + i)));
+/** Las piezas del archivo, por nombre. */
+function chunks(v: DataView) {
+  const found: Record<string, [at: number, size: number]> = {};
+  for (let at = 12; at < v.byteLength;) {
+    const size = v.getUint32(at + 4, true);
+    found[text(v, at)] = [at + 8, size];
+    at += 8 + size + (size % 2);
+  }
+  return found;
+}
+
+test.each(WAV_FORMATS)('WAV de %s: cabecera y tamaño correctos', async (format) => {
+  const a = audio([0, 0.5, -0.5], [1, -1, 0]);
+  const blob = await encodeWav(a, format);
+  const v = await read(blob);
+  expect(blob.type).toBe('audio/wav');
+  expect([text(v, 0), text(v, 8), v.getUint32(4, true)]).toEqual(['RIFF', 'WAVE', v.byteLength - 8]);
+  const { 'fmt ': [fmt], data: [, size] } = chunks(v);
+  const bits = format === 'float' ? 32 : Number(format);
+  expect([v.getUint16(fmt, true), v.getUint16(fmt + 2, true), v.getUint32(fmt + 4, true)]).toEqual([format === 'float' ? 3 : 1, 2, 48000]);
+  expect([v.getUint32(fmt + 8, true), v.getUint16(fmt + 12, true), v.getUint16(fmt + 14, true)]).toEqual([48000 * 2 * bits / 8, 2 * bits / 8, bits]);
+  expect(size).toBe(3 * 2 * bits / 8);
+  expect(v.byteLength).toBe(wavSize(3, 2, format));
+});
+
+test('24 bits y coma flotante guardan cada muestra en su sitio, sin dar la vuelta al pasarse', async () => {
+  const a = audio([0, 0.5, 2], [1, -1, -2]);
+  const v = await read(await encodeWav(a, '24'));
+  const [at] = chunks(v).data;
+  const int = (i: number) => (v.getUint8(at + i * 3) | v.getUint8(at + i * 3 + 1) << 8 | v.getInt8(at + i * 3 + 2) << 16);
+  expect([0, 1, 2, 3, 4, 5].map(int)).toEqual([0, 8388607, 4194304, -8388607, 8388607, -8388607]);
+  const f = await read(await encodeWav(a, 'float'));
+  const [from] = chunks(f).data;
+  expect([0, 1, 2, 3, 4, 5].map((i) => f.getFloat32(from + i * 4, true))).toEqual([0, 1, 0.5, -1, 2, -2]);
+});
+
+test('a 16 bits lleva ruido de una unidad, que deja oír lo que no llega a ella', async () => {
+  const quiet = 0.3 / 32767;
+  const v = await read(await encodeWav(audio(Array(200_000).fill(quiet)), '16'));
+  const [at, size] = chunks(v).data;
+  let sum = 0;
+  let top = 0;
+  for (let i = 0; i < size / 2; i++) {
+    const x = v.getInt16(at + i * 2, true);
+    sum += x;
+    top = Math.max(top, Math.abs(x));
+  }
+  expect(sum / (size / 2)).toBeCloseTo(0.3, 1);
+  expect(top).toBeLessThanOrEqual(2);
+});

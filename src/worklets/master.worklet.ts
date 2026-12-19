@@ -47,6 +47,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       dsp.set_effect_wet(track, slot, wet);
     } else if (data.type === 'swap') {
       dsp.swap_effects(data.track, data.a, data.b);
+    } else if (data.type === 'ping') {
+      this.port.postMessage('pong');
     } else {
       this.watched = data.on;
     }

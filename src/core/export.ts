@@ -1,0 +1,147 @@
+import { createMaster } from '../engines/worklet.ts';
+import { Channel } from './channel.ts';
+import { EFFECTS, toDsp, type Effect } from './effects.ts';
+import type { SamplerParams } from './instrument.ts';
+import { MASTER, Mixer } from './mixer.ts';
+import { STEPS, type PatternNote } from './notes.ts';
+import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
+import { defaultSampleFx } from './sample-fx.ts';
+import { renderSample } from './sample-renderer.ts';
+import { Song, type Player } from './song.ts';
+import { STRIDE, type Sequence } from './step-sequencer.ts';
+import type { SampleData } from './types.ts';
+
+export const ENDINGS = ['tail', 'cut', 'loop'] as const;
+/**
+ * Qué pasa con lo que aún suena al llegar al final: dejarlo acabar, cortarlo, o que siga al
+ * principio, para que el archivo se pueda repetir sin que se note.
+ */
+export type Ending = (typeof ENDINGS)[number];
+
+export interface RenderOptions {
+  /** El patrón de ese identificador; sin él, la canción entera. */
+  pattern?: number;
+  ending: Ending;
+  sampleRate: number;
+  /** De 0 a 1. */
+  progress?(done: number): void;
+  signal?: AbortSignal;
+}
+
+/** Por debajo se da por silencio: -100 dB. */
+const SILENCE = 1e-5;
+/** Lo más que se espera a que acabe lo que suena, en segundos. */
+const LONGEST_TAIL = 120;
+
+/** Segundos que un efecto puede seguir sonando después de callarse lo que entra. */
+function tailOf(e: Effect, bpm: number): number {
+  if (!e.on) return 0;
+  const p = toDsp(e, bpm);
+  // Con la duración de la reverb se bajan 60 dB; aquí hacen falta 100.
+  if (EFFECTS[e.id].kind === EFFECTS.reverb.kind) return p[1] * 1.7 + p[2];
+  if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return p[0] * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
+  return 0;
+}
+
+/** Lo que va a tocar un canal, sin el canal. */
+class Part implements Player {
+  notes: PatternNote[] = [];
+  length = STEPS;
+  sequence!: Sequence;
+  onNotesChange = () => {};
+  showNotes(notes: PatternNote[]): void { this.notes = notes; }
+  setSequence(sequence: Sequence): void { this.sequence = sequence; }
+}
+
+/** Segundos que puede durar la nota más larga. */
+function longestVoice({ events }: Sequence, { root, tune }: SamplerParams, sample: SampleData): number {
+  let lowest = Infinity;
+  for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
+  return lowest === Infinity ? 0 : (sample.channels[0].length / sample.sampleRate) * 2 ** ((root - tune - lowest) / 12);
+}
+
+/** Segundos de una vuelta de ese patrón o de la canción. */
+export function lapSeconds(state: ProjectState, pattern?: number): number {
+  const { song } = arrange(state, pattern, true);
+  return song.length * stepSeconds(state);
+}
+
+const stepSeconds = ({ bpm }: ProjectState) => 15 / bpm;
+
+function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {
+  const song = new Song();
+  const parts = state.channels.map(() => new Part());
+  for (const part of parts) song.addChannel(part);
+  restoreSong(song, state, parts, pattern ?? state.patterns[0].id);
+  song.mode = pattern === undefined ? 'song' : 'pattern';
+  song.loops = loops;
+  song.rewind();
+  return { song, parts };
+}
+
+/**
+ * Calcula el audio del proyecto con el mismo motor con el que suena, tan deprisa como se pueda.
+ * Si se cancela, rechaza con `AbortError`.
+ */
+export async function renderProject(
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal }: RenderOptions,
+): Promise<SampleData> {
+  const { song, parts } = arrange(state, pattern, ending === 'loop');
+  const lap = song.length * stepSeconds(state);
+
+  // Los que no tocan nada no se montan. Los samples salen ya con sus efectos, para saber cuánto duran.
+  const playing = await Promise.all(state.channels.flatMap((c, i) => {
+    const { sequence } = parts[i];
+    if (c.muted || sequence.events.length === 0) return [];
+    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, sample: await renderSample(await sampleOf(c.sample), c.fx) });
+    return [load()];
+  }));
+  signal?.throwIfAborted();
+
+  const effects = state.mixer.map(({ track, effects }) => ({ track, seconds: effects.reduce((sum, e) => sum + tailOf(e, state.bpm), 0) }));
+  const tail = Math.min(LONGEST_TAIL, 0.1
+    + Math.max(0, ...playing.map(({ sequence, settings, sample }) => longestVoice(sequence, settings.params, sample)))
+    + Math.max(0, ...effects.filter((e) => e.track !== MASTER).map((e) => e.seconds))
+    + (effects.find((e) => e.track === MASTER)?.seconds ?? 0));
+  // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
+  const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
+  const frame = (seconds: number) => Math.round(seconds * sampleRate);
+  const [from, to] = [frame(before * lap), frame((before + 1) * lap)];
+  const total = ending === 'tail' ? to + frame(tail) : to;
+
+  const ctx = new OfflineAudioContext(2, total, sampleRate);
+  const master = await createMaster(ctx);
+  const mixer = new Mixer(master);
+  mixer.bpm = state.bpm;
+  mixer.restore(state.mixer);
+  if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
+  const channels = await Promise.all(playing.map(async ({ settings, sequence, sample }) => {
+    const channel = await Channel.create(ctx, settings.name, sample, master);
+    channel.restore(settings);
+    channel.setSequence(sequence);
+    channel.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
+    await channel.flush();
+    return channel;
+  }));
+  await mixer.flush();
+  signal?.throwIfAborted();
+
+  // Un contexto sin conexión no se puede parar: se deja sin canales, y lo que queda es silencio y acaba enseguida.
+  const stopped = new Promise<never>((_, reject) => {
+    signal?.addEventListener('abort', () => {
+      for (const c of channels) c.dispose();
+      reject(signal.reason);
+    });
+  });
+  const buffer = await Promise.race([ctx.startRendering(), stopped]);
+  const sides = [0, 1].map((c) => buffer.getChannelData(c));
+  let end = to;
+  if (ending === 'tail') {
+    for (const x of sides) {
+      let last = total - 1;
+      while (last >= end && Math.abs(x[last]) < SILENCE) last--;
+      end = Math.max(end, last + 1);
+    }
+  }
+  return { sampleRate, channels: sides.map((x) => x.subarray(from, end)) };
+}

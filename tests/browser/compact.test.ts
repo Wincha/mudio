@@ -10,7 +10,7 @@ const start = async (page: Page) => {
 const tab = (page: Page, name: string) => page.locator('#tabs').getByRole('button', { name });
 /** Lo que se sale de la pantalla por los lados, en píxeles. */
 const overflow = (page: Page) => page.evaluate(() =>
-  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .fx-row *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
+  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .fx-row *, .export *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
     .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
     .map((el) => el.getBoundingClientRect())
     .map((b) => Math.max(b.right - innerWidth, -b.left))));
