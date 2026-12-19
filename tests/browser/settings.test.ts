@@ -186,6 +186,8 @@ test('si el sample está en una carpeta del entorno, aparece sin preguntar', asy
   await page.getByRole('button', { name: 'Configuración' }).click();
   await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).click();
   await expect(settings(page).locator('.folder-list')).toContainText('Sonidos');
+  // El entorno se guarda aparte y sin avisar: recargar antes dejaría la carpeta sin apuntar.
+  await page.waitForTimeout(500);
   await open(page);
   await openProject(page, path);
   await expect(page.locator('.channel.missing')).toHaveCount(0);
