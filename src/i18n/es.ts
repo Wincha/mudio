@@ -1,7 +1,7 @@
 /**
  * Todos los textos de la interfaz. Este archivo es la referencia: los demás idiomas tienen que
  * tener las mismas claves y los mismos huecos, como `{n}`. Cada concepto tiene una sola clave.
- * No se traducen los nombres propios: Piano roll, Playlist y Graph editor.
+ * No se traducen estos nombres: Piano roll, Playlist y Graph editor.
  */
 export const es = {
   language: 'Idioma',

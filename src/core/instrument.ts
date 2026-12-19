@@ -11,7 +11,7 @@ export interface SamplerParams {
   end: number;
   /** Afinación en semitonos, con decimales. */
   tune: number;
-  /** Apagada, de fábrica: el sample suena entero aunque se suelte la tecla. */
+  /** Apagada de fábrica: el sample suena entero aunque se suelte la tecla. */
   envelopeOn: boolean;
   /** Cada paso apaga lo que sonara en el canal. El teclado en vivo no corta. */
   cutSelf: boolean;

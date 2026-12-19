@@ -37,7 +37,7 @@ function button(className: string, label?: Key): HTMLButtonElement {
 const isOn = (b: Element) => b.getAttribute('aria-pressed') === 'true';
 const setOn = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
 
-/** Fila de canal del rack. */
+/** Fila de un canal en el rack. */
 export function createChannelRow(channel: Channel, events: RowEvents): ChannelRow {
   const { hint } = events;
   const el = document.createElement('div');

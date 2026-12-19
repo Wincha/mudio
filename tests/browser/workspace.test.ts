@@ -120,3 +120,10 @@ test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se 
   await expect(page.locator('#hint')).toHaveText('Reproducir o parar (espacio)');
   expect(await hidden()).toBeLessThan(0);
 });
+
+test('la consola lleva la firma a la izquierda de la tuerca, y cabe entera', async ({ page }) => {
+  const author = (await page.getByText("by Dj'Wincha").boundingBox())!;
+  const gear = (await page.locator('#settings').boundingBox())!;
+  expect(author.x + author.width).toBeLessThanOrEqual(gear.x);
+  expect(gear.x + gear.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

@@ -16,7 +16,7 @@ function render(seconds: number, f: (t: number, noise: number) => number): Sampl
   };
 }
 
-/** Los cuatro canales de fábrica, sintetizados aquí. */
+/** Los cuatro canales con los que arranca el programa, sintetizados aquí. */
 export function createKit(): { name: string; sample: SampleData }[] {
   let last = 0;
   // Diferencia entre muestras de ruido: deja solo los agudos.

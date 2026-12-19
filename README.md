@@ -41,7 +41,7 @@ La licencia de mudio cubre el programa, no lo que creas con él. Puedes publicar
 Los sonidos incluidos (Kick, Clap, Hat y Snare) se pueden usar libremente en cualquier obra, también comercial, sin condiciones. Los que cargues tú conservan su propia licencia: comprueba que puedes usarlos.
 
 ## Licencia
-Copyright © 2026 Wincha y quienes contribuyan a mudio.
+Copyright © 2026 Dj'Wincha y quienes contribuyan a mudio.
 
 mudio es software libre, con licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). Puedes usarlo, modificarlo y distribuirlo, también con fines comerciales. Si lo distribuyes, o publicas una versión modificada, aunque sea como página web, tienes que ofrecer su código con esta misma licencia.
 
