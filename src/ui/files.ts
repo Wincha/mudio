@@ -1,0 +1,86 @@
+import type { SoundFolder } from '../core/environment.ts';
+
+/** Una clase de archivo que se guarda y se abre. */
+export interface FileKind {
+  /** Nombre que enseña el selector. */
+  name(): string;
+  extension: string;
+  type: string;
+}
+
+/** Los selectores de Chromium, que TypeScript no conoce. Son los que permiten guardar encima y recordar carpetas. */
+interface Pickers {
+  showSaveFilePicker?(options: object): Promise<FileSystemFileHandle>;
+  showOpenFilePicker?(options: object): Promise<FileSystemFileHandle[]>;
+  showDirectoryPicker?(options: object): Promise<FileSystemDirectoryHandle>;
+}
+const native = window as unknown as Pickers;
+
+const only = ({ name, type, extension }: FileKind) => ({
+  types: [{ description: name(), accept: { [type]: [extension] } }], excludeAcceptAllOption: true,
+});
+
+// Todo lo que abre un selector hay que llamarlo directamente desde un gesto: después, el navegador no deja.
+
+/** Si se puede guardar donde diga el usuario, y no solo descargar. */
+export const canSave = () => native.showSaveFilePicker !== undefined;
+
+/** Pregunta dónde guardar. Rechaza con `AbortError` si el usuario cancela. */
+export const pickDestination = (kind: FileKind, name: string): Promise<FileSystemFileHandle> =>
+  native.showSaveFilePicker!({ ...only(kind), suggestedName: `${name}${kind.extension}` });
+
+export async function writeFile(handle: FileSystemFileHandle, content: Blob): Promise<void> {
+  const file = await handle.createWritable();
+  await file.write(content);
+  await file.close();
+}
+
+export function download(content: Blob, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(content);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+function input(options: { accept?: string; webkitdirectory?: boolean }): Promise<File[]> {
+  return new Promise((resolve) => {
+    const el = Object.assign(document.createElement('input'), { type: 'file', ...options });
+    el.onchange = () => resolve([...el.files ?? []]);
+    el.oncancel = () => resolve([]);
+    el.click();
+  });
+}
+
+/** Un archivo con una de esas extensiones; nada si se cancela. */
+export const pickAny = async (accept: string): Promise<File | undefined> => (await input({ accept }))[0];
+
+/** Con `handle`, se podrá guardar encima. Nada si se cancela. */
+export async function pickFile(kind: FileKind): Promise<{ file: File; handle?: FileSystemFileHandle } | undefined> {
+  if (!canSave() || !native.showOpenFilePicker) {
+    const file = await pickAny(kind.extension);
+    return file && { file };
+  }
+  try {
+    const [handle] = await native.showOpenFilePicker(only(kind));
+    return { file: await handle.getFile(), handle };
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return undefined;
+    throw e;
+  }
+}
+
+/** Una carpeta, con permiso para leerla. Nada si se cancela. */
+export async function pickFolder(): Promise<SoundFolder | undefined> {
+  if (!native.showDirectoryPicker) {
+    const files = await input({ webkitdirectory: true });
+    return files.length > 0 ? { name: files[0].webkitRelativePath.split('/')[0], files } : undefined;
+  }
+  try {
+    const handle = await native.showDirectoryPicker({ id: 'sounds', mode: 'read' });
+    return { name: handle.name, handle };
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return undefined;
+    throw e;
+  }
+}

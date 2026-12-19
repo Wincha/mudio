@@ -10,6 +10,7 @@ import { createEngine } from './engines/index.ts';
 import { createMaster } from './engines/worklet.ts';
 import { startApp } from './ui/app.ts';
 import { showHint } from './ui/hint.ts';
+import { t, tag } from './i18n/index.ts';
 import { openWindow } from './ui/window.ts';
 
 const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Song, Transport, createKit, createMaster, openWindow };
@@ -22,15 +23,15 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const run = $<HTMLButtonElement>('run');
 const log = $('log');
 const app = startApp();
-app.catch((e: Error) => { showHint(`No se pudo arrancar el audio: ${e.message}`); });
+app.catch((e: Error) => { showHint(t('audio.failed', { error: e.message })); });
 
-const guard = (f: () => Promise<void>) => () => f().catch((e: Error) => { log.textContent = `Error: ${e.message}`; });
+const guard = (f: () => Promise<void>) => () => f().catch((e: Error) => { log.textContent = t('bench.error', { error: e.message }); });
 
 const copy = $<HTMLButtonElement>('copy');
 copy.onclick = guard(async () => {
   await navigator.clipboard.writeText(log.textContent ?? '');
-  copy.textContent = 'Copiado';
-  setTimeout(() => { copy.textContent = 'Copiar resultado'; }, 1500);
+  tag(copy, 'text', 'bench.copied');
+  setTimeout(() => { tag(copy, 'text', 'bench.copy'); }, 1500);
 });
 
 run.onclick = guard(async () => {
@@ -39,7 +40,7 @@ run.onclick = guard(async () => {
     await (await app).suspend();
     const results: Record<string, unknown> = { browser: navigator.userAgent };
     for (const id of ENGINE_IDS) {
-      log.textContent = `Midiendo ${id}…`;
+      log.textContent = t('bench.running', { name: id });
       results[id] = {
         latency: await bench.measureLatency(id),
         glitches: [await bench.measureGlitches(id, 32), await bench.measureGlitches(id, 256)],

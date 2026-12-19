@@ -42,7 +42,7 @@ test('cada patrón tiene sus pasos, y suena el elegido', () => {
   s.select(first);
   expect(heard(kick)).toEqual([[0, 4], 32]);
   expect(kick.notes.map((n) => n.start)).toEqual([0, 4]);
-  expect(s.patterns.map((p) => p.name)).toEqual(['Patrón 1', 'Patrón 2']);
+  expect(s.patterns.map((p) => p.id)).toEqual([1, 2]);
 });
 
 test('el modo canción junta los clips de cada patrón en su sitio', () => {

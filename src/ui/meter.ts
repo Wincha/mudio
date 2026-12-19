@@ -1,3 +1,4 @@
+import { t, tag } from '../i18n/index.ts';
 import { FLOOR, MeterChannel, toDb } from '../core/meter.ts';
 
 // Por encima de 0 dB queda sitio para ver cuánto se pasa.
@@ -20,7 +21,7 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
   const el = div('meter');
   const scale = div('meter-scale');
   scale.setAttribute('role', 'meter');
-  scale.setAttribute('aria-label', 'Nivel general');
+  tag(scale, 'label', 'meter');
   scale.setAttribute('aria-valuemin', String(FLOOR));
   scale.setAttribute('aria-valuemax', String(TOP));
   const sides = [0, 1].map(() => {
@@ -47,7 +48,7 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
   let frame = 0;
   function showMax(): void {
     max.textContent = format(highest);
-    max.setAttribute('aria-label', `Pico máximo: ${format(highest)} dB`);
+    tag(max, 'label', 'meter.max', { n: format(highest) });
     max.classList.toggle('over', highest > 0);
   }
   function draw(): void {
@@ -86,7 +87,7 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
     highest = FLOOR;
     showMax();
   };
-  el.onpointerenter = () => hint('Nivel general antes del limitador, en dB. Pasado el 0, el limitador lo baja. Clic en el número: olvidar el máximo');
+  el.onpointerenter = () => hint(t('meter.tip'));
   el.onpointerleave = () => hint('');
   showMax();
   draw();

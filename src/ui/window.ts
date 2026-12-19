@@ -1,3 +1,4 @@
+import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { GRIP, makeMovable } from './movable.ts';
 
 /**
@@ -7,7 +8,7 @@ import { GRIP, makeMovable } from './movable.ts';
  */
 export interface WindowTab {
   id: string;
-  label: string;
+  label(): string;
   /** SVG en línea. Nunca texto que venga de fuera. */
   icon: string;
   /** Se llama la primera vez que se muestra la pestaña. Su tamaño decide el de la ventana. */
@@ -19,7 +20,7 @@ export interface WindowTab {
 export interface WindowSpec {
   id: string;
   title(): string;
-  subtitle(): string;
+  subtitle?(): string;
   /** Controles comunes, a la derecha de las pestañas. */
   header?: HTMLElement;
   tabs: WindowTab[];
@@ -27,7 +28,7 @@ export interface WindowSpec {
 }
 
 export interface WindowHandle {
-  /** Vuelve a leer título y subtítulo. */
+  /** Vuelve a leer título, subtítulo y nombres de las pestañas. */
   refresh(): void;
   /** Si ha quedado fuera de la vista, la devuelve a su sitio inicial y contesta `true`. */
   rescue(): boolean;
@@ -38,17 +39,17 @@ export interface WindowHandle {
 const places = new Map<string, { left: number; top: number; width: number }>();
 const open = new Map<string, WindowHandle>();
 let cascade = 0;
+onLanguage(() => { for (const w of open.values()) w.refresh(); });
 
 export function findWindow(id: string): WindowHandle | undefined {
   return open.get(id);
 }
 
-function button(className: string, label: string, content = ''): HTMLButtonElement {
+function button(className: string, label?: Key, content = ''): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = className;
-  b.setAttribute('aria-label', label);
-  b.title = label;
+  if (label) tag(tag(b, 'label', label), 'title', label);
   b.innerHTML = content;
   return b;
 }
@@ -65,8 +66,8 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   open.get(spec.id)?.close();
   const name = document.createElement('strong');
   const sub = document.createElement('span');
-  const minimise = button('window-button', 'Minimizar', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
-  const close = button('window-button', 'Cerrar', '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>');
+  const minimise = button('window-button', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
+  const close = button('window-button', 'close', '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>');
   const title = div('window-title', name, sub, minimise, close);
   const tabList = div('window-tabs');
   tabList.setAttribute('role', 'tablist');
@@ -80,8 +81,12 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   const refresh = () => {
     name.textContent = spec.title();
-    sub.textContent = `(${spec.subtitle()})`;
+    sub.textContent = spec.subtitle ? `(${spec.subtitle()})` : '';
     el.setAttribute('aria-label', spec.title());
+    for (const { tab, b, page } of tabs) {
+      b.title = tab.label();
+      for (const e of [b, page]) e.setAttribute('aria-label', tab.label());
+    }
   };
   const position = makeMovable(el, title);
   let closed = false;
@@ -98,16 +103,15 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       page.append(gui);
     } catch (e) {
       console.error(e);
-      page.append(div('window-error', `No se pudo abrir «${tab.label}»: ${e instanceof Error ? e.message : String(e)}`));
+      page.append(div('window-error', t('window.failed', { name: tab.label(), error: e instanceof Error ? e.message : String(e) })));
     }
   }
 
   const tabs = spec.tabs.map((tab) => {
-    const b = button('window-tab', tab.label, tab.icon);
+    const b = button('window-tab', undefined, tab.icon);
     b.setAttribute('role', 'tab');
     const page = div('window-page');
     page.setAttribute('role', 'tabpanel');
-    page.setAttribute('aria-label', tab.label);
     let mounted = false;
     const show = () => {
       for (const t of tabs) {
@@ -118,7 +122,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       mounted = true;
     };
     b.onclick = show;
-    return { b, page, show };
+    return { tab, b, page, show };
   });
   tabList.append(...tabs.map((t) => t.b));
   pages.append(...tabs.map((t) => t.page));

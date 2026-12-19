@@ -1,4 +1,6 @@
 import { STEPS } from '../core/notes.ts';
+import { tag } from '../i18n/index.ts';
+import { createSelect, type Choice } from './select.ts';
 
 /** Lo que se recuerda de una rejilla al cerrar su ventana y volver a abrirla. */
 export interface View {
@@ -37,7 +39,7 @@ export interface TimelineOptions {
   rows: number;
   rowHeight: number;
   zooms: number[];
-  snaps: (readonly [number, string])[];
+  snaps: Choice<number>[];
   /** El zoom ha cambiado. */
   onZoom?(): void;
 }
@@ -53,16 +55,9 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
   scroll.style.setProperty('--row', String(rowHeight));
   lanes.style.height = `${rows * rowHeight}px`;
 
-  const select = document.createElement('select');
-  for (const [value, text] of snaps) select.add(new Option(text, String(value)));
-  select.value = String(view.snap);
-  select.onchange = () => {
-    view.snap = Number(select.value);
-    // Si se queda el foco, el espacio abriría la lista en vez de reproducir.
-    select.blur();
-  };
-  const snap = document.createElement('label');
-  snap.append('Ajuste', select);
+  const snap = document.createElement('div');
+  snap.append(tag(document.createElement('span'), 'text', 'snap'),
+    createSelect('snap', snaps, () => view.snap, (v) => { view.snap = v; }).el);
 
   let bars = 0;
   let position = 0;

@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import type { SampleData } from '../core/types.ts';
+import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 
 const BLOCK = 256;
@@ -132,7 +133,7 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
       from = 0;
       visible = total;
     }
-    info.textContent = `${sample.channels.length === 1 ? 'mono' : 'estéreo'}, ${channel.seconds.toFixed(2)} s`;
+    info.textContent = `${t(sample.channels.length === 1 ? 'mono' : 'stereo')}, ${channel.seconds.toFixed(2)} s`;
     schedule();
   }
 
@@ -156,12 +157,12 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
       if (key === 'start') channel.setParams({ start: Math.min(end - 1, Math.max(0, at)) / sample.sampleRate });
       else channel.setParams({ end: at >= total ? Infinity : Math.max(start + 1, at) / sample.sampleRate });
       const value = key === 'start' ? channel.params.start : Math.min(channel.seconds, channel.params.end);
-      hint(`${key === 'start' ? 'Inicio' : 'Fin'}: ${value.toFixed(3)} s`);
+      hint(`${t(key)}: ${value.toFixed(3)} s`);
     };
     handle.onpointerup = () => hint('');
   }
   canvas.onpointerdown = (e) => { if (e.button === 0) channel.noteOn(60, { pressedAt: e.timeStamp }); };
-  el.onpointerenter = () => hint('Onda: clic para escuchar, rueda para el zoom, Mayús y rueda para desplazar');
+  el.onpointerenter = () => hint(t('wave.tip'));
   el.onpointerleave = () => hint('');
   el.addEventListener('wheel', (e) => {
     e.preventDefault();

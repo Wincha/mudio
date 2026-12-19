@@ -1,14 +1,19 @@
 import { Channel } from '../core/channel.ts';
+import { loadEnvironment } from '../core/environment.ts';
 import { packNote, unpackNote, type ProjectState } from '../core/project-state.ts';
 import { SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { createMaster } from '../engines/worklet.ts';
+import { onLanguage, setLanguage, t } from '../i18n/index.ts';
 import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openConfirm, openRename } from './forms.ts';
+import { createMissing } from './missing.ts';
+import { patternName } from './names.ts';
+import { createSettings } from './settings.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showHint as hint } from './hint.ts';
 import { createMeter } from './meter.ts';
@@ -46,6 +51,8 @@ const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
 /** Monta el rack. Devuelve cómo pararlo todo, para que el banco mida sin nada de fondo. */
 export async function startApp(): Promise<{ suspend(): Promise<void> }> {
+  const env = await loadEnvironment();
+  await setLanguage(env.language);
   const ctx = new AudioContext({ latencyHint: 'interactive' });
   const transport = new Transport(ctx);
   const song = new Song();
@@ -55,7 +62,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   };
 
   const master = await createMaster(ctx);
-  $('console').append(createMeter(ctx, master.port, hint));
+  $('meter').append(createMeter(ctx, master.port, hint));
   const library = new SampleLibrary(ctx);
   let started = false;
   const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
@@ -163,11 +170,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   async function apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void> {
     wake();
     const known = new Map(fresh ? [] : entries.map((e) => [e.id, e.channel]));
-    // Primero todo lo que tarda o puede fallar.
-    const samples = await Promise.all(state.channels.map((c) => {
-      const now = known.get(c.id)?.sample;
-      return now && library.idOf(now) === c.sample ? now : library.get(c.sample);
-    }));
+    // Primero todo lo que tarda. El sample que ya tiene un canal sale de la biblioteca siendo el mismo.
+    const samples = await Promise.all(state.channels.map((c) => library.get(c.sample)));
     const channels = await Promise.all(state.channels.map((c, i) =>
       known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master)));
     await Promise.all(channels.map((channel, i) =>
@@ -199,23 +203,49 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
       playlist?.setPosition(0);
       select(entries[0]);
     }
+    markMissing();
   }
-  const project = createProject({ capture, apply, pattern: () => song.current.id, isTyping, hint }, library);
+  const project = createProject({
+    capture, apply, pattern: () => song.current.id, isTyping, hint,
+    opened: () => void missing.check(), showMissing: () => missing.open(),
+  }, library, env);
+  const settings = createSettings(env, hint);
+  $('settings').onclick = () => settings.toggle();
+  const missing = createMissing(env, {
+    list: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.sample))).map((ref) => ({
+      ref, users: entries.filter(({ channel }) => library.idOf(channel.sample) === ref.id).map(({ channel }) => channel.name),
+    })),
+    async provide(ref, file) {
+      await decoding(file, library.provide(ref.id, file));
+    },
+    found: project.relink,
+    addFolder: settings.addFolder,
+    hint,
+  });
+  /** Señala los canales que no suenan porque les falta el sample. */
+  function markMissing(): void {
+    for (const { channel, row } of entries) {
+      row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.sample)]).length > 0);
+    }
+  }
 
   const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
   const title = (file: File) => file.name.replace(/\.[^.]+$/, '');
 
-  async function decode(file: File): Promise<SampleData> {
+  /** Espera a que se lea ese archivo y, si no se puede, lo cuenta en cristiano. */
+  async function decoding(file: File, work: Promise<SampleData>): Promise<SampleData> {
     try {
-      return await library.add(file);
+      return await work;
     } catch (e) {
       console.error(e);
-      throw new Error(`No se pudo leer ${file.name}. Prueba con wav, ogg, mp3 o flac.`);
+      throw new Error(t('sample.failed', { file: file.name }));
     }
   }
+  const decode = (file: File) => decoding(file, library.add(file));
 
   async function load(entry: Entry, file: File): Promise<void> {
     await entry.channel.load(title(file), await decode(file));
+    markMissing();
     if (entries.includes(entry)) select(entry);
   }
 
@@ -297,16 +327,22 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   modes.song.onclick = () => setMode('song');
 
   function patternMenu(pattern: Pattern, x: number, y: number): void {
-    openMenu(x, y, pattern.name, [[
+    openMenu(x, y, patternName(pattern), [[
       [{
-        label: 'Renombrar y color…',
-        run: () => openRename(pattern, x, y, (name, color) => song.describe(pattern, name, color)),
+        label: t('menu.rename'),
+        run() {
+          const now = patternName(pattern);
+          // Si se deja el nombre automático, sigue siéndolo.
+          openRename({ name: now, color: pattern.color }, x, y, (name, color) =>
+            song.describe(pattern, name === now ? pattern.name : name, color));
+        },
       }],
       [
-        { label: 'Clonar', run: () => song.select(song.clonePattern(pattern)) },
+        { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
         {
-          label: 'Eliminar…', disabled: song.patterns.length === 1,
-          run: () => openConfirm(`¿Eliminar «${pattern.name}» y sus clips?`, 'Eliminar', x, y, () => song.removePattern(pattern)),
+          label: t('menu.remove'), disabled: song.patterns.length === 1,
+          run: () => openConfirm(t('pattern.remove', { name: patternName(pattern) }), t('remove'), x, y,
+            () => song.removePattern(pattern)),
         },
       ],
     ]]);
@@ -314,8 +350,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const current = $('pattern');
   current.onclick = () => {
     const box = current.getBoundingClientRect();
-    openMenu(box.left, box.bottom, 'Patrones', [[song.patterns.map((p) => (
-      { label: p.name, checked: p === song.current, run: () => song.select(p) }))]]);
+    openMenu(box.left, box.bottom, t('patterns'), [[song.patterns.map((p) => (
+      { label: patternName(p), checked: p === song.current, run: () => song.select(p) }))]]);
   };
   current.oncontextmenu = (e) => {
     e.preventDefault();
@@ -355,9 +391,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     }
     if (!selected) return;
     openWindow({
-      id: 'piano-roll', title: () => 'Piano roll', subtitle: () => `${selected?.channel.name}, ${song.current.name}`,
+      id: 'piano-roll', title: () => t('roll'), subtitle: () => `${selected?.channel.name}, ${patternName(song.current)}`,
       tabs: [{
-        id: 'piano-roll', label: 'Piano roll', icon: '',
+        id: 'piano-roll', label: () => t('roll'), icon: '',
         createGui() {
           roll = createPianoRoll(selected!.channel, hint);
           roll.setPosition(undefined);
@@ -379,9 +415,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
       return;
     }
     openWindow({
-      id: 'playlist', title: () => 'Playlist', subtitle: () => song.current.name,
+      id: 'playlist', title: () => t('playlist'), subtitle: () => patternName(song.current),
       tabs: [{
-        id: 'playlist', label: 'Playlist', icon: '',
+        id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
           playlist = createPlaylist(song, {
             hint, patternMenu,
@@ -399,7 +435,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   };
 
   song.onChange = () => {
-    current.textContent = song.current.name;
+    current.textContent = patternName(song.current);
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
     modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));
     findWindow('playlist')?.refresh();
@@ -407,6 +443,12 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     playlist?.refresh();
     project.touch();
   };
+
+  onLanguage(() => {
+    // Elegir otra vez el mismo patrón hace que canales, ventanas y playlist se vuelvan a leer.
+    song.select(song.current);
+    project.refresh();
+  });
 
   // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
   const named = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[title]') : null);
@@ -472,6 +514,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   addEventListener('blur', releaseKeys);
 
   await project.start();
+  const lost = document.querySelectorAll('.channel.missing').length;
+  if (lost > 0) hint(t('missing.left', { n: lost }));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   started = true;

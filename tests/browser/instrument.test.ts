@@ -158,6 +158,8 @@ test('el botón copia el resultado', async ({ page }) => {
     });
     document.getElementById('log')!.textContent = 'resultado';
   });
+  // Al arrancar, la aplicación escribe su propio título.
+  await expect(page.locator('.channel').first()).toBeVisible();
   await page.click('#bench summary');
   await page.click('#copy');
   await expect(page).toHaveTitle('resultado');

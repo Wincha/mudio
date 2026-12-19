@@ -85,7 +85,7 @@ test('el piloto del canal se enciende con cada sonido, del teclado o de los paso
 });
 
 test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se siga moviendo', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.setViewportSize({ width: 1280, height: 700 });
   await page.getByRole('button', { name: 'Piano roll' }).click();
   const box = (await page.locator('.roll .timeline').boundingBox())!;
   // Cuánto texto queda por la derecha sin verse.

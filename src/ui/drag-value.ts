@@ -1,3 +1,5 @@
+import { t, tag, type Key } from '../i18n/index.ts';
+
 /** Un control en pantalla que sabe volver a leer su valor. */
 export interface Control {
   el: HTMLElement;
@@ -5,7 +7,7 @@ export interface Control {
 }
 
 export interface ValueOptions {
-  label: string;
+  label: Key;
   min: number;
   max: number;
   /** Valor de fábrica, al que vuelven el clic derecho y el doble clic. */
@@ -37,7 +39,7 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
     el.setAttribute('aria-valuetext', o.format(value));
     o.paint(el, value, (value - o.min) / range);
   };
-  const help = () => o.hint(`${o.label}: ${o.format(o.get())}`);
+  const help = () => o.hint(`${t(o.label)}: ${o.format(o.get())}`);
   const set = (next: number) => {
     exact = Math.min(o.max, Math.max(o.min, next));
     if (Math.round(exact) !== o.get()) {
@@ -49,7 +51,7 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
 
   el.tabIndex = 0;
   el.setAttribute('role', 'slider');
-  el.setAttribute('aria-label', o.label);
+  tag(el, 'label', o.label);
   el.setAttribute('aria-valuemin', String(o.min));
   el.setAttribute('aria-valuemax', String(o.max));
   el.oncontextmenu = (e) => e.preventDefault();
@@ -100,11 +102,10 @@ export function lcd(o: ValueOptions, className: string): Control {
 }
 
 /** Mando con su etiqueta debajo. */
-export function labelled(text: string, control: Control): Control {
+export function labelled(text: Key, control: Control): Control {
   const el = document.createElement('div');
   el.className = 'control';
-  const label = document.createElement('span');
-  label.textContent = text;
+  const label = tag(document.createElement('span'), 'text', text);
   el.append(control.el, label);
   return { el, refresh: control.refresh };
 }

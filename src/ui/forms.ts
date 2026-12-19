@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import { openPopup } from './popup.ts';
 
 function button(text: string, type: 'button' | 'submit' = 'button'): HTMLButtonElement {
@@ -27,10 +28,10 @@ function field(text: string, type: string, value: string): { label: HTMLLabelEle
 export function openRename(
   now: { name: string; color?: string }, x: number, y: number, done: (name: string, color: string | undefined) => void,
 ): void {
-  const name = field('Nombre', 'text', now.name);
-  const color = field('Color', 'color', now.color ?? '#62707a');
-  const plain = button('Sin color');
-  const el = form(name.label, color.label, plain, button('Aceptar', 'submit'));
+  const name = field(t('name'), 'text', now.name);
+  const color = field(t('color'), 'color', now.color ?? '#62707a');
+  const plain = button(t('noColor'));
+  const el = form(name.label, color.label, plain, button(t('accept'), 'submit'));
   const apply = (next: string | undefined) => {
     done(name.input.value.trim() || now.name, next);
     close();
@@ -48,7 +49,7 @@ export function openRename(
 
 /** Pide un nombre. */
 export function openName(now: string, action: string, x: number, y: number, done: (name: string) => void): void {
-  const name = field('Nombre', 'text', now);
+  const name = field(t('name'), 'text', now);
   const el = form(name.label, button(action, 'submit'));
   el.onsubmit = (e) => {
     e.preventDefault();
@@ -60,7 +61,7 @@ export function openName(now: string, action: string, x: number, y: number, done
 }
 
 export function openConfirm(question: string, action: string, x: number, y: number, run: () => void): void {
-  const cancel = button('Cancelar');
+  const cancel = button(t('cancel'));
   const el = form(question, button(action, 'submit'), cancel);
   el.onsubmit = (e) => {
     e.preventDefault();

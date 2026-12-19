@@ -7,6 +7,8 @@ export default defineConfig({
   timeout: 15_000,
   use: {
     actionTimeout: 3_000,
+    // El idioma sale del navegador, y los tests buscan los controles por su nombre en español.
+    locale: 'es-ES',
     baseURL: 'http://localhost:4173',
   },
   projects: [

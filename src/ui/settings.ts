@@ -1,0 +1,169 @@
+import {
+  decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, saveEnvironment,
+  type Environment, type SoundFolder,
+} from '../core/environment.ts';
+import { LANGUAGES, setLanguage, t, tag, type Key, type Language } from '../i18n/index.ts';
+import { canSave, download, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
+import { createSelect, type Choice } from './select.ts';
+import { findWindow, openWindow } from './window.ts';
+
+const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, type: ENVIRONMENT_TYPE };
+
+export interface Settings {
+  /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */
+  toggle(): void;
+  /** Pide una carpeta de sonidos y la añade al entorno. Nada si se cancela. */
+  addFolder(): Promise<SoundFolder | undefined>;
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tagName);
+  el.className = className;
+  el.append(...children);
+  return el;
+}
+const text = (key: Key, className = '') => tag(make('span', className), 'text', key);
+
+export function button(label: Key, onclick: () => void): HTMLButtonElement {
+  const b = tag(make('button', 'key'), 'text', label);
+  b.type = 'button';
+  b.onclick = onclick;
+  return b;
+}
+
+/** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
+export function createSettings(env: Environment, hint: (text: string) => void): Settings {
+  let refresh = () => {};
+  const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
+    if (e.name === 'AbortError') return;
+    console.error(e);
+    hint(e.message);
+  });
+  const changed = () => {
+    refresh();
+    report(saveEnvironment(env));
+  };
+
+  /** Ocupa el sitio de `instead` o de la que estuviera pendiente con el mismo nombre. */
+  async function addFolder(instead?: SoundFolder): Promise<SoundFolder | undefined> {
+    const picked = await pickFolder();
+    if (!picked) return undefined;
+    for (const f of env.folders) {
+      if (f.handle && picked.handle && await f.handle.isSameEntry(picked.handle)) return f;
+    }
+    const target = instead ?? env.folders.find((f) => f.name === picked.name && !f.handle && !f.files);
+    if (target) {
+      delete target.handle;
+      delete target.files;
+      Object.assign(target, picked);
+    } else {
+      env.folders.push(picked);
+    }
+    changed();
+    return target ?? picked;
+  }
+
+  async function allow(folder: SoundFolder): Promise<void> {
+    // Si ya se conoce la carpeta, basta con volver a dar permiso.
+    if (folder.handle) await isReadable(folder, true);
+    else await addFolder(folder);
+    refresh();
+  }
+
+  function save(): void {
+    const content = new Blob([encodeEnvironment(env)], { type: ENVIRONMENT_TYPE });
+    const name = 'web-studio';
+    if (canSave()) {
+      report(pickDestination(KIND, name).then(async (to) => {
+        await writeFile(to, content);
+        hint(t('file.saved', { file: to.name }));
+      }));
+    } else {
+      download(content, name + ENVIRONMENT_EXTENSION);
+      hint(t('file.saved', { file: name + ENVIRONMENT_EXTENSION }));
+    }
+  }
+
+  async function load(): Promise<void> {
+    const picked = await pickFile(KIND);
+    if (!picked) return;
+    let next: Environment;
+    try {
+      next = decodeEnvironment(await picked.file.text());
+    } catch (e) {
+      console.error(e);
+      throw new Error(t('env.bad', { file: picked.file.name }));
+    }
+    // Las carpetas ya autorizadas en este navegador no hay que volver a elegirlas.
+    next.folders = next.folders.map((f) => env.folders.find((known) => known.name === f.name) ?? f);
+    Object.assign(env, next);
+    await setLanguage(env.language);
+    changed();
+  }
+
+  function createGui(): HTMLElement {
+    const languages: Choice<Language | undefined>[] = [
+      { value: undefined, label: 'language.auto' },
+      ...Object.entries(LANGUAGES).map(([code, name]) => ({ value: code as Language, label: 'language' as const, name })),
+    ];
+    const language = createSelect('language', languages, () => env.language, (code) => {
+      env.language = code;
+      changed();
+      report(setLanguage(code));
+    });
+    const embed = make('input', '');
+    embed.type = 'checkbox';
+    embed.onchange = () => {
+      env.embedSamples = embed.checked;
+      changed();
+    };
+    const folders = make('ul', 'folder-list');
+    let turn = 0;
+    refresh = () => {
+      language.refresh();
+      embed.checked = env.embedSamples;
+      const mine = ++turn;
+      void Promise.all(env.folders.map((f) => isReadable(f))).then((readable) => {
+        if (mine !== turn) return;
+        const rows = env.folders.map((folder, i) => {
+          const name = make('span', 'folder-name');
+          name.textContent = folder.name;
+          const forget = make('button', 'window-button');
+          forget.type = 'button';
+          forget.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+          tag(tag(forget, 'label', 'folders.forget', { name: folder.name }), 'title', 'remove');
+          forget.onclick = () => {
+            env.folders = env.folders.filter((f) => f !== folder);
+            changed();
+          };
+          return make('li', '', name,
+            ...(readable[i] ? [] : [text('folders.pending', 'warning'), button('folders.allow', () => report(allow(folder)))]), forget);
+        });
+        folders.replaceChildren(...(rows.length > 0 ? rows : [make('li', '', text('folders.none', 'dim'))]));
+      });
+    };
+    refresh();
+    return make('div', 'settings',
+      make('section', 'box', make('h3', '', text('language')), language.el),
+      make('section', 'box', make('h3', '', text('folders')), text('folders.tip', 'dim'), folders,
+        button('folders.add', () => report(addFolder()))),
+      make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim')),
+      make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
+        make('div', 'line', button('env.save', save), button('env.load', () => report(load())))));
+  }
+
+  return {
+    addFolder: () => addFolder(),
+    toggle() {
+      const opened = findWindow('settings');
+      if (opened) {
+        if (!opened.rescue()) opened.close();
+        return;
+      }
+      openWindow({
+        id: 'settings', title: () => t('settings'),
+        tabs: [{ id: 'settings', label: () => t('settings'), icon: '', createGui, destroyGui: () => { refresh = () => {}; } }],
+      });
+    },
+  };
+}

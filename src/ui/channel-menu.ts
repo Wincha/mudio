@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
+import { shortcut, t } from '../i18n/index.ts';
 import { openConfirm, openRename } from './forms.ts';
 import { openMenu } from './popup.ts';
 
@@ -35,44 +36,44 @@ let clipboard: PatternNote[] | undefined;
 /** Menú del botón derecho sobre el nombre del canal. */
 export function openChannelMenu(channel: Channel, x: number, y: number, actions: ChannelActions): void {
   const fill = (every: number) => ({
-    label: `Rellenar cada ${every} pasos`,
+    label: t('menu.fill', { n: every }),
     run: () => channel.setNotes(Array.from({ length: channel.length / every }, (_, i) => stepNote(i * every))),
   });
   const copy = () => { clipboard = channel.notes.map((n) => ({ ...n })); };
   openMenu(x, y, channel.name, [[
     [
-      { label: 'Piano roll', shortcut: 'F7', run: actions.openRoll },
-      { label: 'Graph editor', shortcut: 'Ctrl+K', checked: actions.graph, run: actions.toggleGraph },
+      { label: t('roll'), shortcut: 'F7', run: actions.openRoll },
+      { label: t('graph'), shortcut: 'Ctrl+K', checked: actions.graph, run: actions.toggleGraph },
     ],
-    [{ label: 'Renombrar y color…', run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
+    [{ label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
     [
-      { label: 'Cargar sample…', run: () => pickSample(actions.load) },
+      { label: t('menu.load'), run: () => pickSample(actions.load) },
       {
-        label: 'Cortarse a sí mismo', checked: channel.params.cutSelf,
+        label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),
       },
     ],
     [
-      { label: 'Insertar canal…', run: () => pickSample(actions.insert) },
-      { label: 'Clonar', run: actions.clone },
-      { label: 'Eliminar…', run: () => openConfirm(`¿Eliminar «${channel.name}» y sus pasos?`, 'Eliminar', x, y, actions.remove) },
+      { label: t('menu.insert'), run: () => pickSample(actions.insert) },
+      { label: t('menu.clone'), run: actions.clone },
+      { label: t('menu.remove'), run: () => openConfirm(t('channel.remove', { name: channel.name }), t('remove'), x, y, actions.remove) },
     ],
   ], [
     [
       {
-        label: 'Cortar pasos',
+        label: t('menu.cut'),
         run() {
           copy();
           channel.setNotes([]);
         },
       },
-      { label: 'Copiar pasos', run: copy },
-      { label: 'Pegar pasos', disabled: !clipboard, run: () => { if (clipboard) channel.setNotes(clipboard); } },
+      { label: t('menu.copy'), run: copy },
+      { label: t('menu.paste'), disabled: !clipboard, run: () => { if (clipboard) channel.setNotes(clipboard); } },
     ],
     [fill(2), fill(4), fill(8)],
     [
-      { label: 'Rotar a la izquierda', shortcut: 'Ctrl+Mayús+←', run: () => channel.rotate(-1) },
-      { label: 'Rotar a la derecha', shortcut: 'Ctrl+Mayús+→', run: () => channel.rotate(1) },
+      { label: t('menu.left'), shortcut: shortcut('Ctrl+Shift+←'), run: () => channel.rotate(-1) },
+      { label: t('menu.right'), shortcut: shortcut('Ctrl+Shift+→'), run: () => channel.rotate(1) },
     ],
   ]]);
 }

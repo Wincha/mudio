@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -65,7 +66,7 @@ export function createPiano(channel: Channel, hint: (text: string) => void): Pia
   };
   strip.onpointerover = (e) => {
     const key = keyAt(e);
-    if (key) hint(`${noteName(Number(key.dataset.note))}: clic para escuchar, botón derecho para fijar la nota base`);
+    if (key) hint(t('piano.tip', { note: noteName(Number(key.dataset.note)) }));
     if (playing !== undefined) play(e);
   };
   strip.onpointerup = strip.onpointerleave = (e) => {

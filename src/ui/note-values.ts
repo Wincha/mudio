@@ -1,10 +1,11 @@
 import { DEFAULT_VELOCITY, STEP_NOTE, stepOf, type PatternNote } from '../core/notes.ts';
+import { t, type Key } from '../i18n/index.ts';
+import { formatPan } from './channel-controls.ts';
 import { noteName } from './piano.ts';
 
-/** Algo que se puede ajustar en cada nota, con los nombres de las pestañas. */
+/** Algo que se puede ajustar en cada nota. */
 export interface NoteValue {
-  label: string;
-  title: string;
+  label: Key;
   min: number;
   max: number;
   /** Valor de fábrica. */
@@ -18,26 +19,26 @@ export interface NoteValue {
 
 export const VALUES: NoteValue[] = [
   {
-    label: 'Note', title: 'Nota', min: STEP_NOTE - 24, max: STEP_NOTE + 24, reset: STEP_NOTE, origin: STEP_NOTE,
+    label: 'note', min: STEP_NOTE - 24, max: STEP_NOTE + 24, reset: STEP_NOTE, origin: STEP_NOTE,
     get: (n) => n.note, set: (n, v) => { n.note = v; }, format: noteName,
   },
   {
-    label: 'Vel', title: 'Velocidad', min: 0, max: 100, reset: DEFAULT_VELOCITY * 100, origin: 0,
+    label: 'velocity', min: 0, max: 100, reset: DEFAULT_VELOCITY * 100, origin: 0,
     get: (n) => Math.round(n.velocity * 100), set: (n, v) => { n.velocity = v / 100; }, format: (v) => `${v} %`,
   },
   {
-    label: 'Fine', title: 'Afinado fino', min: -100, max: 100, reset: 0, origin: 0,
-    get: (n) => n.fine, set: (n, v) => { n.fine = v; }, format: (v) => `${v} centésimas`,
+    label: 'fine', min: -100, max: 100, reset: 0, origin: 0,
+    get: (n) => n.fine, set: (n, v) => { n.fine = v; }, format: (n) => t('unit.cents', { n }),
   },
   {
-    label: 'Pan', title: 'Panorama', min: -100, max: 100, reset: 0, origin: 0,
+    label: 'pan', min: -100, max: 100, reset: 0, origin: 0,
     get: (n) => Math.round(n.pan * 100), set: (n, v) => { n.pan = v / 100; },
-    format: (v) => (v === 0 ? 'centro' : `${Math.abs(v)} % ${v < 0 ? 'izquierda' : 'derecha'}`),
+    format: formatPan,
   },
   {
-    label: 'Shift', title: 'Retraso', min: 0, max: 99, reset: 0, origin: 0,
+    label: 'shift', min: 0, max: 99, reset: 0, origin: 0,
     get: (n) => Math.round((n.start - stepOf(n)) * 100), set: (n, v) => { n.start = stepOf(n) + v / 100; },
-    format: (v) => `${v} % de un paso`,
+    format: (n) => t('unit.ofStep', { n }),
   },
 ];
 export const VELOCITY = VALUES[1];

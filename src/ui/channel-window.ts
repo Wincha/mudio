@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob, type Hint } from './channel-controls.ts';
 import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
@@ -22,11 +23,12 @@ function make<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-const panel = (title: string | Node, ...content: (Node | string)[]) =>
+const text = (key: Key) => tag(make('span', ''), 'text', key);
+const panel = (title: Node, ...content: (Node | string)[]) =>
   make('section', 'box', make('h3', '', title), ...content);
 
-function button(label: string, onclick: () => void): HTMLButtonElement {
-  const b = make('button', 'key', label);
+function button(label: Key, onclick: () => void): HTMLButtonElement {
+  const b = tag(make('button', 'key'), 'text', label);
   b.type = 'button';
   b.onclick = onclick;
   return b;
@@ -52,35 +54,35 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
     return c;
   };
 
-  const pitch = use(labelled('PITCH', knob({
-    label: 'Tono', min: -100, max: 100, reset: 0, hint,
+  const pitch = use(labelled('pitch', knob({
+    label: 'pitch', min: -100, max: 100, reset: 0, hint,
     get: () => Math.round(channel.pitch * 100), change: (v) => { channel.pitch = v / 100; },
-    format: (v) => `${((v / 100) * channel.pitchRange).toFixed(2)} semitonos`,
+    format: (v) => t('unit.semitones', { n: ((v / 100) * channel.pitchRange).toFixed(2) }),
   })));
-  const range = use(labelled('RANGE', lcd({
-    label: 'Rango del tono', min: 1, max: 48, reset: 2, hint,
-    get: () => channel.pitchRange, change: (v) => { channel.pitchRange = v; }, format: (v) => `${v} semitonos`,
+  const range = use(labelled('range', lcd({
+    label: 'range.label', min: 1, max: 48, reset: 2, hint,
+    get: () => channel.pitchRange, change: (v) => { channel.pitchRange = v; }, format: (n) => t('unit.semitones', { n }),
   }, 'lcd')));
   const header = make('div', 'window-controls',
-    use(labelled('ON', muteLed(channel))).el,
-    use(labelled('PAN', panKnob(channel, hint))).el,
-    use(labelled('VOL', volumeKnob(channel, hint, 'ring blue'))).el,
+    use(labelled('on', muteLed(channel))).el,
+    use(labelled('pan', panKnob(channel, hint))).el,
+    use(labelled('volume', volumeKnob(channel, hint, 'ring blue'))).el,
     pitch.el, range.el,
-    use(labelled('TRACK', trackLcd(channel, hint, 'lcd'))).el);
+    use(labelled('mixerTrack', trackLcd(channel, hint, 'lcd'))).el);
 
   const sampleTab: WindowTab = {
-    id: 'sample', label: 'Sample', icon: ICONS.sample,
+    id: 'sample', label: () => t('sample'), icon: ICONS.sample,
     createGui() {
       const name = make('span', 'file-name');
       const status = make('span', 'status');
       const input = make('input', '');
       input.type = 'file';
       input.accept = AUDIO_FILES;
-      const picker = make('label', 'key file-button', 'Cargar…', input);
+      const picker = make('label', 'key file-button', text('sample.load'), input);
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
-        status.textContent = `Cargando ${file.name}…`;
+        status.textContent = t('sample.loading', { file: file.name });
         try {
           await load(file);
           status.textContent = '';
@@ -92,15 +94,15 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       };
       const permille = (get: () => number) => () => Math.round((get() / channel.seconds) * 1000);
       const format = (v: number) => `${((v / 1000) * channel.seconds).toFixed(3)} s`;
-      const start = use(labelled('START OFFSET', knob({
-        label: 'Inicio', min: 0, max: 1000, reset: 0, hint, format,
+      const start = use(labelled('start', knob({
+        label: 'start', min: 0, max: 1000, reset: 0, hint, format,
         get: permille(() => channel.params.start),
         change: (v) => channel.setParams({
           start: Math.min((v / 1000) * channel.seconds, Math.max(0, channel.params.end - 0.001)),
         }),
       }, 'big ring orange')));
-      const end = use(labelled('LENGTH', knob({
-        label: 'Fin', min: 0, max: 1000, reset: 1000, hint, format,
+      const end = use(labelled('end', knob({
+        label: 'end', min: 0, max: 1000, reset: 1000, hint, format,
         get: permille(() => Math.min(channel.seconds, channel.params.end)),
         change: (v) => channel.setParams({
           end: v === 1000 ? Infinity : Math.max((v / 1000) * channel.seconds, channel.params.start + 0.001),
@@ -112,8 +114,8 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       file.refresh();
       return make('div', 'tab-sample',
         make('div', 'columns',
-          panel('Archivo', make('div', 'line', name, picker), status),
-          panel('Reproducción', make('div', 'line', start.el, end.el))),
+          panel(text('file'), make('div', 'line', name, picker), status),
+          panel(text('playback'), make('div', 'line', start.el, end.el))),
         wave.el);
     },
     destroyGui: () => destroyWave(),
@@ -121,37 +123,37 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
   let destroyWave = () => {};
 
   const envelopeTab: WindowTab = {
-    id: 'envelope', label: 'Envolvente', icon: ICONS.envelope,
+    id: 'envelope', label: () => t('envelope'), icon: ICONS.envelope,
     createGui() {
       const led = make('button', 'option');
       led.type = 'button';
-      led.setAttribute('aria-label', 'Envolvente de volumen');
+      tag(led, 'label', 'envelope.volume');
       led.onclick = () => channel.setParams({ envelopeOn: !channel.params.envelopeOn });
-      led.onpointerenter = () => hint('Encender o apagar. Sin envolvente, el sample suena entero al soltar la tecla');
+      led.onpointerenter = () => hint(t('envelope.tip'));
       led.onpointerleave = () => hint('');
       use({ el: led, refresh: () => led.setAttribute('aria-pressed', String(channel.params.envelopeOn)) }).refresh();
 
-      const time = (text: string, label: string, key: 'delay' | 'attack' | 'hold' | 'decay' | 'release') =>
-        use(labelled(text, knob({
-          label, min: 0, max: 1000, reset: toKnob(DEFAULTS.envelope[key]), hint,
+      const time = (key: 'delay' | 'attack' | 'hold' | 'decay' | 'release') =>
+        use(labelled(key, knob({
+          label: key, min: 0, max: 1000, reset: toKnob(DEFAULTS.envelope[key]), hint,
           get: () => toKnob(channel.params.envelope[key]),
           change: (v) => channel.setParams({ envelope: { [key]: toSeconds(v) } }),
           format: (v) => `${toSeconds(v).toFixed(3)} s`,
         }, 'ring blue'))).el;
-      const sustain = use(labelled('SUS', knob({
-        label: 'Sustain', min: 0, max: 100, reset: DEFAULTS.envelope.sustain * 100, hint,
+      const sustain = use(labelled('sustain', knob({
+        label: 'sustain', min: 0, max: 100, reset: DEFAULTS.envelope.sustain * 100, hint,
         get: () => Math.round(channel.params.envelope.sustain * 100),
         change: (v) => channel.setParams({ envelope: { sustain: v / 100 } }), format: (v) => `${v} %`,
       }, 'ring blue'))).el;
 
       const title = make('span', '');
-      use({ el: title, refresh: () => { title.textContent = `Nota base: ${noteName(channel.params.root)}`; } }).refresh();
+      use({ el: title, refresh: () => { title.textContent = t('root', { note: noteName(channel.params.root) }); } }).refresh();
       const fine = make('input', '');
       Object.assign(fine, { type: 'range', min: '-100', max: '100', step: '1' });
-      fine.setAttribute('aria-label', 'Afinado fino');
+      tag(fine, 'label', 'fine');
       fine.oninput = () => {
         channel.fineTune = fine.valueAsNumber;
-        hint(`Afinado fino: ${fine.value} centésimas`);
+        hint(`${t('fine')}: ${t('unit.cents', { n: fine.value })}`);
       };
       fine.ondblclick = () => { channel.fineTune = 0; };
       fine.oncontextmenu = (e) => e.preventDefault();
@@ -162,25 +164,24 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       requestAnimationFrame(piano.center);
 
       return make('div', 'tab-envelope',
-        panel(make('span', 'line', led, 'Envolvente de volumen'),
+        panel(make('span', 'line', led, text('envelope.volume')),
           use(createEnvelopeGraph(channel, hint)).el,
           make('div', 'line knobs',
-            time('DELAY', 'Delay', 'delay'), time('ATT', 'Attack', 'attack'), time('HOLD', 'Hold', 'hold'),
-            time('DEC', 'Decay', 'decay'), sustain, time('REL', 'Release', 'release'))),
+            time('delay'), time('attack'), time('hold'), time('decay'), sustain, time('release'))),
         panel(title,
           make('div', 'line',
-            button('Reset', () => {
+            button('reset', () => {
               channel.setParams({ root: DEFAULTS.root });
               channel.fineTune = 0;
               piano.center();
             }),
-            make('label', 'line', 'Afinado fino', fine)),
+            make('label', 'line', text('fine'), fine)),
           piano.el));
     },
   };
 
   const handle = openWindow({
-    id, title: () => channel.name, subtitle: () => `Pista ${channel.mixerTrack}`,
+    id, title: () => channel.name, subtitle: () => t('track', { n: channel.mixerTrack }),
     header, tabs: [sampleTab, envelopeTab],
     onClose: () => stopListening(),
   });

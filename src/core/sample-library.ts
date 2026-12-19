@@ -1,14 +1,16 @@
 import { decodeSample } from './decode.ts';
 import { createKit } from './kit.ts';
-import type { StoredSample } from './project-file.ts';
+import type { SampleRef, StoredSample } from './project-file.ts';
 import type { SampleData } from './types.ts';
 
 /**
  * Samples del proyecto por clave. De los del usuario se guarda el archivo original, que ocupa
  * mucho menos que el audio decodificado; este se vuelve a sacar si hace falta, por ejemplo al deshacer.
+ * Uno que falta suena a silencio hasta que aparece: un proyecto siempre se puede abrir.
  */
 export class SampleLibrary {
   private readonly files = new Map<string, StoredSample>();
+  private readonly missing = new Map<string, SampleRef>();
   private readonly decoded = new Map<string, WeakRef<SampleData>>();
   private readonly keys = new WeakMap<SampleData, string>();
 
@@ -16,16 +18,26 @@ export class SampleLibrary {
 
   /** Lee un archivo del usuario y se lo queda. */
   async add(file: File): Promise<SampleData> {
-    const bytes = await file.arrayBuffer();
-    const id = crypto.randomUUID();
-    const sample = await this.decode(id, bytes);
-    this.files.set(id, { id, name: file.name, bytes });
-    return sample;
+    return this.provide(crypto.randomUUID(), file);
   }
 
-  /** Archivos que vienen con un proyecto. */
-  store(samples: StoredSample[]): void {
-    for (const s of samples) this.files.set(s.id, s);
+  /** Pone ese archivo como el sample de esa clave. Lanza, sin cambiar nada, si no se puede leer. */
+  async provide(id: string, file: File): Promise<SampleData> {
+    const bytes = await file.arrayBuffer();
+    const sample = await this.decode(bytes);
+    this.files.set(id, { id, name: file.name, bytes });
+    this.missing.delete(id);
+    return this.remember(id, sample);
+  }
+
+  /** Lo que viene con un proyecto: los samples que trae y los que solo nombra. */
+  store(samples: StoredSample[], external: SampleRef[] = []): void {
+    for (const s of samples) {
+      this.files.set(s.id, s);
+      // Si faltaba, lo que se recuerda de él es silencio.
+      if (this.missing.delete(s.id)) this.decoded.delete(s.id);
+    }
+    for (const ref of external) if (!this.files.has(ref.id)) this.missing.set(ref.id, ref);
   }
 
   idOf(sample: SampleData): string {
@@ -34,16 +46,25 @@ export class SampleLibrary {
     return id;
   }
 
+  /** Nunca falla: si el sample no está o no se puede leer, queda apuntado como que falta. */
   async get(id: string): Promise<SampleData> {
     const ready = this.decoded.get(id)?.deref();
     if (ready) return ready;
-    if (id.startsWith('kit:')) {
-      const found = createKit().find(({ name }) => `kit:${name}` === id);
-      if (found) return this.remember(id, found.sample);
-    }
+    const kit = id.startsWith('kit:') && createKit().find(({ name }) => `kit:${name}` === id);
+    if (kit) return this.remember(id, kit.sample);
     const file = this.files.get(id);
-    if (!file) throw new Error('Falta un sample del proyecto');
-    return this.decode(id, file.bytes);
+    if (file) {
+      try {
+        return this.remember(id, await this.decode(file.bytes));
+      } catch (e) {
+        console.error(e);
+        this.files.delete(id);
+        this.missing.set(id, { id, name: file.name, size: file.bytes.byteLength });
+      }
+    }
+    if (!this.missing.has(id)) this.missing.set(id, { id, name: id.replace(/^kit:/, ''), size: 0 });
+    const { sampleRate } = this.ctx;
+    return this.remember(id, { sampleRate, channels: [new Float32Array(Math.round(sampleRate / 10))] });
   }
 
   /** Los archivos del usuario entre esas claves. */
@@ -51,9 +72,14 @@ export class SampleLibrary {
     return [...new Set(ids)].flatMap((id) => this.files.get(id) ?? []);
   }
 
-  private async decode(id: string, bytes: ArrayBuffer): Promise<SampleData> {
+  /** Los que faltan entre esas claves. */
+  missingOf(ids: Iterable<string>): SampleRef[] {
+    return [...new Set(ids)].flatMap((id) => this.missing.get(id) ?? []);
+  }
+
+  private decode(bytes: ArrayBuffer): Promise<SampleData> {
     // Decodificar vacía el búfer que recibe: se le da una copia.
-    return this.remember(id, await decodeSample(this.ctx, bytes.slice(0)));
+    return decodeSample(this.ctx, bytes.slice(0));
   }
 
   private remember(id: string, sample: SampleData): SampleData {

@@ -111,7 +111,7 @@ test('la envolvente se enciende, y sus nodos mueven los mandos', async ({ page }
   await expect(led).toHaveAttribute('aria-pressed', 'false');
   await led.click();
   await expect(led).toHaveAttribute('aria-pressed', 'true');
-  const sustain = win.getByRole('slider', { name: 'Sustain' });
+  const sustain = win.getByRole('slider', { name: 'Sostén' });
   const node = (await win.locator('.envelope circle').nth(3).boundingBox())!;
   const svg = (await win.locator('.envelope').boundingBox())!;
   await page.mouse.move(node.x + node.width / 2, node.y + node.height / 2);
@@ -128,7 +128,7 @@ test('el botón derecho en el teclado fija la nota base', async ({ page }) => {
   expect((await win.boundingBox())!.width).toBeLessThan(720);
   await win.locator('.piano [data-note="64"]').click({ button: 'right', position: { x: 8, y: 60 } });
   await expect(win).toContainText('Nota base: E5');
-  await win.getByRole('button', { name: 'Reset' }).click();
+  await win.getByRole('button', { name: 'Restablecer' }).click();
   await expect(win).toContainText('Nota base: C5');
 });
 
@@ -139,7 +139,7 @@ test('aloja la interfaz de un plugin ajeno, de cualquier tamaño, y la libera al
     window.studio.openWindow({
       id: 'plugin', title: () => 'Synth', subtitle: () => 'plugin',
       tabs: [{
-        id: 'gui', label: 'Plugin', icon: '<svg viewBox="0 0 24 24"></svg>',
+        id: 'gui', label: () => 'Plugin', icon: '<svg viewBox="0 0 24 24"></svg>',
         // Como un Web Audio Module: asíncrona, con su propio Shadow DOM.
         async createGui() {
           const el = document.createElement('div');
@@ -149,7 +149,7 @@ test('aloja la interfaz de un plugin ajeno, de cualquier tamaño, y la libera al
         },
         destroyGui: () => log.push('liberada'),
       }, {
-        id: 'bad', label: 'Rota', icon: '<svg viewBox="0 0 24 24"></svg>',
+        id: 'bad', label: () => 'Rota', icon: '<svg viewBox="0 0 24 24"></svg>',
         createGui: () => Promise.reject(new Error('sin licencia')),
       }],
     });

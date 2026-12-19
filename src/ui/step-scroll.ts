@@ -1,4 +1,5 @@
 import { MAX_STEPS, STEPS } from '../core/notes.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
 
 // Se mueve por tiempos enteros, para que los grupos de color no se descoloquen.
 const BEAT = 4;
@@ -12,7 +13,7 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   bar.className = 'track-bar';
   bar.tabIndex = 0;
   bar.setAttribute('role', 'scrollbar');
-  bar.setAttribute('aria-label', 'Pasos a la vista');
+  tag(bar, 'label', 'steps.view');
   bar.setAttribute('aria-orientation', 'horizontal');
   bar.setAttribute('aria-valuemin', '1');
   bar.setAttribute('aria-valuemax', String(LAST + 1));
@@ -20,7 +21,7 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   thumb.className = 'thumb';
 
   let first = 0;
-  const help = () => hint(`Pasos ${first + 1} a ${first + STEPS} de ${MAX_STEPS}. Arrastra para ver más`);
+  const help = () => hint(t('steps.tip', { from: first + 1, to: first + STEPS, n: MAX_STEPS }));
   const show = (next: number) => {
     const to = Math.max(0, Math.min(LAST, Math.round(next / BEAT) * BEAT));
     if (to !== first) {
@@ -30,11 +31,10 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
     bar.setAttribute('aria-valuenow', String(first + 1));
     bar.style.setProperty('--at', String(first / LAST));
   };
-  const arrow = (label: string, path: string, by: number) => {
+  const arrow = (label: Key, path: string, by: number) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.setAttribute('aria-label', label);
-    b.title = label;
+    tag(tag(b, 'label', label), 'title', label);
     b.innerHTML = `<svg viewBox="0 0 12 12"><path d="${path}"/></svg>`;
     b.onclick = () => show(first + by);
     return b;
@@ -72,7 +72,7 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   el.onpointerenter = help;
   el.onpointerleave = () => hint('');
 
-  el.append(arrow('Pasos anteriores', 'M8 2L4 6l4 4', -BEAT), bar, arrow('Pasos siguientes', 'M4 2l4 4-4 4', BEAT));
+  el.append(arrow('steps.previous', 'M8 2L4 6l4 4', -BEAT), bar, arrow('steps.next', 'M4 2l4 4-4 4', BEAT));
   show(0);
   return el;
 }

@@ -8,50 +8,50 @@
     <link rel="stylesheet" href="/src/ui/window.css" />
   </head>
   <body>
+    <!-- Los textos están en src/i18n: `data-t` pone el contenido; `-label` y `-title`, esos atributos; `data-keys`, el atajo. -->
     <header class="console" id="console">
-      <button id="file" class="key" type="button" title="Archivo: nuevo, abrir y guardar">Archivo</button>
-      <div class="capsule history" role="group" aria-label="Historial">
-        <button id="undo" type="button" disabled aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><svg viewBox="0 0 16 16"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
-        <button id="redo" type="button" disabled aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
+      <button id="file" class="key" type="button" data-t="file" data-t-title="file.tip"></button>
+      <div class="capsule history" role="group" data-t-label="history">
+        <button id="undo" type="button" disabled data-t-label="undo" data-t-title="undo" data-keys="Ctrl+Z"><svg viewBox="0 0 16 16"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
+        <button id="redo" type="button" disabled data-t-label="redo" data-t-title="redo" data-keys="Ctrl+Y"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
       </div>
       <output class="hint" id="hint"><span></span></output>
-      <div class="capsule" role="group" aria-label="Modo de reproducción">
-        <button id="mode-pattern" type="button" aria-pressed="true" aria-label="Modo patrón" title="Modo patrón: suena el patrón elegido (L)">PAT</button>
-        <button id="mode-song" type="button" aria-pressed="false" aria-label="Modo canción" title="Modo canción: suena el playlist (L)">SONG</button>
+      <div class="capsule" role="group" data-t-label="mode">
+        <button id="mode-pattern" type="button" aria-pressed="true" data-t="pattern" data-t-label="mode.pattern" data-t-title="mode.pattern.tip" data-keys="L"></button>
+        <button id="mode-song" type="button" aria-pressed="false" data-t="song" data-t-label="mode.song" data-t-title="mode.song.tip" data-keys="L"></button>
       </div>
-      <button id="play" class="key" type="button" aria-pressed="false" aria-label="Reproducir" title="Reproducir o parar (espacio)"></button>
-      <label class="tempo" title="Tempo, en pulsos por minuto"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
-      <div class="pattern-box" role="group" aria-label="Patrón">
-        <button id="pattern-previous" type="button" aria-label="Patrón anterior" title="Patrón anterior">‹</button>
-        <button id="pattern" type="button" title="Patrón elegido. Clic: lista. Botón derecho: opciones. Rueda: cambiar">Patrón 1</button>
-        <button id="pattern-next" type="button" aria-label="Patrón siguiente" title="Patrón siguiente">›</button>
-        <button id="pattern-add" type="button" aria-label="Patrón nuevo" title="Patrón nuevo">+</button>
+      <button id="play" class="key" type="button" aria-pressed="false" data-t-label="play" data-t-title="play.tip" data-keys="Space"></button>
+      <label class="tempo" data-t-title="tempo.tip"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
+      <div class="pattern-box" role="group" data-t-label="pattern">
+        <button id="pattern-previous" type="button" data-t-label="pattern.previous" data-t-title="pattern.previous">‹</button>
+        <button id="pattern" type="button" data-t-title="pattern.tip"></button>
+        <button id="pattern-next" type="button" data-t-label="pattern.next" data-t-title="pattern.next">›</button>
+        <button id="pattern-add" type="button" data-t-label="pattern.new" data-t-title="pattern.new">+</button>
       </div>
-      <button id="open-playlist" class="key" type="button" title="Playlist">Playlist</button>
-      <button id="open-roll" class="key" type="button" title="Piano roll del canal elegido (F7)">Piano roll</button>
+      <button id="open-playlist" class="key" type="button" data-t="playlist" data-t-title="playlist"></button>
+      <button id="open-roll" class="key" type="button" data-t="roll" data-t-title="roll.tip" data-keys="F7"></button>
+      <div id="meter"></div>
+      <button id="settings" class="key" type="button" data-t-label="settings" data-t-title="settings.tip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M10.6 3h2.8l.5 2.7 1.9.8 2.3-1.6 2 2-1.6 2.3.8 1.9 2.7.5v2.8l-2.7.5-.8 1.9 1.6 2.3-2 2-2.3-1.6-1.9.8-.5 2.7h-2.8l-.5-2.7-1.9-.8-2.3 1.6-2-2 1.6-2.3-.8-1.9L2 14.4v-2.8l2.7-.5.8-1.9-1.6-2.3 2-2 2.3 1.6 1.9-.8z"/></svg></button>
     </header>
 
     <main id="workspace">
-      <section class="rack" id="rack" aria-label="Rack de canales">
-        <div class="rack-title" id="rack-title">Rack de canales
-          <button id="open-graph" type="button" aria-pressed="false" aria-label="Graph editor" title="Graph editor (Ctrl+K)"><svg viewBox="0 0 16 16"><path d="M2 14V8M6 14V3M10 14V6M14 14V10"/></svg></button>
+      <section class="rack" id="rack" data-t-label="rack">
+        <div class="rack-title" id="rack-title"><span data-t="rack"></span>
+          <button id="open-graph" type="button" aria-pressed="false" data-t-label="graph" data-t-title="graph" data-keys="Ctrl+K"><svg viewBox="0 0 16 16"><path d="M2 14V8M6 14V3M10 14V6M14 14V10"/></svg></button>
         </div>
         <div class="channels" id="channels"></div>
-        <div class="foot" id="foot"><button id="add" class="key" type="button" aria-label="Añadir canal" title="Añadir canal desde un archivo">+</button></div>
+        <div class="foot" id="foot"><button id="add" class="key" type="button" data-t-label="channel.add" data-t-title="channel.add.tip">+</button></div>
       </section>
       <!-- Dónde aparecen las ventanas la primera vez. -->
       <div id="desktop"></div>
     </main>
 
     <footer>
-      <p class="help">Ctrl+Z y Ctrl+Y: deshacer y rehacer. Ctrl+S: guardar el proyecto en un archivo, con sus samples. Lo que haces se guarda además solo en este navegador. Espacio: reproducir o parar. L: cambiar entre patrón y canción. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
-        Nombre del canal: abre su ventana; con el botón derecho, su menú. Mandos: arrastra en vertical; botón derecho o doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal
-        seleccionado. Las ventanas y el rack se mueven por su título y se pegan a los bordes. La barra de debajo de los pasos enseña más compases: el patrón se alarga hasta el último paso encendido. Piano roll: clic para poner una nota, arrastra para moverla, por su borde derecho cambia la duración, botón derecho para borrar; Ctrl y arrastrar elige varias, Mayús y arrastrar las copia; Ctrl+A, C, X y V; Supr; Mayús o Ctrl con las flechas sube o baja un semitono o una octava. Arrastra un archivo sobre un canal para cambiar su sample.</p>
-
+      <p class="help" data-t="help"></p>
       <details id="bench">
-        <summary>Banco de audio</summary>
-        <button id="run" class="key" type="button">Medir los 4 motores</button>
-        <button id="copy" class="key" type="button">Copiar resultado</button>
+        <summary data-t="bench"></summary>
+        <button id="run" class="key" type="button" data-t="bench.run"></button>
+        <button id="copy" class="key" type="button" data-t="bench.copy"></button>
         <pre id="log"></pre>
       </details>
     </footer>

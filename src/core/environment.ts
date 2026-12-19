@@ -1,0 +1,128 @@
+import { isLanguage, type Language } from '../i18n/index.ts';
+import type { SampleRef } from './project-file.ts';
+import { connect, done } from './storage.ts';
+
+/**
+ * Carpeta que el usuario ha dejado leer. Una página no puede usar rutas: solo lo que se le autoriza.
+ * Con solo el nombre, está pendiente de autorizar.
+ */
+export interface SoundFolder {
+  name: string;
+  /** Solo en Chromium. Se recuerda entre sesiones, aunque el navegador puede volver a pedir permiso. */
+  handle?: FileSystemDirectoryHandle;
+  /** Los demás navegadores entregan los archivos una vez, hasta que se recarga la página. */
+  files?: File[];
+}
+
+/** La configuración del programa, aparte de las canciones. */
+export interface Environment {
+  /** Sin valor, el del navegador. */
+  language?: Language;
+  /** Si los samples van dentro del archivo del proyecto. Si no, solo se apunta cuáles son. */
+  embedSamples: boolean;
+  folders: SoundFolder[];
+}
+
+export const ENVIRONMENT_EXTENSION = '.wsenv';
+export const ENVIRONMENT_TYPE = 'application/x-web-studio-environment';
+const KIND = 'web-studio-environment';
+
+/** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
+export const encodeEnvironment = ({ language, embedSamples, folders }: Environment): string => JSON.stringify({
+  kind: KIND, version: 1, language, embedSamples, folders: folders.map(({ name }) => ({ name })),
+}, null, 2);
+
+/** Lee un archivo de entorno. Lanza si no lo es. */
+export function decodeEnvironment(text: string): Environment {
+  const raw = JSON.parse(text) as Record<string, unknown> | null;
+  if (raw?.kind !== KIND || raw.version !== 1) throw new Error('No es un entorno de web-studio');
+  const folders = Array.isArray(raw.folders) ? raw.folders as ({ name?: unknown } | null)[] : [];
+  return {
+    language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
+    embedSamples: raw.embedSamples !== false,
+    folders: folders.flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : [])),
+  };
+}
+
+export async function loadEnvironment(): Promise<Environment> {
+  const empty: Environment = { embedSamples: true, folders: [] };
+  try {
+    const db = await connect();
+    try {
+      const store = db.transaction('environment').objectStore('environment');
+      return { ...empty, ...await done(store.get('current') as IDBRequest<Environment | undefined>) };
+    } finally {
+      db.close();
+    }
+  } catch (e) {
+    console.error(e);
+    return empty;
+  }
+}
+
+export async function saveEnvironment({ language, embedSamples, folders }: Environment): Promise<void> {
+  const db = await connect();
+  try {
+    const store = db.transaction('environment', 'readwrite').objectStore('environment');
+    await done(store.put({ language, embedSamples, folders: folders.map(({ name, handle }) => ({ name, handle })) }, 'current'));
+  } finally {
+    db.close();
+  }
+}
+
+/** Los permisos de Chromium, que TypeScript no conoce. */
+type Permission = (options: { mode: 'read' }) => Promise<PermissionState>;
+
+/** Si se puede leer. Con `ask` se pide permiso, y hay que llamarlo desde un gesto del usuario. */
+export async function isReadable(folder: SoundFolder, ask = false): Promise<boolean> {
+  if (folder.files) return true;
+  if (!folder.handle) return false;
+  const handle = folder.handle as FileSystemDirectoryHandle & { queryPermission?: Permission; requestPermission?: Permission };
+  const state = await handle.queryPermission?.({ mode: 'read' }) ?? 'granted';
+  if (state === 'granted' || !ask) return state === 'granted';
+  return await handle.requestPermission?.({ mode: 'read' }) === 'granted';
+}
+
+async function* filesIn({ handle, files }: SoundFolder): AsyncGenerator<{ name: string; open(): Promise<File> }> {
+  for (const file of files ?? []) yield { name: file.name, open: async () => file };
+  const pending = handle ? [handle] : [];
+  for (let folder = pending.pop(); folder; folder = pending.pop()) {
+    try {
+      for await (const entry of folder.values()) {
+        if (entry.kind === 'directory') pending.push(entry as FileSystemDirectoryHandle);
+        else yield { name: entry.name, open: () => (entry as FileSystemFileHandle).getFile() };
+      }
+    } catch (e) {
+      // Una subcarpeta borrada o prohibida no impide mirar las demás.
+      console.error(e);
+    }
+  }
+}
+
+export interface Found {
+  file: File;
+  /** Mismo nombre y tamaño. Si no, solo coincide el nombre. */
+  exact: boolean;
+}
+
+// Windows y macOS pueden escribir de distinta forma la misma letra con acento.
+const normal = (name: string) => name.normalize().toLowerCase();
+
+/** Busca samples por su nombre en esas carpetas y las de dentro. Lo que no está no sale en el resultado. */
+export async function findSamples(folders: SoundFolder[], wanted: SampleRef[]): Promise<Map<string, Found>> {
+  const found = new Map<string, Found>();
+  const names = Map.groupBy(wanted, (w) => normal(w.name));
+  for (const folder of folders) {
+    for await (const { name, open } of filesIn(folder)) {
+      const refs = names.get(normal(name))?.filter(({ id }) => !found.get(id)?.exact);
+      if (!refs?.length) continue;
+      const file = await open();
+      for (const { id, size } of refs) {
+        const exact = file.size === size;
+        if (exact || !found.has(id)) found.set(id, { file, exact });
+      }
+      if (wanted.every(({ id }) => found.get(id)?.exact)) return found;
+    }
+  }
+  return found;
+}

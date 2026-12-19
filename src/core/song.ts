@@ -8,6 +8,7 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
 export interface Pattern {
   /** No se repite en el proyecto, aunque se eliminen patrones. */
   readonly id: number;
+  /** Vacío mientras no se le ponga uno: la interfaz enseña «Patrón» y su número, en el idioma que toque. */
   name: string;
   /** Como `#rrggbb`. */
   color?: string;
@@ -170,8 +171,7 @@ export class Song {
   }
 
   private newPattern(): Pattern {
-    const id = ++this.created;
-    return { id, name: `Patrón ${id}`, notes: new Map() };
+    return { id: ++this.created, name: '', notes: new Map() };
   }
 
   private notesOf(pattern: Pattern, channel: Player): PatternNote[] {

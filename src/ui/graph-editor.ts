@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { stepOf, STEPS } from '../core/notes.ts';
+import { t, tag } from '../i18n/index.ts';
 import { paintBar, VALUES, valueAt, VELOCITY, type NoteValue } from './note-values.ts';
 
 export interface GraphEditor {
@@ -16,7 +17,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   const el = document.createElement('div');
   el.className = 'graph';
   el.setAttribute('role', 'group');
-  el.setAttribute('aria-label', 'Graph editor');
+  tag(el, 'label', 'graph');
   const area = document.createElement('div');
   area.className = 'graph-area';
   const tabs = document.createElement('div');
@@ -49,8 +50,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   const buttons = VALUES.map((v) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = v.label;
-    b.title = v.title;
+    tag(b, 'text', v.label);
     b.setAttribute('role', 'tab');
     b.onclick = () => {
       value = v;
@@ -64,7 +64,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
     const next = Math.min(value.max, Math.max(value.min, to));
     const notes = notesAt(column);
     for (const n of notes) value.set(n, next);
-    if (notes.length > 0) hint(`${value.title} del paso ${first + column + 1}: ${value.format(next)}`);
+    if (notes.length > 0) hint(`${t('step', { n: first + column + 1 })}, ${t(value.label)}: ${value.format(next)}`);
   }
 
   function refresh(): void {
@@ -79,13 +79,13 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
       bar.hidden = !note;
       if (!note) {
         // Sin nota no hay nada que ajustar: deja de ser un control.
-        for (const a of ['role', 'tabindex', 'aria-label', 'aria-valuenow']) column.removeAttribute(a);
+        for (const a of ['role', 'tabindex', 'data-t-label', 'aria-label', 'aria-valuenow']) column.removeAttribute(a);
         return;
       }
       const now = value.get(note);
       column.setAttribute('role', 'slider');
       column.tabIndex = 0;
-      column.setAttribute('aria-label', `Paso ${first + i + 1}`);
+      tag(column, 'label', 'step', { n: first + i + 1 });
       column.setAttribute('aria-valuemin', String(value.min));
       column.setAttribute('aria-valuemax', String(value.max));
       column.setAttribute('aria-valuenow', String(now));
@@ -117,7 +117,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
     stroke(e, value);
   };
   area.onpointermove = (e) => { if (area.hasPointerCapture(e.pointerId)) stroke(e, value); };
-  area.onpointerenter = () => hint('Arrastra sobre los pasos encendidos. Botón derecho: valor de fábrica');
+  area.onpointerenter = () => hint(t('graph.tip'));
   area.onpointerleave = () => hint('');
 
   return {

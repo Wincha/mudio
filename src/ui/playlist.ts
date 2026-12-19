@@ -1,6 +1,8 @@
 import type { Clip, Pattern, Song } from '../core/song.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
+import { t, tag } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
+import { patternName } from './names.ts';
 import { createTimeline, type View } from './timeline.ts';
 
 const TRACKS = 100;
@@ -60,26 +62,26 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
   const main = make('div', 'playlist-main');
   const tools = make('div', 'timeline-tools');
   const { scroll, ruler, heads, lanes, playhead, snap, setBars, setPosition, at, grid } = createTimeline(view, {
-    rows: TRACKS, rowHeight: ROW, zooms: [1, 2, 4, 8, 16], snaps: [[16, 'Compás'], [4, 'Tiempo'], [1, 'Paso']],
+    rows: TRACKS, rowHeight: ROW, zooms: [1, 2, 4, 8, 16], snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
   });
   tools.append(snap);
   main.append(tools, scroll);
   el.append(picker, main);
 
   const leds = Array.from({ length: TRACKS }, (_, track) => {
-    const head = make('div', 'head', `Pista ${track + 1}`);
+    const head = make('div', 'head');
     const led = make('button', 'led');
     led.type = 'button';
-    led.title = `Encender o apagar la pista ${track + 1}`;
+    tag(led, 'title', 'playlist.track', { n: track + 1 });
     led.onclick = () => song.toggleTrack(track);
-    head.append(led);
+    head.append(tag(make('span'), 'text', 'track', { n: track + 1 }), led);
     heads.append(head);
     return led;
   });
 
   function refresh(): void {
     picker.replaceChildren(...song.patterns.map((p) => {
-      const b = make('button', 'pick', p.name);
+      const b = make('button', 'pick', patternName(p));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(p === song.current));
       b.style.setProperty('--tint', p.color ?? DEFAULT_COLOR);
@@ -102,7 +104,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       const length = song.clipLength(c);
       const color = c.pattern.color ?? DEFAULT_COLOR;
       const clip = make('div', 'clip');
-      clip.append(make('span', '', c.pattern.name), preview(c.pattern.notes.values(), 0, length));
+      clip.append(make('span', '', patternName(c.pattern)), preview(c.pattern.notes.values(), 0, length));
       Object.assign(clip.dataset, { start: c.start, length, track: c.track });
       clip.classList.toggle('light', isLight(color));
       clip.classList.toggle('off', song.mutedTracks.has(c.track));
@@ -174,7 +176,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
   };
   lanes.onlostpointercapture = () => { drag = undefined; };
   lanes.onpointerenter = () =>
-    hint('Clic: colocar. Arrastrar: repetir o mover. Borde derecho: duración. Botón derecho: borrar');
+    hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');
 
   ruler.onpointerdown = (e) => {
@@ -186,7 +188,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
     const step = grid(at(e).step, Math.floor);
     if (ruler.hasPointerCapture(e.pointerId) && step !== song.start) seek(step);
   };
-  ruler.onpointerenter = () => hint('Clic: la canción empieza aquí. Ctrl y rueda: zoom');
+  ruler.onpointerenter = () => hint(t('ruler.tip'));
   ruler.onpointerleave = () => hint('');
 
   setPosition(song.start);

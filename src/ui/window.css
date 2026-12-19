@@ -20,7 +20,7 @@
 .window-error { padding: 32px 16px; color: #ffb4a3; }
 
 .control { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; height: 46px; }
-.control > span { font-size: 9px; font-weight: 700; letter-spacing: .06em; line-height: 1; color: #c3ccd1; white-space: nowrap; }
+.control > span { text-transform: uppercase; font-size: 9px; font-weight: 700; letter-spacing: .06em; line-height: 1; color: #c3ccd1; white-space: nowrap; }
 .window .knob { width: 28px; height: 28px; }
 .window .knob::after { height: 11px; margin-top: -12px; }
 .window .led { height: 28px; }
@@ -95,9 +95,8 @@
   background: #3f484d; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .pick[aria-pressed=true] { background: #5d6a71; color: #fff; }
 .playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.timeline-tools > div { display: flex; align-items: center; gap: 6px; }
 .timeline-tools { flex: none; padding: 4px 8px; background: #3f484d; font-size: 12px; }
-.timeline-tools select { margin-left: 6px; }
-.timeline-tools select, .values select { font: inherit; }
 .timeline { display: grid; flex: 1; grid-template: 24px auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; }
 .corner { position: sticky; z-index: 3; top: 0; left: 0; background: #3f484d; }
 .ruler { position: sticky; z-index: 2; top: 0; width: var(--width); background: #21272b; cursor: pointer; touch-action: none; }
@@ -136,9 +135,23 @@
 .note.chosen { border-color: #fff; background: #ffb37a; }
 .frame { border: 1px solid #ffb37a; background: #ffb37a30; }
 .values { display: flex; flex: none; height: 84px; border-top: 2px solid #14191c; background: #3f484d; font-size: 11px; }
-.values select { flex: none; width: 64px; height: 24px; font-size: 10px; }
+.values .select-box { flex: none; box-sizing: border-box; width: var(--heads); padding-left: 6px; border-radius: 0; font-size: 11px; }
 .values-area { position: relative; flex: 1; overflow: hidden; background: #2a3840; touch-action: none; cursor: crosshair; }
 .stems { position: absolute; inset: 0; }
 .stem { position: absolute; width: 4px; border-radius: 2px 2px 0 0; background: #a8e0bd; pointer-events: none; }
 .stem.chosen { background: #ffb37a; }
-.roll { --heads: 64px; flex-direction: column; height: 372px; }
+.roll { --heads: 96px; flex-direction: column; height: 372px; }
+
+.settings { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: min(705px, 100vw - 34px); padding: 10px 12px 12px; }
+.settings p { margin: 4px 0; }
+.dim { color: var(--dim); font-size: 12px; }
+.warning { color: #ffb4a3; font-size: 12px; }
+.settings .box > .dim { display: block; margin: 6px 0; }
+.settings .box label.line { gap: 8px; }
+.settings .select-box { min-width: 220px; width: max-content; }
+.settings .key { padding: 4px 12px; white-space: nowrap; }
+.settings .key:disabled { opacity: 0.4; cursor: default; }
+.folder-list { max-height: 240px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid #2a2f33; border-radius: 3px; background: #2a3135; }
+.folder-list li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
+.folder-list li + li { border-top: 1px solid #363c40; }
+.folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

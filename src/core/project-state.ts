@@ -45,7 +45,7 @@ export function defaultProject(): ProjectState {
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
       pitch: 0, pitchRange: 2, fineTune: 0, params: { ...DEFAULTS, end: null },
     })),
-    patterns: [{ id: 1, name: 'Patrón 1', color: undefined, notes: {} }],
+    patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
     lastPattern: 1, clips: [], mutedTracks: [],
   };
 }
@@ -86,7 +86,8 @@ export function readProject(raw: unknown): ProjectState {
   const patterns = list(p.patterns).map((raw): PatternState => {
     const { id: key, name, color: tint, notes } = object(raw);
     return {
-      id: id(key), name: text(name), color: color(tint),
+      // Antes el nombre automático se guardaba escrito, en español.
+      id: id(key), name: name === `Patrón ${String(key)}` ? '' : text(name), color: color(tint),
       notes: Object.fromEntries(Object.entries(object(notes)).filter(([channel]) => channelIds.has(channel))
         .map(([channel, all]) => [channel, list(all).map(readNote)])),
     };

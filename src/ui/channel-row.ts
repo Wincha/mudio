@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { isRoll, stepOf, STEPS } from '../core/notes.ts';
+import { tag, type Key } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
 import { preview } from './playlist.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
@@ -25,11 +26,11 @@ export interface RowEvents {
   hint(text: string): void;
 }
 
-function button(className: string, label?: string): HTMLButtonElement {
+function button(className: string, label?: Key): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = className;
-  if (label) b.setAttribute('aria-label', label);
+  if (label) tag(b, 'label', label);
   return b;
 }
 
@@ -46,7 +47,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   const controls = [muteLed(channel), panKnob(channel, hint), volumeKnob(channel, hint), trackLcd(channel, hint, 'track')];
 
   const name = button('name key');
-  const select = button('select', 'Seleccionar canal');
+  const select = button('select', 'channel.select');
   name.onclick = events.open;
   name.oncontextmenu = (e) => {
     e.preventDefault();
@@ -71,7 +72,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
 
   const steps = document.createElement('div');
   steps.className = 'steps';
-  const overview = button('overview', 'Abrir piano roll');
+  const overview = button('overview', 'roll.open');
   overview.onclick = events.openRoll;
   const cell = document.createElement('div');
   cell.className = 'steps-cell';
@@ -83,7 +84,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   const scrollTo = (next: number) => {
     first = next;
     buttons.forEach((b, i) => {
-      b.setAttribute('aria-label', `Paso ${first + i + 1}`);
+      tag(b, 'label', 'step', { n: first + i + 1 });
       b.classList.toggle('alt', (first + i) % 8 >= 4);
       b.classList.toggle('now', first + i === now);
     });

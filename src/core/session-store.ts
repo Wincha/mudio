@@ -1,4 +1,5 @@
-import type { StoredSample } from './project-file.ts';
+import type { SampleRef, StoredSample } from './project-file.ts';
+import { connect, done } from './storage.ts';
 
 /** Lo que hay que saber para seguir donde se dejó. */
 export interface Session {
@@ -8,22 +9,10 @@ export interface Session {
   /** Si tiene cambios que no están en ningún archivo. */
   unsaved: boolean;
   pattern: number;
+  /** Samples que siguen sin aparecer. */
+  missing?: SampleRef[];
   /** Archivo donde se guardó, para seguir guardando encima. Solo en Chromium. */
   handle?: FileSystemFileHandle;
-}
-
-const done = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
-  r.onsuccess = () => resolve(r.result);
-  r.onerror = () => reject(r.error);
-});
-
-async function connect(): Promise<IDBDatabase> {
-  const request = indexedDB.open('web-studio', 1);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('session');
-    request.result.createObjectStore('samples', { keyPath: 'id' });
-  };
-  return done(request);
 }
 
 /** Copia de seguridad en el navegador, para que recargar la página no pierda nada. */

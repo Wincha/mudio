@@ -106,9 +106,9 @@ pre { white-space: pre-wrap; }
 .form .key { padding: 3px 10px; white-space: nowrap; }
 
 .capsule { display: flex; flex-direction: column; overflow: hidden; border: 1px solid #1d2428; border-radius: 6px; background: #20272b; }
-.capsule button { width: 46px; height: 17px; padding: 0; border: 0; background: none; color: #8d999f; font-size: 10px; line-height: 17px; cursor: pointer; }
+.capsule button { min-width: 46px; height: 17px; padding: 0 6px; border: 0; background: none; color: #8d999f; font-size: 10px; text-transform: uppercase; line-height: 17px; cursor: pointer; }
 .capsule.history { flex-direction: row; flex: none; }
-.capsule.history button { width: 28px; height: 26px; padding: 5px; }
+.capsule.history button { min-width: 0; width: 28px; height: 26px; padding: 5px; }
 .capsule.history button + button { border-left: 1px solid #39434a; }
 .capsule.history button:disabled { opacity: 0.35; cursor: default; }
 .capsule.history button:enabled:hover { color: #fff; }
@@ -135,7 +135,7 @@ pre { white-space: pre-wrap; }
 .graph-column:nth-child(4n) { border-right-color: #141b1f; }
 .graph-column div { position: absolute; left: 4px; right: 4px; border-radius: 2px; background: linear-gradient(90deg, #6fb7d6, #4a8fae); pointer-events: none; }
 .graph-tabs { display: flex; border-top: 1px solid #14191c; background: #39434a; border-radius: 0 0 4px 4px; }
-.graph-tabs button { padding: 4px 12px; border: 0; background: none; color: var(--dim); font-size: 12px; cursor: pointer; }
+.graph-tabs button { flex: 1 0 auto; padding: 4px 6px; border: 0; background: none; color: var(--dim); font-size: 12px; cursor: pointer; }
 .graph-tabs button:hover { color: #fff; }
 .graph-tabs [aria-selected=true] { color: #4eccff; }
 
@@ -150,3 +150,14 @@ pre { white-space: pre-wrap; }
 .meter-max { width: 46px; height: 24px; padding: 0; border: 1px solid #2a3236; border-radius: 4px; background: #39444a; color: #b9c6cc;
   box-shadow: inset 0 2px 4px #0007, 0 1px 0 #7a878e; font: 12px/1 Consolas, ui-monospace, monospace; cursor: pointer; }
 .meter-max.over { background: #a52a20; color: #fff; }
+
+#settings { width: 30px; height: 28px; margin-left: auto; padding: 4px; }
+#settings svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+
+/* Abre un menú de la aplicación: una lista nativa tendría el aspecto de cada sistema. */
+.select-box { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border: 1px solid #22292d; border-radius: 4px; background: #2a3135; color: var(--ink); font-size: 12px; cursor: pointer; }
+.select-box:hover { background: #39444a; }
+.select-box span { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.select-box::after { content: ''; flex: none; width: 5px; height: 5px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+/* Le falta el sample. */
+.missing .name { border-style: dashed; border-color: #ff9c85; color: #ffb4a3; }

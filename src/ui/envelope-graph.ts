@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
+import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 
 // Los mandos de tiempo van de 0 a 1000, con más resolución en los tiempos cortos.
@@ -67,8 +68,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
       const level = 1 - Math.min(1, Math.max(0, (e.clientY - box.top - PAD) / (HEIGHT - 2 * PAD)));
       const seconds = toSeconds(Math.round(turn * 1000));
       channel.setParams({ envelope: { [stage]: seconds, ...(stage === 'decay' && { sustain: level }) } });
-      hint(stage === 'decay' ? `Decay: ${seconds.toFixed(3)} s, sustain: ${Math.round(level * 100)} %`
-        : `${stage[0].toUpperCase()}${stage.slice(1)}: ${seconds.toFixed(3)} s`);
+      hint(`${t(stage)}: ${seconds.toFixed(3)} s${stage === 'decay' ? `, ${t('sustain')}: ${Math.round(level * 100)} %` : ''}`);
     };
     node.onpointerup = () => hint('');
   });

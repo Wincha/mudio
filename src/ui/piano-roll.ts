@@ -1,7 +1,9 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
+import { t } from '../i18n/index.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
 import { noteName } from './piano.ts';
+import { createSelect } from './select.ts';
 import { createTimeline, type View } from './timeline.ts';
 
 const ROWS = 128;
@@ -36,22 +38,28 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
   tools.className = 'timeline-tools';
   const values = document.createElement('div');
   values.className = 'values';
-  const picker = document.createElement('select');
-  picker.setAttribute('aria-label', 'Valor del carril');
   const valuesArea = document.createElement('div');
   valuesArea.className = 'values-area';
   const stems = document.createElement('div');
   stems.className = 'stems';
   valuesArea.append(stems);
-  values.append(picker, valuesArea);
 
   let channel = start;
   let stop = () => {};
   let value = VELOCITY;
+  const picker = createSelect('roll.lane', VALUES.slice(1).map((v) => ({ value: v, label: v.label })), () => value, (v) => {
+    value = v;
+    refresh();
+  });
+  values.append(picker.el, valuesArea);
   const selection = new Set<PatternNote>();
   const { scroll, heads, lanes, playhead, snap, setBars, setPosition, at, grid } = createTimeline(view, {
     rows: ROWS, rowHeight: ROW, zooms: [2, 4, 8, 16, 32, 64],
-    snaps: [[16, 'Compás'], [4, 'Tiempo'], [1, 'Paso'], [1 / 2, '1/2 paso'], [1 / 3, '1/3 de paso'], [1 / 4, '1/4 de paso'], [TICK, 'Libre']],
+    snaps: [
+      { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
+      ...[2, 3, 4].map((n) => ({ value: 1 / n, label: 'snap.fraction' as const, args: { n: `1/${n}` } })),
+      { value: TICK, label: 'snap.free' },
+    ],
     onZoom: () => refresh(),
   });
   tools.append(snap);
@@ -219,7 +227,7 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
     if (!drag) {
       const n = noteAt(step, row);
       lanes.style.cursor = n ? ((n.start + shownLength(n) - step) * view.px <= EDGE ? 'ew-resize' : 'move') : '';
-      hint(`${noteName(ROWS - 1 - row)}. Clic: nota. Borde: duración. Botón derecho: borrar. Ctrl: elegir varias`);
+      hint(t('roll.notes', { note: noteName(ROWS - 1 - row) }));
     } else if (drag.kind === 'erase') {
       erase(e);
     } else if (drag.kind === 'move') {
@@ -263,7 +271,6 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
   lanes.onpointerleave = () => hint('');
 
   el.onkeydown = (e) => {
-    if (e.target instanceof HTMLSelectElement) return;
     const up = { ArrowUp: 1, ArrowDown: -1 }[e.key];
     if (e.key === 'Delete' || e.key === 'Backspace') {
       remove((n) => selection.has(n));
@@ -297,13 +304,6 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
   }
 
   // --- carril de valores ---
-  for (const v of VALUES.slice(1)) picker.add(new Option(v.title, v.label));
-  picker.value = value.label;
-  picker.onchange = () => {
-    value = VALUES.find((v) => v.label === picker.value)!;
-    picker.blur();
-    refresh();
-  };
   let lastX: number | undefined;
   const stroke = (e: PointerEvent) => {
     const box = valuesArea.getBoundingClientRect();
@@ -316,7 +316,7 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
     const chosen = hit.filter((n) => selection.has(n));
     if (hit.length === 0) return;
     for (const n of chosen.length > 0 ? chosen : hit) value.set(n, to);
-    hint(`${value.title}: ${value.format(to)}`);
+    hint(`${t(value.label)}: ${value.format(to)}`);
     channel.edited();
   };
   valuesArea.oncontextmenu = (e) => e.preventDefault();

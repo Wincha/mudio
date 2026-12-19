@@ -145,7 +145,7 @@ test('el clic derecho devuelve mandos, deslizadores, nodos y asas a su valor de 
   await fine.fill('30');
   await fine.click({ button: 'right' });
   await expect(fine).toHaveValue('0');
-  const sustain = win.getByRole('slider', { name: 'Sustain' });
+  const sustain = win.getByRole('slider', { name: 'Sostén' });
   await sustain.focus();
   await page.keyboard.press('ArrowUp');
   await win.locator('.envelope circle').nth(3).click({ button: 'right' });

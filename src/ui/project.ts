@@ -3,6 +3,9 @@ import { decodeProject, encodeProject, EXTENSION, FILE_TYPE } from '../core/proj
 import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
+import type { Environment } from '../core/environment.ts';
+import { shortcut, t } from '../i18n/index.ts';
+import { canSave, download, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
 import { openMenu } from './popup.ts';
 
@@ -19,27 +22,21 @@ export interface ProjectHost {
   apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void>;
   /** Identificador del patrón elegido. */
   pattern(): number;
+  /** Se ha abierto un proyecto de un archivo. */
+  opened(): void;
+  /** Enseña los samples que faltan. */
+  showMissing(): void;
   isTyping(e: KeyboardEvent): boolean;
   hint(text: string): void;
 }
 
-/** Los selectores de archivos de Chromium, que TypeScript no conoce. Permiten guardar encima. */
-type Picker<T> = (options: {
-  suggestedName?: string;
-  excludeAcceptAllOption: boolean;
-  types: { description: string; accept: Record<string, string[]> }[];
-}) => Promise<T>;
-const pickers = () => window as unknown as {
-  showSaveFilePicker?: Picker<FileSystemFileHandle>;
-  showOpenFilePicker?: Picker<FileSystemFileHandle[]>;
-};
-const types = [{ description: 'Proyecto de web-studio', accept: { [FILE_TYPE]: [EXTENSION] } }];
+const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, type: FILE_TYPE };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
 
 /** Historial, guardado, apertura y sesión del proyecto. */
-export function createProject(host: ProjectHost, library: SampleLibrary) {
+export function createProject(host: ProjectHost, library: SampleLibrary, env: Environment) {
   const undoButton = $<HTMLButtonElement>('undo');
   const redoButton = $<HTMLButtonElement>('redo');
   const fileButton = $('file');
@@ -58,24 +55,25 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
   let warned = false;
 
   const unsaved = () => history.state !== saved;
-  const samplesOf = (state: string) =>
-    library.filesOf((JSON.parse(state) as ProjectState).channels.map((c) => c.sample));
+  const idsOf = (state: string) => (JSON.parse(state) as ProjectState).channels.map((c) => c.sample);
+  const samplesOf = (state: string) => library.filesOf(idsOf(state));
+  const missingOf = (state: string) => library.missingOf(idsOf(state));
 
   function show(): void {
     undoButton.disabled = !history.canUndo;
     redoButton.disabled = !history.canRedo;
-    document.title = `${unsaved() ? '• ' : ''}${name || 'Sin título'} · web-studio`;
+    document.title = `${unsaved() ? '• ' : ''}${name || t('file.untitled')} · web-studio`;
   }
 
   function store(): void {
     const { state } = history;
-    const session = { state, name, unsaved: unsaved(), pattern: host.pattern(), handle };
+    const session = { state, name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
     storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
       if (!dirty) document.documentElement.dataset.session = 'guardada';
     }, (e: Error) => {
       console.error(e);
       // Una vez basta: sin sitio o sin permiso, fallaría con cada cambio.
-      if (!warned) host.hint('El navegador no deja guardar la sesión. Guarda el proyecto en un archivo.');
+      if (!warned) host.hint(t('session.failed'));
       warned = true;
     });
   }
@@ -154,7 +152,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
   function discard(work: () => Promise<void>): void {
     flush();
     if (!unsaved()) return enqueue(work);
-    openConfirm('Hay cambios sin guardar.', 'Descartar', ...place(), () => enqueue(work));
+    openConfirm(t('file.unsaved'), t('file.discard'), ...place(), () => enqueue(work));
   }
 
   const create = () => discard(async () => {
@@ -168,37 +166,21 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
       content = decodeProject(await file.arrayBuffer());
     } catch (e) {
       console.error(e);
-      throw new Error(`No se pudo abrir ${file.name}: no es un proyecto o está dañado.`);
+      throw new Error(t('file.bad', { file: file.name }));
     }
     discard(async () => {
-      library.store(content.samples);
-      try {
-        await replace(content.project, { name: withoutExtension(file.name), handle: from });
-      } catch (e) {
-        console.error(e);
-        throw new Error(`No se pudo abrir ${file.name}: falta algún sample o no se puede leer.`);
-      }
+      library.store(content.samples, content.external);
+      await replace(content.project, { name: withoutExtension(file.name), handle: from });
       store();
+      host.opened();
     });
   }
 
   function open(): void {
-    const { showOpenFilePicker, showSaveFilePicker } = pickers();
-    if (showOpenFilePicker && showSaveFilePicker) {
-      const picked = showOpenFilePicker.call(window, { types, excludeAcceptAllOption: true });
-      return enqueue(async () => {
-        const [from] = await picked;
-        await read(await from.getFile(), from);
-      });
-    }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = EXTENSION;
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (file) enqueue(() => read(file));
-    };
-    input.click();
+    // Fuera de la cola: mientras el usuario elige, se tiene que poder seguir deshaciendo.
+    pickFile(KIND).then((picked) => {
+      if (picked) enqueue(() => read(picked.file, picked.handle));
+    }, (e: Error) => host.hint(e.message));
   }
 
   function markSaved(state: string, as: string): void {
@@ -206,55 +188,55 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
     name = as;
     show();
     store();
-    host.hint(`Guardado: ${as}${EXTENSION}`);
+    host.hint(t('file.saved', { file: as + EXTENSION }));
+  }
+
+  function encode(state: string): Blob {
+    const project = JSON.parse(state) as ProjectState;
+    const samples = samplesOf(state);
+    const missing = missingOf(state);
+    if (env.embedSamples) return encodeProject(project, samples, missing);
+    const refs = samples.map(({ id, name, bytes }) => ({ id, name, size: bytes.byteLength }));
+    return encodeProject(project, [], [...refs, ...missing]);
   }
 
   /** Guarda. Con `as`, siempre pregunta dónde. */
   function save(as = false): void {
     flush();
     const { state } = history;
-    const blob = () => encodeProject(JSON.parse(state) as ProjectState, samplesOf(state));
-    const { showSaveFilePicker } = pickers();
-    if (showSaveFilePicker) {
+    const proposed = name || t('file.untitled');
+    if (canSave()) {
       // El selector se abre ya: el navegador solo lo permite justo después del gesto.
-      const picked = !as && handle ? handle
-        : showSaveFilePicker.call(window, {
-          suggestedName: `${name || 'Sin título'}${EXTENSION}`, types, excludeAcceptAllOption: true,
-        });
+      const picked = !as && handle ? handle : pickDestination(KIND, proposed);
       return enqueue(async () => {
         const to = await picked;
         try {
-          const file = await to.createWritable();
-          await file.write(blob());
-          await file.close();
+          await writeFile(to, encode(state));
         } catch (e) {
           console.error(e);
-          throw new Error(`No se pudo guardar ${to.name}. Prueba con Guardar como…`);
+          throw new Error(t('file.saveFailed', { file: to.name }));
         }
         handle = to;
         markSaved(state, withoutExtension(to.name));
       });
     }
-    const download = (as: string) => {
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob());
-      link.download = `${as}${EXTENSION}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    const done = (as: string) => {
+      download(encode(state), as + EXTENSION);
       markSaved(state, as);
     };
-    if (name && !as) download(name);
-    else openName(name || 'Sin título', 'Guardar', ...place(), download);
+    if (name && !as) done(name);
+    else openName(proposed, t('file.save'), ...place(), done);
   }
 
   undoButton.onclick = () => travel('undo');
   redoButton.onclick = () => travel('redo');
-  fileButton.onclick = () => openMenu(...place(), 'Archivo', [[
-    [{ label: 'Nuevo', run: create }, { label: 'Abrir…', shortcut: 'Ctrl+O', run: open }],
+  fileButton.onclick = () => openMenu(...place(), t('file'), [[
+    [{ label: t('file.new'), run: create }, { label: t('file.open'), shortcut: 'Ctrl+O', run: open }],
     [
-      { label: 'Guardar', shortcut: 'Ctrl+S', run: () => save() },
-      { label: 'Guardar como…', shortcut: 'Ctrl+Mayús+S', run: () => save(true) },
+      { label: t('file.save'), shortcut: 'Ctrl+S', run: () => save() },
+      { label: t('file.saveAs'), shortcut: shortcut('Ctrl+Shift+S'), run: () => save(true) },
     ],
+    [{ label: t('missing.menu'), disabled: missingOf(history.state).length === 0, run: host.showMissing }],
   ]]);
 
   // Cada gesto empieza cerrando el anterior. En captura, antes de que cambie nada.
@@ -294,18 +276,26 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
 
   return {
     touch,
+    /** Vuelve a escribir el título de la página. */
+    refresh: show,
+    /** Pone en los canales los samples que hayan aparecido. No es un cambio del proyecto. */
+    relink: () => enqueue(async () => {
+      flush();
+      await apply(JSON.parse(history.state) as ProjectState, host.pattern(), false);
+      store();
+    }),
     /** Sigue donde se dejó o, si no hay nada guardado, empieza un proyecto nuevo. */
     async start(): Promise<void> {
       try {
         const last = await loadSession();
         if (last) {
           const { state, ...from } = last.session;
-          library.store(last.samples);
+          library.store(last.samples, last.session.missing);
           return await replace(readProject(JSON.parse(state)), from);
         }
       } catch (e) {
         console.error(e);
-        host.hint('No se pudo recuperar la última sesión.');
+        host.hint(t('session.lost'));
       }
       await replace(defaultProject(), { name: '' });
     },
