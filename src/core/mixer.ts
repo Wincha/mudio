@@ -1,3 +1,7 @@
+import {
+  createEffect, EFFECTS, followsTempo, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
+} from './effects.ts';
+
 /** Pistas, contando la general. Tiene que coincidir con `TRACKS` de `mixer.rs`. */
 export const TRACKS = 126;
 /** La pista general, por donde pasan las demás. */
@@ -12,19 +16,25 @@ export interface MixerTrack {
   volume: number;
   pan: number;
   muted: boolean;
+  /** Por ranuras, en el orden en que se aplican. Van antes del fader. */
+  effects: (Effect | undefined)[];
 }
 /** Lo que se guarda de una pista. Las que siguen de fábrica no se guardan. */
-export interface TrackState extends MixerTrack { track: number }
+export interface TrackState extends Omit<MixerTrack, 'effects'> { track: number; effects: EffectState[] }
 
 export type ToMixer =
   | { type: 'track'; track: number; left: number; right: number }
+  /** Deja una ranura así. Con `kind` 0, vacía; si ya está ese efecto, sigue sonando. */
+  | { type: 'effect'; track: number; slot: number; kind: number; wet: number; params: number[] }
+  | { type: 'swap'; track: number; a: number; b: number }
   /** Mandar también el nivel de cada pista, y no solo el general. */
   | { type: 'watch'; on: boolean };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 
-const fresh = (): MixerTrack => ({ name: '', color: undefined, volume: 1, pan: 0, muted: false });
-const isFresh = (t: MixerTrack) => t.name === '' && !t.color && t.volume === 1 && t.pan === 0 && !t.muted;
+const plain = () => ({ name: '', color: undefined, volume: 1, pan: 0, muted: false });
+const fresh = (): MixerTrack => ({ ...plain(), effects: Array.from({ length: SLOTS }, () => undefined) });
+const isFresh = (t: MixerTrack) => t.name === '' && !t.color && t.volume === 1 && t.pan === 0 && !t.muted && !t.effects.some(Boolean);
 
 /** Ganancia de una posición del fader. Con esta curva, arriba del todo son +5,6 dB. */
 export const gainOf = (volume: number) => volume ** 2.89;
@@ -34,6 +44,7 @@ export class Mixer {
   readonly tracks = Array.from({ length: TRACKS }, fresh);
   /** Pista en solo y, para cuando se quite, cuáles estaban calladas. */
   private alone?: { track: number; muted: boolean[] };
+  private tempo = 130;
   private readonly listeners = new Set<() => void>();
   private readonly levels = new Set<(levels: Levels) => void>();
 
@@ -55,7 +66,37 @@ export class Mixer {
   /** Pide también el nivel de cada pista. Solo mientras se estén viendo. */
   watch(on: boolean): void { this.post({ type: 'watch', on }); }
 
-  change(track: number, to: Partial<MixerTrack>): void {
+  /** Tempo del proyecto, para los efectos que lo siguen. */
+  set bpm(bpm: number) {
+    if (bpm === this.tempo) return;
+    this.tempo = bpm;
+    this.tracks.forEach((t, i) => t.effects.forEach((e, slot) => { if (e && followsTempo(e)) this.sendEffect(i, slot); }));
+  }
+
+  /** Pone un efecto en una ranura, con sus ajustes de fábrica, o la vacía. */
+  setEffect(track: number, slot: number, id: EffectId | undefined): void {
+    this.tracks[track].effects[slot] = id && createEffect(id);
+    this.sendEffect(track, slot);
+    this.changed();
+  }
+
+  changeEffect(track: number, slot: number, { params, ...to }: Partial<Pick<Effect, 'on' | 'mix'>> & { params?: Partial<Record<ParamId, number>> }): void {
+    const effect = this.tracks[track].effects[slot];
+    if (!effect) return;
+    Object.assign(effect, to);
+    Object.assign(effect.params, params);
+    this.sendEffect(track, slot);
+    this.changed();
+  }
+
+  swapEffects(track: number, a: number, b: number): void {
+    const { effects } = this.tracks[track];
+    [effects[a], effects[b]] = [effects[b], effects[a]];
+    this.post({ type: 'swap', track, a, b });
+    this.changed();
+  }
+
+  change(track: number, to: Partial<Omit<MixerTrack, 'effects'>>): void {
     Object.assign(this.tracks[track], to);
     if (to.muted !== undefined) this.alone = undefined;
     this.send(track);
@@ -78,18 +119,45 @@ export class Mixer {
   }
 
   get state(): TrackState[] {
-    return this.tracks.flatMap((t, track) => (isFresh(t) ? [] : [{ track, ...t }]));
+    return this.tracks.flatMap((t, track) => (isFresh(t) ? [] : [{
+      track, ...t, effects: t.effects.flatMap((e, slot) => (e ? [{ slot, ...e, params: { ...e.params } }] : [])),
+    }]));
   }
 
   restore(state: readonly TrackState[]): void {
     this.alone = undefined;
     this.tracks.forEach((t, i) => {
-      const { track: _, ...next } = state.find((s) => s.track === i) ?? { track: i, ...fresh() };
+      const { track: _, effects, ...next } = state.find((s) => s.track === i) ?? { track: i, effects: [], ...plain() };
       const same = t.volume === next.volume && t.pan === next.pan && t.muted === next.muted;
-      Object.assign(t, fresh(), next);
+      Object.assign(t, plain(), next);
       if (!same) this.send(i);
+      for (let slot = 0; slot < SLOTS; slot++) this.restoreEffect(i, slot, effects.find((e) => e.slot === slot));
     });
     this.changed();
+  }
+
+  private restoreEffect(track: number, slot: number, state: EffectState | undefined): void {
+    const { effects } = this.tracks[track];
+    const now = effects[slot];
+    if (!now && !state) return;
+    if (!state) {
+      effects[slot] = undefined;
+    } else {
+      const { slot: _, ...next } = state;
+      const same = now?.id === next.id;
+      if (same && now.on === next.on && now.mix === next.mix
+        && Object.entries(next.params).every(([id, value]) => now.params[id as ParamId] === value)) return;
+      // El mismo objeto, para que su ventana siga abierta.
+      effects[slot] = Object.assign(same ? now : createEffect(next.id), next, { params: { ...next.params } });
+    }
+    this.sendEffect(track, slot);
+  }
+
+  private sendEffect(track: number, slot: number): void {
+    const e = this.tracks[track].effects[slot];
+    this.post({
+      type: 'effect', track, slot, kind: e ? EFFECTS[e.id].kind : 0, wet: e?.on ? e.mix : 0, params: e ? toDsp(e, this.tempo) : [],
+    });
   }
 
   private send(track: number): void {

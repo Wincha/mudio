@@ -1,5 +1,6 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
+import { readEffects } from './effects.ts';
 import { migrate, type Step } from './container.ts';
 import { MAX_VOLUME, TRACKS, type TrackState } from './mixer.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
@@ -12,6 +13,8 @@ import { MAX_STEPS, type PatternNote } from './notes.ts';
 const STEPS: Step[] = [
   // 2: el mezclador.
   (p) => ({ ...p, mixer: [] }),
+  // 3: los efectos de cada pista. Las que no los traen no tienen ninguno.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -133,6 +136,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     mixer: list(p.mixer).map(object).map((t) => ({
       track: Math.round(number(t.track, 0, TRACKS - 1, 0)), name: text(t.name ?? ''), color: color(t.color),
       volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
+      effects: readEffects(t.effects),
     })),
   };
 }

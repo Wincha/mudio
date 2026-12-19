@@ -25,6 +25,8 @@ export interface WindowSpec {
   /** Controles comunes, a la derecha de las pestañas. */
   header?: HTMLElement;
   tabs: WindowTab[];
+  /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
+  over?: string;
   onClose?(): void;
 }
 
@@ -33,6 +35,8 @@ export interface WindowHandle {
   refresh(): void;
   /** Si no está a la vista, la trae y contesta `true`. */
   rescue(): boolean;
+  /** La trae aunque solo la tape otra. */
+  raise(): void;
   close(): void;
 }
 
@@ -82,7 +86,7 @@ function div(className: string, ...children: (Node | string)[]): HTMLDivElement 
 export function openWindow(spec: WindowSpec): WindowHandle {
   open.get(spec.id)?.close();
   // Solo se ve una: cerrar las demás evita que aparezcan al cerrar esta.
-  if (isCompact()) closeWindows();
+  if (isCompact()) for (const [id, w] of [...open]) if (id !== spec.over) w.close();
   const name = document.createElement('strong');
   const sub = document.createElement('span');
   const minimise = button('window-button minimise', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
@@ -177,7 +181,12 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       unplaced = false;
       placeDefault();
     },
-    rescue() {
+    raise() {
+      if (handle.rescue()) return;
+      position.raise();
+      changed();
+    },
+    rescue(): boolean {
       if (isCompact()) {
         if (frontWindow() === spec.id) return false;
         position.raise();

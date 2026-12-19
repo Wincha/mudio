@@ -12,6 +12,8 @@ export interface ValueOptions {
   max: number;
   /** Valor de fábrica, al que vuelven el clic derecho y el doble clic. */
   reset: number;
+  /** Lo que mueven las flechas. */
+  step?: number;
   /** El valor vive fuera: así dos controles del mismo parámetro no se contradicen. */
   get(): number;
   change(value: number): void;
@@ -83,7 +85,7 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
     // Con Ctrl, las flechas son de los atajos.
     if (!move || e.ctrlKey) return;
     e.preventDefault();
-    set(o.get() + move);
+    set(o.get() + move * (o.step ?? 1));
   };
   refresh();
   return { el, refresh };

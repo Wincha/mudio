@@ -116,7 +116,7 @@ html { touch-action: manipulation; }
 [data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
 [data-compact] .window-button.minimise { display: none; }
 /* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
-[data-compact=short] .window-title { display: none; }
+[data-compact=short] .window:not(:has(.effect)) .window-title { display: none; }
 /* También si se había minimizado como ventana suelta: aquí no habría forma de abrirla. */
 [data-compact] .window-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 [data-compact] .window-header:not([hidden]) { flex: none; }
@@ -161,6 +161,18 @@ html { touch-action: manipulation; }
 [data-compact] .pick { height: 36px; user-select: none; -webkit-touch-callout: none; }
 [data-compact=tall] .pick { flex: none; width: auto; max-width: 160px; margin: 0; background: var(--key); }
 [data-compact=tall] .pick[aria-pressed=true] { background: var(--hover); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+[data-compact] .slot { height: 36px; }
+[data-compact] .slot-name { height: 32px; }
+[data-compact] .slot .led { width: 28px; height: 36px; }
+[data-compact] .slot .knob { width: 28px; height: 28px; }
+/* En vertical, los efectos van debajo de las pistas y en dos columnas. */
+[data-compact=tall] .mixer { flex-direction: column; }
+[data-compact=tall] .slots { width: auto; max-height: 50%; border-left: 0; border-top: 2px solid var(--edge); }
+[data-compact=tall] .slots-list { display: grid; grid-template: repeat(5, auto) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; }
+[data-compact=tall] .slot { gap: 4px; padding: 0 8px 0 4px; }
+[data-compact] .effect { max-width: none; }
+[data-compact=tall] .effect { justify-content: center; gap: 22px 8px; }
+[data-compact] .effect .select-box { height: 38px; }
 [data-compact] .strip { width: 72px; }
 [data-compact] .strip:first-child { width: 78px; }
 [data-compact] .fader { width: 34px; }

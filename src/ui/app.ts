@@ -225,6 +225,7 @@ export async function startApp(): Promise<void> {
       current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
     });
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
+    mixer.bpm = state.bpm;
     bpm.value = String(state.bpm);
     if (fresh) {
       song.start = 0;
@@ -500,7 +501,9 @@ export async function startApp(): Promise<void> {
   // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
   const tabs = { 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
   const markTab = () => {
-    const front = frontWindow();
+    const top = frontWindow();
+    // Los efectos se abren encima del mezclador.
+    const front = top?.startsWith('effect-') ? 'mixer' : top;
     let rest = true;
     for (const [id, b] of Object.entries(tabs)) {
       b.setAttribute('aria-pressed', String(id === front));
@@ -548,7 +551,7 @@ export async function startApp(): Promise<void> {
   const bpmValid = () => bpm.value !== '' && bpm.validity.valid;
   bpm.oninput = () => {
     if (!bpmValid()) return;
-    transport.bpm = bpm.valueAsNumber;
+    transport.bpm = mixer.bpm = bpm.valueAsNumber;
     project.touch();
   };
   bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };

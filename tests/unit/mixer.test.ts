@@ -19,11 +19,11 @@ test('solo se guarda lo que se ha cambiado, y al cargar otro proyecto lo demás 
   mixer.change(3, { volume: 0.5, pan: -1 });
   mixer.change(0, { name: 'General' });
   expect(mixer.state).toEqual([
-    { track: 0, name: 'General', volume: 1, pan: 0, muted: false },
-    { track: 3, name: '', volume: 0.5, pan: -1, muted: false },
+    { track: 0, name: 'General', volume: 1, pan: 0, muted: false, effects: [] },
+    { track: 3, name: '', volume: 0.5, pan: -1, muted: false, effects: [] },
   ]);
   expect(sent).toContainEqual({ type: 'track', track: 3, left: gainOf(0.5), right: 0 });
-  mixer.restore([{ track: 7, name: 'x', color: '#ff0000', volume: 1, pan: 0, muted: true }]);
+  mixer.restore([{ track: 7, name: 'x', color: '#ff0000', volume: 1, pan: 0, muted: true, effects: [] }]);
   expect(mixer.tracks[3].volume).toBe(1);
   expect(sent).toContainEqual({ type: 'track', track: 3, left: 1, right: 1 });
   expect(sent.at(-1)).toEqual({ type: 'track', track: 7, left: 0, right: 0 });

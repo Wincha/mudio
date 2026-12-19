@@ -1,0 +1,128 @@
+/** Ranuras de cada pista. Tiene que coincidir con `SLOTS` de `mixer.rs`. */
+export const SLOTS = 10;
+/** El delay más largo que hace el motor, en segundos. */
+const LONGEST = 4;
+
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps';
+
+interface Spec {
+  id: string;
+  min: number;
+  max: number;
+  reset: number;
+  unit?: Unit;
+  /** El mando recorre proporciones y no distancias, como se oyen las frecuencias. */
+  exp?: boolean;
+  /** Distancia entre dos valores seguidos. */
+  step?: number;
+  /** Nombres de los valores, si son una lista. */
+  choices?: readonly string[];
+}
+
+const percent = { min: 0, max: 1, unit: 'percent', step: 0.01 } as const;
+const hertz = { unit: 'hertz', exp: true } as const;
+const gain = { min: -18, max: 18, reset: 0, unit: 'decibels', step: 0.1 } as const;
+
+/**
+ * Los efectos y sus parámetros, en el orden y las unidades que espera el motor. `kind` es su número
+ * allí y `mix`, la mezcla con la que entran. Los identificadores se guardan en los proyectos.
+ */
+export const EFFECTS = {
+  reverb: {
+    kind: 1, mix: 0.3, params: [
+      { id: 'size', ...percent, reset: 0.5 },
+      { id: 'seconds', min: 0.1, max: 20, reset: 2, unit: 'seconds', exp: true },
+      { id: 'predelay', min: 0, max: 0.25, reset: 0.02, unit: 'seconds', step: 0.001 },
+      { id: 'lowCut', min: 20, max: 1000, reset: 120, ...hertz },
+      { id: 'highCut', min: 500, max: 20000, reset: 8000, ...hertz },
+    ],
+  },
+  distortion: {
+    kind: 2, mix: 1, params: [
+      { id: 'drive', min: 0, max: 48, reset: 18, unit: 'decibels', step: 0.1 },
+      { id: 'shape', min: 0, max: 3, reset: 0, step: 1, choices: ['soft', 'hard', 'tube', 'fold'] },
+      { id: 'tone', min: 500, max: 20000, reset: 12000, ...hertz },
+      { id: 'output', min: -24, max: 12, reset: -6, unit: 'decibels', step: 0.1 },
+    ],
+  },
+  delay: {
+    kind: 3, mix: 0.3, params: [
+      { id: 'time', min: 0.25, max: 16, reset: 3, unit: 'steps', step: 0.25 },
+      { id: 'feedback', ...percent, reset: 0.4 },
+      { id: 'highCut', min: 200, max: 20000, reset: 6000, ...hertz },
+      { id: 'repeats', min: 0, max: 1, reset: 0, step: 1, choices: ['straight', 'pingpong'] },
+    ],
+  },
+  eq: {
+    kind: 4, mix: 1, params: [
+      { id: 'low', ...gain },
+      { id: 'lowFreq', min: 20, max: 1000, reset: 100, ...hertz },
+      { id: 'mid', ...gain },
+      { id: 'midFreq', min: 100, max: 10000, reset: 1000, ...hertz },
+      { id: 'high', ...gain },
+      { id: 'highFreq', min: 1000, max: 20000, reset: 8000, ...hertz },
+    ],
+  },
+} as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;
+
+export type EffectId = keyof typeof EFFECTS;
+type AnyParam = (typeof EFFECTS)[EffectId]['params'][number];
+export type ParamId = AnyParam['id'];
+export type ChoiceId = Extract<AnyParam, { choices: readonly string[] }>['choices'][number];
+export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: readonly ChoiceId[] };
+export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
+export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
+
+export interface Effect {
+  id: EffectId;
+  on: boolean;
+  /** Cuánto se oye del efecto, de 0 a 1. */
+  mix: number;
+  params: Partial<Record<ParamId, number>>;
+}
+export interface EffectState extends Effect { slot: number }
+
+export const createEffect = (id: EffectId): Effect => ({
+  id, on: true, mix: EFFECTS[id].mix, params: Object.fromEntries(paramsOf(id).map((p) => [p.id, p.reset])),
+});
+
+/** Última posición de su mando, contando desde 0. */
+export const positionsOf = (p: ParamSpec) => (p.step ? Math.round((p.max - p.min) / p.step) : 1000);
+export function positionOf(p: ParamSpec, value: number): number {
+  const fraction = p.exp ? Math.log(value / p.min) / Math.log(p.max / p.min) : (value - p.min) / (p.max - p.min);
+  return Math.round(fraction * positionsOf(p));
+}
+export function valueAt(p: ParamSpec, position: number): number {
+  // El redondeo no debe impedir volver al valor de fábrica.
+  if (position === positionOf(p, p.reset)) return p.reset;
+  const fraction = position / positionsOf(p);
+  return Number((p.exp ? p.min * (p.max / p.min) ** fraction : p.min + (p.max - p.min) * fraction).toPrecision(4));
+}
+
+/** Los parámetros como los quiere el motor: en orden y con los tiempos musicales en segundos. */
+export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p) => {
+  const value = e.params[p.id] ?? p.reset;
+  return p.unit === 'steps' ? Math.min(LONGEST, value * 15 / bpm) : value;
+});
+export const followsTempo = (e: Effect) => paramsOf(e.id).some((p) => p.unit === 'steps');
+
+/** Lee los efectos de una pista, que pueden venir de cualquier sitio. Los desconocidos se descartan. */
+export function readEffects(raw: unknown): EffectState[] {
+  const found = new Map<number, EffectState>();
+  const number = (x: unknown, min: number, max: number, otherwise: number) =>
+    (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const { slot, id, on, mix, params } = (item ?? {}) as Record<string, unknown>;
+    const known = EFFECT_IDS.find((e) => e === id);
+    if (!known || !Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= SLOTS || found.has(slot as number)) continue;
+    const own = (params ?? {}) as Record<string, unknown>;
+    found.set(slot as number, {
+      slot: slot as number, id: known, on: on === true, mix: number(mix, 0, 1, EFFECTS[known].mix),
+      params: Object.fromEntries(paramsOf(known).map((p) => {
+        const value = number(own[p.id], p.min, p.max, p.reset);
+        return [p.id, p.choices ? Math.round(value) : value];
+      })),
+    });
+  }
+  return [...found.values()];
+}

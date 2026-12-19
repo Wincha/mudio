@@ -4,6 +4,7 @@ import { gainOf, MASTER, MAX_VOLUME, TRACKS, type Mixer } from '../core/mixer.ts
 import { t } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
+import { createEffectList } from './effects.ts';
 import { openRename } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
@@ -33,9 +34,14 @@ function div(className: string, ...children: Node[]): HTMLDivElement {
   return el;
 }
 
-/** Mezclador: una tira por pista, con la general fija a la izquierda. */
+/** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos de la elegida. */
 export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }: MixerHost): MixerView {
-  const el = div('mixer');
+  const area = div('strips');
+  const effects = createEffectList(mixer, hint);
+  const el = div('mixer', area, effects.el);
+  /** La pista cuyos efectos se ven. Va detrás del canal elegido mientras no se elija otra. */
+  let current = MASTER;
+  let followed: number | undefined;
 
   const strips = mixer.tracks.map((track, i) => {
     const title = () => trackName(i, track.name);
@@ -67,8 +73,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
     };
     onMenu(name, menu);
     name.onclick = () => {
-      const { left, bottom } = name.getBoundingClientRect();
-      menu(left, bottom);
+      current = i;
+      later();
     };
 
     const led = document.createElement('button');
@@ -117,20 +123,21 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
       led.setAttribute('aria-label', led.title);
       led.setAttribute('aria-pressed', String(!track.muted));
       strip.classList.toggle('off', track.muted);
-      strip.classList.toggle('selected', selected()?.mixerTrack === i);
+      strip.classList.toggle('selected', i === current);
+      strip.classList.toggle('fx', track.effects.some(Boolean));
       if (track.color) strip.style.setProperty('--tint', track.color);
       else strip.style.removeProperty('--tint');
       for (const c of controls) c.refresh();
     };
     return { strip, sides, refresh };
   });
-  el.append(...strips.map((s) => s.strip));
+  area.append(...strips.map((s) => s.strip));
 
   // La rueda sobre un mando lo mueve; en el resto, desplaza las pistas.
-  el.addEventListener('wheel', (e) => {
+  area.addEventListener('wheel', (e) => {
     if (e.defaultPrevented || e.deltaX !== 0) return;
     e.preventDefault();
-    el.scrollLeft += e.deltaY;
+    area.scrollLeft += e.deltaY;
   }, { passive: false });
 
   const moving = new Set<number>();
@@ -158,7 +165,13 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
 
   // Arrastrar un mando avisa muchas veces por fotograma, y hay 126 pistas.
   let frame = 0;
-  const refresh = () => { for (const s of strips) s.refresh(); };
+  const refresh = () => {
+    const routed = selected()?.mixerTrack;
+    if (routed !== undefined && routed !== followed) current = routed;
+    followed = routed;
+    for (const s of strips) s.refresh();
+    effects.show(current);
+  };
   const later = () => {
     frame ||= requestAnimationFrame(() => {
       frame = 0;

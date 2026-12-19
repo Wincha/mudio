@@ -6,6 +6,10 @@ interface Dsp {
   init(outRate: number, maxVoices: number): void;
   out_ptr(channel: number): number;
   set_track(track: number, left: number, right: number): void;
+  set_effect(track: number, slot: number, kind: number): void;
+  set_effect_param(track: number, slot: number, param: number, value: number): void;
+  set_effect_wet(track: number, slot: number, wet: number): void;
+  swap_effects(track: number, a: number, b: number): void;
   mix_track(track: number, frames: number): void;
   mix_end(frames: number): void;
   take_peak(channel: number): number;
@@ -20,7 +24,7 @@ const SILENCE = 0.001;
 /** Mezclador y salida general: cada entrada es una pista; las suma, las pasa por el limitador y manda su nivel. */
 class MasterProcessor extends AudioWorkletProcessor {
   private readonly dsp: Dsp;
-  private readonly views: Float32Array[];
+  private views: Float32Array[] = [];
   private reported = 0;
   private watched = false;
 
@@ -29,16 +33,29 @@ class MasterProcessor extends AudioWorkletProcessor {
     const module = new WebAssembly.Module((options.processorOptions as WasmOptions).wasm);
     this.dsp = new WebAssembly.Instance(module).exports as unknown as Dsp;
     this.dsp.init(sampleRate, 0);
-    // Nada reserva memoria después de `init`, así que las vistas no caducan.
-    this.views = [0, 1].map((c) => new Float32Array(this.dsp.memory.buffer, this.dsp.out_ptr(c), 4096));
-    this.port.onmessage = ({ data }: MessageEvent<ToMixer>) => {
-      if (data.type === 'track') this.dsp.set_track(data.track, data.left, data.right);
-      else this.watched = data.on;
-    };
+    this.port.onmessage = ({ data }: MessageEvent<ToMixer>) => this.receive(data);
+  }
+
+  private receive(data: ToMixer): void {
+    const { dsp } = this;
+    if (data.type === 'track') {
+      dsp.set_track(data.track, data.left, data.right);
+    } else if (data.type === 'effect') {
+      const { track, slot, kind, wet, params } = data;
+      dsp.set_effect(track, slot, kind);
+      for (let i = 0; i < params.length; i++) dsp.set_effect_param(track, slot, i, params[i]);
+      dsp.set_effect_wet(track, slot, wet);
+    } else if (data.type === 'swap') {
+      dsp.swap_effects(data.track, data.a, data.b);
+    } else {
+      this.watched = data.on;
+    }
   }
 
   process(inputs: Float32Array[][], [out]: Float32Array[][]): boolean {
     const frames = out[0].length;
+    // Un efecto nuevo puede ampliar la memoria, y entonces las vistas que había se quedan vacías.
+    if (!this.views[0]?.length) this.views = [0, 1].map((c) => new Float32Array(this.dsp.memory.buffer, this.dsp.out_ptr(c), 4096));
     const [left, right] = this.views;
     for (let track = 0; track < inputs.length; track++) {
       const input = inputs[track];
@@ -65,8 +82,8 @@ class MasterProcessor extends AudioWorkletProcessor {
     const levels: Levels = [currentTime, dsp.take_peak(0), dsp.take_peak(1)];
     let any = Math.max(levels[1], levels[2]) > SILENCE;
     if (this.watched) {
+      // También las que no tienen nada conectado: puede sonar la cola de un efecto.
       for (let track = 1; track < inputs.length; track++) {
-        if (inputs[track].length === 0) continue;
         const l = dsp.take_track_peak(track, 0);
         const r = dsp.take_track_peak(track, 1);
         if (Math.max(l, r) <= SILENCE) continue;

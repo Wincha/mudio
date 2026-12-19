@@ -1,6 +1,7 @@
 //! ABI C mínima para el AudioWorklet: sin wasm-bindgen, que no funciona bien ahí.
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
+pub mod fx;
 pub mod limiter;
 pub mod mixer;
 pub mod sampler;
@@ -97,6 +98,27 @@ pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn set_track(track: usize, left: f32, right: f32) {
     engine().mixer.set_gains(track, left, right);
+}
+
+/// Pone en una ranura de una pista el efecto `kind`, o la vacía si es 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_effect(track: usize, slot: usize, kind: usize) {
+    engine().mixer.set_effect(track, slot, kind);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_effect_param(track: usize, slot: usize, param: usize, value: f64) {
+    engine().mixer.set_effect_param(track, slot, param, value);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_effect_wet(track: usize, slot: usize, wet: f32) {
+    engine().mixer.set_effect_wet(track, slot, wet);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn swap_effects(track: usize, a: usize, b: usize) {
+    engine().mixer.swap_effects(track, a, b);
 }
 
 /// Mezcla en una pista lo que el host haya escrito en `out_ptr`.
