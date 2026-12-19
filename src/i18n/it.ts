@@ -243,6 +243,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Clic: apre le impostazioni. Tasto destro o pressione prolungata: cambialo, spostalo o rimuovilo',
   'effect.on': 'Accendi o spegni l’effetto',
   'effect.mix': 'Mix',
+  'effect.move': 'Trascina per cambiare l’ordine',
   'effect.up': 'Su',
   'effect.down': 'Giù',
   'effect.reverb': 'Riverbero',

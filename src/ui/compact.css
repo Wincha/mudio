@@ -165,11 +165,11 @@ html { touch-action: manipulation; }
 [data-compact] .slot-name { height: 32px; }
 [data-compact] .slot .led { width: 28px; height: 36px; }
 [data-compact] .slot .knob { width: 28px; height: 28px; }
-/* En vertical, los efectos van debajo de las pistas y en dos columnas. */
+[data-compact] :is(.slot-grip, .slot-remove) { width: 34px; height: 36px; padding: 10px; }
+/* En vertical, los efectos van debajo de las pistas. */
 [data-compact=tall] .mixer { flex-direction: column; }
 [data-compact=tall] .slots { width: auto; max-height: 50%; border-left: 0; border-top: 2px solid var(--edge); }
-[data-compact=tall] .slots-list { display: grid; grid-template: repeat(5, auto) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; }
-[data-compact=tall] .slot { gap: 4px; padding: 0 8px 0 4px; }
+[data-compact] .slots-list { overscroll-behavior: contain; }
 [data-compact] .effect { max-width: none; }
 [data-compact=tall] .effect { justify-content: center; gap: 22px 8px; }
 [data-compact] .effect .select-box { height: 38px; }

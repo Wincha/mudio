@@ -243,6 +243,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Clic: obre els ajustos. Botó dret o mantenir premut: canvia’l, mou-lo o treu-lo',
   'effect.on': 'Encén o apaga l’efecte',
   'effect.mix': 'Mescla',
+  'effect.move': 'Arrossega per canviar l’ordre',
   'effect.up': 'Amunt',
   'effect.down': 'Avall',
   'effect.reverb': 'Reverb',

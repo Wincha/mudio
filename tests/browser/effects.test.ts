@@ -125,6 +125,42 @@ test('cada pista tiene los suyos, que se apagan, se mueven, se cambian y se quit
   await expect(effect(page, 'Ecualizador')).toHaveCount(0);
 });
 
+test('los efectos se ordenan arrastrando y se quitan con su botón', async ({ page }) => {
+  await start(page);
+  await openMixer(page);
+  for (const [i, name] of ['Reverb', 'Distorsión', 'Delay'].entries()) {
+    await add(page, i, name);
+    await effect(page, name).getByRole('button', { name: 'Cerrar' }).click();
+  }
+  const order = async () => (await page.locator('.slot:not(.empty) .slot-name').allTextContents()).join();
+  const drag = async (handle: string, from: number, to: number) => {
+    const a = (await slot(page, from).locator(handle).boundingBox())!;
+    const b = (await slot(page, to).boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.up();
+  };
+  await drag('.slot-grip', 2, 0);
+  expect(await order()).toBe('Delay,Reverb,Distorsión');
+  // También desde el nombre, sin que al soltar se abra su ventana.
+  await drag('.slot-name', 0, 1);
+  expect(await order()).toBe('Reverb,Delay,Distorsión');
+  await expect(page.locator('.effect')).toHaveCount(0);
+  await slot(page, 2).locator('.slot-grip').press('ArrowUp');
+  expect(await order()).toBe('Reverb,Distorsión,Delay');
+  await expect(slot(page, 1).locator('.slot-grip')).toBeFocused();
+  await page.waitForTimeout(700);
+  await slot(page, 1).getByRole('button', { name: 'Eliminar' }).click();
+  await expect.poll(order).toBe('Reverb,Delay');
+  await page.waitForTimeout(700);
+  // Un arrastre entero se deshace de una vez.
+  await page.keyboard.press('Control+z');
+  await expect.poll(order).toBe('Reverb,Distorsión,Delay');
+  await slot(page, 0).locator('.slot-name').press('Delete');
+  await expect.poll(order).toBe('Distorsión,Delay');
+});
+
 for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 330], ['tablet', 800, 1180]] as const) {
   test(`en una pantalla pequeña cabe todo y se vuelve al mezclador: ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

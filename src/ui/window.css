@@ -211,14 +211,21 @@
 .strip.fx .strip-number::after { content: 'FX'; margin-left: 4px; padding: 0 3px; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: 9px; }
 
 /* --- efectos --- */
-.slots { display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: 210px; border-left: 2px solid var(--edge); background: var(--panel); }
+.slots { display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: 236px; border-left: 2px solid var(--edge); background: var(--panel); }
 .slots-title { flex: none; padding: 0 10px; overflow: hidden; background: var(--title); font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
 .slots-list { flex: 1; min-height: 0; padding: 4px 0; overflow: hidden auto; }
-.slot { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 8px; }
+.slot { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 6px 0 4px; }
+.slot.moving { background: color-mix(in srgb, var(--accent) 22%, #0000); }
+.slot-grip, .slot-remove { flex: none; width: 18px; height: 24px; padding: 5px 3px; border: 0; border-radius: 3px; background: none; color: var(--dim); cursor: pointer; }
+.slot-grip { cursor: grab; touch-action: none; }
+.slot-grip:active { cursor: grabbing; }
+:is(.slot-grip, .slot-remove):hover { background: var(--hover); color: var(--ink); }
+.slot :is(.slot-grip, .slot-remove) svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.slot-grip path { stroke-width: 2; }
 .slot-name { flex: 1; min-width: 0; height: 24px; padding: 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--key); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; -webkit-touch-callout: none; }
 .slot-name:hover { background: var(--hover); }
 .slot .knob { flex: none; width: 22px; height: 22px; }
-.slot.empty :is(.led, .knob) { visibility: hidden; }
+.slot.empty :is(.led, .knob, .slot-grip, .slot-remove) { visibility: hidden; }
 .slot.empty .slot-name { border-style: dashed; background: none; color: var(--dim); }
 .slot.off .slot-name { color: var(--dim); text-decoration: line-through; }
 .window:has(.effect) { min-width: 0; }

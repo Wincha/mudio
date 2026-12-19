@@ -243,6 +243,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Click: open its settings. Right click or long press: change, move or remove it',
   'effect.on': 'Turn the effect on or off',
   'effect.mix': 'Mix',
+  'effect.move': 'Drag to change the order',
   'effect.up': 'Move up',
   'effect.down': 'Move down',
   'effect.reverb': 'Reverb',

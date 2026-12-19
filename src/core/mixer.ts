@@ -89,10 +89,16 @@ export class Mixer {
     this.changed();
   }
 
-  swapEffects(track: number, a: number, b: number): void {
+  /** Lleva un efecto a otra ranura. Los que hay en medio se corren una, y todos siguen sonando. */
+  moveEffect(track: number, from: number, to: number): void {
+    if (from === to) return;
     const { effects } = this.tracks[track];
-    [effects[a], effects[b]] = [effects[b], effects[a]];
-    this.post({ type: 'swap', track, a, b });
+    const by = Math.sign(to - from);
+    for (let a = from; a !== to; a += by) {
+      const b = a + by;
+      [effects[a], effects[b]] = [effects[b], effects[a]];
+      this.post({ type: 'swap', track, a, b });
+    }
     this.changed();
   }
 

@@ -60,7 +60,7 @@ test('mover un efecto lo lleva con sus ajustes, y al deshacer se aprovecha el qu
   expect(mixer.tracks[2].effects[0]).toBe(reverb);
   expect(reverb!.mix).toBe(0.3);
   expect(sent).toHaveLength(1);
-  mixer.swapEffects(2, 0, 1);
+  mixer.moveEffect(2, 0, 1);
   expect(sent.at(-1)).toEqual({ type: 'swap', track: 2, a: 0, b: 1 });
   expect(mixer.tracks[2].effects.slice(0, 2)).toEqual([undefined, reverb]);
   // Lo guardado no cambia con lo que se toque después.
@@ -83,4 +83,20 @@ test('lo que venga de un archivo se corrige, y lo que no se conoce se descarta',
     { slot: 1, id: 'reverb', on: true, mix: 1, params: { size: 0, seconds: 2, predelay: 0.02, lowCut: 120, highCut: 8000 } },
     { slot: 3, id: 'distortion', on: false, mix: 1, params: { drive: 18, shape: 1, tone: 12000, output: -6 } },
   ]);
+});
+
+test('al llevar un efecto a otra ranura, los de en medio le hacen sitio sin perder su orden', () => {
+  const { mixer, sent } = create();
+  (['reverb', 'distortion', 'delay', 'eq'] as const).forEach((id, i) => mixer.setEffect(1, i, id));
+  const order = () => mixer.tracks[1].effects.slice(0, 4).map((e) => e?.id);
+  sent.length = 0;
+  let changes = 0;
+  mixer.onChange(() => changes++);
+  mixer.moveEffect(1, 3, 0);
+  expect(order()).toEqual(['eq', 'reverb', 'distortion', 'delay']);
+  // El motor recorre el mismo camino, ranura a ranura, y sus efectos siguen sonando.
+  expect(sent).toEqual([[3, 2], [2, 1], [1, 0]].map(([a, b]) => ({ type: 'swap', track: 1, a, b })));
+  expect(changes).toBe(1);
+  mixer.moveEffect(1, 0, 3);
+  expect(order()).toEqual(['reverb', 'distortion', 'delay', 'eq']);
 });

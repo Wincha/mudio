@@ -131,10 +131,66 @@ export interface EffectList extends Control {
 export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
   let track = 0;
   const title = div('slots-title');
+  /** El último clic lo dio el final de un arrastre. */
+  let dragged = false;
+  /** Arrastrar desde `el` lleva el efecto a la ranura que haya bajo el puntero. */
+  const sortable = (el: HTMLElement, slot: number, accepts: (e: PointerEvent) => boolean) => {
+    let at = -1;
+    let startY = 0;
+    const mark = (on: boolean) => rows.forEach((r, i) => r.el.classList.toggle('moving', on && i === at));
+    el.addEventListener('pointerdown', (e) => {
+      dragged = false;
+      if (e.button !== 0 || !accepts(e) || !mixer.tracks[track].effects[slot]) return;
+      at = slot;
+      startY = e.clientY;
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (at < 0 || (!dragged && Math.abs(e.clientY - startY) < 5)) return;
+      dragged = true;
+      const to = rows.findIndex((r) => {
+        const box = r.el.getBoundingClientRect();
+        return e.clientY >= box.top && e.clientY < box.bottom;
+      });
+      if (to >= 0 && to !== at) {
+        mixer.moveEffect(track, at, to);
+        at = to;
+      }
+      mark(true);
+    });
+    const end = () => {
+      at = -1;
+      mark(false);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
   const rows = Array.from({ length: SLOTS }, (_, slot) => {
     const find = () => mixer.tracks[track].effects[slot];
     const { led, dial, refresh: refreshCommon } = common(find, (to) => mixer.changeEffect(track, slot, to), hint);
     const name = button('slot-name');
+    const grip = button('slot-grip');
+    tag(tag(grip, 'label', 'effect.move'), 'title', 'effect.move');
+    grip.innerHTML = '<svg viewBox="0 0 8 12"><path d="M2 2h0M6 2h0M2 6h0M6 6h0M2 10h0M6 10h0"/></svg>';
+    const remove = button('slot-remove');
+    tag(tag(remove, 'label', 'remove'), 'title', 'remove');
+    remove.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+    const clear = () => { if (find()) mixer.setEffect(track, slot, undefined); };
+    remove.onclick = clear;
+    sortable(grip, slot, () => true);
+    // Con el dedo, sobre el nombre se desplaza la lista.
+    sortable(name, slot, (e) => e.pointerType === 'mouse');
+    grip.onkeydown = (e) => {
+      const to = slot + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0);
+      if (to === slot || e.ctrlKey) return;
+      e.preventDefault();
+      if (to < 0 || to >= SLOTS) return;
+      mixer.moveEffect(track, slot, to);
+      // La fila de destino puede no verse hasta que se repinte.
+      for (const row of rows) row.refresh();
+      rows[to].grip.focus();
+    };
+    name.onkeydown = (e) => { if (e.key === 'Delete') clear(); };
     const put = (id: EffectId) => {
       mixer.setEffect(track, slot, id);
       openEffect(mixer, track, find()!, hint);
@@ -144,23 +200,27 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
       openMenu(x, y, t('effects'), [[
         EFFECT_IDS.map((id) => ({ label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })),
         ...(effect ? [[
-          { label: t('effect.up'), disabled: slot === 0, run: () => mixer.swapEffects(track, slot, slot - 1) },
-          { label: t('effect.down'), disabled: slot === SLOTS - 1, run: () => mixer.swapEffects(track, slot, slot + 1) },
-        ], [{ label: t('remove'), run: () => mixer.setEffect(track, slot, undefined) }]] : []),
+          { label: t('effect.up'), disabled: slot === 0, run: () => mixer.moveEffect(track, slot, slot - 1) },
+          { label: t('effect.down'), disabled: slot === SLOTS - 1, run: () => mixer.moveEffect(track, slot, slot + 1) },
+        ], [{ label: t('remove'), run: clear }]] : []),
       ]]);
     };
     onMenu(name, menu);
     name.onclick = () => {
+      if (dragged) {
+        dragged = false;
+        return;
+      }
       const effect = find();
       if (effect) return openEffect(mixer, track, effect, hint);
       const { left, bottom } = name.getBoundingClientRect();
       menu(left, bottom);
     };
-    const el = div('slot', led, name, dial.el);
+    const el = div('slot', grip, led, name, dial.el, remove);
     el.setAttribute('role', 'group');
     return {
-      el,
-      refresh() {
+      el, grip,
+      refresh(): void {
         const effect = find();
         el.classList.toggle('empty', !effect);
         el.classList.toggle('off', effect?.on === false);

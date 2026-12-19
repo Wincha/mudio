@@ -246,6 +246,7 @@ export const es = {
   'effect.tip': '{name}. Pulsar: abrir sus ajustes. Botón derecho o mantener pulsado: cambiarlo, moverlo o quitarlo',
   'effect.on': 'Encender o apagar el efecto',
   'effect.mix': 'Mezcla',
+  'effect.move': 'Arrastrar para cambiar el orden',
   'effect.up': 'Subir',
   'effect.down': 'Bajar',
   'effect.reverb': 'Reverb',
