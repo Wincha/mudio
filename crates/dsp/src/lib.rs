@@ -70,6 +70,11 @@ pub extern "C" fn note_off(id: f64, when: f64) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn cut(when: f64) {
+    engine().sampler.cut(when);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn set_gains(left: f32, right: f32) {
     engine().sampler.set_gains(left, right);
 }

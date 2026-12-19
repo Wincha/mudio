@@ -15,8 +15,8 @@ export interface WasmEngine extends Engine {
   setParams(params: LiveParams): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
-  /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso. */
-  setSteps(steps: boolean[], note: LiveNote, gate: boolean): void;
+  /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso; con `cut`, apaga lo anterior. */
+  setSteps(steps: boolean[], note: LiveNote, gate: boolean, cut: boolean): void;
   follow(segment: Segment | null): void;
 }
 
@@ -53,7 +53,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
-    setSteps: (steps, note, gate) => send({ type: 'steps', steps, note, gate }),
+    setSteps: (steps, note, gate, cut) => send({ type: 'steps', steps, note, gate, cut }),
     follow: (segment) => send({ type: 'transport', segment }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.

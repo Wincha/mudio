@@ -8,7 +8,7 @@ export interface ValueOptions {
   label: string;
   min: number;
   max: number;
-  /** Valor de fábrica, al que vuelve el doble clic. */
+  /** Valor de fábrica, al que vuelven el clic derecho y el doble clic. */
   reset: number;
   /** El valor vive fuera: así dos controles del mismo parámetro no se contradicen. */
   get(): number;
@@ -52,7 +52,10 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
   el.setAttribute('aria-label', o.label);
   el.setAttribute('aria-valuemin', String(o.min));
   el.setAttribute('aria-valuemax', String(o.max));
+  el.oncontextmenu = (e) => e.preventDefault();
   el.onpointerdown = (e) => {
+    // Aquí y no en `contextmenu`, que en pantallas táctiles salta al mantener el dedo.
+    if (e.button === 2) set(o.reset);
     if (e.button !== 0) return;
     el.setPointerCapture(e.pointerId);
     last = e.clientY;
@@ -73,7 +76,8 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
   }, { passive: false });
   el.onkeydown = (e) => {
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (!move) return;
+    // Con Ctrl, las flechas son de los atajos.
+    if (!move || e.ctrlKey) return;
     e.preventDefault();
     set(o.get() + move);
   };

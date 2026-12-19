@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { DEFAULTS } from '../core/instrument.ts';
 import type { Control } from './drag-value.ts';
 
 // Los mandos de tiempo van de 0 a 1000, con más resolución en los tiempos cortos.
@@ -53,7 +54,11 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
 
   nodes.forEach((node, i) => {
     const stage = STAGES[i];
-    node.onpointerdown = (e) => { if (e.button === 0) node.setPointerCapture(e.pointerId); };
+    node.onpointerdown = (e) => {
+      if (e.button === 0) node.setPointerCapture(e.pointerId);
+      const { [stage]: seconds, sustain } = DEFAULTS.envelope;
+      if (e.button === 2) channel.setParams({ envelope: { [stage]: seconds, ...(stage === 'decay' && { sustain }) } });
+    };
     node.onpointermove = (e) => {
       if (!node.hasPointerCapture(e.pointerId)) return;
       const box = svg.getBoundingClientRect();
@@ -67,6 +72,8 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
     };
     node.onpointerup = () => hint('');
   });
+
+  svg.oncontextmenu = (e) => e.preventDefault();
 
   const el = document.createElement('div');
   el.className = 'envelope-box';

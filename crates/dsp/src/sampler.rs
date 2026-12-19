@@ -294,6 +294,21 @@ impl Sampler {
         }
     }
 
+    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`.
+    pub fn cut(&mut self, when: f64) {
+        let now = self.now;
+        let at = (when * self.out_rate).round().max(now);
+        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.start_frame <= at) {
+            if v.stage == Stage::Release {
+                // Ya no mira `gate_left`: se corta al empezar el bloque, como mucho 3 ms antes.
+                v.kill();
+            } else {
+                v.release = 0.0;
+                v.gate_left = v.gate_left.min(at - v.start_frame.max(now));
+            }
+        }
+    }
+
     /// Aplica los parámetros a las notas vivas. Las que ya se están soltando solo cambian de tono y de fin.
     pub fn set_params(&mut self, p: &Params) {
         let (out, frames) = (self.out_rate, self.frames as f64);
@@ -741,6 +756,24 @@ mod tests {
         s.note_off(1.0, 2000.0 / SR);
         let l = run(&mut s, 128, 1280);
         assert_eq!((l[0], l[1000]), (0.25, 0.5));
+    }
+
+    #[test]
+    fn cut_fades_earlier_notes_at_its_frame_even_with_a_long_release() {
+        let mut s = dc(8);
+        s.note_on(&Note { release: 1.0, declick: 0.001, ..held(1.0) });
+        run(&mut s, 0, 128);
+        s.cut(200.0 / SR);
+        s.note_on(&Note { velocity: 0.5, when: 200.0 / SR, ..held(2.0) });
+        let l = run(&mut s, 128, 1280);
+        assert_eq!((l[71], l[200], s.active_voices()), (1.0, 0.5, 1));
+        // También a una que ya se estaba soltando despacio.
+        s.note_on(&Note { release: 1.0, declick: 0.001, ..held(3.0) });
+        s.note_off(3.0, 0.0);
+        run(&mut s, 1408, 128);
+        s.cut(1536.0 / SR);
+        run(&mut s, 1536, 1280);
+        assert_eq!(s.active_voices(), 0);
     }
 
     #[test]

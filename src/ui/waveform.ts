@@ -144,8 +144,10 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
       const box = handle.getBoundingClientRect();
       grab = e.clientX - (key === 'start' ? box.left : box.right);
       if (e.button === 0) handle.setPointerCapture(e.pointerId);
+      if (e.button === 2) channel.setParams(key === 'start' ? { start: 0 } : { end: Infinity });
       e.stopPropagation();
     };
+    handle.oncontextmenu = (e) => e.preventDefault();
     handle.onpointermove = (e) => {
       if (!handle.hasPointerCapture(e.pointerId)) return;
       const box = el.getBoundingClientRect();

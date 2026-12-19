@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob, type Hint } from './channel-controls.ts';
+import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, toKnob, toSeconds } from './envelope-graph.ts';
 import { createPiano, noteName } from './piano.ts';
@@ -37,10 +38,13 @@ export interface ChannelWindowEvents {
   load(file: File): Promise<void>;
 }
 
-/** Abre la ventana del canal o, si ya estaba abierta, la cierra. */
+/** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
 export function toggleChannelWindow(id: string, channel: Channel, { hint, load }: ChannelWindowEvents): void {
   const current = findWindow(id);
-  if (current) return current.close();
+  if (current) {
+    if (!current.rescue()) current.close();
+    return;
+  }
 
   const controls = new Set<Control>();
   const use = <T extends Control>(c: T): T => {
@@ -71,7 +75,7 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       const status = make('span', 'status');
       const input = make('input', '');
       input.type = 'file';
-      input.accept = '.wav,.ogg,.mp3,.flac';
+      input.accept = AUDIO_FILES;
       const picker = make('label', 'key file-button', 'Cargar…', input);
       input.onchange = async () => {
         const file = input.files?.[0];
@@ -150,6 +154,8 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
         hint(`Afinado fino: ${fine.value} centésimas`);
       };
       fine.ondblclick = () => { channel.fineTune = 0; };
+      fine.oncontextmenu = (e) => e.preventDefault();
+      fine.onpointerdown = (e) => { if (e.button === 2) channel.fineTune = 0; };
       fine.onpointerleave = () => hint('');
       use({ el: fine, refresh: () => { fine.valueAsNumber = channel.fineTune; } }).refresh();
       const piano = use(createPiano(channel, hint));

@@ -12,6 +12,8 @@ export interface SamplerParams {
   tune: number;
   /** Apagada, de fábrica: el sample suena entero aunque se suelte la tecla. */
   envelopeOn: boolean;
+  /** Cada paso apaga lo que sonara en el canal. El teclado en vivo no corta. */
+  cutSelf: boolean;
   envelope: Envelope;
 }
 
@@ -54,7 +56,7 @@ const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, rel
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false,
+  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false, cutSelf: false,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
 };
 /** Solo se suaviza el final; el ataque queda intacto. */
@@ -82,7 +84,7 @@ export async function createInstrument(
     id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
     adsr: envelope(), declick: DECLICK,
   });
-  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn);
+  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn, params.cutSelf);
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration, pressedAt } = {}) {

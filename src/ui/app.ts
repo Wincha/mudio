@@ -3,9 +3,12 @@ import { decodeSample } from '../core/decode.ts';
 import { createKit } from '../core/kit.ts';
 import { STEPS } from '../core/step-sequencer.ts';
 import { Transport } from '../core/transport.ts';
+import type { SampleData } from '../core/types.ts';
 import { createMaster } from '../engines/worklet.ts';
+import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
+import { findWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -22,6 +25,13 @@ function isTyping(e: KeyboardEvent): boolean {
   return el.isContentEditable || el.matches('textarea, select');
 }
 
+interface Entry {
+  /** También identifica su ventana. */
+  id: string;
+  channel: Channel;
+  row: ChannelRow;
+}
+
 /** Monta el rack. Devuelve cómo pararlo todo, para que el banco mida sin nada de fondo. */
 export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -29,47 +39,91 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const hint = (text: string) => { $('hint').textContent = text; };
 
   const master = await createMaster(ctx);
-  const channels = await Promise.all(
+  const kit = await Promise.all(
     createKit().map(({ name, sample }) => Channel.create(ctx, name, sample, master)));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   const wake = () => { if (ctx.state !== 'running') void ctx.resume(); };
   addEventListener('pointerdown', wake, true);
 
-  let selected = 0;
-  const rows: ChannelRow[] = channels.map((channel, i) => {
-    channel.mixerTrack = i + 1;
-    return createChannelRow(channel, {
-      select: () => select(i),
-      open() {
-        select(i);
-        toggleChannelWindow(`channel-${i}`, channel, { hint, load: (file) => load(i, file) });
-      },
-      drop: (file) => void load(i, file).catch((e: Error) => hint(e.message)),
-      hint,
-    });
-  });
-  $('channels').append(...rows.map((r) => r.el));
+  const entries: Entry[] = [];
+  let selected: Entry | undefined;
+  let created = 0;
 
-  function select(i: number): void {
-    releaseKeys();
-    selected = i;
-    rows.forEach((row, k) => row.setSelected(k === i));
+  /** Pone el canal en el rack, en esa posición. */
+  function add(channel: Channel, at = entries.length): void {
+    const entry: Entry = {
+      id: `channel-${++created}`,
+      channel,
+      row: createChannelRow(channel, {
+        select: () => select(entry),
+        open() {
+          select(entry);
+          toggleChannelWindow(entry.id, channel, { hint, load: (file) => load(entry, file) });
+        },
+        menu(x, y) {
+          select(entry);
+          openChannelMenu(channel, x, y, {
+            load: (file) => report(load(entry, file)),
+            insert: (file) => report(insert(file, entry)),
+            clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
+            remove: () => remove(entry),
+          });
+        },
+        drop: (file) => report(load(entry, file)),
+        hint,
+      }),
+    };
+    $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
+    entries.splice(at, 0, entry);
+    // Si ya está sonando, entra en el compás.
+    if (transport.segment) channel.follow(transport.segment);
+    select(entry);
   }
 
-  async function load(i: number, file: File): Promise<void> {
+  function remove(entry: Entry): void {
+    const at = entries.indexOf(entry);
+    if (at < 0) return;
+    if (selected === entry) select(entries[at + 1] ?? entries[at - 1]);
+    findWindow(entry.id)?.close();
+    entries.splice(at, 1);
+    entry.row.el.remove();
+    entry.channel.dispose();
+  }
+
+  function select(entry: Entry | undefined): void {
+    releaseKeys();
+    selected = entry;
+    for (const e of entries) e.row.setSelected(e === entry);
+  }
+
+  const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
+  const title = (file: File) => file.name.replace(/\.[^.]+$/, '');
+
+  async function decode(file: File): Promise<SampleData> {
     try {
-      const sample = await decodeSample(ctx, await file.arrayBuffer());
-      await channels[i].load(file.name.replace(/\.[^.]+$/, ''), sample);
+      return await decodeSample(ctx, await file.arrayBuffer());
     } catch (e) {
       console.error(e);
       throw new Error(`No se pudo leer ${file.name}. Prueba con wav, ogg, mp3 o flac.`);
     }
-    select(i);
   }
 
+  async function load(entry: Entry, file: File): Promise<void> {
+    await entry.channel.load(title(file), await decode(file));
+    if (entries.includes(entry)) select(entry);
+  }
+
+  /** Canal nuevo con ese archivo, antes de `before` o al final. */
+  async function insert(file: File, before?: Entry): Promise<void> {
+    const channel = await Channel.create(ctx, title(file), await decode(file), master);
+    const at = before ? entries.indexOf(before) : -1;
+    add(channel, at < 0 ? entries.length : at);
+  }
+  $('add').onclick = () => pickSample((file) => report(insert(file)));
+
   const play = $<HTMLButtonElement>('play');
-  transport.onSegment = (segment) => channels.forEach((c) => c.follow(segment));
+  transport.onSegment = (segment) => entries.forEach(({ channel }) => channel.follow(segment));
   async function togglePlay(): Promise<void> {
     if (transport.playing) {
       transport.stop();
@@ -84,7 +138,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
     const step = transport.playing && position >= 0 ? Math.floor(position) % STEPS : -1;
-    for (const row of rows) row.setNow(step);
+    for (const { row } of entries) row.setNow(step);
     if (transport.playing) requestAnimationFrame(showPosition);
   }
   play.onclick = () => void togglePlay();
@@ -96,36 +150,46 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
 
   const held = new Set<number>();
   function releaseKeys(): void {
-    for (const note of held) channels[selected].noteOff(note);
+    for (const note of held) selected?.channel.noteOff(note);
     held.clear();
   }
   addEventListener('keydown', (e) => {
+    const turn = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (turn && e.ctrlKey && e.shiftKey && !isTyping(e)) {
+      e.preventDefault();
+      selected?.channel.rotate(turn);
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const typing = isTyping(e);
     if (typing && e.target !== bpm) return;
     // Con el sample sonando entero al soltar, hace falta una forma de callarlo.
-    if (e.code === 'Escape') channels.forEach((c) => c.silence());
+    if (e.code === 'Escape') entries.forEach(({ channel }) => channel.silence());
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) void togglePlay();
       return;
     }
     const key = KEYS.indexOf(e.code);
-    if (key < 0 || e.repeat || typing) return;
+    if (key < 0 || e.repeat || typing || !selected) return;
     wake();
     held.add(60 + key);
-    channels[selected].noteOn(60 + key, { pressedAt: e.timeStamp });
+    selected.channel.noteOn(60 + key, { pressedAt: e.timeStamp });
   });
   addEventListener('keyup', (e) => {
     // Sin esto, soltar el espacio pulsaría además el botón que tenga el foco.
     if (e.code === 'Space' && (!isTyping(e) || e.target === bpm)) e.preventDefault();
     const note = 60 + KEYS.indexOf(e.code);
-    if (held.delete(note)) channels[selected].noteOff(note, e.timeStamp);
+    if (held.delete(note)) selected?.channel.noteOff(note, e.timeStamp);
   });
   // Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
   addEventListener('blur', releaseKeys);
 
-  select(0);
+  kit.forEach((channel, i) => {
+    channel.mixerTrack = i + 1;
+    add(channel);
+  });
+  select(entries[0]);
   return {
     async suspend() {
       if (transport.playing) await togglePlay();

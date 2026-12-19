@@ -11,6 +11,8 @@ export const DEFAULT_VOLUME = 0.78;
 export class Channel {
   params: SamplerParams = DEFAULTS;
   readonly steps = Array<boolean>(STEPS).fill(false);
+  /** Color del botón, como `#rrggbb`. */
+  color?: string;
   private level = DEFAULT_VOLUME;
   private position = 0;
   private silent = false;
@@ -20,6 +22,7 @@ export class Channel {
   private cents = 0;
   private readonly listeners = new Set<() => void>();
   private segment: Segment | null = null;
+  private disposed = false;
   private instrument!: Instrument;
 
   private constructor(
@@ -36,6 +39,8 @@ export class Channel {
   /** Cambia el sample y conserva pasos, mandos y envolvente; el recorte vuelve al sample entero. */
   async load(name: string, sample: SampleData): Promise<void> {
     const next = await createInstrument(this.ctx, sample, {}, this.output);
+    // Se ha podido eliminar el canal mientras cargaba.
+    if (this.disposed) return next.dispose();
     this.instrument.dispose();
     this.instrument = next;
     this.name = name;
@@ -45,6 +50,35 @@ export class Channel {
     this.sendGains();
     this.sendSteps();
     if (this.segment) next.follow(this.segment);
+    this.changed();
+  }
+
+  /** Copia con todos los ajustes y sin pasos. */
+  async clone(): Promise<Channel> {
+    const copy = await Channel.create(this.ctx, this.name, this.sample, this.output);
+    copy.color = this.color;
+    copy.level = this.level;
+    copy.position = this.position;
+    copy.silent = this.silent;
+    copy.track = this.track;
+    copy.bend = this.bend;
+    copy.range = this.range;
+    copy.cents = this.cents;
+    copy.setParams(this.params);
+    copy.sendGains();
+    copy.sendSteps();
+    return copy;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.listeners.clear();
+    this.instrument.dispose();
+  }
+
+  describe(name: string, color: string | undefined): void {
+    this.name = name;
+    this.color = color;
     this.changed();
   }
 
@@ -107,6 +141,17 @@ export class Channel {
   setStep(index: number, on: boolean): void {
     this.steps[index] = on;
     this.sendSteps();
+  }
+
+  setSteps(steps: readonly boolean[]): void {
+    steps.forEach((on, i) => { this.steps[i] = on; });
+    this.sendSteps();
+    this.changed();
+  }
+
+  /** Desplaza los pasos; lo que sale por un lado entra por el otro. */
+  rotate(by: number): void {
+    this.setSteps(this.steps.map((_, i) => this.steps[(i - by + STEPS) % STEPS]));
   }
 
   setParams(changes: ParamChanges): void {

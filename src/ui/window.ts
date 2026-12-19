@@ -27,10 +27,16 @@ export interface WindowSpec {
 export interface WindowHandle {
   /** Vuelve a leer título y subtítulo. */
   refresh(): void;
+  /** Si ha quedado fuera de la vista, la devuelve a su sitio inicial y contesta `true`. */
+  rescue(): boolean;
   close(): void;
 }
 
+/** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
+const places = new Map<string, { left: number; top: number; width: number }>();
 const open = new Map<string, WindowHandle>();
+// Lo que tiene que asomar del título para poder cogerlo.
+const GRIP = 80;
 let front = 10;
 let cascade = 0;
 
@@ -120,10 +126,23 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   let top = 0;
   const place = (x: number, y: number) => {
     // El título nunca sale del todo, o no habría por dónde recuperarla.
-    left = Math.max(80 - el.offsetWidth, Math.min(document.documentElement.clientWidth - 80, x));
+    left = Math.max(GRIP - el.offsetWidth, Math.min(document.documentElement.clientWidth - GRIP, x));
     top = Math.max(0, y);
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
+  };
+  const reachable = (width: number) => {
+    const { clientWidth, clientHeight } = document.documentElement;
+    const x = left - scrollX;
+    const y = top - scrollY;
+    return x + width >= GRIP && x <= clientWidth - GRIP && y >= 0 && y <= clientHeight - title.offsetHeight;
+  };
+  // Aparece donde indica `#desktop`, en cascada y siempre a la vista.
+  const placeDefault = () => {
+    const origin = document.getElementById('desktop')?.getBoundingClientRect();
+    const y = Math.min(Math.max(0, origin?.top ?? 0) + cascade * 28, document.documentElement.clientHeight - GRIP);
+    place((origin?.left ?? 0) + scrollX + cascade * 28, y + scrollY);
+    cascade = (cascade + 1) % 6;
   };
   let grab: { x: number; y: number } | undefined;
   title.onpointerdown = (e) => {
@@ -138,10 +157,17 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   const handle: WindowHandle = {
     refresh,
+    rescue() {
+      if (reachable(el.offsetWidth)) return false;
+      placeDefault();
+      raise();
+      return true;
+    },
     close() {
       if (closed) return;
       closed = true;
       open.delete(spec.id);
+      places.set(spec.id, { left, top, width: el.offsetWidth });
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
       spec.onClose?.();
@@ -151,11 +177,16 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   refresh();
   raise();
-  // En el cuerpo de la página, para poder pasar por encima de todo. Aparece donde indica `#desktop`.
+  // En el cuerpo de la página, para poder pasar por encima de todo.
   document.body.append(el);
-  const origin = document.getElementById('desktop')?.getBoundingClientRect();
-  place((origin?.left ?? 0) + scrollX + cascade * 28, (origin?.top ?? 0) + scrollY + cascade * 28);
-  cascade = (cascade + 1) % 6;
+  const last = places.get(spec.id);
+  if (last) {
+    // Sin `place`: la ventana aún no tiene su ancho definitivo y lo ajustaría mal.
+    ({ left, top } = last);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+  }
+  if (!last || !reachable(last.width)) placeDefault();
   open.set(spec.id, handle);
   tabs[0]?.show();
   return handle;

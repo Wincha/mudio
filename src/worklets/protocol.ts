@@ -8,7 +8,7 @@ export type ToProcessor =
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
   | { type: 'gains'; left: number; right: number }
-  | { type: 'steps'; steps: boolean[]; note: LiveNote; gate: boolean }
+  | { type: 'steps'; steps: boolean[]; note: LiveNote; gate: boolean; cut: boolean }
   | { type: 'transport'; segment: Segment | null }
   | { type: 'stop' }
   | { type: 'ping' }

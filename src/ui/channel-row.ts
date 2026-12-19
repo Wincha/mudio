@@ -12,6 +12,7 @@ export interface RowEvents {
   select(): void;
   /** Pulsación en el nombre: abre o cierra la ventana del canal. */
   open(): void;
+  menu(x: number, y: number): void;
   drop(file: File): void;
   hint(text: string): void;
 }
@@ -27,6 +28,12 @@ function button(className: string, label?: string): HTMLButtonElement {
 const isOn = (b: Element) => b.getAttribute('aria-pressed') === 'true';
 const setOn = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
 
+/** Si sobre ese color se lee mejor el texto oscuro. */
+function isLight(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140;
+}
+
 /** Fila de canal del rack. */
 export function createChannelRow(channel: Channel, events: RowEvents): ChannelRow {
   const { hint } = events;
@@ -39,14 +46,20 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   const name = button('name key');
   const select = button('select', 'Seleccionar canal');
   name.onclick = events.open;
+  name.oncontextmenu = (e) => {
+    e.preventDefault();
+    events.menu(e.clientX, e.clientY);
+  };
   select.onclick = events.select;
   const refresh = () => {
     for (const c of controls) c.refresh();
     name.textContent = name.title = channel.name;
     el.setAttribute('aria-label', channel.name);
+    name.classList.toggle('tinted', channel.color !== undefined);
+    name.classList.toggle('light', channel.color !== undefined && isLight(channel.color));
+    name.style.setProperty('--tint', channel.color ?? '');
+    buttons.forEach((b, i) => setOn(b, channel.steps[i]));
   };
-  refresh();
-  channel.onChange(refresh);
 
   const steps = document.createElement('div');
   steps.className = 'steps';
@@ -56,6 +69,8 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     return b;
   });
   steps.append(...buttons);
+  refresh();
+  channel.onChange(refresh);
   const set = (b: HTMLButtonElement, on: boolean) => {
     if (isOn(b) === on) return;
     channel.setStep(buttons.indexOf(b), on);

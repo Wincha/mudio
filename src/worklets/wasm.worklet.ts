@@ -10,6 +10,7 @@ interface Dsp {
   note_on(...params: number[]): void;
   set_params(...params: number[]): void;
   note_off(id: number, when: number): void;
+  cut(when: number): void;
   set_gains(left: number, right: number): void;
   stop_all(): void;
   out_ptr(channel: number): number;
@@ -25,8 +26,11 @@ class WasmProcessor extends AudioWorkletProcessor {
   private readonly sequencer = new StepSequencer(sampleRate);
   private stepNote?: LiveNote;
   private gate = false;
+  private cut = false;
   private readonly hit = (frame: number, stepSeconds: number) => {
-    if (this.stepNote) this.play(this.stepNote, frame / sampleRate, this.gate ? stepSeconds : Infinity);
+    if (!this.stepNote) return;
+    if (this.cut) this.dsp.cut(frame / sampleRate);
+    this.play(this.stepNote, frame / sampleRate, this.gate ? stepSeconds : Infinity);
   };
 
   constructor(options: AudioWorkletNodeOptions) {
@@ -58,6 +62,7 @@ class WasmProcessor extends AudioWorkletProcessor {
       this.sequencer.steps = msg.steps;
       this.stepNote = msg.note;
       this.gate = msg.gate;
+      this.cut = msg.cut;
     } else if (msg.type === 'transport') {
       if (msg.segment) {
         this.sequencer.addSegment(msg.segment);
