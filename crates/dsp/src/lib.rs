@@ -1,0 +1,72 @@
+//! ABI C mínima para el AudioWorklet: sin wasm-bindgen, que no funciona bien ahí.
+//! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
+
+pub mod sampler;
+
+use sampler::{Note, Sampler};
+use std::cell::UnsafeCell;
+
+const MAX_BLOCK: usize = 4096;
+
+struct Engine {
+    sampler: Sampler,
+    out: [Vec<f32>; 2],
+}
+
+struct Global(UnsafeCell<Option<Engine>>);
+// SAFETY: cada instancia WASM vive en un único hilo (el de audio) y nunca se comparte.
+unsafe impl Sync for Global {}
+
+static ENGINE: Global = Global(UnsafeCell::new(None));
+
+fn engine() -> &'static mut Engine {
+    // SAFETY: un solo hilo y ninguna función exportada llama a otra, así que no hay alias.
+    unsafe { (*ENGINE.0.get()).as_mut().expect("init no llamado") }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn init(out_rate: f64, max_voices: usize) {
+    let engine = Engine {
+        sampler: Sampler::new(out_rate, max_voices),
+        out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
+    };
+    // SAFETY: igual que en `engine`.
+    unsafe { *ENGINE.0.get() = Some(engine) };
+}
+
+/// Reserva el sample y devuelve dónde escribir el PCM: canales seguidos, no entrelazados.
+#[unsafe(no_mangle)]
+pub extern "C" fn alloc_sample(frames: usize, channels: usize, sample_rate: f64) -> *mut f32 {
+    engine().sampler.alloc_sample(frames, channels, sample_rate).as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn note_on(
+    when: f64, duration: f64, note: f64, root: f64, velocity: f64, start: f64, end: f64,
+    attack: f64, decay: f64, sustain: f64, release: f64,
+) {
+    engine().sampler.note_on(&Note {
+        when, duration, note, root, velocity, start, end, attack, decay, sustain, release,
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn stop_all() {
+    engine().sampler.stop_all();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
+    engine().out[channel].as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn process(frame: f64, frames: usize) {
+    let e = engine();
+    let [l, r] = &mut e.out;
+    let (l, r) = (&mut l[..frames], &mut r[..frames]);
+    l.fill(0.0);
+    r.fill(0.0);
+    e.sampler.process(l, r, frame);
+}

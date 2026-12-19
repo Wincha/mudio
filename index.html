@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>web-studio · banco de audio</title>
+    <style>
+      body { font: 16px/1.5 system-ui; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Banco de audio</h1>
+    <p><label>Motor <select id="engine"></select></label>
+      <label>Sample <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" /></label></p>
+    <p>Toca con el teclado: Z–M es la octava central y Q–U la siguiente.</p>
+    <button id="run">Medir los 4 motores</button>
+    <pre id="log"></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

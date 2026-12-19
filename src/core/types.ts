@@ -1,0 +1,34 @@
+/** PCM ya decodificado, un Float32Array por canal. */
+export interface SampleData {
+  sampleRate: number;
+  channels: Float32Array<ArrayBuffer>[];
+}
+
+/** Tiempos en segundos, sustain 0..1. Todos los tramos son lineales. */
+export interface Adsr {
+  attack: number;
+  decay: number;
+  sustain: number;
+  release: number;
+}
+
+export interface Note {
+  /** Instante de inicio en el reloj del AudioContext. Pasado = cuanto antes. */
+  when: number;
+  /** Tiempo con la tecla pulsada; después empieza el release. */
+  duration: number;
+  /** Nota MIDI que suena y nota MIDI a la que el sample suena sin transponer. */
+  note: number;
+  root: number;
+  velocity: number;
+  /** Fragmento del sample que se reproduce, en segundos del sample. */
+  start: number;
+  end: number;
+  adsr: Adsr;
+}
+
+export const MAX_VOICES = 512;
+
+export function playbackRate(note: number, root: number): number {
+  return 2 ** ((note - root) / 12);
+}
