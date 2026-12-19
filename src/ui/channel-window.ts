@@ -122,7 +122,7 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpt
         make('div', 'columns sample-columns',
           make('div', 'stack',
             panel(text('file'), make('div', 'line', name, picker), status),
-            panel(text('playback'), make('div', 'line', start.el, end.el))),
+            panel(text('section'), make('div', 'line', start.el, end.el))),
           use(createSampleFx(channel, hint)).el),
         wave.el);
       dropSound(gui, (sound) => void put(sound));

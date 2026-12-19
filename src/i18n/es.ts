@@ -133,7 +133,7 @@ export const es = {
 
   sample: 'Sample',
   envelope: 'Envolvente',
-  playback: 'Reproducción',
+  section: 'Fragmento del sample',
   'sample.load': 'Cargar…',
   'sample.loading': 'Cargando {file}…',
   'sample.failed': 'No se pudo leer {file}. Prueba con wav, ogg, mp3 o flac.',

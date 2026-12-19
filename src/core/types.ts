@@ -35,6 +35,7 @@ export interface Note {
 
 /** Lo que se puede cambiar mientras una nota suena. */
 export interface LiveParams {
+  gated: boolean;
   root: number;
   end: number;
   envelope: Envelope;
@@ -44,6 +45,10 @@ export interface LiveParams {
 export interface LiveNote extends Note {
   /** Identifica la nota para soltarla. */
   id: number;
+  /** Lo que dura la tecla, en segundos. A diferencia de `duration`, solo cuenta con `gated`. */
+  key: number;
+  /** Con envolvente. Sin ella, el sample suena entero. */
+  gated: boolean;
   adsr: Envelope;
   /** Fundido mínimo al soltar, robar, parar o llegar a un fin recortado. */
   declick: number;

@@ -206,6 +206,44 @@ test('sin envolvente el sample suena entero al soltar; con ella, los pasos duran
   expect(r).toEqual({ key: [1, 0], off: [1, 1], on: [1, 0] });
 });
 
+test('una nota del piano roll se corta a su final solo con envolvente, también si se enciende mientras suena', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { Channel, Transport, synthSample } = window.studio;
+    const envelope = { attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 };
+    // Nota de 2 pasos (0,2 s) de un fragmento de 0,5 s. `then` llega a los 0,1 s.
+    const play = async (envelopeOn: boolean, then?: boolean) => {
+      const ctx = new OfflineAudioContext(2, 48000, 48000);
+      const transport = new Transport(ctx, 150);
+      const c = await Channel.create(ctx, 'P', synthSample(() => 1, 2), ctx.destination);
+      c.setParams({ envelopeOn, start: 0.25, end: 0.75, envelope });
+      c.volume = 1;
+      c.setNotes([{ start: 0, length: 2, note: 60, fine: 0, velocity: 0.78, pan: 0 }]);
+      transport.play();
+      c.follow(transport.segment);
+      await c.flush();
+      const start = transport.segment!.time;
+      if (then !== undefined) {
+        void ctx.suspend(start + 0.1).then(async () => {
+          c.setParams({ envelopeOn: then });
+          await Promise.race([c.flush(), new Promise((done) => { setTimeout(done, 200); })]);
+          await ctx.resume();
+        });
+      }
+      const x = (await ctx.startRendering()).getChannelData(0);
+      return [0.15, 0.19, 0.22, 0.45, 0.52].map((t) => Math.round(x[Math.round((start + t) * 48000)]));
+    };
+    const suspends = 'suspend' in OfflineAudioContext.prototype && !navigator.userAgent.includes('Firefox');
+    return {
+      off: await play(false), on: await play(true),
+      turnedOn: suspends ? await play(false, true) : null, turnedOff: suspends ? await play(true, false) : null, suspends,
+    };
+  });
+  const whole = [1, 1, 1, 1, 0];
+  const short = [1, 1, 0, 0, 0];
+  expect(r).toEqual({ off: whole, on: short, turnedOn: r.suspends ? short : null, turnedOff: r.suspends ? whole : null, suspends: r.suspends });
+});
+
 test('PITCH desplaza el tono hasta el rango elegido', async ({ page }) => {
   await page.goto('/bench.html');
   const x = await page.evaluate(async () => {

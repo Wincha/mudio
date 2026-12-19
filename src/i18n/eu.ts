@@ -130,7 +130,7 @@ export const messages: Messages = {
 
   sample: 'Sample',
   envelope: 'Inguratzailea',
-  playback: 'Erreprodukzioa',
+  section: 'Sample zatia',
   'sample.load': 'Kargatu…',
   'sample.loading': '{file} kargatzen…',
   'sample.failed': 'Ezin izan da {file} irakurri. Saiatu wav, ogg, mp3 edo flac formatuekin.',

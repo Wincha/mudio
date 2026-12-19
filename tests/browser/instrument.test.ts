@@ -75,7 +75,6 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
   const win = page.getByRole('dialog');
   await win.locator('input[type=file]').setInputFiles('tests/fixtures/sine.wav');
   await expect(page.getByRole('dialog', { name: 'sine' })).toBeVisible();
-  // Sin envolvente, soltar no envía nada; con ella, sí.
   await page.keyboard.press('z');
   await win.getByRole('tab', { name: 'Envolvente' }).click();
   await win.getByRole('button', { name: 'Envolvente de volumen' }).click();
@@ -84,8 +83,9 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
   const sent = await page.evaluate(() => (window as unknown as { sent: { type: string }[] }).sent
     .filter((m) => ['note', 'off'].includes(m.type)));
   expect(sent).toMatchObject([
-    { type: 'note', note: { id: 60 } },
-    { type: 'note', note: { id: 62, note: 62, root: 60, start: 0, end: Infinity, duration: Infinity, adsr: { release: 0.1 } } },
+    { type: 'note', note: { id: 60, gated: false } },
+    { type: 'off', id: 60 },
+    { type: 'note', note: { id: 62, note: 62, root: 60, start: 0, end: Infinity, duration: Infinity, gated: true, adsr: { release: 0.1 } } },
     { type: 'off', id: 62 },
   ]);
 });

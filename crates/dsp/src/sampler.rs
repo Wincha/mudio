@@ -26,6 +26,10 @@ pub struct Note {
     pub id: f64,
     pub when: f64,
     pub duration: f64,
+    /// Lo que dura la tecla. A diferencia de `duration`, solo cuenta mientras la nota esté en `gated`.
+    pub key: f64,
+    /// Con envolvente: al acabar la tecla se suelta. Sin ella, el sample suena entero.
+    pub gated: bool,
     pub note: f64,
     pub root: f64,
     pub velocity: f64,
@@ -45,6 +49,7 @@ pub struct Note {
 
 /// Lo que se puede cambiar mientras una nota suena. Tiempos en segundos.
 pub struct Params {
+    pub gated: bool,
     pub root: f64,
     pub end: f64,
     pub delay: f64,
@@ -75,6 +80,9 @@ struct Voice {
     /// Izquierda y derecha.
     gain: [f32; 2],
     gate_left: f64,
+    /// Como `gate_left`, pero solo cuenta con `gated`. Baja siempre, para saber si ya ha pasado.
+    key_left: f64,
+    gated: bool,
     stage: Stage,
     stage_left: f64,
     stage_len: f64,
@@ -96,7 +104,7 @@ impl Voice {
     fn idle() -> Self {
         Voice {
             active: false, fading: false, bank: 0, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
-            end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0,
+            end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0, key_left: 0.0, gated: true,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
         }
@@ -172,6 +180,7 @@ impl Voice {
     /// Cambia los parámetros de una nota viva sin saltos de nivel: el tramo en curso conserva
     /// la proporción que le quedaba y va desde el nivel actual hasta su nuevo destino.
     fn set_params(&mut self, p: &Params, rate: f64, end_pos: f64, trimmed: bool, out: f64) {
+        self.gated = p.gated;
         let frames = |seconds: f64| (seconds * out).round();
         self.rate = rate;
         // Si el fin queda por detrás de la posición, se deja sitio para el fundido.
@@ -206,7 +215,12 @@ impl Voice {
         }
     }
 
-    /// Suelta la tecla.
+    /// Lo que falta para soltarla.
+    fn held(&self) -> f64 {
+        if self.gated { self.gate_left.min(self.key_left) } else { self.gate_left }
+    }
+
+    /// Empieza a apagarse.
     fn release(&mut self) {
         if self.release < self.declick {
             self.fade_smooth(self.declick);
@@ -333,16 +347,18 @@ impl Sampler {
         self.voices.iter_mut().filter(|v| v.active).for_each(Voice::kill);
     }
 
-    /// Suelta las notas con ese `id` en el instante `when`, o en el próximo bloque si ya ha pasado.
-    /// Las programadas para después se descartan.
+    /// Suelta las teclas con ese `id` en el instante `when`, o en el próximo bloque si ya ha pasado.
+    /// Las programadas para después se descartan. Sin envolvente, la nota sigue hasta el final.
     pub fn note_off(&mut self, id: f64, when: f64) {
         let now = self.now;
         let off = (when * self.out_rate).round().max(now);
         for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.id == id) {
-            if v.start_frame > off {
+            if v.start_frame <= off {
+                v.key_left = v.key_left.min(off - v.start_frame.max(now));
+            } else if v.gated {
                 v.active = false;
             } else {
-                v.gate_left = v.gate_left.min(off - v.start_frame.max(now));
+                v.key_left = 0.0;
             }
         }
     }
@@ -409,6 +425,8 @@ impl Sampler {
             rate: playback_rate(n.note, n.root, sample_rate, out),
             gain: [n.velocity * (1.0 - n.pan).min(1.0), n.velocity * (1.0 + n.pan).min(1.0)].map(|g| g as f32),
             gate_left: frames(n.duration),
+            key_left: frames(n.key),
+            gated: n.gated,
             min_attack,
             attack: frames(n.attack).max(min_attack),
             hold: frames(n.hold),
@@ -473,7 +491,7 @@ fn render_voice(
     v.start_frame = f64::NEG_INFINITY;
 
     while v.active && i < l.len() {
-        if v.gate_left == 0.0 && v.stage != Stage::Release {
+        if v.held() <= 0.0 && v.stage != Stage::Release {
             v.release();
             continue;
         }
@@ -484,7 +502,7 @@ fn render_voice(
         }
         let mut count = ((l.len() - i) as f64).min(v.stage_left).min(sample_left);
         if v.stage != Stage::Release {
-            count = count.min(v.gate_left);
+            count = count.min(v.held());
         }
         if v.trimmed && v.declick > 0.0 {
             let before_fade = sample_left - v.declick;
@@ -514,6 +532,7 @@ fn render_voice(
         v.stage_left -= count;
         if v.stage != Stage::Release {
             v.gate_left -= count;
+            v.key_left -= count;
         }
         if v.stage_left == 0.0 {
             v.next_stage();
@@ -593,6 +612,7 @@ mod tests {
         Note {
             id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, pan: 0.0, start: 0.0,
             end: f64::INFINITY, attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.0,
+            key: f64::INFINITY, gated: true,
         }
     }
 
@@ -872,7 +892,7 @@ mod tests {
     fn params() -> Params {
         Params {
             root: 60.0, end: f64::INFINITY, delay: 0.0, attack: 0.0, hold: 0.0, decay: 0.0,
-            sustain: 1.0, release: 0.0,
+            sustain: 1.0, release: 0.0, gated: true,
         }
     }
 
@@ -970,6 +990,47 @@ mod tests {
         s.set_params(&Params { release: 0.1, ..params() });
         s.note_off(1.0, 0.0);
         assert!((run(&mut s, 1280, 6400)[2400] - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_key_only_counts_with_envelope_even_if_it_changes_midway() {
+        let at = |frame: f64| frame / SR;
+        let short = |gated| Note { key: at(1000.0), gated, release: 0.0, declick: 0.001, ..held(1.0) };
+        let mut s = dc(8);
+        s.note_on(&short(true));
+        let l = run(&mut s, 0, 1280);
+        assert_eq!((l[999], l[1100]), (1.0, 0.0));
+
+        // Sin envolvente suena entero. Al encenderla, la que ya ha pasado de su final se suelta.
+        let mut s = dc(8);
+        s.note_on(&short(false));
+        assert_eq!(run(&mut s, 0, 1280)[1279], 1.0);
+        s.set_params(&params());
+        assert_eq!(run(&mut s, 1280, 128)[127], 0.0);
+
+        // Y la que no ha llegado acaba a su hora.
+        let mut s = dc(8);
+        s.note_on(&short(false));
+        run(&mut s, 0, 128);
+        s.set_params(&params());
+        let l = run(&mut s, 128, 1280);
+        assert_eq!((l[871], l[972]), (1.0, 0.0));
+
+        // Al apagarla, la nota ya no se corta.
+        let mut s = dc(8);
+        s.note_on(&short(true));
+        run(&mut s, 0, 128);
+        s.set_params(&Params { gated: false, ..params() });
+        assert_eq!(run(&mut s, 128, 1280)[1279], 1.0);
+
+        // Una tecla ya soltada también se apaga al encenderla.
+        let mut s = dc(8);
+        s.note_on(&Note { key: f64::INFINITY, ..short(false) });
+        run(&mut s, 0, 128);
+        s.note_off(1.0, 0.0);
+        assert_eq!(run(&mut s, 128, 1280)[1279], 1.0);
+        s.set_params(&params());
+        assert_eq!(run(&mut s, 1408, 128)[127], 0.0);
     }
 
     #[test]

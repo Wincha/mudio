@@ -130,7 +130,7 @@ export const messages: Messages = {
 
   sample: '샘플',
   envelope: '엔벨로프',
-  playback: '재생',
+  section: '샘플 사용 구간',
   'sample.load': '불러오기…',
   'sample.loading': '{file} 불러오는 중…',
   'sample.failed': '{file} 파일을 읽을 수 없습니다. wav, ogg, mp3 또는 flac을 사용해 보세요.',

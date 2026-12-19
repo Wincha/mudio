@@ -130,7 +130,7 @@ export const messages: Messages = {
 
   sample: '采样',
   envelope: '包络',
-  playback: '播放',
+  section: '采样片段',
   'sample.load': '加载…',
   'sample.loading': '正在加载 {file}…',
   'sample.failed': '无法读取 {file}。请尝试 wav、ogg、mp3 或 flac。',

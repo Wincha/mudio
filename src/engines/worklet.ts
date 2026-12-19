@@ -16,8 +16,8 @@ export interface WasmEngine extends Engine {
   setParams(params: LiveParams): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
-  /** Notas en bucle y lo que tienen en común. Con `gate` duran lo suyo; con `cut`, cada paso apaga lo anterior. */
-  setSteps(sequence: Sequence, note: LiveNote, gate: boolean, cut: boolean): void;
+  /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
+  setSteps(sequence: Sequence, note: LiveNote, cut: boolean): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
   follow(segment: Segment | null): void;
@@ -58,7 +58,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
-    setSteps: (sequence, note, gate, cut) => send({ type: 'steps', sequence, note, gate, cut }),
+    setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setSample({ sampleRate, channels }) {
       const copy = channels.map((c) => c.slice());
       const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };

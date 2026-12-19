@@ -82,19 +82,20 @@ pub extern "C" fn commit_sample() {
 pub extern "C" fn note_on(
     id: f64, when: f64, duration: f64, note: f64, root: f64, velocity: f64, start: f64, end: f64,
     delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64, pan: f64,
+    key: f64, gated: f64,
 ) {
     engine().sampler.note_on(&Note {
         id, when, duration, note, root, velocity, pan, start, end,
-        delay, attack, hold, decay, sustain, release, declick,
+        delay, attack, hold, decay, sustain, release, declick, key, gated: gated != 0.0,
     });
 }
 
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn set_params(
-    root: f64, end: f64, delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64,
+    root: f64, end: f64, delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, gated: f64,
 ) {
-    engine().sampler.set_params(&Params { root, end, delay, attack, hold, decay, sustain, release });
+    engine().sampler.set_params(&Params { gated: gated != 0.0, root, end, delay, attack, hold, decay, sustain, release });
 }
 
 #[unsafe(no_mangle)]

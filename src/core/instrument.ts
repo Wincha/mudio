@@ -35,7 +35,7 @@ export interface NoteOptions {
 
 export interface Instrument {
   noteOn(note: number, options?: NoteOptions): void;
-  /** Suelta la tecla. No afecta a las notas lanzadas con duración ni hace nada sin envolvente. */
+  /** Suelta la tecla. No afecta a las notas lanzadas con duración. Sin envolvente, el sample sigue hasta el final. */
   noteOff(note: number, releasedAt?: number): void;
   /**
    * Afecta también a las notas que suenan, salvo `start` y `delay`, que ya han pasado.
@@ -86,9 +86,9 @@ export async function createInstrument(
 
   const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
     id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
-    adsr: envelope(), declick: DECLICK,
+    key: Infinity, gated: params.envelopeOn, adsr: envelope(), declick: DECLICK,
   });
-  const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn, params.cutSelf);
+  const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.cutSelf);
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration, pressedAt } = {}) {
@@ -96,11 +96,11 @@ export async function createInstrument(
       engine.noteOn(makeNote(id, note, velocity, when, duration ?? Infinity), toWallClock(pressedAt));
     },
     noteOff(note, releasedAt) {
-      if (params.envelopeOn) engine.noteOff(note, toWallClock(releasedAt));
+      engine.noteOff(note, toWallClock(releasedAt));
     },
     setParams(next) {
       params = mergeParams(params, next);
-      engine.setParams({ root: root(), end: params.end, envelope: envelope() });
+      engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
       if (sequence.events.length > 0) sendSteps();
     },
     setSample: (next) => engine.setSample(next),

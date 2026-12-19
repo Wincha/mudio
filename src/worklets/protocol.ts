@@ -10,7 +10,7 @@ export type ToProcessor =
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
   | { type: 'gains'; left: number; right: number }
-  | { type: 'steps'; sequence: Sequence; note: LiveNote; gate: boolean; cut: boolean }
+  | { type: 'steps'; sequence: Sequence; note: LiveNote; cut: boolean }
   | { type: 'transport'; segment: Segment | null }
   | { type: 'stop' }
   | { type: 'ping' }

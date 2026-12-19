@@ -130,7 +130,7 @@ export const messages: Messages = {
 
   sample: 'サンプル',
   envelope: 'エンベロープ',
-  playback: '再生',
+  section: 'サンプルの使用範囲',
   'sample.load': '読み込む…',
   'sample.loading': '{file} を読み込み中…',
   'sample.failed': '{file} を読み込めませんでした。wav、ogg、mp3、flac を試してください。',

@@ -130,7 +130,7 @@ export const messages: Messages = {
 
   sample: 'Sample',
   envelope: 'Envolupant',
-  playback: 'Reproducció',
+  section: 'Fragment del sample',
   'sample.load': 'Carrega…',
   'sample.loading': 'S’està carregant {file}…',
   'sample.failed': 'No s’ha pogut llegir {file}. Prova amb wav, ogg, mp3 o flac.',
