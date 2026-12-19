@@ -19,6 +19,7 @@ export function createSelect<T>(label: Key, choices: Choice<T>[], get: () => T, 
   tag(el, 'label', label);
   const text = el.appendChild(document.createElement('span'));
   const refresh = () => {
+    if (choices.length === 0) return;
     const now = choices.find((c) => c.value === get()) ?? choices[0];
     text.removeAttribute('data-t');
     if (now.name) text.textContent = now.name;

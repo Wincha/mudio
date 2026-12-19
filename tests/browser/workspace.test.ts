@@ -140,21 +140,22 @@ test('el fondo y la consola llegan hasta donde llegue la página', async ({ page
   await page.mouse.down();
   await page.mouse.move(title.x + 500, 480, { steps: 4 });
   await page.mouse.up();
-  /** Claridad, de 0 a 255, en ese punto de la pantalla. */
-  const light = async (x: number, y: number) => {
+  const [background, bar] = await page.evaluate(() => ['--background', '--bar'].map((n) => document.documentElement.style.getPropertyValue(n)));
+  /** El color de ese punto de la pantalla. */
+  const color = async (x: number, y: number) => {
     const png = (await page.screenshot({ clip: { x, y, width: 2, height: 2 } })).toString('base64');
     return page.evaluate(async (src) => {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${src}`)).blob());
       const g = new OffscreenCanvas(2, 2).getContext('2d')!;
       g.drawImage(image, 0, 0);
-      return g.getImageData(0, 0, 1, 1).data[1];
+      return '#' + [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((c) => c.toString(16).padStart(2, '0')).join('');
     }, png);
   };
   await page.evaluate(() => scrollTo(1e4, 0));
-  expect(await light(795, 200)).toBeGreaterThan(80);
+  expect(await color(795, 200)).toBe(background);
   const right = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth - scrollX);
   expect(right).toBeLessThan(2);
-  expect(await page.locator('#console').evaluate((c) => c.getBoundingClientRect().right)).toBeGreaterThanOrEqual(798);
+  expect(await color(797, 4)).toBe(bar);
   await page.evaluate(() => scrollTo(0, 1e4));
-  expect(await light(5, 495)).toBeGreaterThan(80);
+  expect(await color(5, 495)).toBe(background);
 });

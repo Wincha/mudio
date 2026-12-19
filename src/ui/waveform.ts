@@ -74,17 +74,19 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const g = canvas.getContext('2d')!;
     const { start, end } = limits();
+    const theme = getComputedStyle(el);
+    const [ink, dim, rule] = ['--accent', '--dim', '--line'].map((name) => theme.getPropertyValue(name));
     const middle = height / 2;
     const y = (x: number) => middle - x * middle * 0.94;
     const perPixel = visible / width;
     g.clearRect(0, 0, width, height);
-    g.fillStyle = '#3f484d';
+    g.fillStyle = rule;
     g.fillRect(0, middle, width, ratio);
 
     if (perPixel < 2) {
       // Muy de cerca se unen las muestras con una línea.
       g.lineWidth = 1.5 * ratio;
-      g.strokeStyle = '#c3ccd1';
+      g.strokeStyle = ink;
       for (const pcm of sample.channels) {
         g.beginPath();
         for (let i = Math.floor(from); i <= Math.min(total - 1, Math.ceil(from + visible)); i++) {
@@ -114,7 +116,7 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
           }
         }
         if (lo > hi) continue;
-        g.fillStyle = a >= start && a < end ? '#c3ccd1' : '#566269';
+        g.fillStyle = a >= start && a < end ? ink : dim;
         g.fillRect(px, y(hi), 1, Math.max(ratio, y(lo) - y(hi)));
       }
     }

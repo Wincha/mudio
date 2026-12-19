@@ -66,8 +66,14 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     steps.hidden = roll;
     overview.hidden = !roll;
     if (roll) overview.replaceChildren(preview([channel.notes], first, STEPS));
-    const on = new Set(channel.notes.map(stepOf));
-    buttons.forEach((b, i) => setOn(b, on.has(first + i)));
+    if (channel.color) el.style.setProperty('--c', channel.color);
+    else el.style.removeProperty('--c');
+    const levels = new Map(channel.notes.map((n) => [stepOf(n), n.velocity]));
+    buttons.forEach((b, i) => {
+      const level = levels.get(first + i);
+      setOn(b, level !== undefined);
+      b.style.setProperty('--level', String(level ?? 0));
+    });
   };
 
   const steps = document.createElement('div');
@@ -76,16 +82,27 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   overview.onclick = events.openRoll;
   const cell = document.createElement('div');
   cell.className = 'steps-cell';
-  cell.append(steps, overview);
+  // El compás con el que empieza la vista y, si lo hay, la línea donde empieza el siguiente.
+  const number = document.createElement('span');
+  number.className = 'bar-number';
+  const line = document.createElement('div');
+  line.className = 'bar-line';
+  const nextNumber = number.cloneNode() as HTMLElement;
+  line.append(nextNumber);
+  cell.append(steps, overview, number, line);
   let now = -1;
   let first = 0;
   const buttons = Array.from({ length: STEPS }, () => button('step'));
   steps.append(...buttons);
   const scrollTo = (next: number) => {
     first = next;
+    const bar = Math.floor(first / STEPS) + 1;
+    number.textContent = String(bar);
+    nextNumber.textContent = String(bar + 1);
+    line.hidden = first % STEPS === 0;
+    line.style.setProperty('--from', String(STEPS - first % STEPS));
     buttons.forEach((b, i) => {
       tag(b, 'label', 'step', { n: first + i + 1 });
-      b.classList.toggle('alt', (first + i) % 8 >= 4);
       b.classList.toggle('now', first + i === now);
     });
     refresh();
@@ -135,7 +152,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
 
   el.append(...controls.map((c) => c.el), name, select, cell);
   const flash = () => {
-    select.animate([{ background: '#b6f53a', boxShadow: '0 0 8px #b6f53a' }, {}], { duration: 200, easing: 'ease-in' });
+    select.animate([{ background: 'var(--c)', boxShadow: '0 0 8px var(--c)' }, {}], { duration: 200, easing: 'ease-in' });
   };
   channel.onLiveNote = flash;
   scrollTo(0);

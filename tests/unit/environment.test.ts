@@ -8,7 +8,7 @@ import { openZip } from '../../src/core/zip.ts';
 const json = (x: object | string) => new TextEncoder().encode(typeof x === 'string' ? x : JSON.stringify(x)).buffer;
 
 test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', async () => {
-  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], agreement: accept('gl') };
+  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], theme: 'print', knobs: 'bar' as const, themes: [], agreement: accept('gl') };
   const file = await (await encodeEnvironment({ ...env, compression: 'store' })).arrayBuffer();
   expect(await decodeEnvironment(file)).toEqual({ environment: { ...env, compression: 'store', folders: [{ name: 'Baterías' }] }, app: expect.any(String), newer: false });
   expect([...openZip(new Uint8Array(file)).keys()]).toEqual(['manifest.json', 'environment.json']);
@@ -17,7 +17,7 @@ test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', 
 test('un entorno ajeno se corrige o se rechaza, también los de antes, que eran solo texto', async () => {
   const read = async (x: object) => (await decodeEnvironment(json({ kind: 'web-studio-environment', version: 1, ...x }))).environment;
   expect(await read({ language: 'klingon', folders: [null, {}, { name: 3 }, { name: 'ok' }] }))
-    .toEqual({ language: undefined, embedSamples: true, compression: 'deflate', folders: [{ name: 'ok' }] });
+    .toEqual({ language: undefined, embedSamples: true, compression: 'deflate', folders: [{ name: 'ok' }], theme: 'plum', knobs: 'dial', themes: [] });
   expect((await read({ compression: 'mágica' })).compression).toBe('deflate');
   expect((await read({ folders: 'no' })).folders).toEqual([]);
   await expect(read({ kind: 'otro' })).rejects.toThrow();

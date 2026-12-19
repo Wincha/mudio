@@ -214,6 +214,21 @@ export const es = {
   'length.shorter': 'Acortar',
   'length.longer': 'Alargar',
   duplicate: 'Duplicar',
+
+  theme: 'Tema',
+  'theme.save': 'Exportar tema…',
+  'theme.load': 'Importar tema…',
+  'theme.kind': 'Tema de mudio',
+  'theme.plum': 'Ciruela',
+  'theme.print': 'Imprenta',
+  'theme.petrol': 'Petróleo',
+  knobs: 'Mandos',
+  'knobs.dial': 'Circulares',
+  'knobs.arc': 'De arco',
+  'knobs.bar': 'De barra',
+  'theme.tip': 'Un tema exportado es un ZIP: edita sus colores y añade tus imágenes, vuelve a comprimirlo e impórtalo.',
+  'theme.bad': 'No se pudo importar {file}: no es un tema o está dañado.',
+  'theme.image': 'No se pudo importar {file}: la imagen {image} falta, pasa de 10 MB o no es PNG, JPEG, GIF o WebP.',
 };
 
 export type Key = keyof typeof es;

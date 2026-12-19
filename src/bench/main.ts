@@ -1,4 +1,5 @@
 import './api.ts';
+import '../ui/theme.ts';
 import * as bench from './bench.ts';
 import { ENGINE_IDS } from '../engines/engine.ts';
 

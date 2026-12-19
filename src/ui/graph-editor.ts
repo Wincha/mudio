@@ -75,7 +75,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
     buttons.forEach((b, i) => b.setAttribute('aria-selected', String(VALUES[i] === value)));
     columns.forEach(({ column, bar }, i) => {
       const [note] = notesAt(i);
-      column.classList.toggle('alt', (first + i) % 8 >= 4);
+      column.classList.toggle('bar', i > 0 && (first + i) % STEPS === 0);
       bar.hidden = !note;
       if (!note) {
         // Sin nota no hay nada que ajustar: deja de ser un control.
@@ -98,7 +98,8 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   let last: { column: number; to: number } | undefined;
   const stroke = (e: PointerEvent, of: NoteValue) => {
     const box = area.getBoundingClientRect();
-    const column = Math.max(0, Math.min(STEPS - 1, Math.floor(((e.clientX - box.left) / box.width) * STEPS)));
+    // Entre tiempos hay un hueco: cuenta como la columna anterior.
+    const column = Math.max(0, columns.findLastIndex((c) => c.column.getBoundingClientRect().left <= e.clientX));
     const to = e.buttons & 2 ? of.reset : valueAt(of, (box.bottom - e.clientY) / box.height);
     const from = last ?? { column, to };
     const by = Math.sign(column - from.column);

@@ -103,9 +103,9 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
 
   // Filas más oscuras para las teclas negras; el dibujo se repite cada octava.
   const stripes = Array.from({ length: 12 }, (_, i) => {
-    const color = isBlack(ROWS - 1 - i) ? '#2a3840' : '#34454f';
+    const color = isBlack(ROWS - 1 - i) ? 'var(--lane-alt)' : 'var(--lane)';
     const at = (rows: number, px = 0) => `calc(var(--row) * ${rows}px - ${px}px)`;
-    return `${color} ${at(i)} ${at(i + 1, 1)}, #1f2a30 ${at(i + 1, 1)} ${at(i + 1)}`;
+    return `${color} ${at(i)} ${at(i + 1, 1)}, color-mix(in srgb, var(--line) 60%, #0000) ${at(i + 1, 1)} ${at(i + 1)}`;
   });
   lanes.style.setProperty('--stripes', `repeating-linear-gradient(${stripes.join(',')})`);
 

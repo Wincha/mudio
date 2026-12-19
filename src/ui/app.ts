@@ -25,6 +25,7 @@ import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
 import { askAgreement } from './agreement.ts';
 import { createStepScroll } from './step-scroll.ts';
+import { onTheme, showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -54,6 +55,7 @@ const windowOf = (entry: Entry) => `channel-${entry.id}`;
 /** Monta la aplicación. */
 export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
+  showTheme(env);
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
@@ -112,6 +114,7 @@ export async function startApp(): Promise<void> {
         hint,
       }),
     };
+    channel.onChange(tint);
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
     entry.row.scrollTo(first);
@@ -131,13 +134,22 @@ export async function startApp(): Promise<void> {
     entry.row.el.remove();
     song.removeChannel(entry.channel);
     entry.channel.dispose();
+    tint();
     graph?.refresh();
+  }
+
+  /** Piano roll y graph editor llevan el color del canal elegido, que sin uno propio depende de su sitio. */
+  function tint(): void {
+    if (!selected) return;
+    const color = selected.channel.color ?? `var(--channel-${entries.indexOf(selected) % 5 + 1})`;
+    document.documentElement.style.setProperty('--channel', color);
   }
 
   function select(entry: Entry | undefined): void {
     releaseKeys();
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
+    tint();
     if (entry) {
       graph?.show(entry.channel, entry.row.el);
       roll?.show(entry.channel);
@@ -448,11 +460,13 @@ export async function startApp(): Promise<void> {
     project.touch();
   };
 
-  onLanguage(() => {
+  const readAgain = () => {
     // Elegir otra vez el mismo patrón hace que canales, ventanas y playlist se vuelvan a leer.
     song.select(song.current);
     project.refresh();
-  });
+  };
+  onLanguage(readAgain);
+  onTheme(readAgain);
 
   // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
   const named = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[title]') : null);

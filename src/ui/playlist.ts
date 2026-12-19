@@ -4,10 +4,10 @@ import { t, tag } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { patternName } from './names.ts';
+import { patternTint } from './theme.ts';
 import type { View } from './timeline.ts';
 
 const TRACKS = 100;
-const DEFAULT_COLOR = '#5f7f93';
 
 const view: View = { px: 4, snap: 4, left: 0, top: 0 };
 const clipboard: { items: Clip[] } = { items: [] };
@@ -95,7 +95,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       changed: () => song.edited(),
       draw(c) {
         const length = song.clipLength(c);
-        const color = c.pattern.color ?? DEFAULT_COLOR;
+        const color = c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
         clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], 0, length));
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
@@ -128,7 +128,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       const b = make('button', 'pick', patternName(p));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(p === song.current));
-      b.style.setProperty('--tint', p.color ?? DEFAULT_COLOR);
+      b.style.setProperty('--tint', p.color ?? patternTint(p.id));
       b.onclick = () => song.select(p);
       b.oncontextmenu = (e) => {
         e.preventDefault();

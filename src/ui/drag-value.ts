@@ -91,7 +91,13 @@ export function knob(o: ValueOptions, className = ''): Control {
   const el = document.createElement('div');
   el.className = `knob ${className}`;
   // 270 grados de giro, con el centro arriba.
-  return dragValue(el, { ...o, paint: (k, _, fraction) => k.style.setProperty('--angle', `${fraction * 270}deg`) });
+  return dragValue(el, {
+    ...o,
+    paint(k, _, fraction) {
+      k.style.setProperty('--angle', `${fraction * 270}deg`);
+      k.style.setProperty('--at', String(fraction));
+    },
+  });
 }
 
 /** Número en una pantalla LCD. */

@@ -4,6 +4,7 @@ import { isCompression, type Compression } from './codecs.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
 import { connect, done } from './storage.ts';
+import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
 
 /**
  * Carpeta que el usuario ha dejado leer. Una página no puede usar rutas: solo lo que se le autoriza.
@@ -26,6 +27,11 @@ export interface Environment {
   /** Con qué se comprimen los proyectos y entornos que se guarden. Para abrirlos da igual. */
   compression: Compression;
   folders: SoundFolder[];
+  /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
+  theme: string;
+  knobs: Knobs;
+  /** Los importados. */
+  themes: Theme[];
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
 }
@@ -35,13 +41,21 @@ export const ENVIRONMENT_TYPE = 'application/x-web-studio-environment';
 const DOCUMENT = 'environment.json';
 
 /** Versiones del entorno, con las mismas reglas que las del proyecto: ver `project-state.ts`. */
-const STEPS: Step[] = [];
+const STEPS: Step[] = [
+  // 2: temas y aspecto de los mandos.
+  (p) => p,
+];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export function encodeEnvironment({ language, embedSamples, compression, folders, agreement }: Environment): Promise<Blob> {
-  const document = { language, embedSamples, compression, folders: folders.map(({ name }) => ({ name })) };
-  return pack(FORMAT, [{ name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }],
+export function encodeEnvironment({ language, embedSamples, compression, folders, theme, knobs, themes, agreement }: Environment): Promise<Blob> {
+  const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
+  const document = {
+    language, embedSamples, compression, folders: folders.map(({ name }) => ({ name })),
+    theme, knobs, themes: packed.map((x) => x.document),
+  };
+  return pack(FORMAT, [
+    { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }, ...packed.flatMap((x) => x.files)],
     { agreement, compression }, ENVIRONMENT_TYPE);
 }
 
@@ -61,19 +75,29 @@ export async function decodeEnvironment(file: ArrayBuffer): Promise<EnvironmentF
     return { environment: readEnvironment(raw, 1), newer: false };
   }
   const { manifest, files, newer } = await openContainer(file, FORMAT);
-  const environment = readEnvironment(await readJson(files, DOCUMENT), Math.min(manifest.version, FORMAT.version));
+  const raw = await readJson(files, DOCUMENT);
+  if (Array.isArray(raw.themes)) {
+    raw.themes = await Promise.all(raw.themes.map((x: unknown) => (typeof x === 'object' && x !== null ? withImages(x, files) : x)));
+  }
+  const environment = readEnvironment(raw, Math.min(manifest.version, FORMAT.version));
   return { environment: { ...environment, agreement: manifest.agreement }, app: manifest.app, newer };
 }
 
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
+  const themes = Array.isArray(raw.themes) ? raw.themes.map(readTheme) : [];
+  const theme = typeof raw.theme === 'string' ? raw.theme : '';
   const folders = Array.isArray(raw.folders) ? raw.folders as ({ name?: unknown } | null)[] : [];
   return {
     language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
     embedSamples: raw.embedSamples !== false,
     compression: isCompression(raw.compression) ? raw.compression : 'deflate',
     folders: folders.flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : [])),
+    // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
+    theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
+    knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',
+    themes,
     agreement: readAgreement(raw.agreement),
   };
 }
@@ -100,14 +124,23 @@ export async function loadEnvironment(): Promise<Environment> {
   return readEnvironment({}, FORMAT.version);
 }
 
-export async function saveEnvironment({ folders, ...rest }: Environment): Promise<void> {
+let saving: Promise<unknown> = Promise.resolve();
+/** De uno en uno: si no, un guardado podría acabar después que otro posterior y dejar lo viejo. */
+export function saveEnvironment(env: Environment): Promise<void> {
+  const now = { ...env };
+  const work = saving.then(() => store(now));
+  saving = work.catch(() => {});
+  return work;
+}
+
+async function store({ folders, ...rest }: Environment): Promise<void> {
   const db = await connect();
   try {
-    const store = db.transaction('environment', 'readwrite').objectStore('environment');
+    const transaction = db.transaction('environment', 'readwrite');
     const stored: StoredEnvironment = {
       ...rest, version: FORMAT.version, folders: folders.map(({ name, handle }) => ({ name, handle })),
     };
-    await done(store.put(stored, 'current'));
+    await done(transaction.objectStore('environment').put(stored, 'current'));
   } finally {
     db.close();
   }

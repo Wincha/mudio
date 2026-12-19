@@ -8,6 +8,9 @@
     "tone": "^15.1.22"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@types/audioworklet": "^0.0.103",
     "@types/node": "^26.6.12",

@@ -5,13 +5,18 @@ import {
 import { repository } from './agreement.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
+import {
+  BUILTIN, decodeTheme, encodeTheme, findTheme, idOf, ImageError, isBuiltin, KNOBS, THEME_EXTENSION, THEME_TYPE, type BuiltinId, type Knobs,
+} from '../core/theme.ts';
 import { VERSION } from '../core/version.ts';
 import { canSave, download, explain, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
 import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
+import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 
 const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, type: ENVIRONMENT_TYPE };
+const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, type: THEME_TYPE };
 
 export interface Settings {
   /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */
@@ -86,18 +91,16 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     refresh();
   }
 
-  function save(): void {
-    const content = encodeEnvironment(env);
-    const name = 'mudio';
+  function save(kind: FileKind, name: string, content: Promise<Blob>): void {
     if (canSave()) {
-      report(pickDestination(KIND, name).then(async (to) => {
+      report(pickDestination(kind, name).then(async (to) => {
         await writeFile(to, await content);
         hint(t('file.saved', { file: to.name }));
       }));
     } else {
       report(content.then((blob) => {
-        download(blob, name + ENVIRONMENT_EXTENSION);
-        hint(t('file.saved', { file: name + ENVIRONMENT_EXTENSION }));
+        download(blob, name + kind.extension);
+        hint(t('file.saved', { file: name + kind.extension }));
       }));
     }
   }
@@ -119,12 +122,60 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.
     next.agreement = env.agreement;
     Object.assign(env, next);
+    showTheme(env);
     await setLanguage(env.language);
     changed();
     if (content.newer) hint(t('env.newer', { file: name, version: content.app ?? '?' }));
   }
 
+  const themeChanged = () => {
+    showTheme(env);
+    changed();
+  };
+  const themeName = (id: string) => (isBuiltin(id) ? t(`theme.${id}`) : findTheme(id, env.themes).name);
+
+  function saveTheme(): void {
+    const name = themeName(env.theme);
+    // Sin lo que Windows no deja en un nombre de archivo.
+    save(THEME, name.replace(/[\\/:*?"<>|]/g, '_'), encodeTheme({ ...findTheme(env.theme, env.themes), name }, env.compression));
+  }
+
+  async function loadTheme(): Promise<void> {
+    const picked = await pickFile(THEME);
+    if (!picked) return;
+    const { name } = picked.file;
+    let content;
+    try {
+      content = await decodeTheme(await picked.file.arrayBuffer());
+    } catch (e) {
+      console.error(e);
+      throw new Error(e instanceof ImageError ? t('theme.image', { file: name, image: e.image }) : explain(e, name, 'theme.bad'));
+    }
+    const { theme, newer, app } = content;
+    // Importar otra vez el mismo lo actualiza, para poder ir probando mientras se hace.
+    const id = idOf(theme);
+    const at = env.themes.findIndex((x) => idOf(x) === id);
+    env.themes = at < 0 ? [...env.themes, theme] : env.themes.with(at, theme);
+    env.theme = id;
+    themeChanged();
+    if (newer) hint(t('env.newer', { file: name, version: app ?? '?' }));
+  }
+
   function createGui(): HTMLElement {
+    const themes: Choice<string>[] = [];
+    const theme = createSelect('theme', themes, () => env.theme, (id) => {
+      env.theme = id;
+      themeChanged();
+    });
+    const knobs = createSelect('knobs', KNOBS.map((value): Choice<Knobs> => ({ value, label: `knobs.${value}` })), () => env.knobs, (value) => {
+      env.knobs = value;
+      themeChanged();
+    });
+    const removeTheme = button('remove', () => {
+      env.themes = env.themes.filter((x) => idOf(x) !== env.theme);
+      env.theme = 'plum';
+      themeChanged();
+    });
     const language = languageSelect(env, (code) => {
       changed();
       report(setLanguage(code));
@@ -146,6 +197,12 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     const folders = make('ul', 'folder-list');
     let turn = 0;
     refresh = () => {
+      themes.splice(0, Infinity,
+        ...(Object.keys(BUILTIN) as BuiltinId[]).map((id): Choice<string> => ({ value: id, label: `theme.${id}` })),
+        ...env.themes.map((x): Choice<string> => ({ value: idOf(x), label: 'theme', name: x.name })));
+      theme.refresh();
+      knobs.refresh();
+      removeTheme.disabled = isBuiltin(env.theme);
       language.refresh();
       embed.checked = env.embedSamples;
       compression.refresh();
@@ -172,12 +229,15 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     refresh();
     return make('div', 'settings',
       make('section', 'box', make('h3', '', text('language')), language.el),
+      make('section', 'box', make('h3', '', text('theme')),
+        make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
+        text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
       make('section', 'box', make('h3', '', text('folders')), text('folders.tip', 'dim'), folders,
         button('folders.add', () => report(addFolder()))),
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
-        make('div', 'line', button('env.save', save), button('env.load', () => report(load())))),
+        make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
       make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')),
       make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), repository(),
         text('agreement.warranty', 'dim'),
