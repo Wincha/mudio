@@ -50,13 +50,13 @@ button, input { font: inherit; color: inherit; }
 /* Grupos de cuatro pasos: gris y rojizo, alternos. */
 .steps { display: flex; touch-action: none; --top: #707c83; --mid: #4a555b; --low: #59656c; --edge: #8f9ba1; --glow: #0006; }
 .step { width: 24px; height: 32px; padding: 3px 2px; border: 0; background: none; cursor: pointer; }
-.step:nth-child(8n+5), .step:nth-child(8n+6), .step:nth-child(8n+7), .step:nth-child(8n+8) {
+.step.alt {
   --top: #8a6e6e; --mid: #5d4444; --low: #6f5555; --edge: #a88c8c; }
 .step::before { content: ''; display: block; box-sizing: border-box; height: 100%; border: 1px solid #262d31; border-radius: 4px;
   background: linear-gradient(var(--top) 0 22%, var(--mid) 26%, var(--low)); box-shadow: inset 0 1px 0 var(--edge), 0 1px 4px var(--glow); }
 .step:hover::before { filter: brightness(1.15); }
 .step[aria-pressed=true]::before { --top: #fff; --mid: #b9c9d1; --low: #dbe7ec; --edge: #fff; --glow: #d6ecf5a0; }
-.step[aria-pressed=true]:is(:nth-child(8n+5), :nth-child(8n+6), :nth-child(8n+7), :nth-child(8n+8))::before {
+.step.alt[aria-pressed=true]::before {
   --top: #fff0ec; --mid: #e0a296; --low: #f3c1b6; --glow: #f3b3a6a0; }
 .step.now::before { border-color: var(--green); }
 .step.now[aria-pressed=true]::before { --glow: var(--green); }
@@ -65,10 +65,17 @@ button, input { font: inherit; color: inherit; }
 details .key { padding: 4px 12px; margin-top: 12px; }
 pre { white-space: pre-wrap; }
 
-.foot { display: flex; justify-content: center; padding: 6px; background: linear-gradient(#47525a, #39434a); border-top: 1px solid #738087; }
+.foot { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 6px 174px; background: linear-gradient(#47525a, #39434a); border-top: 1px solid #738087; }
 #add { width: 40px; height: 24px; padding: 0; font-size: 16px; line-height: 1; }
 .name.tinted { background: linear-gradient(color-mix(in srgb, var(--tint) 85%, #fff), color-mix(in srgb, var(--tint) 80%, #000)); color: #fff; }
 .name.light { color: #14191c; text-shadow: none; }
+.step-scroll { display: flex; align-items: center; width: 384px; height: 20px; }
+.step-scroll button { width: 16px; height: 20px; padding: 4px 2px; border: 0; background: none; color: #20272b; cursor: pointer; }
+.step-scroll svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.track-bar { flex: 1; height: 100%; cursor: pointer; touch-action: none; }
+.thumb { position: relative; left: calc(var(--at) * (100% - 27px)); top: 8px; width: 27px; height: 4px; border-radius: 2px; background: #20272b; transition: background 0.12s; }
+.step-scroll:hover .thumb, .track-bar:active .thumb { background: #dfe6e9; }
+.step-scroll button:hover { color: #dfe6e9; }
 
 /* Por delante de cualquier ventana. */
 .popup { position: fixed; z-index: 1000000; box-sizing: border-box; max-width: 100vw; max-height: 100vh; overflow: auto;

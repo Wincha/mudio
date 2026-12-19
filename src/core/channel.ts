@@ -1,7 +1,7 @@
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
-import { STEPS, type Segment } from './step-sequencer.ts';
+import { MAX_STEPS, STEPS, type Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
@@ -10,7 +10,8 @@ export const DEFAULT_VOLUME = 0.78;
 /** Un canal del rack: sample, pasos, volumen, panorama y mute. */
 export class Channel {
   params: SamplerParams = DEFAULTS;
-  readonly steps = Array<boolean>(STEPS).fill(false);
+  readonly steps = Array<boolean>(MAX_STEPS).fill(false);
+  private patternSteps = STEPS;
   /** Color del botón, como `#rrggbb`. */
   color?: string;
   private level = DEFAULT_VOLUME;
@@ -143,6 +144,7 @@ export class Channel {
   setStep(index: number, on: boolean): void {
     this.steps[index] = on;
     this.sendSteps();
+    this.changed();
   }
 
   setSteps(steps: readonly boolean[]): void {
@@ -151,9 +153,18 @@ export class Channel {
     this.changed();
   }
 
-  /** Desplaza los pasos; lo que sale por un lado entra por el otro. */
+  /** Pasos que se tocan antes de repetir. Tiene que ser igual en todos los canales. */
+  get length(): number { return this.patternSteps; }
+  set length(v: number) {
+    if (v === this.patternSteps) return;
+    this.patternSteps = v;
+    this.sendSteps();
+  }
+
+  /** Desplaza los pasos dentro del patrón; lo que sale por un lado entra por el otro. */
   rotate(by: number): void {
-    this.setSteps(this.steps.map((_, i) => this.steps[(i - by + STEPS) % STEPS]));
+    const { length } = this;
+    this.setSteps(this.steps.slice(0, length).map((_, i) => this.steps[(i - by + length) % length]));
   }
 
   setParams(changes: ParamChanges): void {
@@ -196,6 +207,6 @@ export class Channel {
   }
 
   private sendSteps(): void {
-    this.instrument.setSteps(this.silent ? [] : this.steps);
+    this.instrument.setSteps(this.silent ? [] : this.steps.slice(0, this.patternSteps));
   }
 }

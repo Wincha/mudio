@@ -1,9 +1,12 @@
 import type { Channel } from '../core/channel.ts';
+import { STEPS } from '../core/step-sequencer.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
 export interface ChannelRow {
   el: HTMLElement;
   setSelected(selected: boolean): void;
+  /** Cambia los pasos a la vista: 16 desde este, que es múltiplo de 4. */
+  scrollTo(first: number): void;
   /** Marca el paso que suena, o ninguno con -1. */
   setNow(step: number): void;
   /** Enciende un instante el piloto: el canal acaba de sonar. */
@@ -60,23 +63,28 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     name.classList.toggle('tinted', channel.color !== undefined);
     name.classList.toggle('light', channel.color !== undefined && isLight(channel.color));
     name.style.setProperty('--tint', channel.color ?? '');
-    buttons.forEach((b, i) => setOn(b, channel.steps[i]));
+    buttons.forEach((b, i) => setOn(b, channel.steps[first + i]));
   };
 
   const steps = document.createElement('div');
   steps.className = 'steps';
-  const buttons = channel.steps.map((on, i) => {
-    const b = button('step', `Paso ${i + 1}`);
-    setOn(b, on);
-    return b;
-  });
+  let now = -1;
+  let first = 0;
+  const buttons = Array.from({ length: STEPS }, () => button('step'));
   steps.append(...buttons);
-  refresh();
+  const scrollTo = (next: number) => {
+    first = next;
+    buttons.forEach((b, i) => {
+      b.setAttribute('aria-label', `Paso ${first + i + 1}`);
+      b.classList.toggle('alt', (first + i) % 8 >= 4);
+      b.classList.toggle('now', first + i === now);
+    });
+    refresh();
+  };
   channel.onChange(refresh);
   const set = (b: HTMLButtonElement, on: boolean) => {
     if (isOn(b) === on) return;
-    channel.setStep(buttons.indexOf(b), on);
-    setOn(b, on);
+    channel.setStep(first + buttons.indexOf(b), on);
   };
   const target = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('.step');
   // El primer paso decide si el trazo enciende o apaga; el botón derecho siempre apaga.
@@ -119,8 +127,9 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     select.animate([{ background: '#b6f53a', boxShadow: '0 0 8px #b6f53a' }, {}], { duration: 200, easing: 'ease-in' });
   };
   channel.onLiveNote = flash;
-  let now = -1;
+  scrollTo(0);
   return {
+    scrollTo,
     flash,
     el,
     setSelected(selected) {
@@ -129,8 +138,8 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     },
     setNow(step) {
       if (step === now) return;
-      buttons[now]?.classList.remove('now');
-      buttons[step]?.classList.add('now');
+      buttons[now - first]?.classList.remove('now');
+      buttons[step - first]?.classList.add('now');
       now = step;
     },
   };

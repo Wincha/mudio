@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { StepSequencer } from '../../src/core/step-sequencer.ts';
+import { patternLength, StepSequencer } from '../../src/core/step-sequencer.ts';
 import { Transport } from '../../src/core/transport.ts';
 
 const SR = 48000;
@@ -60,4 +60,19 @@ test('el transporte conserva la posición al cambiar el tempo', () => {
   expect(t.positionAt(start + 1)).toBeLessThan(before);
   t.stop();
   expect([segments.length, segments[2], t.playing]).toEqual([3, null, false]);
+});
+
+test('el patrón dura los compases que hagan falta hasta el último paso encendido', () => {
+  const steps = (...on: number[]) => Array.from({ length: 512 }, (_, i) => on.includes(i));
+  expect(patternLength([])).toBe(16);
+  expect(patternLength([steps(), steps(15)])).toBe(16);
+  expect(patternLength([steps(0), steps(3, 16)])).toBe(32);
+  expect(patternLength([steps(511), steps(0)])).toBe(512);
+});
+
+test('un patrón de dos compases suena entero antes de repetirse', () => {
+  const seq = new StepSequencer(SR);
+  seq.steps = Array.from({ length: 32 }, (_, i) => i === 0 || i === 20);
+  seq.addSegment({ time: 0, step: 0, stepSeconds: 0.01 });
+  expect(run(seq, 0, 480 * 54)).toEqual([0, 20, 32, 52].map((k) => k * 480));
 });

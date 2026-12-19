@@ -86,7 +86,7 @@ function openRemove(channel: Channel, x: number, y: number, remove: () => void):
 export function openChannelMenu(channel: Channel, x: number, y: number, actions: ChannelActions): void {
   const fill = (every: number) => ({
     label: `Rellenar cada ${every} pasos`,
-    run: () => channel.setSteps(channel.steps.map((_, i) => i % every === 0)),
+    run: () => channel.setSteps(channel.steps.map((_, i) => i < channel.length && i % every === 0)),
   });
   const copy = () => { clipboard = [...channel.steps]; };
   openMenu(x, y, channel.name, [[

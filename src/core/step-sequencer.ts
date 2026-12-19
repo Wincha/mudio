@@ -1,4 +1,13 @@
+/** Pasos de un compás, que son también los que se ven a la vez. */
 export const STEPS = 16;
+export const MAX_STEPS = 512;
+
+/** Lo que dura el patrón: compases enteros hasta el último paso encendido de cualquier canal. */
+export function patternLength(channels: Iterable<readonly boolean[]>): number {
+  let last = 0;
+  for (const steps of channels) last = Math.max(last, steps.lastIndexOf(true));
+  return (Math.floor(last / STEPS) + 1) * STEPS;
+}
 
 /** Desde `time`, el compás está en `step` (puede ser fraccionario) y avanza a este ritmo. */
 export interface Segment {
@@ -15,6 +24,7 @@ const LATE_SECONDS = 0.02;
  * disparos no dependen de la página. Cada paso se calcula desde el inicio del tramo, sin acumular error.
  */
 export class StepSequencer {
+  /** Un elemento por paso: su longitud es la del patrón. */
   steps: readonly boolean[] = [];
   private segments: Segment[] = [];
   private next = 0;
@@ -38,7 +48,7 @@ export class StepSequencer {
       const limit = upcoming ? Math.min(end, Math.round(upcoming.time * this.sampleRate)) : end;
       for (let at = this.frameOf(this.next); at < limit; at = this.frameOf(this.next)) {
         const late = frame - at > LATE_SECONDS * this.sampleRate;
-        if (!late && this.steps[this.next % STEPS]) hit(Math.max(at, frame), this.segments[0].stepSeconds);
+        if (!late && this.steps[this.next % this.steps.length]) hit(Math.max(at, frame), this.segments[0].stepSeconds);
         this.next++;
       }
       if (limit === end) return;

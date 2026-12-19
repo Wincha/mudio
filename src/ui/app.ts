@@ -1,7 +1,7 @@
 import { Channel } from '../core/channel.ts';
 import { decodeSample } from '../core/decode.ts';
 import { createKit } from '../core/kit.ts';
-import { STEPS } from '../core/step-sequencer.ts';
+import { patternLength, STEPS } from '../core/step-sequencer.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { createMaster } from '../engines/worklet.ts';
@@ -9,6 +9,7 @@ import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { makeMovable } from './movable.ts';
+import { createStepScroll } from './step-scroll.ts';
 import { findWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -51,6 +52,15 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   let selected: Entry | undefined;
   let created = 0;
 
+  /** Primer paso a la vista. */
+  let first = 0;
+  let length = STEPS;
+  /** El patrón dura lo mismo para todos los canales. */
+  function updateLength(): void {
+    length = patternLength(entries.map((e) => e.channel.steps));
+    for (const { channel } of entries) channel.length = length;
+  }
+
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length): void {
     const entry: Entry = {
@@ -77,6 +87,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     };
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
+    entry.row.scrollTo(first);
+    channel.onChange(updateLength);
+    updateLength();
     // Si ya está sonando, entra en el compás.
     if (transport.segment) channel.follow(transport.segment);
     select(entry);
@@ -90,6 +103,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     entries.splice(at, 1);
     entry.row.el.remove();
     entry.channel.dispose();
+    updateLength();
   }
 
   function select(entry: Entry | undefined): void {
@@ -123,6 +137,11 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   }
   $('add').onclick = () => pickSample((file) => report(insert(file)));
 
+  $('foot').append(createStepScroll((to) => {
+    first = to;
+    for (const { row } of entries) row.scrollTo(to);
+  }, hint));
+
   const rack = makeMovable($('rack'), $('rack-title'));
   const area = $('workspace').getBoundingClientRect();
   rack.place(area.left + scrollX + 24, area.top + scrollY + 16);
@@ -148,13 +167,13 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
     const last = transport.playing ? Math.floor(position) : -1;
-    const step = last >= 0 ? last % STEPS : -1;
+    const step = last >= 0 ? last % length : -1;
     for (const { channel, row } of entries) {
       row.setNow(step);
       if (channel.muted) continue;
       // Entre dos fotogramas pueden caber varios pasos.
-      for (let k = Math.max(shown + 1, last - STEPS + 1, 0); k <= last; k++) {
-        if (!channel.steps[k % STEPS]) continue;
+      for (let k = Math.max(shown + 1, last - length + 1, 0); k <= last; k++) {
+        if (!channel.steps[k % length]) continue;
         row.flash();
         break;
       }
