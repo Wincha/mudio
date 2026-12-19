@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
-import { stepOf, STEPS } from '../core/notes.ts';
+import { isRoll, stepOf, STEPS } from '../core/notes.ts';
 import { isLight } from './forms.ts';
+import { preview } from './playlist.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
 export interface ChannelRow {
@@ -19,6 +20,7 @@ export interface RowEvents {
   /** Pulsación en el nombre: abre o cierra la ventana del canal. */
   open(): void;
   menu(x: number, y: number): void;
+  openRoll(): void;
   drop(file: File): void;
   hint(text: string): void;
 }
@@ -58,12 +60,22 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     name.classList.toggle('tinted', channel.color !== undefined);
     name.classList.toggle('light', channel.color !== undefined && isLight(channel.color));
     name.style.setProperty('--tint', channel.color ?? '');
+    // Con notas que duran, los botones no las representan: se enseña su dibujo.
+    const roll = isRoll(channel.notes);
+    steps.hidden = roll;
+    overview.hidden = !roll;
+    if (roll) overview.replaceChildren(preview([channel.notes], first, STEPS));
     const on = new Set(channel.notes.map(stepOf));
     buttons.forEach((b, i) => setOn(b, on.has(first + i)));
   };
 
   const steps = document.createElement('div');
   steps.className = 'steps';
+  const overview = button('overview', 'Abrir piano roll');
+  overview.onclick = events.openRoll;
+  const cell = document.createElement('div');
+  cell.className = 'steps-cell';
+  cell.append(steps, overview);
   let now = -1;
   let first = 0;
   const buttons = Array.from({ length: STEPS }, () => button('step'));
@@ -118,7 +130,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     if (file) events.drop(file);
   };
 
-  el.append(...controls.map((c) => c.el), name, select, steps);
+  el.append(...controls.map((c) => c.el), name, select, cell);
   const flash = () => {
     select.animate([{ background: '#b6f53a', boxShadow: '0 0 8px #b6f53a' }, {}], { duration: 200, easing: 'ease-in' });
   };

@@ -1,0 +1,141 @@
+import type { Channel } from '../core/channel.ts';
+import { stepOf, STEPS } from '../core/notes.ts';
+import { paintBar, VALUES, valueAt, VELOCITY, type NoteValue } from './note-values.ts';
+
+export interface GraphEditor {
+  el: HTMLElement;
+  /** Se pone bajo esa fila y edita su canal. */
+  show(channel: Channel, row: HTMLElement): void;
+  scrollTo(first: number): void;
+  refresh(): void;
+  destroy(): void;
+}
+
+/** Panel bajo la fila del canal, con una barra por paso. */
+export function createGraphEditor(hint: (text: string) => void, start: number): GraphEditor {
+  const el = document.createElement('div');
+  el.className = 'graph';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'Graph editor');
+  const area = document.createElement('div');
+  area.className = 'graph-area';
+  const tabs = document.createElement('div');
+  tabs.className = 'graph-tabs';
+  tabs.setAttribute('role', 'tablist');
+  el.append(area, tabs);
+
+  let channel: Channel | undefined;
+  let row: HTMLElement | undefined;
+  let stop = () => {};
+  let first = start;
+  let value = VELOCITY;
+
+  const notesAt = (column: number) => channel?.notes.filter((n) => stepOf(n) === first + column) ?? [];
+  const columns = Array.from({ length: STEPS }, (_, i) => {
+    const column = document.createElement('div');
+    column.className = 'graph-column';
+    const bar = column.appendChild(document.createElement('div'));
+    column.onkeydown = (e) => {
+      const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      const [note] = notesAt(i);
+      if (!by || !note || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      set(i, value.get(note) + by);
+      channel!.edited();
+    };
+    area.append(column);
+    return { column, bar };
+  });
+  const buttons = VALUES.map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = v.label;
+    b.title = v.title;
+    b.setAttribute('role', 'tab');
+    b.onclick = () => {
+      value = v;
+      refresh();
+    };
+    tabs.append(b);
+    return b;
+  });
+
+  function set(column: number, to: number): void {
+    const next = Math.min(value.max, Math.max(value.min, to));
+    const notes = notesAt(column);
+    for (const n of notes) value.set(n, next);
+    if (notes.length > 0) hint(`${value.title} del paso ${first + column + 1}: ${value.format(next)}`);
+  }
+
+  function refresh(): void {
+    if (row) {
+      el.style.top = `${row.offsetTop + row.offsetHeight}px`;
+      el.style.left = `${row.querySelector<HTMLElement>('.steps-cell')!.offsetLeft}px`;
+    }
+    buttons.forEach((b, i) => b.setAttribute('aria-selected', String(VALUES[i] === value)));
+    columns.forEach(({ column, bar }, i) => {
+      const [note] = notesAt(i);
+      column.classList.toggle('alt', (first + i) % 8 >= 4);
+      bar.hidden = !note;
+      if (!note) {
+        // Sin nota no hay nada que ajustar: deja de ser un control.
+        for (const a of ['role', 'tabindex', 'aria-label', 'aria-valuenow']) column.removeAttribute(a);
+        return;
+      }
+      const now = value.get(note);
+      column.setAttribute('role', 'slider');
+      column.tabIndex = 0;
+      column.setAttribute('aria-label', `Paso ${first + i + 1}`);
+      column.setAttribute('aria-valuemin', String(value.min));
+      column.setAttribute('aria-valuemax', String(value.max));
+      column.setAttribute('aria-valuenow', String(now));
+      column.setAttribute('aria-valuetext', value.format(now));
+      paintBar(bar, value, now);
+    });
+  }
+
+  // Punto anterior del trazo, para no saltarse columnas si el ratón va deprisa.
+  let last: { column: number; to: number } | undefined;
+  const stroke = (e: PointerEvent, of: NoteValue) => {
+    const box = area.getBoundingClientRect();
+    const column = Math.max(0, Math.min(STEPS - 1, Math.floor(((e.clientX - box.left) / box.width) * STEPS)));
+    const to = e.buttons & 2 ? of.reset : valueAt(of, (box.bottom - e.clientY) / box.height);
+    const from = last ?? { column, to };
+    const by = Math.sign(column - from.column);
+    for (let c = from.column; c !== column; c += by) {
+      set(c, Math.round(from.to + ((to - from.to) * (c - from.column)) / (column - from.column)));
+    }
+    set(column, to);
+    last = { column, to };
+    channel?.edited();
+  };
+  area.oncontextmenu = (e) => e.preventDefault();
+  area.onpointerdown = (e) => {
+    if (e.button !== 0 && e.button !== 2) return;
+    area.setPointerCapture(e.pointerId);
+    last = undefined;
+    stroke(e, value);
+  };
+  area.onpointermove = (e) => { if (area.hasPointerCapture(e.pointerId)) stroke(e, value); };
+  area.onpointerenter = () => hint('Arrastra sobre los pasos encendidos. Botón derecho: valor de fábrica');
+  area.onpointerleave = () => hint('');
+
+  return {
+    el, refresh,
+    show(next, nextRow) {
+      stop();
+      channel = next;
+      row = nextRow;
+      stop = channel.onChange(refresh);
+      refresh();
+    },
+    scrollTo(next) {
+      first = next;
+      refresh();
+    },
+    destroy() {
+      stop();
+      el.remove();
+    },
+  };
+}

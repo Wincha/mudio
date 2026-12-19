@@ -9,7 +9,9 @@ import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openRemove, openRename } from './forms.ts';
+import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { makeMovable } from './movable.ts';
+import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createStepScroll } from './step-scroll.ts';
@@ -60,6 +62,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   let selected: Entry | undefined;
   let created = 0;
 
+  let graph: GraphEditor | undefined;
+  let roll: PianoRoll | undefined;
   /** Primer paso a la vista. */
   let first = 0;
 
@@ -81,7 +85,14 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
             insert: (file) => report(insert(file, entry)),
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
+            openRoll: () => toggleRoll(true),
+            toggleGraph,
+            graph: graph !== undefined,
           });
+        },
+        openRoll() {
+          select(entry);
+          toggleRoll(true);
         },
         drop: (file) => report(load(entry, file)),
         hint,
@@ -105,12 +116,21 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     entry.row.el.remove();
     song.removeChannel(entry.channel);
     entry.channel.dispose();
+    graph?.refresh();
   }
 
   function select(entry: Entry | undefined): void {
     releaseKeys();
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
+    if (entry) {
+      graph?.show(entry.channel, entry.row.el);
+      roll?.show(entry.channel);
+      findWindow('piano-roll')?.refresh();
+    } else {
+      if (graph) toggleGraph();
+      findWindow('piano-roll')?.close();
+    }
   }
 
   const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
@@ -141,6 +161,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   $('foot').append(createStepScroll((to) => {
     first = to;
     for (const { row } of entries) row.scrollTo(to);
+    graph?.scrollTo(to);
   }, hint));
 
   const rack = makeMovable($('rack'), $('rack-title'));
@@ -185,7 +206,10 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
       row.setNow(song.mode === 'pattern' ? index : -1);
       if (channel.soundsIn(shown, heard)) row.flash();
     }
-    playlist?.setPosition(song.mode === 'song' && index >= 0 ? index : song.start);
+    // El cabezal avanza sin saltar de paso en paso.
+    const exact = index >= 0 ? song.indexAt(position) : undefined;
+    playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
+    roll?.setPosition(song.mode === 'pattern' ? exact : undefined);
     shown = heard;
     if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
@@ -240,6 +264,45 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   }, { passive: false });
   $('pattern-add').onclick = () => song.select(song.addPattern());
 
+  function toggleGraph(): void {
+    if (graph) {
+      graph.destroy();
+      graph = undefined;
+    } else if (selected) {
+      graph = createGraphEditor(hint, first);
+      $('channels').append(graph.el);
+      graph.show(selected.channel, selected.row.el);
+    }
+    $('open-graph').setAttribute('aria-pressed', String(graph !== undefined));
+  }
+  $('open-graph').onclick = toggleGraph;
+
+  /** `open`: solo abrirlo, sin cerrarlo si ya lo está. */
+  function toggleRoll(open = false): void {
+    const opened = findWindow('piano-roll');
+    if (opened) {
+      if (!opened.rescue() && !open) opened.close();
+      return;
+    }
+    if (!selected) return;
+    openWindow({
+      id: 'piano-roll', title: () => 'Piano roll', subtitle: () => `${selected?.channel.name}, ${song.current.name}`,
+      tabs: [{
+        id: 'piano-roll', label: 'Piano roll', icon: '',
+        createGui() {
+          roll = createPianoRoll(selected!.channel, hint);
+          roll.setPosition(undefined);
+          return roll.el;
+        },
+        destroyGui() {
+          roll?.destroy();
+          roll = undefined;
+        },
+      }],
+    });
+  }
+  $('open-roll').onclick = () => toggleRoll();
+
   $('open-playlist').onclick = () => {
     const opened = findWindow('playlist');
     if (opened) {
@@ -271,6 +334,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
     modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));
     findWindow('playlist')?.refresh();
+    findWindow('piano-roll')?.refresh();
     playlist?.refresh();
   };
 
@@ -299,7 +363,15 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
       selected?.channel.rotate(turn);
       return;
     }
+    if (e.ctrlKey && e.code === 'KeyK' && !isTyping(e)) {
+      e.preventDefault();
+      return toggleGraph();
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'F7') {
+      e.preventDefault();
+      return toggleRoll();
+    }
     const typing = isTyping(e);
     if (typing && e.target !== bpm) return;
     // Con el sample sonando entero al soltar, hace falta una forma de callarlo.

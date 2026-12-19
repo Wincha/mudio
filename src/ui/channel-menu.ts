@@ -22,6 +22,10 @@ export interface ChannelActions {
   /** Canal nuevo, justo antes de este. */
   insert(file: File): void;
   clone(): void;
+  openRoll(): void;
+  toggleGraph(): void;
+  /** Si el graph editor está abierto. */
+  graph: boolean;
   remove(): void;
 }
 
@@ -36,6 +40,10 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
   });
   const copy = () => { clipboard = channel.notes.map((n) => ({ ...n })); };
   openMenu(x, y, channel.name, [[
+    [
+      { label: 'Piano roll', shortcut: 'F7', run: actions.openRoll },
+      { label: 'Graph editor', shortcut: 'Ctrl+K', checked: actions.graph, run: actions.toggleGraph },
+    ],
     [{ label: 'Renombrar y color…', run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
     [
       { label: 'Cargar sample…', run: () => pickSample(actions.load) },

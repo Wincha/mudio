@@ -88,15 +88,17 @@
 .piano [data-label]::before { content: attr(data-label); position: absolute; top: -18px; left: 2px; font-size: 11px; line-height: 18px; color: var(--ink); }
 
 .window-header[hidden] { display: none; }
-.playlist { display: flex; box-sizing: border-box; width: min(960px, 100vw - 64px); height: 340px; min-width: 400px; min-height: 160px; max-width: calc(100vw - 34px); overflow: hidden; resize: both; }
+
+.playlist, .roll { display: flex; box-sizing: border-box; width: min(960px, 100vw - 64px); height: 340px; min-width: 400px; min-height: 160px; max-width: calc(100vw - 34px); overflow: hidden; resize: both; }
 .picker { flex: none; box-sizing: border-box; width: 120px; padding: 4px; overflow-y: auto; background: #2a3135; }
 .pick { display: block; width: 100%; height: 28px; margin-bottom: 3px; padding: 0 8px; border: 0; border-left: 6px solid var(--tint); border-radius: 3px; overflow: hidden;
   background: #3f484d; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .pick[aria-pressed=true] { background: #5d6a71; color: #fff; }
 .playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.playlist-tools { flex: none; padding: 4px 8px; background: #3f484d; font-size: 12px; }
-.playlist-tools select { margin-left: 6px; font: inherit; }
-.playlist-scroll { display: grid; flex: 1; grid-template: 24px auto / 100px auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; }
+.timeline-tools { flex: none; padding: 4px 8px; background: #3f484d; font-size: 12px; }
+.timeline-tools select { margin-left: 6px; }
+.timeline-tools select, .values select { font: inherit; }
+.timeline { display: grid; flex: 1; grid-template: 24px auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; }
 .corner { position: sticky; z-index: 3; top: 0; left: 0; background: #3f484d; }
 .ruler { position: sticky; z-index: 2; top: 0; width: var(--width); background: #21272b; cursor: pointer; touch-action: none; }
 .ruler span { position: absolute; padding-left: 3px; border-left: 1px solid #4a555b; color: #8d999f; font-size: 11px; line-height: 24px; pointer-events: none; }
@@ -117,3 +119,26 @@
 .clip span { display: block; padding: 0 4px; overflow: hidden; white-space: nowrap; background: #0002; }
 .clip svg { display: block; width: 100%; height: 15px; fill: currentColor; }
 .playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #ffa830; pointer-events: none; }
+
+.roll .lanes { outline: none; background:
+  repeating-linear-gradient(90deg, #141b1f99 0 1px, #0000 0 var(--bar)),
+  repeating-linear-gradient(90deg, #141b1f66 0 1px, #0000 0 calc(var(--bar) / 4)),
+  repeating-linear-gradient(90deg, #141b1f33 0 1px, #0000 0 calc(var(--bar) / 16)), var(--stripes); }
+.roll .heads { background: #dfe6e9; }
+.piano-key { box-sizing: border-box; height: calc(var(--row) * 1px); padding-right: 4px; border-bottom: 1px solid #9aa5ab; background: #dfe6e9; color: #39444a; font-size: 10px; line-height: 15px; text-align: right; cursor: pointer; touch-action: none; }
+.piano-key.black { width: 62%; border-bottom-color: #14191c; background: #23292d; }
+.piano-key:active { background: #b6f53a; }
+.note, .frame { position: absolute; box-sizing: border-box; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: calc(var(--length) * var(--px) * 1px); pointer-events: none; }
+.note { height: calc(var(--row) * 1px - 1px); padding: 0 3px; overflow: hidden; border: 1px solid #1d3a2a; border-radius: 3px; color: #14251b; font-size: 10px; line-height: 13px; white-space: nowrap;
+  background: color-mix(in srgb, #a8e0bd calc(var(--strength) * 100%), #4a6657); }
+/* Los pasos del rack, que no tienen duración, con el final abierto. */
+.note.step-note { border-right-style: dashed; border-radius: 3px 0 0 3px; }
+.note.chosen { border-color: #fff; background: #ffb37a; }
+.frame { border: 1px solid #ffb37a; background: #ffb37a30; }
+.values { display: flex; flex: none; height: 84px; border-top: 2px solid #14191c; background: #3f484d; font-size: 11px; }
+.values select { flex: none; width: 64px; height: 24px; font-size: 10px; }
+.values-area { position: relative; flex: 1; overflow: hidden; background: #2a3840; touch-action: none; cursor: crosshair; }
+.stems { position: absolute; inset: 0; }
+.stem { position: absolute; width: 4px; border-radius: 2px 2px 0 0; background: #a8e0bd; pointer-events: none; }
+.stem.chosen { background: #ffb37a; }
+.roll { --heads: 64px; flex-direction: column; height: 372px; }
