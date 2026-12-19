@@ -263,14 +263,16 @@ impl Sampler {
         self.voices.iter_mut().filter(|v| v.active).for_each(Voice::kill);
     }
 
-    /// Suelta las notas con ese `id` en el próximo bloque. Las programadas para después se descartan.
-    pub fn note_off(&mut self, id: f64) {
+    /// Suelta las notas con ese `id` en el instante `when`, o en el próximo bloque si ya ha pasado.
+    /// Las programadas para después se descartan.
+    pub fn note_off(&mut self, id: f64, when: f64) {
         let now = self.now;
+        let off = (when * self.out_rate).round().max(now);
         for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.id == id) {
-            if v.start_frame > now {
+            if v.start_frame > off {
                 v.active = false;
             } else {
-                v.gate_left = 0.0;
+                v.gate_left = v.gate_left.min(off - v.start_frame.max(now));
             }
         }
     }
@@ -563,7 +565,7 @@ mod tests {
         s.note_on(&Note { velocity: 0.25, ..held(1.0) });
         s.note_on(&Note { velocity: 0.5, ..held(2.0) });
         assert_eq!(run(&mut s, 0, 12800)[12799], 0.75);
-        s.note_off(2.0);
+        s.note_off(2.0, 0.0);
         let l = run(&mut s, 12800, 6400);
         assert!((l[2400] - 0.5).abs() < 0.01, "{}", l[2400]);
         assert_eq!((l[6000], s.active_voices()), (0.25, 1));
@@ -585,7 +587,7 @@ mod tests {
         let mut s = dc(1);
         s.note_on(&Note { release: 0.0, attack: 0.01, ..held(1.0) });
         run(&mut s, 0, 1280);
-        s.note_off(1.0);
+        s.note_off(1.0, 0.0);
         assert!(max_step(&run(&mut s, 1280, 1280)) < limit);
 
         s.note_on(&Note { attack: 0.01, ..held(2.0) });
@@ -621,7 +623,7 @@ mod tests {
     fn note_off_before_the_first_block_still_sounds() {
         let mut s = dc(8);
         s.note_on(&held(1.0));
-        s.note_off(1.0);
+        s.note_off(1.0, 0.0);
         let l = run(&mut s, 0, 6400);
         assert!(l[0] == 1.0 && (l[2400] - 0.5).abs() < 0.01 && l[4801] == 0.0, "{} {}", l[0], l[2400]);
         assert_eq!(s.active_voices(), 0);
@@ -631,7 +633,7 @@ mod tests {
     fn note_off_cancels_a_note_scheduled_for_later() {
         let mut s = dc(8);
         s.note_on(&Note { when: 0.1, ..held(1.0) });
-        s.note_off(1.0);
+        s.note_off(1.0, 0.0);
         assert!(run(&mut s, 0, 9600).iter().all(|x| *x == 0.0));
         assert_eq!(s.active_voices(), 0);
     }
@@ -658,7 +660,7 @@ mod tests {
         let mut s = dc(1);
         s.note_on(&Note { release: 0.0, velocity: 0.8, ..held(1.0) });
         run(&mut s, 0, 1280);
-        s.note_off(1.0);
+        s.note_off(1.0, 0.0);
         let l = run(&mut s, 1280, 1280);
         for (i, want) in [(0, 0.8), (120, 0.675), (240, 0.4), (360, 0.125), (480, 0.0)] {
             assert!((l[i] - want).abs() < 0.001, "frame {i}: {} != {want}", l[i]);
@@ -680,6 +682,29 @@ mod tests {
         let n = Note { decay: 0.01, sustain: 0.0, duration: 0.02, ..note() };
         let (l, active) = render(&[1.0; 48000], &[n], 1280, 8);
         assert_eq!((l[600], active), (0.0, 0));
+    }
+
+    #[test]
+    fn note_off_waits_for_its_time_and_keeps_the_duration() {
+        let mut s = dc(8);
+        // Pulsar y soltar llegan juntos, antes de que la nota empiece.
+        s.note_on(&Note { when: 100.0 / SR, release: 0.0, ..held(1.0) });
+        s.note_off(1.0, 700.0 / SR);
+        let l = run(&mut s, 0, 1280);
+        assert_eq!((l[99], l[100], l[700], l[1180]), (0.0, 1.0, 1.0, 0.0));
+        assert!(l[701] < 1.0);
+    }
+
+    #[test]
+    fn retriggering_does_not_extend_the_previous_note() {
+        let mut s = dc(8);
+        s.note_on(&Note { velocity: 0.25, release: 0.0, ..held(1.0) });
+        run(&mut s, 0, 128);
+        s.note_off(1.0, 200.0 / SR);
+        s.note_on(&Note { velocity: 0.5, when: 300.0 / SR, release: 0.0, ..held(1.0) });
+        s.note_off(1.0, 2000.0 / SR);
+        let l = run(&mut s, 128, 1280);
+        assert_eq!((l[0], l[1000]), (0.25, 0.5));
     }
 
     fn params() -> Params {
@@ -735,7 +760,7 @@ mod tests {
         s.note_on(&Note { release: 0.0, ..held(1.0) });
         run(&mut s, 0, 1280);
         s.set_params(&Params { release: 0.1, ..params() });
-        s.note_off(1.0);
+        s.note_off(1.0, 0.0);
         assert!((run(&mut s, 1280, 6400)[2400] - 0.5).abs() < 0.01);
     }
 

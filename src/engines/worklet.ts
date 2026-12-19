@@ -6,8 +6,9 @@ import wasmUrl from '../wasm/dsp.wasm?url';
 import type { Engine } from './engine.ts';
 
 export interface WasmEngine extends Engine {
-  noteOn(note: Note | LiveNote): void;
-  noteOff(id: number): void;
+  /** `pressedAt`: hora de la pulsación, como `Date.now()`. Sustituye a `when`. */
+  noteOn(note: Note | LiveNote, pressedAt?: number): void;
+  noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
 }
@@ -27,7 +28,8 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
   const send = (msg: ToProcessor) => node.port.postMessage(msg);
   return {
     ...await fromNode(node, sample, output),
-    noteOff: (id) => send({ type: 'off', id }),
+    noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
+    noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.

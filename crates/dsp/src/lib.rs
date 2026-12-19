@@ -61,8 +61,8 @@ pub extern "C" fn set_params(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn note_off(id: f64) {
-    engine().sampler.note_off(id);
+pub extern "C" fn note_off(id: f64, when: f64) {
+    engine().sampler.note_off(id, when);
 }
 
 #[unsafe(no_mangle)]

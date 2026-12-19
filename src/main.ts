@@ -78,11 +78,11 @@ addEventListener('keydown', (e) => {
   const key = KEYS.indexOf(e.code);
   if (key < 0 || e.repeat || e.ctrlKey || e.metaKey) return;
   void ctx?.resume();
-  instrument?.noteOn(60 + key);
+  instrument?.noteOn(60 + key, { pressedAt: e.timeStamp });
 });
 addEventListener('keyup', (e) => {
   const key = KEYS.indexOf(e.code);
-  if (key >= 0) instrument?.noteOff(60 + key);
+  if (key >= 0) instrument?.noteOff(60 + key, e.timeStamp);
 });
 // Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
 addEventListener('blur', () => instrument?.stopAll());
