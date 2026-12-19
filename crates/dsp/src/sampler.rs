@@ -1,13 +1,20 @@
-//! Mismo algoritmo que `src/core/sampler.ts`.
+//! Sampler polifónico. `process`, `note_on` y `note_off` no asignan memoria.
+//! Partió de `src/core/sampler.ts`, que queda congelado como referencia del banco.
+
+/// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
+const FADING_VOICES: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
+    Delay,
     Attack,
+    Hold,
     Decay,
     Sustain,
     Release,
 }
 
+/// Tiempos en segundos. La envolvente es delay → attack → hold → decay → sustain → release.
 pub struct Note {
     /// Identifica la nota para `note_off`.
     pub id: f64,
@@ -28,13 +35,19 @@ pub struct Note {
     pub declick: f64,
 }
 
+/// Duraciones en frames de salida.
 #[derive(Clone)]
 struct Voice {
     active: bool,
+    /// Robada o parada: se está apagando y no cuenta en la polifonía.
+    fading: bool,
+    id: f64,
     order: u64,
+    /// Menos infinito cuando la voz ya ha empezado a sonar.
     start_frame: f64,
     pos: f64,
     end_pos: f64,
+    trimmed: bool,
     rate: f64,
     gain: f32,
     gate_left: f64,
@@ -42,43 +55,77 @@ struct Voice {
     stage_left: f64,
     level: f64,
     inc: f64,
+    attack: f64,
+    hold: f64,
     decay: f64,
     sustain: f64,
     release: f64,
+    declick: f64,
 }
 
 impl Voice {
     fn idle() -> Self {
         Voice {
-            active: false, order: 0, start_frame: 0.0, pos: 0.0, end_pos: 0.0, rate: 1.0,
-            gain: 1.0, gate_left: 0.0, stage: Stage::Attack, stage_left: 0.0, level: 0.0,
-            inc: 0.0, decay: 0.0, sustain: 1.0, release: 0.0,
+            active: false, fading: false, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
+            end_pos: 0.0, trimmed: false, rate: 1.0, gain: 1.0, gate_left: 0.0,
+            stage: Stage::Delay, stage_left: 0.0, level: 0.0, inc: 0.0, attack: 0.0, hold: 0.0,
+            decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
         }
     }
 
-    fn enter_decay(&mut self) {
-        if self.decay > 0.0 {
-            self.stage = Stage::Decay;
-            self.level = 1.0;
-            self.stage_left = self.decay;
-            self.inc = (self.sustain - 1.0) / self.decay;
-        } else {
-            self.enter_sustain();
+    /// Entra en el tramo, o en el siguiente que no dure cero.
+    fn enter(&mut self, stage: Stage, duration: f64) {
+        let (from, to) = match stage {
+            Stage::Delay => (0.0, 0.0),
+            Stage::Attack => (0.0, 1.0),
+            Stage::Hold => (1.0, 1.0),
+            Stage::Decay => (1.0, self.sustain),
+            Stage::Sustain => (self.sustain, self.sustain),
+            Stage::Release => return self.fade(duration),
+        };
+        self.stage = stage;
+        self.level = from;
+        self.stage_left = duration;
+        if duration == 0.0 {
+            return self.next_stage();
+        }
+        self.inc = (to - from) / duration;
+        if stage == Stage::Sustain && self.sustain == 0.0 {
+            self.active = false;
         }
     }
 
-    fn enter_sustain(&mut self) {
-        self.stage = Stage::Sustain;
-        self.level = self.sustain;
-        self.inc = 0.0;
-        self.stage_left = f64::INFINITY;
+    fn next_stage(&mut self) {
+        match self.stage {
+            Stage::Delay => self.enter(Stage::Attack, self.attack),
+            Stage::Attack => self.enter(Stage::Hold, self.hold),
+            Stage::Hold => self.enter(Stage::Decay, self.decay),
+            Stage::Decay => self.enter(Stage::Sustain, f64::INFINITY),
+            Stage::Sustain => {}
+            Stage::Release => self.active = false,
+        }
     }
 
-    fn enter_release(&mut self) {
+    /// Baja desde el nivel actual hasta cero. Si ya iba a terminar antes, no cambia nada.
+    fn fade(&mut self, frames: f64) {
+        if self.stage == Stage::Release && self.stage_left <= frames {
+            return;
+        }
         self.stage = Stage::Release;
-        if self.release > 0.0 {
-            self.stage_left = self.release;
-            self.inc = -self.level / self.release;
+        if frames > 0.0 && self.level > 0.0 {
+            self.stage_left = frames;
+            self.inc = -self.level / frames;
+        } else {
+            self.active = false;
+        }
+    }
+
+    /// Apaga la voz cuanto antes sin que se oiga un clic.
+    fn kill(&mut self) {
+        let started = self.start_frame == f64::NEG_INFINITY;
+        if started && self.declick > 0.0 {
+            self.fading = true;
+            self.fade(self.declick);
         } else {
             self.active = false;
         }
@@ -87,76 +134,100 @@ impl Voice {
 
 pub struct Sampler {
     out_rate: f64,
+    max_voices: usize,
     voices: Vec<Voice>,
     data: Vec<f32>,
     frames: usize,
     sample_rate: f64,
     counter: u64,
+    /// Primer frame del próximo bloque.
+    now: f64,
 }
 
 impl Sampler {
     pub fn new(out_rate: f64, max_voices: usize) -> Self {
         Sampler {
             out_rate,
-            voices: vec![Voice::idle(); max_voices],
+            max_voices,
+            voices: vec![Voice::idle(); max_voices + FADING_VOICES],
             data: Vec::new(),
             frames: 0,
             sample_rate: out_rate,
             counter: 0,
+            now: 0.0,
         }
     }
 
+    /// Corta en seco todas las voces: el PCM que leían desaparece.
     pub fn alloc_sample(&mut self, frames: usize, channels: usize, sample_rate: f64) -> &mut [f32] {
-        self.stop_all();
+        self.voices.iter_mut().for_each(|v| v.active = false);
         self.data = vec![0.0; frames * channels];
         self.frames = frames;
         self.sample_rate = sample_rate;
         &mut self.data
     }
 
+    /// Voces que cuentan en la polifonía: las que se apagan tras un robo o un stop, no.
     pub fn active_voices(&self) -> usize {
-        self.voices.iter().filter(|v| v.active).count()
+        self.voices.iter().filter(|v| v.active && !v.fading).count()
     }
 
+    /// Apaga las notas que suenan y descarta las que no han empezado.
     pub fn stop_all(&mut self) {
-        self.voices.iter_mut().for_each(|v| v.active = false);
+        self.voices.iter_mut().filter(|v| v.active).for_each(Voice::kill);
     }
 
-    pub fn note_off(&mut self, _id: f64) {}
+    /// Suelta las notas con ese `id` en el próximo bloque. Las programadas para después se descartan.
+    pub fn note_off(&mut self, id: f64) {
+        let now = self.now;
+        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.id == id) {
+            if v.start_frame > now {
+                v.active = false;
+            } else {
+                v.gate_left = 0.0;
+            }
+        }
+    }
 
     pub fn note_on(&mut self, n: &Note) {
-        let Some(slot) = self
-            .voices
-            .iter()
-            .enumerate()
-            .min_by_key(|(_, v)| if v.active { v.order + 1 } else { 0 })
-            .map(|(i, _)| i)
-        else {
-            return;
-        };
-        let out = self.out_rate;
-        let v = &mut self.voices[slot];
-        v.active = true;
-        v.order = self.counter;
-        self.counter += 1;
-        v.start_frame = (n.when * out).round();
-        v.pos = (n.start * self.sample_rate).round().max(0.0);
-        v.end_pos = (n.end * self.sample_rate).round().min(self.frames as f64);
-        v.rate = 2f64.powf((n.note - n.root) / 12.0) * self.sample_rate / out;
-        v.gain = n.velocity as f32;
-        v.gate_left = (n.duration * out).round();
-        v.decay = (n.decay * out).round();
-        v.sustain = n.sustain;
-        v.release = (n.release * out).round();
-        let attack = (n.attack * out).round();
-        if attack > 0.0 {
-            v.stage = Stage::Attack;
-            v.level = 0.0;
-            v.stage_left = attack;
-            v.inc = 1.0 / attack;
-        } else {
-            v.enter_decay();
+        if self.active_voices() >= self.max_voices {
+            let oldest = self.voices.iter_mut().filter(|v| v.active && !v.fading).min_by_key(|v| v.order);
+            let Some(oldest) = oldest else { return };
+            oldest.kill();
         }
+        // Hueco libre o, con la reserva llena, la voz que lleva más tiempo apagándose.
+        let slot = self
+            .voices
+            .iter_mut()
+            .filter(|v| !v.active || v.fading)
+            .min_by_key(|v| if v.active { v.order + 1 } else { 0 });
+        let Some(v) = slot else { return };
+
+        let out = self.out_rate;
+        let frames = |seconds: f64| (seconds * out).round();
+        let end_pos = (n.end * self.sample_rate).round().min(self.frames as f64);
+        let declick = frames(n.declick);
+        *v = Voice {
+            active: true,
+            id: n.id,
+            order: self.counter,
+            start_frame: frames(n.when),
+            pos: (n.start * self.sample_rate).round().max(0.0),
+            end_pos,
+            trimmed: end_pos < self.frames as f64,
+            rate: 2f64.powf((n.note - n.root) / 12.0) * self.sample_rate / out,
+            gain: n.velocity as f32,
+            gate_left: frames(n.duration),
+            attack: frames(n.attack),
+            hold: frames(n.hold),
+            decay: frames(n.decay),
+            sustain: n.sustain,
+            release: frames(n.release).max(declick),
+            declick,
+            ..Voice::idle()
+        };
+        v.enter(Stage::Delay, frames(n.delay));
+        self.counter += 1;
     }
 
     /// Suma las voces activas en `l` y `r`. `frame` es el primer frame del bloque.
@@ -169,6 +240,7 @@ impl Sampler {
                 render_voice(v, left, right, l, r, frame);
             }
         }
+        self.now = frame + len;
     }
 }
 
@@ -180,7 +252,7 @@ fn render_voice(
 
     while v.active && i < l.len() {
         if v.gate_left == 0.0 && v.stage != Stage::Release {
-            v.enter_release();
+            v.fade(v.release);
             continue;
         }
         let sample_left = ((v.end_pos - v.pos) / v.rate).ceil();
@@ -192,32 +264,41 @@ fn render_voice(
         if v.stage != Stage::Release {
             count = count.min(v.gate_left);
         }
+        if v.trimmed && v.declick > 0.0 {
+            let before_fade = sample_left - v.declick;
+            if before_fade > 0.0 {
+                count = count.min(before_fade);
+            } else if v.stage != Stage::Release || v.stage_left > sample_left {
+                // En pleno delay no suena nada: el fragmento se agota y la voz termina.
+                v.fade(sample_left);
+                continue;
+            }
+        }
         let stop = i + count as usize;
-        let (mut pos, mut level) = (v.pos, v.level);
-        for (ol, or) in l[i..stop].iter_mut().zip(&mut r[i..stop]) {
-            let k = pos as usize;
-            let t = (pos - k as f64) as f32;
-            let g = level as f32 * v.gain;
-            let a = hermite(left, k, t) * g;
-            *ol += a;
-            *or += right.map_or(a, |right| hermite(right, k, t) * g);
-            pos += v.rate;
-            level += v.inc;
+        if v.stage == Stage::Delay {
+            v.pos += v.rate * count;
+        } else {
+            let (mut pos, mut level) = (v.pos, v.level);
+            for (ol, or) in l[i..stop].iter_mut().zip(&mut r[i..stop]) {
+                let k = pos as usize;
+                let t = (pos - k as f64) as f32;
+                let g = level as f32 * v.gain;
+                let a = hermite(left, k, t) * g;
+                *ol += a;
+                *or += right.map_or(a, |right| hermite(right, k, t) * g);
+                pos += v.rate;
+                level += v.inc;
+            }
+            v.pos = pos;
+            v.level = level;
         }
         i = stop;
-        v.pos = pos;
-        v.level = level;
         v.stage_left -= count;
         if v.stage != Stage::Release {
             v.gate_left -= count;
         }
         if v.stage_left == 0.0 {
-            match v.stage {
-                Stage::Attack => v.enter_decay(),
-                Stage::Decay => v.enter_sustain(),
-                Stage::Sustain => {}
-                Stage::Release => v.active = false,
-            }
+            v.next_stage();
         }
     }
 }
@@ -382,5 +463,47 @@ mod tests {
         s.note_on(&Note { when: 0.1, ..held(1.0) });
         s.stop_all();
         assert!(run(&mut s, 0, 9600).iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn note_off_before_the_first_block_still_sounds() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        s.note_off(1.0);
+        let l = run(&mut s, 0, 6400);
+        assert!(l[0] == 1.0 && (l[2400] - 0.5).abs() < 0.01 && l[4801] == 0.0, "{} {}", l[0], l[2400]);
+        assert_eq!(s.active_voices(), 0);
+    }
+
+    #[test]
+    fn note_off_cancels_a_note_scheduled_for_later() {
+        let mut s = dc(8);
+        s.note_on(&Note { when: 0.1, ..held(1.0) });
+        s.note_off(1.0);
+        assert!(run(&mut s, 0, 9600).iter().all(|x| *x == 0.0));
+        assert_eq!(s.active_voices(), 0);
+    }
+
+    #[test]
+    fn a_burst_of_steals_keeps_the_polyphony() {
+        let mut s = dc(4);
+        for id in 0..200 {
+            s.note_on(&held(id as f64));
+            run(&mut s, id * 8, 8);
+        }
+        assert_eq!(s.active_voices(), 4);
+        assert_eq!(run(&mut s, 1600, 1280)[1279], 4.0);
+    }
+
+    #[test]
+    fn the_sample_advances_during_the_delay() {
+        let (l, _) = render(&ramp(), &[Note { delay: 0.01, ..note() }], 1280, 8);
+        assert_eq!((l[479], l[480]), (0.0, 480.0));
+    }
+
+    #[test]
+    fn zero_sustain_frees_the_voice() {
+        let (_, active) = render(&[1.0; 48000], &[Note { decay: 0.01, sustain: 0.0, ..note() }], 1280, 8);
+        assert_eq!(active, 0);
     }
 }
