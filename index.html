@@ -8,22 +8,26 @@
     <link rel="stylesheet" href="/src/ui/window.css" />
   </head>
   <body>
-    <main>
-      <section class="rack" aria-label="Rack de canales">
-        <div class="bar">
-          <button id="play" class="key" type="button" aria-pressed="false" aria-label="Reproducir" title="Reproducir o parar (espacio)"></button>
-          <label class="tempo"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
-          <span class="hint" id="hint"></span>
-        </div>
+    <header class="console">
+      <button id="play" class="key" type="button" aria-pressed="false" aria-label="Reproducir" title="Reproducir o parar (espacio)"></button>
+      <label class="tempo"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
+      <span class="hint" id="hint"></span>
+    </header>
+
+    <main id="workspace">
+      <section class="rack" id="rack" aria-label="Rack de canales">
+        <div class="rack-title" id="rack-title">Rack de canales</div>
         <div class="channels" id="channels"></div>
         <div class="foot"><button id="add" class="key" type="button" aria-label="Añadir canal" title="Añadir canal desde un archivo">+</button></div>
       </section>
-
+      <!-- Dónde aparecen las ventanas la primera vez. -->
       <div id="desktop"></div>
+    </main>
 
+    <footer>
       <p class="help">Espacio: reproducir o parar. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
         Nombre del canal: abre su ventana; con el botón derecho, su menú. Mandos: arrastra en vertical; botón derecho o doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal
-        seleccionado. Arrastra un archivo sobre un canal para cambiar su sample.</p>
+        seleccionado. Las ventanas y el rack se mueven por su título y se pegan a los bordes. Arrastra un archivo sobre un canal para cambiar su sample.</p>
 
       <details id="bench">
         <summary>Banco de audio</summary>
@@ -31,7 +35,7 @@
         <button id="copy" class="key" type="button">Copiar resultado</button>
         <pre id="log"></pre>
       </details>
-    </main>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

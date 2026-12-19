@@ -8,6 +8,7 @@ import { createMaster } from '../engines/worklet.ts';
 import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
+import { makeMovable } from './movable.ts';
 import { findWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -122,7 +123,15 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   }
   $('add').onclick = () => pickSample((file) => report(insert(file)));
 
+  const rack = makeMovable($('rack'), $('rack-title'));
+  const area = $('workspace').getBoundingClientRect();
+  rack.place(area.left + scrollX + 24, area.top + scrollY + 16);
+  // Si el navegador encoge, el rack no tiene otra forma de volver a la vista.
+  addEventListener('resize', () => rack.place(rack.left, rack.top));
+
   const play = $<HTMLButtonElement>('play');
+  /** Último paso ya mostrado, contado desde que se pulsó play. */
+  let shown = -1;
   transport.onSegment = (segment) => entries.forEach(({ channel }) => channel.follow(segment));
   async function togglePlay(): Promise<void> {
     if (transport.playing) {
@@ -130,6 +139,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     } else {
       await ctx.resume();
       transport.play();
+      shown = -1;
       requestAnimationFrame(showPosition);
     }
     play.setAttribute('aria-pressed', String(transport.playing));
@@ -137,8 +147,19 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   function showPosition(): void {
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
-    const step = transport.playing && position >= 0 ? Math.floor(position) % STEPS : -1;
-    for (const { row } of entries) row.setNow(step);
+    const last = transport.playing ? Math.floor(position) : -1;
+    const step = last >= 0 ? last % STEPS : -1;
+    for (const { channel, row } of entries) {
+      row.setNow(step);
+      if (channel.muted) continue;
+      // Entre dos fotogramas pueden caber varios pasos.
+      for (let k = Math.max(shown + 1, last - STEPS + 1, 0); k <= last; k++) {
+        if (!channel.steps[k % STEPS]) continue;
+        row.flash();
+        break;
+      }
+    }
+    shown = Math.max(shown, last);
     if (transport.playing) requestAnimationFrame(showPosition);
   }
   play.onclick = () => void togglePlay();

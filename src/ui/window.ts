@@ -1,3 +1,5 @@
+import { GRIP, makeMovable } from './movable.ts';
+
 /**
  * Ventana flotante genérica. No sabe qué aloja: cada pestaña entrega su interfaz como un
  * elemento. `createGui` y `destroyGui` siguen la forma de Web Audio Modules, el formato de
@@ -35,9 +37,6 @@ export interface WindowHandle {
 /** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
 const places = new Map<string, { left: number; top: number; width: number }>();
 const open = new Map<string, WindowHandle>();
-// Lo que tiene que asomar del título para poder cogerlo.
-const GRIP = 80;
-let front = 10;
 let cascade = 0;
 
 export function findWindow(id: string): WindowHandle | undefined {
@@ -81,8 +80,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     sub.textContent = `(${spec.subtitle()})`;
     el.setAttribute('aria-label', spec.title());
   };
-  const raise = () => { el.style.zIndex = String(++front); };
-
+  const position = makeMovable(el, title);
   let closed = false;
   const guis: { tab: WindowTab; gui: HTMLElement }[] = [];
   const release = (tab: WindowTab, gui: HTMLElement) => {
@@ -122,37 +120,19 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   tabList.append(...tabs.map((t) => t.b));
   pages.append(...tabs.map((t) => t.page));
 
-  let left = 0;
-  let top = 0;
-  const place = (x: number, y: number) => {
-    // El título nunca sale del todo, o no habría por dónde recuperarla.
-    left = Math.max(GRIP - el.offsetWidth, Math.min(document.documentElement.clientWidth - GRIP, x));
-    top = Math.max(0, y);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-  };
   const reachable = (width: number) => {
     const { clientWidth, clientHeight } = document.documentElement;
-    const x = left - scrollX;
-    const y = top - scrollY;
+    const x = position.left - scrollX;
+    const y = position.top - scrollY;
     return x + width >= GRIP && x <= clientWidth - GRIP && y >= 0 && y <= clientHeight - title.offsetHeight;
   };
   // Aparece donde indica `#desktop`, en cascada y siempre a la vista.
   const placeDefault = () => {
     const origin = document.getElementById('desktop')?.getBoundingClientRect();
     const y = Math.min(Math.max(0, origin?.top ?? 0) + cascade * 28, document.documentElement.clientHeight - GRIP);
-    place((origin?.left ?? 0) + scrollX + cascade * 28, y + scrollY);
+    position.place((origin?.left ?? 0) + scrollX + cascade * 28, y + scrollY);
     cascade = (cascade + 1) % 6;
   };
-  let grab: { x: number; y: number } | undefined;
-  title.onpointerdown = (e) => {
-    if (e.button !== 0 || (e.target as Element).closest('button')) return;
-    title.setPointerCapture(e.pointerId);
-    grab = { x: e.clientX - left, y: e.clientY - top };
-  };
-  title.onpointermove = (e) => { if (grab) place(e.clientX - grab.x, e.clientY - grab.y); };
-  title.onlostpointercapture = () => { grab = undefined; };
-  el.addEventListener('pointerdown', raise, true);
   minimise.onclick = () => { body.hidden = !body.hidden; };
 
   const handle: WindowHandle = {
@@ -160,14 +140,14 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     rescue() {
       if (reachable(el.offsetWidth)) return false;
       placeDefault();
-      raise();
+      position.raise();
       return true;
     },
     close() {
       if (closed) return;
       closed = true;
       open.delete(spec.id);
-      places.set(spec.id, { left, top, width: el.offsetWidth });
+      places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
       spec.onClose?.();
@@ -176,16 +156,12 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   close.onclick = handle.close;
 
   refresh();
-  raise();
+  position.raise();
   // En el cuerpo de la página, para poder pasar por encima de todo.
   document.body.append(el);
   const last = places.get(spec.id);
-  if (last) {
-    // Sin `place`: la ventana aún no tiene su ancho definitivo y lo ajustaría mal.
-    ({ left, top } = last);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-  }
+  // Con `put`: la ventana aún no tiene su ancho definitivo y `place` la ajustaría mal.
+  if (last) position.put(last.left, last.top);
   if (!last || !reachable(last.width)) placeDefault();
   open.set(spec.id, handle);
   tabs[0]?.show();

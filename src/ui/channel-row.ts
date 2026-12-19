@@ -6,6 +6,8 @@ export interface ChannelRow {
   setSelected(selected: boolean): void;
   /** Marca el paso que suena, o ninguno con -1. */
   setNow(step: number): void;
+  /** Enciende un instante el piloto: el canal acaba de sonar. */
+  flash(): void;
 }
 
 export interface RowEvents {
@@ -113,8 +115,13 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   };
 
   el.append(...controls.map((c) => c.el), name, select, steps);
+  const flash = () => {
+    select.animate([{ background: '#b6f53a', boxShadow: '0 0 8px #b6f53a' }, {}], { duration: 200, easing: 'ease-in' });
+  };
+  channel.onLiveNote = flash;
   let now = -1;
   return {
+    flash,
     el,
     setSelected(selected) {
       el.classList.toggle('selected', selected);

@@ -1,8 +1,6 @@
-#desktop { margin-top: 24px; min-height: 480px; }
-
 .window { position: absolute; width: max-content; min-width: 707px; max-width: calc(100vw - 32px); box-sizing: border-box;
   border: 1px solid #14191c; border-radius: 6px; overflow: hidden; background: #31373b; box-shadow: 0 16px 40px #000a; }
-.window-title { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 12px; background: #3f484d;
+.window-title, .rack-title { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 12px; background: #3f484d;
   box-shadow: inset 0 1px 0 #5d686e; cursor: move; touch-action: none; user-select: none; }
 .window-title strong { font-weight: 600; }
 .window-title span { color: var(--dim); }

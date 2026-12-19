@@ -1,0 +1,85 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
+const area = async (page: Page) => (await page.locator('#workspace').boundingBox())!;
+
+/** Arrastra por el título hasta dejar la esquina superior izquierda en ese punto. */
+async function moveTo(page: Page, el: Locator, x: number, y: number) {
+  const box = (await el.boundingBox())!;
+  await page.mouse.move(box.x + 120, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, y + 12, { steps: 4 });
+  await page.mouse.up();
+  return (await el.boundingBox())!;
+}
+
+for (const which of ['rack', 'ventana']) {
+  test(`se mueve y se pega a las esquinas del espacio de trabajo: ${which}`, async ({ page }) => {
+    const a = await area(page);
+    let el = page.locator('.rack');
+    if (which === 'ventana') {
+      await page.locator('.channel .name').first().click();
+      el = page.locator('.window');
+    }
+    const free = await moveTo(page, el, a.x + 100, a.y + 60);
+    expect([free.x, free.y]).toEqual([a.x + 100, a.y + 60]);
+    const topLeft = await moveTo(page, el, a.x + 7, a.y + 8);
+    expect([topLeft.x, topLeft.y]).toEqual([a.x, a.y]);
+    const bottomRight = await moveTo(page, el, a.x + a.width - free.width - 6, a.y + a.height - free.height + 7);
+    expect(bottomRight.x + bottomRight.width).toBeCloseTo(a.x + a.width, 0);
+    expect(bottomRight.y + bottomRight.height).toBeCloseTo(a.y + a.height, 0);
+  });
+}
+
+test('el rack no se pierde: ni por encima de la consola ni al encoger el navegador', async ({ page }) => {
+  const a = await area(page);
+  const rack = page.locator('.rack');
+  expect((await moveTo(page, rack, a.x + 100, 0)).y).toBe(a.y);
+  await moveTo(page, rack, a.x + 700, a.y + 300);
+  await page.setViewportSize({ width: 500, height: 300 });
+  await expect.poll(async () => {
+    const b = (await rack.boundingBox())!;
+    return b.x <= 500 - 80 && b.y <= 300 - 20;
+  }).toBe(true);
+});
+
+test('al pulsar el rack pasa delante de una ventana que lo tapaba', async ({ page }) => {
+  await page.locator('.channel .name').first().click();
+  const a = await area(page);
+  await moveTo(page, page.locator('.window'), a.x + 300, a.y + 60);
+  const top = () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)!.closest('.rack, .window')!.classList[0], { x: a.x + 400, y: a.y + 120 });
+  expect(await top()).toBe('window');
+  const rack = (await page.locator('.rack').boundingBox())!;
+  await page.mouse.click(rack.x + 120, rack.y + 12);
+  expect(await top()).toBe('rack');
+});
+
+test('el piloto del canal se enciende con cada sonido, del teclado o de los pasos', async ({ page }) => {
+  await page.evaluate(() => {
+    const flashes = [0, 0, 0, 0];
+    Object.assign(window, { flashes });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const i = [...document.querySelectorAll('.select')].indexOf(this);
+      if (i >= 0) flashes[i]++;
+      return animate.apply(this, args);
+    };
+  });
+  const flashes = () => page.evaluate(() => (window as unknown as { flashes: number[] }).flashes);
+  await page.keyboard.press('z');
+  expect(await flashes()).toEqual([1, 0, 0, 0]);
+
+  const row = (i: number) => page.locator('.channel').nth(i);
+  await row(1).locator('.step').nth(0).click();
+  await row(1).locator('.step').nth(1).click();
+  // Silenciado: sus pasos no suenan y no encienden nada.
+  await row(2).locator('.step').nth(0).click();
+  await row(2).locator('.led').click();
+  await page.locator('#play').click();
+  await expect.poll(flashes, { intervals: [50] }).toEqual([1, 2, 0, 0]);
+});
