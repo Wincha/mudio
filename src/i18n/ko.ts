@@ -275,8 +275,8 @@ export const messages: Messages = {
   'choice.straight': '가운데',
   'choice.pingpong': '핑퐁',
 
-  'fx.tools': '샘플 도구',
-  'fx.sound': '샘플 이펙트',
+  'fx.tools': '도구',
+  'fx.sound': '이펙트',
   'fx.clear': '모두 제거',
   'fx.reverse': '거꾸로',
   'fx.normalize': '노멀라이즈',

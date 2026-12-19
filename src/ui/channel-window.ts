@@ -115,11 +115,12 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
       const file = use({ el: name, refresh: () => { name.textContent = channel.name; } });
       file.refresh();
       return make('div', 'tab-sample',
-        make('div', 'columns',
-          panel(text('file'), make('div', 'line', name, picker), status),
-          panel(text('playback'), make('div', 'line', start.el, end.el))),
-        wave.el,
-        use(createSampleFx(channel, hint)).el);
+        make('div', 'columns sample-columns',
+          make('div', 'stack',
+            panel(text('file'), make('div', 'line', name, picker), status),
+            panel(text('playback'), make('div', 'line', start.el, end.el))),
+          use(createSampleFx(channel, hint)).el),
+        wave.el);
     },
     destroyGui: () => destroyWave(),
   };

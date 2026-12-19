@@ -275,8 +275,8 @@ export const messages: Messages = {
   'choice.straight': '居中',
   'choice.pingpong': '乒乓',
 
-  'fx.tools': '采样工具',
-  'fx.sound': '采样效果',
+  'fx.tools': '工具',
+  'fx.sound': '效果',
   'fx.clear': '全部移除',
   'fx.reverse': '反转',
   'fx.normalize': '标准化',

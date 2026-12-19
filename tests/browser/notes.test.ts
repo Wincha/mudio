@@ -42,7 +42,7 @@ test('el graph editor se abre bajo la fila y cambia los valores de cada paso', a
   await column(1).click({ button: 'right' });
   expect(await value(1)).toBe(78);
 
-  await graph(page).getByRole('tab', { name: 'Pan' }).click();
+  await graph(page).getByRole('tab', { name: 'Balance' }).click();
   await expect(column(4)).toHaveAttribute('aria-valuenow', '0');
   await column(4).focus();
   await page.keyboard.press('ArrowDown');

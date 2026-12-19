@@ -13,6 +13,8 @@ test('cada efecto cambia la onda, se deshace, y se guarda con la sesión', async
   const win = await openKick(page);
   const info = win.locator('.wave-info');
   await expect(info).toHaveText('mono, 0.45 s');
+  await expect(win.getByRole('slider', { name: 'Pogo' })).toBeHidden();
+  await win.getByRole('tab', { name: 'Efectos' }).click();
   const pogo = win.getByRole('slider', { name: 'Pogo' });
   await expect(pogo).toHaveAttribute('aria-valuetext', '0 %');
   await pogo.focus();

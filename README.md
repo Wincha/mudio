@@ -11,10 +11,10 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 > En desarrollo. Ya se pueden componer y guardar canciones con samples y efectos; todavía no hay sintetizadores ni exportación a audio.
 
 ## Qué hace ya
-- **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, panorama, tono y envolvente.
+- **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente.
 - **Efectos del sample**: **pogo** (dobla el tono al principio o al final), al revés, normalizar, recortar, fundidos, ganancia con saturación, graves y agudos, filtro, modulación en anillo, reverb y retardo estéreo. Se calculan una vez, fuera del hilo de audio, y al tocar no gastan.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
-- **Mixer** de 125 pistas y Master, con volumen, panorama, solo y nivel en cada una, y limitador en la salida general.
+- **Mixer** de 125 pistas y Master, con volumen, balance, solo y nivel en cada una, y limitador en la salida general.
 - **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb**, **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
 - **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.

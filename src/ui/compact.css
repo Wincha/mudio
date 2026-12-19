@@ -127,9 +127,15 @@ html { touch-action: manipulation; }
 [data-compact=tall] .window-tab { flex: 1; height: 44px; padding: 10px; }
 [data-compact=tall] .window-controls { justify-content: space-between; gap: 4px; margin: 0; padding: 10px 12px 8px; background: var(--panel); }
 [data-compact=tall] .columns { grid-template-columns: minmax(0, 1fr); }
-[data-compact] .fx-row > :is(.tool, .key) { height: 38px; }
-[data-compact=tall] .fx-row:has(.knob) { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); justify-items: center; gap: 16px 4px; }
-[data-compact=tall] .fx-row:has(.knob) > * { max-width: 100%; }
+[data-compact=tall] .columns.sample-columns { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 720px) { .columns.sample-columns { grid-template-columns: minmax(0, 1fr); } }
+[data-compact] .fx-head { height: 44px; }
+[data-compact] .fx-head .key { min-height: 32px; white-space: nowrap; }
+[data-compact=tall] .fx-tab { padding: 0 11px; }
+[data-compact] .fx-group { border: 0; }
+[data-compact] .check { min-height: 38px; }
+[data-compact] .fx-page.off { display: none; }
+[data-compact] .fx-row { flex-wrap: wrap; gap: 14px 0; }
 [data-compact] .envelope-box { width: auto; }
 [data-compact=wide] .window .envelope { width: 100%; }
 [data-compact=tall] .window .envelope { width: 100%; }

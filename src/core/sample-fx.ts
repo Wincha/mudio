@@ -41,7 +41,9 @@ const HELPERS: readonly SampleFxId[] = ['ringFreq', 'res', 'room'];
 export const specOf = (id: SampleFxId): Spec => SAMPLE_FX.find((p) => p.id === id)!;
 export const defaultSampleFx = (): SampleFx => Object.fromEntries(SAMPLE_FX.map((p) => [p.id, p.reset])) as SampleFx;
 export const sameSampleFx = (a: SampleFx, b: SampleFx) => SAMPLE_FX.every(({ id }) => a[id] === b[id]);
-export const changesSound = (fx: SampleFx) => SAMPLE_FX.some(({ id, reset }) => !HELPERS.includes(id) && fx[id] !== reset);
+/** Si algún efecto, o alguno de esos, cambia el sonido. */
+export const changesSound = (fx: SampleFx, among?: readonly SampleFxId[]) =>
+  SAMPLE_FX.some(({ id, reset }) => !HELPERS.includes(id) && fx[id] !== reset && (!among || among.includes(id)));
 
 /** Los valores como los quiere el motor. La resonancia va de no realzar nada a un pico de unos 20 dB. */
 export const toRender = (fx: SampleFx): number[] =>

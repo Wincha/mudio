@@ -63,6 +63,9 @@ test.describe('teléfono', () => {
     for (const size of [{ width: 320, height: 568 }, LANDSCAPE, PHONE]) {
       await page.setViewportSize(size);
       await expect.poll(() => overflow(page)).toBeLessThan(1);
+      await page.getByRole('tab', { name: 'Herramientas' }).click();
+      await expect.poll(() => overflow(page)).toBeLessThan(1);
+      await page.getByRole('tab', { name: 'Efectos' }).click();
       const pogo = page.getByRole('slider', { name: 'Pogo' });
       await pogo.scrollIntoViewIfNeeded();
       await expect(pogo).toBeInViewport();
@@ -117,7 +120,7 @@ test.describe('teléfono', () => {
     await page.mouse.down();
     await page.mouse.move(knob.x + 5, knob.y - 20);
     await expect(hint).toBeVisible();
-    await expect(hint).toContainText('Panorama');
+    await expect(hint).toContainText('Balance');
     await page.mouse.up();
     await expect(hint).toBeHidden({ timeout: 8000 });
   });

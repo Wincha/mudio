@@ -275,8 +275,8 @@ export const messages: Messages = {
   'choice.straight': '中央',
   'choice.pingpong': 'ピンポン',
 
-  'fx.tools': 'サンプルツール',
-  'fx.sound': 'サンプルエフェクト',
+  'fx.tools': 'ツール',
+  'fx.sound': 'エフェクト',
   'fx.clear': 'すべて外す',
   'fx.reverse': '逆再生',
   'fx.normalize': 'ノーマライズ',
