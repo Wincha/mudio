@@ -1,4 +1,5 @@
 import { isLanguage, type Language } from '../i18n/index.ts';
+import { readAgreement, type Agreement } from './agreement.ts';
 import type { SampleRef } from './project-file.ts';
 import { connect, done } from './storage.ts';
 
@@ -21,6 +22,8 @@ export interface Environment {
   /** Si los samples van dentro del archivo del proyecto. Si no, solo se apunta cuáles son. */
   embedSamples: boolean;
   folders: SoundFolder[];
+  /** Sin él no se puede usar el programa. */
+  agreement?: Agreement;
 }
 
 export const ENVIRONMENT_EXTENSION = '.wsenv';
@@ -28,8 +31,8 @@ export const ENVIRONMENT_TYPE = 'application/x-web-studio-environment';
 const KIND = 'web-studio-environment';
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export const encodeEnvironment = ({ language, embedSamples, folders }: Environment): string => JSON.stringify({
-  kind: KIND, version: 1, language, embedSamples, folders: folders.map(({ name }) => ({ name })),
+export const encodeEnvironment = ({ language, embedSamples, folders, agreement }: Environment): string => JSON.stringify({
+  kind: KIND, version: 1, agreement, language, embedSamples, folders: folders.map(({ name }) => ({ name })),
 }, null, 2);
 
 /** Lee un archivo de entorno. Lanza si no lo es. */
@@ -41,6 +44,7 @@ export function decodeEnvironment(text: string): Environment {
     language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
     embedSamples: raw.embedSamples !== false,
     folders: folders.flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : [])),
+    agreement: readAgreement(raw.agreement),
   };
 }
 
@@ -60,11 +64,11 @@ export async function loadEnvironment(): Promise<Environment> {
   }
 }
 
-export async function saveEnvironment({ language, embedSamples, folders }: Environment): Promise<void> {
+export async function saveEnvironment({ language, embedSamples, folders, agreement }: Environment): Promise<void> {
   const db = await connect();
   try {
     const store = db.transaction('environment', 'readwrite').objectStore('environment');
-    await done(store.put({ language, embedSamples, folders: folders.map(({ name, handle }) => ({ name, handle })) }, 'current'));
+    await done(store.put({ language, embedSamples, agreement, folders: folders.map(({ name, handle }) => ({ name, handle })) }, 'current'));
   } finally {
     db.close();
   }

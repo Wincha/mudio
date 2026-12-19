@@ -152,6 +152,16 @@
 .settings .select-box { min-width: 220px; width: max-content; }
 .settings .key { padding: 4px 12px; white-space: nowrap; }
 .settings .key:disabled { opacity: 0.4; cursor: default; }
+.cover { position: fixed; inset: 0; z-index: 900000; display: flex; overflow: auto; padding: 16px; background: #14191cb0; }
+.agreement { box-sizing: border-box; width: 620px; max-width: 100%; margin: auto; padding: 18px 22px; border: 1px solid #14191c; border-radius: 6px;
+  background: #31373b; box-shadow: 0 16px 40px #000a; outline: 0; }
+.agreement p { margin: 12px 0; }
+.agreement h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.agreement-head, .agreement-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.agreement-foot { margin-top: 18px; }
+.agreement-foot .dim { margin-left: auto; }
+.agreement .key { padding: 6px 16px; }
+.agreement a, .settings a { color: #8fd8ff; }
 .folder-list { max-height: 240px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid #2a2f33; border-radius: 3px; background: #2a3135; }
 .folder-list li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
 .folder-list li + li { border-top: 1px solid #363c40; }

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { unzip } from '../../src/core/zip.ts';
 
 test.beforeEach(async ({ page }) => {
   // Sin el selector nativo, que un test no puede manejar, se guarda como descarga.
@@ -110,7 +111,9 @@ test('guarda el proyecto en un archivo, empieza uno nuevo y lo vuelve a abrir', 
   const file = await download;
   expect(file.suggestedFilename()).toBe('mi tema.wstudio');
   const path = await file.path();
-  expect((await readFile(path)).length).toBeGreaterThan(10000);
+  // Un ZIP con el sonido dentro, tal como era.
+  const inside = await unzip(new Uint8Array(await readFile(path)));
+  expect(Buffer.from(inside.get('samples/1 sine.wav')!).equals(await readFile('tests/fixtures/sine.wav'))).toBe(true);
   await expect(page).toHaveTitle(/^mi tema/);
 
   // Guardado: nada que perder, así que no pregunta.

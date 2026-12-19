@@ -12,7 +12,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, panorama, tono y envolvente.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
 - **Medidor de nivel** y limitador en la salida general.
-- **Proyectos** en un archivo, con deshacer y rehacer. Lo último que haces se guarda solo en el navegador.
+- **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro. Lo último que haces se guarda solo en el navegador.
 - **Entorno** aparte, con la configuración y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
@@ -47,3 +47,5 @@ mudio es software libre, con licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0
 
 ## Sin garantía ni responsabilidad
 mudio se ofrece **tal cual, sin garantía de ningún tipo**. En la medida en que lo permita la ley, sus autores y quienes contribuyan **no se hacen responsables de ningún daño** derivado de usarlo o de no poder usarlo, como la pérdida de proyectos o de datos, daños en equipos o en la audición, pérdidas económicas o reclamaciones por los sonidos que use cada persona. Lo usas bajo tu responsabilidad: guarda copias de tus proyectos y cuida el volumen. Los términos completos están en los apartados 15, 16 y 17 de la [licencia](LICENSE).
+
+La primera vez, la aplicación pide aceptar estas condiciones. La fecha y la versión aceptadas se guardan en el navegador y en los proyectos y entornos que guardes; no se envían a ningún servidor.

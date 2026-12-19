@@ -180,4 +180,16 @@ export const messages: Messages = {
   'missing.searching': 'Ricerca in corso…',
   'missing.none': 'Non manca più nessun sample.',
   'missing.different': '{file}: ha lo stesso nome, ma non la stessa dimensione. Controlla che suoni bene.',
+
+  agreement: 'Prima di iniziare',
+  'agreement.music': 'La tua musica è tua. Puoi pubblicarla e venderla senza pagare né citare nessuno.',
+  'agreement.samples': 'Sei responsabile di avere il permesso di usare i suoni che carichi.',
+  'agreement.warranty': 'mudio è fornito così com’è, senza garanzie di alcun tipo. Nella misura consentita dalla legge, i suoi autori e chi contribuisce non sono responsabili di alcun danno derivante dal suo uso o dall’impossibilità di usarlo, come la perdita di progetti o di dati, danni alle apparecchiature o all’udito, o perdite economiche. Conserva copie dei tuoi progetti e fai attenzione al volume.',
+  'agreement.record': 'Quando accetti, la data e la versione di questo accordo vengono salvate in questo browser e nei progetti e ambienti che salvi. Non vengono inviate a nessun server.',
+  'agreement.needed': 'Senza accettare l’accordo non si può usare mudio.',
+  'agreement.accept': 'Accetta e inizia',
+  about: 'Informazioni',
+  'about.tip': 'mudio è software libero, con licenza AGPL-3.0. Il codice, la licenza e le istruzioni sono su GitHub.',
+  'about.link': 'mudio su GitHub',
+  'about.accepted': 'Accordo accettato: {date}',
 };

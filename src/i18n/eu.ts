@@ -180,4 +180,16 @@ export const messages: Messages = {
   'missing.searching': 'Bilatzen…',
   'missing.none': 'Jada ez da samplerik falta.',
   'missing.different': '{file}: izen bera du, baina ez tamaina bera. Egiaztatu ondo entzuten dela.',
+
+  agreement: 'Hasi aurretik',
+  'agreement.music': 'Zure musika zurea da. Argitaratu eta saldu dezakezu, inori ezer ordaindu edo inor aipatu gabe.',
+  'agreement.samples': 'Zure ardura da kargatzen dituzun soinuak erabiltzeko baimena izatea.',
+  'agreement.warranty': 'mudio dagoen bezala eskaintzen da, inolako bermerik gabe. Legeak baimentzen duen neurrian, egileek eta laguntzaileek ez dute beren gain hartzen hura erabiltzeak edo erabili ezin izateak eragindako kalterik, hala nola proiektuak edo datuak galtzea, ekipoetan edo entzumenean kalteak, edo galera ekonomikoak. Gorde zure proiektuen kopiak eta zaindu bolumena.',
+  'agreement.record': 'Onartzean, akordio honen data eta bertsioa nabigatzaile honetan eta gordetzen dituzun proiektu eta inguruneetan gordetzen dira. Ez dira inongo zerbitzarira bidaltzen.',
+  'agreement.needed': 'Akordioa onartu gabe ezin da mudio erabili.',
+  'agreement.accept': 'Onartu eta hasi',
+  about: 'Honi buruz',
+  'about.tip': 'mudio software librea da, AGPL-3.0 lizentziarekin. Kodea, lizentzia eta argibideak GitHuben daude.',
+  'about.link': 'mudio GitHuben',
+  'about.accepted': 'Akordioa onartuta: {date}',
 };

@@ -2,8 +2,10 @@ import {
   decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, saveEnvironment,
   type Environment, type SoundFolder,
 } from '../core/environment.ts';
-import { LANGUAGES, setLanguage, t, tag, type Key, type Language } from '../i18n/index.ts';
+import { repository } from './agreement.ts';
+import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import { canSave, download, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
+import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -16,19 +18,31 @@ export interface Settings {
   addFolder(): Promise<SoundFolder | undefined>;
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
+export function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tagName);
   el.className = className;
   el.append(...children);
   return el;
 }
-const text = (key: Key, className = '') => tag(make('span', className), 'text', key);
+export const text = (key: Key, className = '', args?: Args) => tag(make('span', className), 'text', key, args);
 
 export function button(label: Key, onclick: () => void): HTMLButtonElement {
   const b = tag(make('button', 'key'), 'text', label);
   b.type = 'button';
   b.onclick = onclick;
   return b;
+}
+
+/** Desplegable de idiomas. Cambia `env`; lo demás es cosa de `change`. */
+export function languageSelect(env: Environment, change: (code: Language | undefined) => void): Control {
+  const languages: Choice<Language | undefined>[] = [
+    { value: undefined, label: 'language.auto' },
+    ...Object.entries(LANGUAGES).map(([code, name]) => ({ value: code as Language, label: 'language' as const, name })),
+  ];
+  return createSelect('language', languages, () => env.language, (code) => {
+    env.language = code;
+    change(code);
+  });
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
@@ -96,18 +110,15 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     }
     // Las carpetas ya autorizadas en este navegador no hay que volver a elegirlas.
     next.folders = next.folders.map((f) => env.folders.find((known) => known.name === f.name) ?? f);
+    // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.
+    next.agreement = env.agreement;
     Object.assign(env, next);
     await setLanguage(env.language);
     changed();
   }
 
   function createGui(): HTMLElement {
-    const languages: Choice<Language | undefined>[] = [
-      { value: undefined, label: 'language.auto' },
-      ...Object.entries(LANGUAGES).map(([code, name]) => ({ value: code as Language, label: 'language' as const, name })),
-    ];
-    const language = createSelect('language', languages, () => env.language, (code) => {
-      env.language = code;
+    const language = languageSelect(env, (code) => {
       changed();
       report(setLanguage(code));
     });
@@ -150,7 +161,10 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
         make('div', 'line', button('env.save', save), button('env.load', () => report(load())))),
-      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')));
+      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')),
+      make('section', 'box', make('h3', '', text('about')), text('about.tip', 'dim'), repository(),
+        text('agreement.warranty', 'dim'),
+        ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));
   }
 
   return {

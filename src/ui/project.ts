@@ -1,4 +1,5 @@
 import { History } from '../core/history.ts';
+import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE } from '../core/project-file.ts';
 import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
@@ -163,7 +164,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   async function read(file: File, from?: FileSystemFileHandle): Promise<void> {
     let content;
     try {
-      content = decodeProject(await file.arrayBuffer());
+      content = await decodeProject(await file.arrayBuffer());
     } catch (e) {
       console.error(e);
       throw new Error(t('file.bad', { file: file.name }));
@@ -191,13 +192,14 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     host.hint(t('file.saved', { file: as + EXTENSION }));
   }
 
-  function encode(state: string): Blob {
+  async function encode(state: string): Promise<Blob> {
+    if (!isCurrent(env.agreement)) throw new Error(t('agreement.needed'));
     const project = JSON.parse(state) as ProjectState;
     const samples = samplesOf(state);
     const missing = missingOf(state);
-    if (env.embedSamples) return encodeProject(project, samples, missing);
+    if (env.embedSamples) return encodeProject(project, samples, missing, env.agreement);
     const refs = samples.map(({ id, name, bytes }) => ({ id, name, size: bytes.byteLength }));
-    return encodeProject(project, [], [...refs, ...missing]);
+    return encodeProject(project, [], [...refs, ...missing], env.agreement);
   }
 
   /** Guarda. Con `as`, siempre pregunta dónde. */
@@ -211,7 +213,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       return enqueue(async () => {
         const to = await picked;
         try {
-          await writeFile(to, encode(state));
+          await writeFile(to, await encode(state));
         } catch (e) {
           console.error(e);
           throw new Error(t('file.saveFailed', { file: to.name }));
@@ -220,10 +222,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
         markSaved(state, withoutExtension(to.name));
       });
     }
-    const done = (as: string) => {
-      download(encode(state), as + EXTENSION);
+    const done = (as: string) => enqueue(async () => {
+      download(await encode(state), as + EXTENSION);
       markSaved(state, as);
-    };
+    });
     if (name && !as) done(name);
     else openName(proposed, t('file.save'), ...place(), done);
   }

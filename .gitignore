@@ -4,3 +4,24 @@ target/
 test-results/
 playwright-report/
 src/wasm/
+
+# Notas y herramientas locales
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+.github/copilot-instructions.md
+.mcp.json
+odd/
+
+# Temporales, secretos y ajustes de cada editor
+*.tmp.*
+*.log
+.env*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

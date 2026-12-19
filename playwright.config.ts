@@ -10,6 +10,8 @@ export default defineConfig({
     // El idioma sale del navegador, y los tests buscan los controles por su nombre en español.
     locale: 'es-ES',
     baseURL: 'http://localhost:4173',
+    // Con el acuerdo de uso ya aceptado. Lo que pasa antes lo prueba agreement.test.ts.
+    storageState: 'tests/fixtures/accepted.json',
   },
   projects: [
     {

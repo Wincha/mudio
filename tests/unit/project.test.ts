@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { History } from '../../src/core/history.ts';
+import { accept } from '../../src/core/agreement.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
+import { unzip, zip } from '../../src/core/zip.ts';
 
 test('deshacer y rehacer recorren los cambios, y un cambio nuevo olvida lo deshecho', () => {
   const h = new History('a');
@@ -37,18 +39,37 @@ const project = () => {
 
 test('un proyecto se guarda en un archivo con sus samples y vuelve igual', async () => {
   const bytes = new Uint8Array([1, 2, 3, 250]).buffer;
-  const blob = encodeProject(project(), [{ id: 'abc', name: 'caja ñ.wav', bytes }]);
-  const back = decodeProject(await blob.arrayBuffer());
+  const agreement = accept('es');
+  // Dos sonidos distintos pueden llamarse igual, y un nombre puede no valer como archivo.
+  const samples = [{ id: 'abc', name: 'caja ñ.wav', bytes }, { id: 'd', name: 'caja ñ.wav', bytes: new ArrayBuffer(9) }, { id: 'e', name: '../a:b.wav', bytes }];
+  const file = await (await encodeProject(project(), samples, [], agreement)).arrayBuffer();
+  const back = await decodeProject(file);
   expect(back.project).toEqual(project());
-  expect(back.samples).toEqual([{ id: 'abc', name: 'caja ñ.wav', bytes }]);
+  expect(back.samples).toEqual(samples);
+  expect(back.agreement).toEqual(agreement);
+  // Es un ZIP normal: se puede abrir con cualquier programa y sacar los sonidos.
+  expect([...(await unzip(new Uint8Array(file))).keys()])
+    .toEqual(['project.json', 'samples/1 caja ñ.wav', 'samples/2 caja ñ.wav', 'samples/3 .._a_b.wav']);
+});
+
+test('los proyectos de antes, que no eran un ZIP, se siguen abriendo', async () => {
+  const json = new TextEncoder().encode(JSON.stringify({ project: project(), samples: [{ id: 'abc', name: 'x.wav', size: 3 }] }));
+  const size = new Uint8Array(new Uint32Array([json.length]).buffer);
+  const old = await new Blob(['WSTUDIO1', size, json, new Uint8Array([7, 8, 9])]).arrayBuffer();
+  const back = await decodeProject(old);
+  expect(back.project).toEqual(project());
+  expect(back.samples).toEqual([{ id: 'abc', name: 'x.wav', bytes: new Uint8Array([7, 8, 9]).buffer }]);
+  expect(back.agreement).toBeUndefined();
+  await expect(decodeProject(old.slice(0, -1))).rejects.toThrow();
 });
 
 test('un archivo que no es un proyecto, o está cortado, se rechaza', async () => {
-  const good = await encodeProject(project(), [{ id: 'abc', name: 'x.wav', bytes: new ArrayBuffer(50) }]).arrayBuffer();
-  expect(() => decodeProject(new TextEncoder().encode('hola, no soy un proyecto').buffer)).toThrow();
-  expect(() => decodeProject(new ArrayBuffer(0))).toThrow();
-  expect(() => decodeProject(good.slice(0, 40))).toThrow();
-  expect(() => decodeProject(good.slice(0, -10))).toThrow();
+  const good = await (await encodeProject(project(), [{ id: 'abc', name: 'x.wav', bytes: new ArrayBuffer(50) }], [], accept('es'))).arrayBuffer();
+  for (const bad of [new TextEncoder().encode('hola, no soy un proyecto').buffer, new ArrayBuffer(0), good.slice(0, 40), good.slice(0, -10)]) {
+    await expect(decodeProject(bad)).rejects.toThrow();
+  }
+  // Un ZIP cualquiera tampoco.
+  await expect(decodeProject(await (await zip([{ name: 'a', bytes: new Uint8Array(3) }])).arrayBuffer())).rejects.toThrow();
 });
 
 test('los valores de un archivo ajeno se corrigen o se rechazan', () => {

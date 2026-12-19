@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
+import { accept } from '../../src/core/agreement.ts';
 import { decodeEnvironment, encodeEnvironment, findSamples } from '../../src/core/environment.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
 import { defaultProject } from '../../src/core/project-state.ts';
 
 test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', () => {
-  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }] };
+  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], agreement: accept('gl') };
   expect(decodeEnvironment(encodeEnvironment(env))).toEqual({ ...env, folders: [{ name: 'Baterías' }] });
 });
 
@@ -32,7 +33,7 @@ test('busca por nombre, sin mayúsculas, y prefiere el del mismo tamaño', async
 test('un proyecto puede llevar solo el nombre de sus samples', async () => {
   const external = [{ id: 'x', name: 'caja.wav', size: 1234 }];
   const bytes = new Uint8Array([1, 2]).buffer;
-  const back = decodeProject(await encodeProject(defaultProject(), [{ id: 'y', name: 'y.wav', bytes }], external).arrayBuffer());
+  const back = await decodeProject(await (await encodeProject(defaultProject(), [{ id: 'y', name: 'y.wav', bytes }], external, accept('es'))).arrayBuffer());
   expect(back.external).toEqual(external);
   expect(back.samples).toEqual([{ id: 'y', name: 'y.wav', bytes }]);
 });

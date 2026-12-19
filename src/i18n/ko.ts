@@ -180,4 +180,16 @@ export const messages: Messages = {
   'missing.searching': '찾는 중…',
   'missing.none': '이제 누락된 샘플이 없습니다.',
   'missing.different': '{file}: 이름은 같지만 크기가 다릅니다. 소리가 맞는지 확인하세요.',
+
+  agreement: '시작하기 전에',
+  'agreement.music': '당신의 음악은 당신의 것입니다. 비용을 내거나 출처를 밝히지 않고 공개하고 판매할 수 있습니다.',
+  'agreement.samples': '불러오는 소리를 사용할 권한을 갖추는 것은 사용자의 책임입니다.',
+  'agreement.warranty': 'mudio는 어떠한 보증도 없이 있는 그대로 제공됩니다. 법이 허용하는 범위에서, 제작자와 기여자는 사용하거나 사용하지 못해 발생하는 어떠한 손해(프로젝트나 데이터 손실, 장비나 청력 손상, 경제적 손실 등)에 대해서도 책임지지 않습니다. 프로젝트 사본을 보관하고 음량에 주의하세요.',
+  'agreement.record': '동의하면 동의한 날짜와 이 약관의 버전이 이 브라우저와 저장하는 프로젝트 및 환경에 기록됩니다. 어떤 서버로도 전송되지 않습니다.',
+  'agreement.needed': '약관에 동의하지 않으면 mudio를 사용할 수 없습니다.',
+  'agreement.accept': '동의하고 시작',
+  about: '정보',
+  'about.tip': 'mudio는 AGPL-3.0 라이선스의 자유 소프트웨어입니다. 코드, 라이선스, 안내는 GitHub에 있습니다.',
+  'about.link': 'GitHub의 mudio',
+  'about.accepted': '약관 동의: {date}',
 };

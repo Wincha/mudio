@@ -183,6 +183,18 @@ export const es = {
   'missing.searching': 'Buscando…',
   'missing.none': 'Ya no falta ningún sample.',
   'missing.different': '{file}: tiene el mismo nombre, pero no el mismo tamaño. Comprueba que suena bien.',
+
+  agreement: 'Antes de empezar',
+  'agreement.music': 'Tu música es tuya. Puedes publicarla y venderla sin pagar ni citar a nadie.',
+  'agreement.samples': 'Eres responsable de tener permiso para usar los sonidos que cargues.',
+  'agreement.warranty': 'mudio se ofrece tal cual, sin garantía de ningún tipo. En la medida en que lo permita la ley, sus autores y quienes contribuyen no se hacen responsables de ningún daño derivado de usarlo o de no poder usarlo, como la pérdida de proyectos o de datos, daños en equipos o en la audición, o pérdidas económicas. Guarda copias de tus proyectos y cuida el volumen.',
+  'agreement.record': 'Al aceptar, la fecha y la versión de este acuerdo se guardan en este navegador y en los proyectos y entornos que guardes. No se envían a ningún servidor.',
+  'agreement.needed': 'Sin aceptar el acuerdo no se puede usar mudio.',
+  'agreement.accept': 'Aceptar y empezar',
+  about: 'Acerca de',
+  'about.tip': 'mudio es software libre, con licencia AGPL-3.0. El código, la licencia y las instrucciones están en GitHub.',
+  'about.link': 'mudio en GitHub',
+  'about.accepted': 'Acuerdo aceptado: {date}',
 };
 
 export type Key = keyof typeof es;

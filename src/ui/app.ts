@@ -22,6 +22,7 @@ import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
+import { askAgreement } from './agreement.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -53,6 +54,7 @@ const windowOf = (entry: Entry) => `channel-${entry.id}`;
 export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
   await setLanguage(env.language);
+  await askAgreement(env);
   const ctx = new AudioContext({ latencyHint: 'interactive' });
   const transport = new Transport(ctx);
   const song = new Song();

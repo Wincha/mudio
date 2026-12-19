@@ -180,4 +180,16 @@ export const messages: Messages = {
   'missing.searching': '正在查找…',
   'missing.none': '已不缺少任何采样。',
   'missing.different': '{file}:名称相同但大小不同。请确认声音是否正确。',
+
+  agreement: '开始之前',
+  'agreement.music': '你的音乐属于你。你可以发布和出售，无需付费，也无需署名任何人。',
+  'agreement.samples': '你有责任确保自己有权使用所加载的声音。',
+  'agreement.warranty': 'mudio 按“原样”提供，不作任何形式的保证。在法律允许的范围内，作者和贡献者不对因使用或无法使用本程序而造成的任何损害负责，例如项目或数据丢失、设备或听力受损，或经济损失。请备份你的项目，并注意音量。',
+  'agreement.record': '接受后，本协议的接受日期和版本会保存在此浏览器中，以及你保存的项目和环境中，不会发送到任何服务器。',
+  'agreement.needed': '不接受协议就无法使用 mudio。',
+  'agreement.accept': '接受并开始',
+  about: '关于',
+  'about.tip': 'mudio 是自由软件，采用 AGPL-3.0 许可证。代码、许可证和说明都在 GitHub 上。',
+  'about.link': 'GitHub 上的 mudio',
+  'about.accepted': '已接受协议：{date}',
 };

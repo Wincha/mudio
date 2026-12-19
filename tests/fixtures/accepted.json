@@ -1,0 +1,49 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:4173",
+      "localStorage": [],
+      "indexedDB": [
+        {
+          "name": "web-studio",
+          "version": 2,
+          "stores": [
+            {
+              "name": "session",
+              "autoIncrement": false,
+              "records": [],
+              "indexes": []
+            },
+            {
+              "name": "samples",
+              "keyPath": "id",
+              "autoIncrement": false,
+              "records": [],
+              "indexes": []
+            },
+            {
+              "name": "environment",
+              "autoIncrement": false,
+              "indexes": [],
+              "records": [
+                {
+                  "key": "current",
+                  "value": {
+                    "embedSamples": true,
+                    "folders": [],
+                    "agreement": {
+                      "version": 1,
+                      "date": "2026-01-02T12:00:00.000Z",
+                      "language": "es"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

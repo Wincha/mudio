@@ -1,0 +1,87 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import { unzip } from '../../src/core/zip.ts';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const agreement = (page: Page) => page.getByRole('dialog', { name: 'Antes de empezar' });
+const today = () => new Date().toISOString().slice(0, 10);
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const x of ['showSaveFilePicker', 'showOpenFilePicker']) Reflect.deleteProperty(window, x);
+    const w = window as unknown as { contexts: number };
+    w.contexts = 0;
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        w.contexts++;
+      }
+    };
+  });
+  await page.goto('/');
+});
+
+test('sin aceptar el acuerdo no hay programa, ni quitando el aviso de la página', async ({ page }) => {
+  await expect(agreement(page)).toBeVisible();
+  await expect(agreement(page).getByRole('link')).toHaveAttribute('href', 'https://github.com/Wincha/mudio');
+  // Ni las teclas lo cierran ni lo aceptan de paso.
+  for (const key of ['Escape', 'Space', 'Enter', 'Control+o', 'F7']) await page.keyboard.press(key);
+  await expect(agreement(page)).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector('.cover')!.remove();
+    for (const el of document.querySelectorAll('[inert]')) el.removeAttribute('inert');
+  });
+  await page.locator('#file').click();
+  await page.locator('#open-roll').click();
+  await page.locator('#play').click();
+  await expect(page.locator('.channel, .window, .menu')).toHaveCount(0);
+  expect(await page.evaluate('contexts')).toBe(0);
+  await page.reload();
+  await expect(agreement(page)).toBeVisible();
+});
+
+test('se puede leer en otro idioma, y queda elegido', async ({ page }) => {
+  await agreement(page).getByRole('button', { name: 'Idioma' }).click();
+  await page.getByRole('menu').getByText('English').click();
+  await page.getByRole('button', { name: 'Accept and start' }).click();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.reload();
+  await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(page.locator('.cover')).toHaveCount(0);
+});
+
+test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyectos y entornos', async ({ page }) => {
+  await page.getByRole('button', { name: 'Aceptar y empezar' }).click();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(agreement(page)).toHaveCount(0);
+  const expected = { version: 1, date: expect.stringContaining(today()), language: 'es' };
+
+  let download = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Enter');
+  const files = await unzip(new Uint8Array(await readFile(await (await download).path())));
+  expect(JSON.parse(new TextDecoder().decode(files.get('project.json'))).agreement).toEqual(expected);
+
+  await page.getByRole('button', { name: 'Configuración' }).click();
+  const settings = page.getByRole('dialog', { name: 'Configuración' });
+  await expect(settings.getByText('Acuerdo aceptado:')).toBeAttached();
+  await expect(settings.getByRole('link', { name: 'mudio en GitHub' })).toHaveAttribute('href', 'https://github.com/Wincha/mudio');
+  download = page.waitForEvent('download');
+  await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
+  expect(JSON.parse(await readFile(await (await download).path(), 'utf8')).agreement).toEqual(expected);
+
+  // El de otra persona no sustituye al propio.
+  const chooser = page.waitForEvent('filechooser');
+  await settings.getByRole('button', { name: 'Cargar entorno…' }).click();
+  await (await chooser).setFiles({ name: 'x.wsenv', mimeType: 'text/plain', buffer: Buffer.from(JSON.stringify({
+    kind: 'web-studio-environment', version: 1, embedSamples: false, agreement: { version: 1, date: '2020-01-01T00:00:00.000Z', language: 'fr' },
+  })) });
+  await expect(settings.getByRole('checkbox')).not.toBeChecked();
+  download = page.waitForEvent('download');
+  await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
+  expect(JSON.parse(await readFile(await (await download).path(), 'utf8')).agreement).toEqual(expected);
+});
