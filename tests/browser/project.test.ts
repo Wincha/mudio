@@ -114,7 +114,7 @@ test('guarda el proyecto en un archivo, empieza uno nuevo y lo vuelve a abrir', 
   // Un ZIP con el sonido dentro, tal como era.
   const inside = openZip(new Uint8Array(await readFile(path)));
   expect(Buffer.from(await inside.get('samples/1 sine.wav')!()).equals(await readFile('tests/fixtures/sine.wav'))).toBe(true);
-  await expect(page).toHaveTitle(/^mi tema/);
+  await expect(page).toHaveTitle(/^mudio · mi tema/);
 
   // Guardado: nada que perder, así que no pregunta.
   const fileMenu = async (item: string) => {
@@ -159,24 +159,24 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
   await open(page);
   await step(page, 0, 1).click();
   await page.keyboard.press('Control+s');
-  await expect(page).toHaveTitle(/^tema/);
+  await expect(page).toHaveTitle(/^mudio · tema/);
   await step(page, 0, 2).click();
-  await expect(page).toHaveTitle(/^• tema/);
+  await expect(page).toHaveTitle(/^• mudio · tema/);
   await page.keyboard.press('Control+s');
-  await expect(page).toHaveTitle(/^tema/);
+  await expect(page).toHaveTitle(/^mudio · tema/);
   expect(await page.evaluate('asked')).toBe(1);
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await open(page);
-  await expect(page).toHaveTitle(/^tema/);
+  await expect(page).toHaveTitle(/^mudio · tema/);
   await step(page, 0, 3).click();
   await page.keyboard.press('Control+s');
-  await expect(page).toHaveTitle(/^tema/);
+  await expect(page).toHaveTitle(/^mudio · tema/);
   expect(await page.evaluate('asked')).toBe(0);
   // Deshacer hasta otro estado que el guardado cuenta como cambio sin guardar.
   await page.keyboard.press('Control+z');
-  await expect(page).toHaveTitle(/^• tema/);
+  await expect(page).toHaveTitle(/^• mudio · tema/);
   await page.keyboard.press('Control+y');
-  await expect(page).toHaveTitle(/^tema/);
+  await expect(page).toHaveTitle(/^mudio · tema/);
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Deshacer' })).toBeDisabled();
   expect(await on(page, 0)).toEqual([1, 2, 3]);

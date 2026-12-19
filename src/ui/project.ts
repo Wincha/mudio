@@ -64,7 +64,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   function show(): void {
     undoButton.disabled = !history.canUndo;
     redoButton.disabled = !history.canRedo;
-    document.title = `${unsaved() ? '• ' : ''}${name || t('file.untitled')} · mudio`;
+    document.title = `${unsaved() ? '• ' : ''}mudio${name && ` · ${name}`}`;
   }
 
   function store(): void {
