@@ -2,12 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
 });
 
 const kick = (page: Page) => page.locator('.channel').first();
 
 test('el canal toca los pasos encendidos en su frame, con volumen, panorama y mute', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Transport, synthSample } = window.studio;
     const render = async (setup: (c: Awaited<ReturnType<typeof Channel.create>>) => void) => {
@@ -97,6 +98,7 @@ test('la barra espaciadora arranca y para, también tras pulsar un paso', async 
 });
 
 test('el ritmo no se mueve aunque la página se bloquee medio segundo', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Transport, synthSample } = window.studio;
     const ctx = new AudioContext();
@@ -135,6 +137,7 @@ test('el ritmo no se mueve aunque la página se bloquee medio segundo', async ({
 });
 
 test('los cuatro canales a la vez no saturan la salida, ni con un mando a tope', async ({ page }) => {
+  await page.goto('/bench.html');
   const peaks = await page.evaluate(async () => {
     const { Channel, Transport, createKit, createMaster } = window.studio;
     const render = async (volume?: number) => {

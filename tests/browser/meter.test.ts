@@ -34,6 +34,7 @@ test('avisa al pasar de 0 dB, cuando el limitador tiene que actuar', async ({ pa
 });
 
 test('cada lado mide lo suyo', async ({ page }) => {
+  await page.goto('/bench.html');
   const peaks = await page.evaluate(async () => {
     const ctx = new OfflineAudioContext(2, 4800, 48000);
     const master = await window.studio.createMaster(ctx);

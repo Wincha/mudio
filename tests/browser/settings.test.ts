@@ -53,7 +53,7 @@ test.describe('con el navegador en inglés', () => {
 
   test('habla el idioma del navegador; al cambiarlo no se para la música ni se pierde el historial', async ({ page }) => {
     await open(page);
-    await expect(page.locator('#file')).toHaveText('File');
+    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
     await expect(page.locator('#pattern')).toHaveText('Pattern 1');
     await page.getByRole('button', { name: 'Step 1', exact: true }).first().click();
     await page.getByRole('button', { name: 'Piano roll' }).click();
@@ -63,7 +63,7 @@ test.describe('con el navegador en inglés', () => {
     await expect(page.getByRole('menu').getByRole('menuitemcheckbox')).toHaveText(['Automatic (from the browser)',
       'Español', 'English', 'Català', 'Galego', 'Euskara', 'Français', 'Italiano', 'Português', '中文', '日本語', '한국어']);
     await page.getByRole('menu').getByText('Français').click();
-    await expect(page.locator('#file')).toHaveText('Fichier');
+    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'Fichier');
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
     await expect(page.locator('#pattern')).toHaveText('Motif 1');
     await expect(page.getByRole('dialog', { name: 'Configuration' })).toBeVisible();
@@ -73,11 +73,11 @@ test.describe('con el navegador en inglés', () => {
     await expect(page.getByRole('button', { name: 'Pas 1', exact: true }).first()).toHaveAttribute('aria-pressed', 'false');
 
     await open(page);
-    await expect(page.locator('#file')).toHaveText('Fichier');
+    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'Fichier');
     await page.getByRole('button', { name: 'Configuration' }).click();
     await page.getByRole('button', { name: 'Langue' }).click();
     await page.getByRole('menu').getByText('Automatique').click();
-    await expect(page.locator('#file')).toHaveText('File');
+    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
   });
 });
 
@@ -92,7 +92,7 @@ test('no queda nada en español al cambiar a otro idioma', async ({ page }) => {
   await page.locator('#settings').click();
   await page.getByRole('button', { name: 'Idioma' }).click();
   await page.getByRole('menu').getByText('日本語').click();
-  await expect(page.locator('#file')).toHaveText('ファイル');
+  await expect(page.locator('#file')).toHaveAttribute('aria-label', 'ファイル');
   const spanish = () => page.evaluate(() => [...document.body.querySelectorAll('*')].flatMap((el) => [
     ...['title', 'aria-label', 'aria-valuetext'].map((a) => el.getAttribute(a)),
     ...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent),
@@ -115,7 +115,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   const download = page.waitForEvent('download');
   await settings(page).getByRole('button', { name: 'Guardar entorno…' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('web-studio.wsenv');
+  expect(file.suggestedFilename()).toBe('mudio.wsenv');
   const path = await file.path();
 
   await settings(page).getByRole('checkbox').check();

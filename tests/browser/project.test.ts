@@ -9,7 +9,6 @@ test.beforeEach(async ({ page }) => {
 
 async function open(page: Page) {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
   await expect(page.locator('.channel').first()).toBeVisible();
 }
 

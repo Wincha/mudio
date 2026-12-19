@@ -2,8 +2,7 @@
 body { margin: 0; min-height: 100vh; background: #20272b; color: var(--ink); font: 14px/1.4 'Segoe UI', system-ui, sans-serif; }
 /* Sin `position`: el rack y las ventanas se colocan en coordenadas de página. */
 #workspace { min-height: calc(100vh - 48px); background: radial-gradient(circle at 60% 40%, #69747c, #586269); }
-#desktop { position: absolute; left: 24px; top: 328px; }
-footer { max-width: 800px; margin: 24px auto; padding: 0 16px; }
+.bench { max-width: 800px; margin: 24px auto; padding: 0 16px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
@@ -70,8 +69,7 @@ button, input { font: inherit; color: inherit; }
 .step.now::before { border-color: var(--green); }
 .step.now[aria-pressed=true]::before { --glow: var(--green); }
 
-.help { color: var(--dim); max-width: 65ch; }
-details .key { padding: 4px 12px; margin-top: 12px; }
+.bench .key { padding: 4px 12px; }
 pre { white-space: pre-wrap; }
 
 .foot { border-radius: 0 0 5px 5px; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 6px 174px; background: linear-gradient(#47525a, #39434a); border-top: 1px solid #738087; }
@@ -113,13 +111,14 @@ pre { white-space: pre-wrap; }
 .capsule.history button:disabled { opacity: 0.35; cursor: default; }
 .capsule.history button:enabled:hover { color: #fff; }
 .capsule svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; }
-#file { height: 28px; padding: 0 10px; font-size: 12px; }
 .capsule button[aria-pressed=true] { background: linear-gradient(#ffd08a, #f5952e); color: #20272b; font-weight: 600; }
 .pattern-box { display: flex; height: 28px; border: 1px solid #2a3236; border-radius: 4px; overflow: hidden; }
 .pattern-box button { width: 22px; padding: 0; border: 0; background: #39444a; cursor: pointer; }
 .pattern-box button:hover { background: #566269; }
 .pattern-box #pattern { width: 120px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: linear-gradient(#c9d6dc, #a9b9c1); color: #20272b; }
-#open-playlist, #open-roll { height: 28px; padding: 0 10px; }
+.icon { width: 36px; height: 28px; padding: 3px; }
+.icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.icon .fill { fill: currentColor; stroke: none; }
 
 .steps-cell { width: 384px; height: 32px; }
 .steps[hidden] { display: none; }
@@ -151,8 +150,7 @@ pre { white-space: pre-wrap; }
   box-shadow: inset 0 2px 4px #0007, 0 1px 0 #7a878e; font: 12px/1 Consolas, ui-monospace, monospace; cursor: pointer; }
 .meter-max.over { background: #a52a20; color: #fff; }
 
-#settings { width: 30px; height: 28px; margin-left: auto; padding: 4px; }
-#settings svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+#settings { margin-left: auto; }
 
 /* Abre un menú de la aplicación: una lista nativa tendría el aspecto de cada sistema. */
 .select-box { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border: 1px solid #22292d; border-radius: 4px; background: #2a3135; color: var(--ink); font-size: 12px; cursor: pointer; }

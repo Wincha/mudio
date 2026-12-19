@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
@@ -46,6 +46,22 @@ test('el rack no se pierde: ni por encima de la consola ni al encoger el navegad
     const b = (await rack.boundingBox())!;
     return b.x <= 500 - 80 && b.y <= 300 - 20;
   }).toBe(true);
+});
+
+test('las ventanas se abren centradas y enteras a la vista, sin taparse el título', async ({ page }) => {
+  const view = page.viewportSize()!;
+  const { y: top } = await area(page);
+  const seen: { x: number; y: number }[] = [];
+  for (const id of ['#open-roll', '#settings', '#open-playlist', '.channel .name']) {
+    await page.locator(id).first().click({ force: true });
+    const box = (await page.locator('.window').last().boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(top);
+    expect(box.y + box.height).toBeLessThanOrEqual(view.height + 2 * 28);
+    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThanOrEqual(2 * 28 + 1);
+    expect(seen.some((s) => Math.abs(s.x - box.x) < 28 && Math.abs(s.y - box.y) < 28)).toBe(false);
+    seen.push(box);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(2 * 28);
 });
 
 test('al pulsar el rack pasa delante de una ventana que lo tapaba', async ({ page }) => {

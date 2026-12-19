@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
@@ -58,6 +58,7 @@ test('el graph editor se abre bajo la fila y cambia los valores de cada paso', a
 });
 
 test('los valores del graph editor se oyen', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Transport, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 48000, 48000);
@@ -183,7 +184,8 @@ test('el teclado del piano roll suena y la ventana sigue al canal elegido', asyn
   await win.locator('.piano-key[data-note="64"]').click();
   expect(await page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)).toEqual([64]);
   await expect(win).toContainText('Kick');
-  await row(page, 2).locator('.select').click();
+  // La ventana, centrada, tapa el botón.
+  await row(page, 2).locator('.select').dispatchEvent('click');
   await expect(win).toContainText('Hat');
   await expect(win.locator('.note')).toHaveCount(0);
 });

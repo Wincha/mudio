@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
@@ -102,6 +102,7 @@ test('el menú no se sale de la pantalla y se cierra al pulsar fuera', async ({ 
 });
 
 test('con «Cortarse a sí mismo» cada paso apaga el anterior', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Transport, synthSample } = window.studio;
     const render = async (cutSelf: boolean) => {

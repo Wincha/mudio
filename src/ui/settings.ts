@@ -72,7 +72,7 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
 
   function save(): void {
     const content = new Blob([encodeEnvironment(env)], { type: ENVIRONMENT_TYPE });
-    const name = 'web-studio';
+    const name = 'mudio';
     if (canSave()) {
       report(pickDestination(KIND, name).then(async (to) => {
         await writeFile(to, content);
@@ -149,7 +149,8 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
         button('folders.add', () => report(addFolder()))),
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
-        make('div', 'line', button('env.save', save), button('env.load', () => report(load())))));
+        make('div', 'line', button('env.save', save), button('env.load', () => report(load())))),
+      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')));
   }
 
   return {

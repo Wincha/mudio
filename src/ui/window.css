@@ -15,7 +15,8 @@
 .window-tab:hover { color: var(--ink); }
 .window-tab[aria-selected=true] { background: #31373b; color: #8dfe76; }
 .window-controls { display: flex; align-items: center; gap: 12px; margin-left: auto; padding: 0 14px; }
-.window-pages { max-height: calc(100vh - 120px); overflow: auto; }
+/* Con su título y su cabecera, cabe entera debajo de la consola. */
+.window-pages { max-height: calc(100vh - 140px); overflow: auto; }
 .window-page:not([hidden]) { min-height: 120px; }
 .window-error { padding: 32px 16px; color: #ffb4a3; }
 

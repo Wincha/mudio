@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await page.goto('/bench.html');
 });
 
 for (const id of ['native', 'worklet', 'tone', 'wasm'] as const) {

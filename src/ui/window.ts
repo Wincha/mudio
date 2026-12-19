@@ -1,5 +1,5 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
-import { GRIP, makeMovable } from './movable.ts';
+import { GRIP, makeMovable, type Movable } from './movable.ts';
 
 /**
  * Ventana flotante genérica. No sabe qué aloja: cada pestaña entrega su interfaz como un
@@ -38,7 +38,9 @@ export interface WindowHandle {
 /** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
 const places = new Map<string, { left: number; top: number; width: number }>();
 const open = new Map<string, WindowHandle>();
-let cascade = 0;
+const positions = new Set<Movable>();
+/** Lo que se aparta una ventana para no tapar el título de otra. */
+const STEP = 28;
 onLanguage(() => { for (const w of open.values()) w.refresh(); });
 
 export function findWindow(id: string): WindowHandle | undefined {
@@ -118,8 +120,9 @@ export function openWindow(spec: WindowSpec): WindowHandle {
         t.page.hidden = t.page !== page;
         t.b.setAttribute('aria-selected', String(t.b === b));
       }
-      if (!mounted) void mount(tab, page);
+      if (mounted) return undefined;
       mounted = true;
+      return mount(tab, page);
     };
     b.onclick = show;
     return { tab, b, page, show };
@@ -133,12 +136,18 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     const y = position.top - scrollY;
     return x + width >= GRIP && x <= clientWidth - GRIP && y >= 0 && y <= clientHeight - title.offsetHeight;
   };
-  // Aparece donde indica `#desktop`, en cascada y siempre a la vista.
+  // En el centro de lo que se ve del espacio de trabajo, o un poco más allá si ya hay otra justo ahí.
   const placeDefault = () => {
-    const origin = document.getElementById('desktop')?.getBoundingClientRect();
-    const y = Math.min(Math.max(0, origin?.top ?? 0) + cascade * 28, document.documentElement.clientHeight - GRIP);
-    position.place((origin?.left ?? 0) + scrollX + cascade * 28, y + scrollY);
-    cascade = (cascade + 1) % 6;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const ceiling = Math.max(0, document.getElementById('workspace')?.getBoundingClientRect().top ?? 0);
+    let left = scrollX + Math.max(0, Math.round((clientWidth - el.offsetWidth) / 2));
+    let top = scrollY + ceiling + Math.max(0, Math.round((clientHeight - ceiling - el.offsetHeight) / 2));
+    const taken = (p: Movable) => p !== position && Math.abs(p.left - left) < STEP && Math.abs(p.top - top) < STEP;
+    while ([...positions].some(taken)) {
+      left += STEP;
+      top += STEP;
+    }
+    position.place(left, top);
   };
   minimise.onclick = () => { body.hidden = !body.hidden; };
 
@@ -153,6 +162,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     close() {
       if (closed) return;
       closed = true;
+      positions.delete(position);
       open.delete(spec.id);
       places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
       for (const { tab, gui } of guis) release(tab, gui);
@@ -169,8 +179,16 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const last = places.get(spec.id);
   // Con `put`: la ventana aún no tiene su ancho definitivo y `place` la ajustaría mal.
   if (last) position.put(last.left, last.top);
-  if (!last || !reachable(last.width)) placeDefault();
+  positions.add(position);
   open.set(spec.id, handle);
-  tabs[0]?.show();
+  const content = tabs[0]?.show();
+  if (!last || !reachable(last.width)) {
+    placeDefault();
+    const { left, top } = position;
+    // Con el contenido dentro ya se sabe lo que ocupa. Si mientras tanto la han movido, se queda ahí.
+    void content?.then(() => {
+      if (!closed && position.left === left && position.top === top) placeDefault();
+    });
+  }
   return handle;
 }

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
@@ -133,6 +133,12 @@ test('el botón derecho en el teclado fija la nota base', async ({ page }) => {
 });
 
 test('aloja la interfaz de un plugin ajeno, de cualquier tamaño, y la libera al cerrar', async ({ page }) => {
+  // Las piezas sueltas están en la página del banco; aquí hacen falta junto con la aplicación.
+  await page.evaluate(async () => {
+    for (const id of ['run', 'copy', 'log']) document.body.append(Object.assign(document.createElement('i'), { id, hidden: true }));
+    const html = await (await fetch('/bench.html')).text();
+    await import(/src="([^"]*bench[^"]*\.js)"/.exec(html)![1]);
+  });
   await page.evaluate(() => {
     const log: string[] = [];
     Object.assign(window, { log });
@@ -169,6 +175,7 @@ test('aloja la interfaz de un plugin ajeno, de cualquier tamaño, y la libera al
 });
 
 test('sin envolvente el sample suena entero al soltar; con ella, los pasos duran un paso', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Transport, createInstrument, synthSample } = window.studio;
     const sample = synthSample(() => 1, 0.5);
@@ -200,6 +207,7 @@ test('sin envolvente el sample suena entero al soltar; con ella, los pasos duran
 });
 
 test('PITCH desplaza el tono hasta el rango elegido', async ({ page }) => {
+  await page.goto('/bench.html');
   const x = await page.evaluate(async () => {
     const { Channel, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 4800, 48000);

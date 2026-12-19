@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await page.goto('/bench.html');
 });
 
 test('soltar la tecla apaga solo esa nota, con su release', async ({ page, browserName }) => {
@@ -61,6 +60,8 @@ test('una nota programada dura lo indicado y no la suelta el teclado', async ({ 
 });
 
 test('la página toca y suelta con el teclado', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
   await page.evaluate(() => {
     const log: unknown[] = [];
     Object.assign(window, { sent: log });
@@ -158,9 +159,6 @@ test('el botón copia el resultado', async ({ page }) => {
     });
     document.getElementById('log')!.textContent = 'resultado';
   });
-  // Al arrancar, la aplicación escribe su propio título.
-  await expect(page.locator('.channel').first()).toBeVisible();
-  await page.click('#bench summary');
   await page.click('#copy');
   await expect(page).toHaveTitle('resultado');
   await expect(page.locator('#copy')).toHaveText('Copiado');

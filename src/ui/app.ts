@@ -49,8 +49,8 @@ interface Entry {
 
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
-/** Monta el rack. Devuelve cómo pararlo todo, para que el banco mida sin nada de fondo. */
-export async function startApp(): Promise<{ suspend(): Promise<void> }> {
+/** Monta la aplicación. */
+export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
   await setLanguage(env.language);
   const ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -519,10 +519,4 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   started = true;
-  return {
-    async suspend() {
-      if (transport.playing) await togglePlay();
-      await ctx.suspend();
-    },
-  };
 }

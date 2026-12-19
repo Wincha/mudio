@@ -3,8 +3,7 @@ import { expect, test } from '@playwright/test';
 for (const id of ['native', 'worklet', 'tone', 'wasm'] as const) {
   test(`banco ${id}`, async ({ page }) => {
     test.setTimeout(60_000);
-    await page.goto('/');
-    await page.waitForFunction(() => 'studio' in window);
+    await page.goto('/bench.html');
     const r = await page.evaluate(async (id) => {
       const b = window.studio;
       const cpu = [];

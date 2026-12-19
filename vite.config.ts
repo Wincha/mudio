@@ -10,6 +10,6 @@ export default defineConfig({
   server: { headers },
   preview: { headers },
   worker: { format: 'es' },
-  build: { target: 'es2023' },
+  build: { target: 'es2023', rollupOptions: { input: ['index.html', 'bench.html'] } },
   test: { include: ['tests/unit/**/*.test.ts'] },
 });

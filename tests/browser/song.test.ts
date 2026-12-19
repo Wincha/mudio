@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.waitForFunction(() => 'studio' in window);
+  await expect(page.locator('.channel').first()).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
@@ -112,6 +112,7 @@ test('el modo canción recorre los clips desde donde marque la regla', async ({ 
 });
 
 test('la canción suena con cada clip en su muestra exacta', async ({ page }) => {
+  await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Song, Transport, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 48000 * 3, 48000);

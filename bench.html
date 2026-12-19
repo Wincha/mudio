@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>mudio · banco de audio</title>
+    <link rel="stylesheet" href="/src/ui/rack.css" />
+    <link rel="stylesheet" href="/src/ui/window.css" />
+  </head>
+  <body class="bench">
+    <!-- Página de desarrollo: mide los motores y deja a mano sus piezas para los tests. -->
+    <h1>Banco de audio</h1>
+    <p>Cierra lo que use el procesador: falsea las medidas.</p>
+    <button id="run" class="key" type="button">Medir los 4 motores</button>
+    <button id="copy" class="key" type="button">Copiar resultado</button>
+    <pre id="log"></pre>
+    <script type="module" src="/src/bench/main.ts"></script>
+  </body>
+</html>
