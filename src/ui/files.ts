@@ -68,7 +68,8 @@ export const pickAny = async (accept: string): Promise<File | undefined> => (awa
 /** Con `handle`, se podrá guardar encima. Nada si se cancela. */
 export async function pickFile(kind: FileKind): Promise<{ file: File; handle?: FileSystemFileHandle } | undefined> {
   if (!canSave() || !native.showOpenFilePicker) {
-    const file = await pickAny(kind.extension);
+    // El iPhone y el iPad no dejan elegir archivos de una extensión que no conocen.
+    const file = await pickAny(matchMedia('(pointer: coarse)').matches ? '' : kind.extension);
     return file && { file };
   }
   try {

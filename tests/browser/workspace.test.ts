@@ -42,10 +42,10 @@ test('el rack no se pierde: ni por encima de la consola ni al encoger el navegad
   const rack = page.locator('.rack');
   expect((await moveTo(page, rack, a.x + 100, 0)).y).toBe(a.y);
   await moveTo(page, rack, a.x + 700, a.y + 300);
-  await page.setViewportSize({ width: 500, height: 300 });
+  await page.setViewportSize({ width: 970, height: 300 });
   await expect.poll(async () => {
     const b = (await rack.boundingBox())!;
-    return b.x <= 500 - 80 && b.y <= 300 - 20;
+    return b.x <= 970 - 80 && b.y <= 300 - 20;
   }).toBe(true);
 });
 
@@ -133,7 +133,7 @@ test('la consola lleva la versión y la firma a la izquierda de la tuerca, y cab
 });
 
 test('el fondo y la consola llegan hasta donde llegue la página', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 500 });
+  await page.setViewportSize({ width: 1000, height: 500 });
   await page.locator('#open-roll').click();
   const title = (await page.locator('.window-title').boundingBox())!;
   await page.mouse.move(title.x + 200, title.y + 10);
@@ -152,10 +152,10 @@ test('el fondo y la consola llegan hasta donde llegue la página', async ({ page
     }, png);
   };
   await page.evaluate(() => scrollTo(1e4, 0));
-  expect(await color(795, 200)).toBe(background);
+  expect(await color(995, 200)).toBe(background);
   const right = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth - scrollX);
   expect(right).toBeLessThan(2);
-  expect(await color(797, 4)).toBe(bar);
+  expect(await color(997, 4)).toBe(bar);
   await page.evaluate(() => scrollTo(0, 1e4));
   expect(await color(5, 495)).toBe(background);
 });

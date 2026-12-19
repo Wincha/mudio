@@ -2,6 +2,8 @@ import type { Channel } from '../core/channel.ts';
 import { isRoll, stepOf, STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
+import { isCompact } from './layout.ts';
+import { onMenu } from './long-press.ts';
 import { preview } from './playlist.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
@@ -49,10 +51,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   const name = button('name key');
   const select = button('select', 'channel.select');
   name.onclick = events.open;
-  name.oncontextmenu = (e) => {
-    e.preventDefault();
-    events.menu(e.clientX, e.clientY);
-  };
+  onMenu(name, (x, y) => events.menu(x, y));
   select.onclick = events.select;
   const refresh = () => {
     for (const c of controls) c.refresh();
@@ -101,6 +100,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     nextNumber.textContent = String(bar + 1);
     line.hidden = first % STEPS === 0;
     line.style.setProperty('--from', String(STEPS - first % STEPS));
+    line.dataset.from = String(STEPS - first % STEPS);
     buttons.forEach((b, i) => {
       tag(b, 'label', 'step', { n: first + i + 1 });
       b.classList.toggle('now', first + i === now);
@@ -115,6 +115,12 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   const target = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('.step');
   // El primer paso decide si el trazo enciende o apaga; el botón derecho siempre apaga.
   let paint: boolean | undefined;
+  // Con el dedo no se cambia nada hasta saber que no está desplazando el rack.
+  let pending: HTMLButtonElement | undefined;
+  const settle = () => {
+    if (pending && paint !== undefined) set(pending, paint);
+    pending = undefined;
+  };
   steps.onpointerdown = (e) => {
     const b = target(e);
     if (!b || (e.button !== 0 && e.button !== 2)) return;
@@ -122,14 +128,19 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     // En táctil el navegador captura el puntero, y el trazo no pasaría a los demás pasos.
     if (b.hasPointerCapture(e.pointerId)) b.releasePointerCapture(e.pointerId);
     paint = e.button === 0 && !isOn(b);
-    set(b, paint);
+    if (e.pointerType === 'touch') pending = b;
+    else set(b, paint);
   };
+  steps.addEventListener('pointerup', settle);
+  steps.addEventListener('pointercancel', () => { pending = undefined; });
   // Con el dedo, el siguiente toque entra en el paso antes de pulsarlo: no puede seguir el trazo anterior.
   for (const type of ['pointerup', 'pointercancel']) steps.addEventListener(type, () => { paint = undefined; });
   steps.onpointerover = (e) => {
     if (e.buttons === 0) paint = undefined;
     const b = target(e);
-    if (b && paint !== undefined) set(b, paint);
+    if (!b || paint === undefined || b === pending) return;
+    settle();
+    set(b, paint);
   };
   steps.oncontextmenu = (e) => e.preventDefault();
   // `detail` 0: pulsado con Intro, no con el ratón.
@@ -137,6 +148,9 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     const b = target(e);
     if (b && e.detail === 0) set(b, !isOn(b));
   };
+
+  // Con una cosa a la vista cada vez, lo que se toca es lo que se edita en las otras pantallas.
+  el.addEventListener('click', () => { if (isCompact()) events.select(); }, true);
 
   el.ondragover = (e) => {
     e.preventDefault();

@@ -226,4 +226,8 @@ export const messages: Messages = {
   'theme.tip': '导出的主题是 ZIP 文件：修改颜色、加入你的图片，重新压缩后再导入。',
   'theme.bad': '无法导入 {file}：它不是主题文件或已损坏。',
   'theme.image': '无法导入 {file}：图片 {image} 缺失、超过 10 MB，或不是 PNG、JPEG、GIF、WebP 格式。',
+
+  'tab.rack': '机架',
+  'tab.roll': '音符',
+  'tab.settings': '设置',
 };

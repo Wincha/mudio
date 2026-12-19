@@ -1,4 +1,5 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
+import { isCompact, onLayout } from './layout.ts';
 import { GRIP, makeMovable, type Movable } from './movable.ts';
 
 /**
@@ -30,18 +31,32 @@ export interface WindowSpec {
 export interface WindowHandle {
   /** Vuelve a leer título, subtítulo y nombres de las pestañas. */
   refresh(): void;
-  /** Si ha quedado fuera de la vista, la devuelve a su sitio inicial y contesta `true`. */
+  /** Si no está a la vista, la trae y contesta `true`. */
   rescue(): boolean;
   close(): void;
 }
 
 /** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
 const places = new Map<string, { left: number; top: number; width: number }>();
-const open = new Map<string, WindowHandle>();
+const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void }>();
 const positions = new Set<Movable>();
+const frontListeners = new Set<() => void>();
+const changed = () => { for (const listener of frontListeners) listener(); };
+/** Avisa al abrir, cerrar o traer delante una ventana. */
+export const onFront = (listener: () => void) => void frontListeners.add(listener);
+/** La que está por delante de las demás. */
+export function frontWindow(): string | undefined {
+  const z = (w: { el: HTMLElement }) => Number(w.el.style.zIndex);
+  return [...open].reduce<string | undefined>((top, [id, w]) => (top && z(open.get(top)!) > z(w) ? top : id), undefined);
+}
+export function closeWindows(): void {
+  for (const w of [...open.values()]) w.close();
+}
+
 /** Lo que se aparta una ventana para no tapar el título de otra. */
 const STEP = 28;
 onLanguage(() => { for (const w of open.values()) w.refresh(); });
+onLayout(() => { for (const w of open.values()) w.relocate(); });
 
 export function findWindow(id: string): WindowHandle | undefined {
   return open.get(id);
@@ -66,9 +81,11 @@ function div(className: string, ...children: (Node | string)[]): HTMLDivElement 
 /** Abre una ventana. Si ya hay una con ese `id`, la cierra antes. */
 export function openWindow(spec: WindowSpec): WindowHandle {
   open.get(spec.id)?.close();
+  // Solo se ve una: cerrar las demás evita que aparezcan al cerrar esta.
+  if (isCompact()) closeWindows();
   const name = document.createElement('strong');
   const sub = document.createElement('span');
-  const minimise = button('window-button', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
+  const minimise = button('window-button minimise', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
   const close = button('window-button', 'close', '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>');
   const title = div('window-title', name, sub, minimise, close);
   const tabList = div('window-tabs');
@@ -92,6 +109,8 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   };
   const position = makeMovable(el, title);
   let closed = false;
+  /** Todavía no tiene sitio como ventana suelta. */
+  let unplaced = isCompact();
   const guis: { tab: WindowTab; gui: HTMLElement }[] = [];
   const release = (tab: WindowTab, gui: HTMLElement) => {
     // Un plugin que falle al cerrarse no debe dejar la ventana abierta.
@@ -151,9 +170,20 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   };
   minimise.onclick = () => { body.hidden = !body.hidden; };
 
-  const handle: WindowHandle = {
-    refresh,
+  const handle = {
+    el, refresh,
+    relocate() {
+      if (!unplaced || isCompact()) return;
+      unplaced = false;
+      placeDefault();
+    },
     rescue() {
+      if (isCompact()) {
+        if (frontWindow() === spec.id) return false;
+        position.raise();
+        changed();
+        return true;
+      }
       if (reachable(el.offsetWidth)) return false;
       placeDefault();
       position.raise();
@@ -164,10 +194,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       closed = true;
       positions.delete(position);
       open.delete(spec.id);
-      places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
+      if (!unplaced) places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
       spec.onClose?.();
+      changed();
     },
   };
   close.onclick = handle.close;
@@ -181,8 +212,9 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   if (last) position.put(last.left, last.top);
   positions.add(position);
   open.set(spec.id, handle);
+  changed();
   const content = tabs[0]?.show();
-  if (!last || !reachable(last.width)) {
+  if (!unplaced && (!last || !reachable(last.width))) {
     placeDefault();
     const { left, top } = position;
     // Con el contenido dentro ya se sabe lo que ocupa. Si mientras tanto la han movido, se queda ahí.

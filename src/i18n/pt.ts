@@ -226,4 +226,8 @@ export const messages: Messages = {
   'theme.tip': 'Um tema exportado é um ZIP: edita as cores e junta as tuas imagens, volta a comprimi-lo e importa-o.',
   'theme.bad': 'Não foi possível importar {file}: não é um tema ou está danificado.',
   'theme.image': 'Não foi possível importar {file}: a imagem {image} falta, tem mais de 10 MB ou não é PNG, JPEG, GIF ou WebP.',
+
+  'tab.rack': 'Rack',
+  'tab.roll': 'Notas',
+  'tab.settings': 'Ajustes',
 };

@@ -2,7 +2,7 @@
 
 **Un estudio de música digital en una página web: gratis, sin cuenta y sin instalar nada.**
 
-mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador o la tablet. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
+mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador, la tablet o el móvil. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
 
 Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
 
@@ -16,7 +16,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Medidor de nivel** y limitador en la salida general.
 - **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.
-- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos.
+- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: rack, notas, playlist y ajustes.
 - **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 

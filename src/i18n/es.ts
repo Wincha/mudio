@@ -229,6 +229,10 @@ export const es = {
   'theme.tip': 'Un tema exportado es un ZIP: edita sus colores y añade tus imágenes, vuelve a comprimirlo e impórtalo.',
   'theme.bad': 'No se pudo importar {file}: no es un tema o está dañado.',
   'theme.image': 'No se pudo importar {file}: la imagen {image} falta, pasa de 10 MB o no es PNG, JPEG, GIF o WebP.',
+
+  'tab.rack': 'Rack',
+  'tab.roll': 'Notas',
+  'tab.settings': 'Ajustes',
 };
 
 export type Key = keyof typeof es;

@@ -7,6 +7,7 @@
     <title>mudio</title>
     <link rel="stylesheet" href="/src/ui/rack.css" />
     <link rel="stylesheet" href="/src/ui/window.css" />
+    <link rel="stylesheet" href="/src/ui/compact.css" />
   </head>
   <body>
     <!-- Los textos están en src/i18n: `data-t` pone el contenido; `-label` y `-title`, esos atributos; `data-keys`, el atajo. -->
@@ -45,6 +46,14 @@
         <div class="foot" id="foot"><button id="add" class="key" type="button" data-t-label="channel.add" data-t-title="channel.add.tip">+</button></div>
       </section>
     </main>
+
+    <!-- Solo en pantallas pequeñas: ver src/ui/layout.ts. -->
+    <nav id="tabs">
+      <button id="tab-rack" type="button"><svg viewBox="0 0 24 24"><g class="fill"><rect x="3" y="5" width="4" height="6" rx="1"/><rect x="10" y="5" width="4" height="6" rx="1"/><rect x="17" y="5" width="4" height="6" rx="1"/><rect x="3" y="14" width="4" height="6" rx="1"/><rect x="10" y="14" width="4" height="6" rx="1"/><rect x="17" y="14" width="4" height="6" rx="1"/></g></svg><span data-t="tab.rack"></span></button>
+      <button id="tab-roll" type="button"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 13v7M15 13v7"/><g class="fill"><rect x="7" y="4" width="4" height="9"/><rect x="13" y="4" width="4" height="9"/></g></svg><span data-t="tab.roll"></span></button>
+      <button id="tab-playlist" type="button"><svg viewBox="0 0 24 24"><g class="fill"><rect x="2" y="4" width="9" height="4" rx="1"/><rect x="13" y="4" width="6" height="4" rx="1"/><rect x="6" y="10" width="11" height="4" rx="1"/><rect x="2" y="16" width="6" height="4" rx="1"/><rect x="13" y="16" width="9" height="4" rx="1"/></g></svg><span data-t="playlist"></span></button>
+      <button id="tab-settings" type="button"><svg viewBox="0 0 24 24"><path d="M3 7h8M17 7h4M3 17h4M13 17h8"/><circle cx="14" cy="7" r="3"/><circle cx="10" cy="17" r="3"/></svg><span data-t="tab.settings"></span></button>
+    </nav>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

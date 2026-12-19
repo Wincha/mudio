@@ -1,0 +1,199 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const PHONE = { width: 360, height: 640 };
+const LANDSCAPE = { width: 740, height: 330 };
+
+const start = async (page: Page) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+};
+const tab = (page: Page, name: string) => page.locator('#tabs').getByRole('button', { name });
+/** Lo que se sale de la pantalla por los lados, en píxeles. */
+const overflow = (page: Page) => page.evaluate(() =>
+  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
+    .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
+    .map((el) => el.getBoundingClientRect())
+    .map((b) => Math.max(b.right - innerWidth, -b.left))));
+
+test.describe('teléfono', () => {
+  test.use({ viewport: PHONE });
+  test.beforeEach(async ({ page }) => start(page));
+
+  test('todo cabe a lo ancho y la página no se desplaza', async ({ page }) => {
+    for (const size of [PHONE, { width: 320, height: 568 }, LANDSCAPE, { width: 800, height: 1180 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => overflow(page)).toBeLessThan(1);
+      expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0]);
+    }
+  });
+
+  test('los pasos van en dos filas de ocho, con sitio para el dedo', async ({ page }) => {
+    const boxes = await page.locator('.channel').first().locator('.step').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().toJSON()));
+    expect(new Set(boxes.slice(0, 8).map((b) => b.top)).size).toBe(1);
+    expect(new Set(boxes.slice(8).map((b) => b.top)).size).toBe(1);
+    expect(boxes[8].top).toBeGreaterThan(boxes[0].top);
+    expect(boxes[8].left).toBe(boxes[0].left);
+    for (const b of boxes) expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(36);
+  });
+
+  test('las pestañas cambian de pantalla y cada una ocupa todo el hueco', async ({ page }) => {
+    const bar = (await page.locator('#console').boundingBox())!;
+    const tabs = (await page.locator('#tabs').boundingBox())!;
+    await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'true');
+    for (const [name, inside] of [['Notas', '.roll'], ['Playlist', '.playlist'], ['Ajustes', '.settings']]) {
+      await tab(page, name).click();
+      await expect(page.locator(inside)).toBeVisible();
+      await expect(page.locator('.window')).toHaveCount(1);
+      await expect(tab(page, name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'false');
+      expect(await page.locator('.window').boundingBox()).toEqual({ x: 0, y: bar.height, width: PHONE.width, height: tabs.y - bar.height });
+      expect(await overflow(page)).toBeLessThan(1);
+      // Volver a pulsarla no la cierra.
+      await tab(page, name).click();
+      await expect(page.locator(inside)).toBeVisible();
+    }
+    await tab(page, 'Rack').click();
+    await expect(page.locator('.window')).toHaveCount(0);
+    await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('la ventana del canal se abre entera y al cerrarla se vuelve al rack', async ({ page }) => {
+    await page.locator('.channel .name').nth(1).click();
+    await expect(page.locator('.window')).toBeVisible();
+    expect(await overflow(page)).toBeLessThan(1);
+    await page.getByRole('tab', { name: 'Envolvente' }).click();
+    const graph = (await page.locator('.envelope').boundingBox())!;
+    expect(graph.x + graph.width).toBeLessThanOrEqual(PHONE.width);
+    expect(await overflow(page)).toBeLessThan(1);
+    await page.locator('.window').getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.locator('.window')).toHaveCount(0);
+    await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('tocar una fila elige su canal, que es el que se abre en Notas', async ({ page }) => {
+    const row = page.locator('.channel').nth(2);
+    await row.locator('.step').nth(3).click();
+    await expect(row).toHaveClass(/selected/);
+    await tab(page, 'Notas').click();
+    await expect(page.locator('.window-title')).toContainText((await row.getAttribute('aria-label'))!);
+  });
+
+  test('el graph editor se abre desde el pie y ocupa el ancho de los pasos', async ({ page }) => {
+    await page.locator('#foot').getByRole('button', { name: 'Graph editor' }).click();
+    const steps = (await page.locator('.steps-cell').first().boundingBox())!;
+    const graph = (await page.locator('.graph-area').boundingBox())!;
+    expect(Math.abs(graph.x - steps.x)).toBeLessThan(2);
+    expect(Math.abs(graph.width - steps.width)).toBeLessThan(2);
+    // El del último canal también se ve entero, por encima del pie.
+    await page.locator('.channel').last().locator('.step').first().click();
+    const tabs = (await page.locator('.graph-tabs').boundingBox())!;
+    expect(tabs.y + tabs.height).toBeLessThanOrEqual((await page.locator('#foot').boundingBox())!.y);
+  });
+
+  test('la línea de compás cae donde empieza el siguiente', async ({ page }) => {
+    const row = page.locator('.channel').first();
+    for (const first of [4, 8, 12]) {
+      await page.locator('#foot').getByRole('button', { name: 'Pasos siguientes' }).click();
+      const line = (await row.locator('.bar-line').boundingBox())!;
+      const step = (await row.locator('.step').nth(16 - first).boundingBox())!;
+      expect(step.x - line.x).toBeGreaterThan(0);
+      expect(step.x - line.x).toBeLessThan(14);
+      expect(line.y).toBeLessThanOrEqual(step.y);
+      expect(line.y + line.height).toBeGreaterThanOrEqual(step.y + step.height - 1);
+    }
+  });
+
+  test('los avisos salen sobre la consola y se van solos', async ({ page }) => {
+    const hint = page.locator('#hint');
+    await expect(hint).toBeHidden();
+    const knob = (await page.locator('.channel .knob').first().boundingBox())!;
+    await page.mouse.move(knob.x + 5, knob.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(knob.x + 5, knob.y - 20);
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText('Panorama');
+    await page.mouse.up();
+    await expect(hint).toBeHidden({ timeout: 8000 });
+  });
+});
+
+for (const locale of ['en', 'ca', 'gl', 'eu', 'fr', 'it', 'pt', 'zh', 'ja', 'ko']) {
+  test.describe(locale, () => {
+    test.use({ locale });
+    test('cabe todo a lo ancho', async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await start(page);
+      for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(size);
+        for (const open of ['#tab-rack', '.channel .name', '#tab-roll', '#tab-playlist', '#tab-settings']) {
+          if (open === '.channel .name') await page.locator('#tab-rack').click();
+          await page.locator(open).first().click();
+          await expect.poll(() => overflow(page), { message: `${open} a ${size.width}` }).toBeLessThan(1);
+        }
+      }
+    });
+  });
+}
+
+test('al ensanchar la pantalla vuelven las ventanas, y el rack y lo abierto quedan a la vista', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await start(page);
+  await tab(page, 'Notas').click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  const bar = (await page.locator('#console').boundingBox())!;
+  const rack = (await page.locator('.rack').boundingBox())!;
+  expect([rack.x, rack.y]).toEqual([24, bar.height + 16]);
+  const window = (await page.locator('.window').boundingBox())!;
+  expect(Math.abs(window.x + window.width / 2 - 640)).toBeLessThan(2);
+  expect(window.y).toBeGreaterThanOrEqual(bar.height);
+});
+
+test('en una tablet apaisada la consola cabe entera', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await start(page);
+  await expect(page.locator('#tabs')).toBeHidden();
+  const gear = (await page.locator('#settings').boundingBox())!;
+  expect(gear.x + gear.width).toBeLessThanOrEqual(1000);
+});
+
+test.describe('con el dedo', () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+  test.skip(({ browserName }) => browserName !== 'chromium', 'solo Chromium deja simular el recorrido de un dedo');
+  test.beforeEach(async ({ page }) => start(page));
+
+  const drag = async (page: Page, x: number, y: number, dx: number, dy: number, hold = 0) => {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', [{ x, y }]);
+    for (let i = 1; i <= 10 && (dx || dy); i++) await send('touchMove', [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }]);
+    await page.waitForTimeout(hold);
+    await send('touchEnd', []);
+  };
+  const on = (page: Page) => page.locator('.step[aria-pressed=true]').count();
+
+  test('deslizar hacia arriba desplaza el rack sin encender pasos; hacia un lado, los enciende', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 480 });
+    const before = await on(page);
+    const step = (await page.locator('.channel').nth(1).locator('.step').nth(1).boundingBox())!;
+    const [x, y] = [step.x + step.width / 2, step.y + step.height / 2];
+    await drag(page, x, y, 0, -120);
+    await expect.poll(() => page.locator('#workspace').evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
+    expect(await on(page)).toBe(before);
+    await page.locator('#workspace').evaluate((el) => { el.scrollTop = 0; });
+    await drag(page, x, y, step.width * 2, 0);
+    await expect.poll(() => on(page)).toBe(before + 3);
+  });
+
+  test('mantener el dedo en un canal o en el patrón abre su menú, y nada más', async ({ page }) => {
+    for (const el of [page.locator('.channel .name').first(), page.locator('#pattern')]) {
+      const box = (await el.boundingBox())!;
+      await drag(page, box.x + 20, box.y + 10, 0, 0, 800);
+      await expect(page.getByRole('menu')).toHaveCount(1);
+      await expect(page.getByRole('menuitem', { name: 'Clonar' })).toBeVisible();
+      await expect(page.locator('.window')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
+  });
+});

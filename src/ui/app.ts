@@ -17,6 +17,8 @@ import { patternName } from './names.ts';
 import { createSettings } from './settings.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showHint as hint } from './hint.ts';
+import { isCompact, onLayout } from './layout.ts';
+import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { makeMovable } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
@@ -26,7 +28,7 @@ import { createProject } from './project.ts';
 import { askAgreement } from './agreement.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { onTheme, showTheme } from './theme.ts';
-import { findWindow, openWindow } from './window.ts';
+import { closeWindows, findWindow, frontWindow, onFront, openWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -72,7 +74,8 @@ export async function startApp(): Promise<void> {
   const library = new SampleLibrary(ctx);
   let started = false;
   const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
-  addEventListener('pointerdown', wake, true);
+  // Con el dedo, los navegadores no cuentan como gesto el `pointerdown`, sino levantarlo.
+  for (const type of ['pointerdown', 'pointerup', 'click']) addEventListener(type, wake, true);
 
   const entries: Entry[] = [];
   let selected: Entry | undefined;
@@ -89,7 +92,7 @@ export async function startApp(): Promise<void> {
       id,
       channel,
       row: createChannelRow(channel, {
-        select: () => select(entry),
+        select: () => { if (selected !== entry) select(entry); },
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, load: (file) => load(entry, file) });
@@ -280,10 +283,23 @@ export async function startApp(): Promise<void> {
   }, hint));
 
   const rack = makeMovable($('rack'), $('rack-title'));
-  const area = $('workspace').getBoundingClientRect();
-  rack.place(area.left + scrollX + 24, area.top + scrollY + 16);
-  // Si el navegador encoge, el rack no tiene otra forma de volver a la vista.
-  addEventListener('resize', () => rack.place(rack.left, rack.top));
+  let placed = false;
+  function layOut(): void {
+    // Sin título, el botón del graph editor va en el pie.
+    if (isCompact()) $('add').after($('open-graph'));
+    else $('rack-title').append($('open-graph'));
+    if (!isCompact()) {
+      const area = $('workspace').getBoundingClientRect();
+      // Si el navegador encoge, el rack no tiene otra forma de volver a la vista.
+      if (placed) rack.place(rack.left, rack.top);
+      else rack.place(area.left + scrollX + 24, area.top + scrollY + 16);
+      placed = true;
+    }
+    graph?.refresh();
+  }
+  layOut();
+  addEventListener('resize', layOut);
+  onLayout(layOut);
 
   const play = $<HTMLButtonElement>('play');
   let playlist: Playlist | undefined;
@@ -369,10 +385,7 @@ export async function startApp(): Promise<void> {
     openMenu(box.left, box.bottom, t('patterns'), [[song.patterns.map((p) => (
       { label: patternName(p), checked: p === song.current, run: () => song.select(p) }))]]);
   };
-  current.oncontextmenu = (e) => {
-    e.preventDefault();
-    patternMenu(song.current, e.clientX, e.clientY);
-  };
+  onMenu(current, (x, y) => patternMenu(song.current, x, y));
   const turnPattern = (by: number) => {
     const next = song.patterns[song.patterns.indexOf(song.current) + by];
     if (next) song.select(next);
@@ -450,6 +463,25 @@ export async function startApp(): Promise<void> {
     });
   };
 
+  // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
+  const tabs = { 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), settings: $('tab-settings') };
+  const markTab = () => {
+    const front = frontWindow();
+    let rest = true;
+    for (const [id, b] of Object.entries(tabs)) {
+      b.setAttribute('aria-pressed', String(id === front));
+      if (id === front) rest = false;
+    }
+    $('tab-rack').setAttribute('aria-pressed', String(rest));
+  };
+  onFront(markTab);
+  markTab();
+  $('tab-rack').onclick = closeWindows;
+  for (const [id, b] of Object.entries(tabs)) {
+    const open = { 'piano-roll': $('open-roll'), playlist: $('open-playlist'), settings: $('settings') }[id]!;
+    b.onclick = () => { if (frontWindow() !== id) open.click(); };
+  }
+
   song.onChange = () => {
     current.textContent = patternName(song.current);
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
@@ -471,7 +503,8 @@ export async function startApp(): Promise<void> {
   // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
   const named = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[title]') : null);
   addEventListener('pointerover', (e) => {
-    const el = named(e);
+    // Con el dedo saldría al tocar cada botón, cuando ya se ha pulsado.
+    const el = e.pointerType === 'touch' ? null : named(e);
     if (el) hint(el.title);
   });
   addEventListener('pointerout', (e) => { if (named(e)) hint(''); });

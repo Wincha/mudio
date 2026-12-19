@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import { onMenu } from './long-press.ts';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 /** La nota MIDI 60 es C5. */
@@ -73,11 +74,10 @@ export function createPiano(channel: Channel, hint: (text: string) => void): Pia
     stop(e.timeStamp);
     if (e.type === 'pointerleave') hint('');
   };
-  strip.oncontextmenu = (e) => {
-    e.preventDefault();
-    const key = keyAt(e);
+  onMenu(strip, (_x, _y, target) => {
+    const key = target.closest<HTMLElement>('[data-note]');
     if (key) channel.setParams({ root: Number(key.dataset.note) });
-  };
+  });
 
   const refresh = () => keys.forEach((key, n) => key.classList.toggle('root', n === channel.params.root));
   refresh();

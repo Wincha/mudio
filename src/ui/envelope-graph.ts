@@ -8,12 +8,12 @@ const MAX_SECONDS = 5;
 export const toSeconds = (knob: number) => MAX_SECONDS * (knob / 1000) ** 2;
 export const toKnob = (seconds: number) => Math.round(1000 * Math.sqrt(Math.min(1, seconds / MAX_SECONDS)));
 
+/** Ancho mientras no está en pantalla. */
 const WIDTH = 656;
 const HEIGHT = 116;
 const PAD = 8;
 // Cada tramo ocupa como mucho un quinto del ancho, según lo girado que esté su mando.
 const STAGES = ['delay', 'attack', 'hold', 'decay', 'release'] as const;
-const SPAN = (WIDTH - 2 * PAD) / STAGES.length;
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -21,8 +21,8 @@ const NS = 'http://www.w3.org/2000/svg';
 export function createEnvelopeGraph(channel: Channel, hint: (text: string) => void): Control {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'envelope');
-  svg.setAttribute('width', String(WIDTH));
-  svg.setAttribute('height', String(HEIGHT));
+  let width = WIDTH;
+  const span = () => (width - 2 * PAD) / STAGES.length;
   // Todo lo que hace se puede hacer también con los mandos, que sí son accesibles.
   svg.setAttribute('aria-hidden', 'true');
   const line = svg.appendChild(document.createElementNS(NS, 'polyline'));
@@ -38,7 +38,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
     const levels = { delay: 0, attack: 1, hold: 1, decay: e.sustain, release: 0 };
     let x = PAD;
     return STAGES.map((stage) => {
-      x += (toKnob(e[stage]) / 1000) * SPAN;
+      x += (toKnob(e[stage]) / 1000) * span();
       return { x, y: yOf(levels[stage]) };
     });
   }
@@ -64,7 +64,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
       if (!node.hasPointerCapture(e.pointerId)) return;
       const box = svg.getBoundingClientRect();
       const before = i === 0 ? PAD : points()[i - 1].x;
-      const turn = Math.min(1, Math.max(0, (e.clientX - box.left - before) / SPAN));
+      const turn = Math.min(1, Math.max(0, (e.clientX - box.left - before) / span()));
       const level = 1 - Math.min(1, Math.max(0, (e.clientY - box.top - PAD) / (HEIGHT - 2 * PAD)));
       const seconds = toSeconds(Math.round(turn * 1000));
       channel.setParams({ envelope: { [stage]: seconds, ...(stage === 'decay' && { sustain: level }) } });
@@ -78,6 +78,12 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
   const el = document.createElement('div');
   el.className = 'envelope-box';
   el.append(svg);
+  // En una pantalla estrecha ocupa menos.
+  new ResizeObserver(() => {
+    if (svg.clientWidth === 0 || svg.clientWidth === width) return;
+    width = svg.clientWidth;
+    refresh();
+  }).observe(svg);
   refresh();
   return { el, refresh };
 }

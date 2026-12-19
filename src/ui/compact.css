@@ -1,0 +1,186 @@
+/* Pantallas pequeñas: se ve una cosa cada vez. `data-compact` lo pone `layout.ts`: tall, teléfono en vertical;
+   short, apaisado; wide, tablet en vertical. */
+
+/* Sin el zoom del doble toque, que retrasaría cada pulsación. */
+html { touch-action: manipulation; }
+
+[data-compact] { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+[data-compact] body { display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); height: 100vh; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; }
+[data-compact=short] body { grid-template: "bar bar" auto "tabs main" minmax(0, 1fr) / auto minmax(0, 1fr); }
+[data-compact] .console { grid-area: bar; }
+[data-compact] #workspace { grid-area: main; min-height: 0; overflow: hidden auto; }
+/* Contra las coordenadas que tenga como ventana suelta. */
+[data-compact] .window { position: relative; grid-area: main; left: 0 !important; top: 0 !important; display: flex; flex-direction: column;
+  width: auto; min-width: 0; max-width: none; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+
+/* --- pestañas --- */
+[data-compact] #tabs { display: flex; grid-area: tabs; background: var(--img-bar), var(--bar); border-top: 1px solid var(--edge); user-select: none; -webkit-touch-callout: none; }
+#tabs button { display: grid; flex: 1 1 0; place-items: center; gap: 2px; min-width: 0; padding: 6px 2px 7px; border: 0; background: none; color: var(--dim); font-size: 11px; line-height: 14px; cursor: pointer; }
+#tabs button[aria-pressed=true] { color: var(--accent); font-weight: 600; }
+#tabs svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#tabs .fill { fill: currentColor; stroke: none; }
+[data-compact=short] #tabs { flex-direction: column; width: 62px; border-top: 0; border-right: 1px solid var(--edge); }
+[data-compact=short] #tabs button { align-content: center; padding: 2px; }
+
+/* --- consola --- */
+[data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
+[data-compact] :is(#open-playlist, #open-roll, #settings, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] .console .key { width: 44px; height: 38px; }
+[data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-compact] .capsule.history button { width: 38px; padding: 9px; }
+[data-compact] .capsule.history svg { height: 16px; }
+/* Donde hay una sola línea, quien cede sitio es el nombre del patrón. */
+[data-compact]:not([data-compact=tall]) .capsule:not(.history) button { flex: none; }
+/* El «BPM» de al lado no cabe. A 16 px, el iPhone no amplía la página al escribir. */
+[data-compact] .tempo { font-size: 0; }
+[data-compact] .tempo input { width: 52px; height: 38px; box-sizing: border-box; padding: 0; font-size: 16px; -moz-appearance: textfield; appearance: textfield; }
+[data-compact] .tempo input::-webkit-inner-spin-button { display: none; }
+[data-compact] .pattern-box { flex: 1; min-width: 0; height: 38px; }
+[data-compact] .pattern-box button { flex: none; width: 38px; font-size: 16px; }
+[data-compact] .pattern-box #pattern { flex: 1; width: 0; font-size: 14px; }
+/* El nivel, una línea al pie de la consola. */
+[data-compact] .meter { position: absolute; left: 0; right: 0; bottom: 0; }
+[data-compact] .meter-scale { flex: 1; width: auto; padding: 0; }
+[data-compact] .meter-bar { height: 2px; margin: 0; border-radius: 0; }
+[data-compact=tall] .console { display: grid; grid-template: "file mode mode bpm play" "undo undo pattern pattern pattern" / 44px 38px minmax(0, 1fr) auto auto; }
+[data-compact=tall] #file { grid-area: file; }
+[data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
+[data-compact=tall] .tempo { grid-area: bpm; }
+[data-compact=tall] #play { grid-area: play; }
+[data-compact=tall] .history { grid-area: undo; }
+[data-compact=tall] .pattern-box { grid-area: pattern; }
+[data-compact=tall] .capsule.history button { width: auto; }
+
+/* La ayuda, encima de la consola y solo mientras dice algo. Espera un poco: un toque no la enciende. */
+[data-compact] .hint { position: absolute; z-index: 1; left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; height: 38px; line-height: 38px; pointer-events: none;
+  background: var(--ink); color: var(--panel); box-shadow: 0 2px 10px var(--shade); opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
+[data-compact] .hint.shown { opacity: 1; visibility: visible; transition-delay: .25s; }
+[data-compact]:is([data-compact=wide], [data-compact=short]) .hint { left: 45%; }
+
+/* --- rack --- */
+[data-compact] .rack { position: static; display: flex; flex-direction: column; width: auto; min-height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+[data-compact] .rack-title { display: none; }
+[data-compact] .channels { flex: 1; }
+[data-compact] .channel { width: auto; padding: 6px 12px; }
+[data-compact] .channel .track { display: none; }
+[data-compact] .channel .name { width: 96px; height: 36px; user-select: none; -webkit-touch-callout: none; }
+[data-compact] .channel .led { width: 28px; height: 36px; }
+[data-compact] .channel .knob { width: 30px; height: 30px; }
+[data-compact] .steps-cell { flex: 1; width: auto; min-width: 0; height: 40px; }
+/* En vertical se desplaza el rack; de lado se pintan pasos. */
+[data-compact] .steps { touch-action: pan-y; height: 100%; }
+[data-compact] .step { flex: 1; width: auto; min-width: 0; height: 100%; }
+[data-compact] .step::before { width: min(24px, 84%); height: 34px; border-radius: 12px; }
+[data-compact][data-steps=dots] .step::before { width: min(22px, 90%); height: auto; aspect-ratio: 1; }
+[data-compact][data-steps=dots] .step[aria-pressed=true]::before { width: min(27px, 96%); height: auto; }
+[data-compact][data-steps=bars] .step::before { width: 100%; height: 0; border-radius: 0; }
+[data-compact] .bar-number { top: -5px; left: -10px; font-size: 10px; }
+[data-compact] .bar-line .bar-number { top: 0; left: 0; padding: 0 3px; }
+
+[data-compact=tall] .channel { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 4px 10px; }
+[data-compact=tall] .channel .led { order: 1; }
+[data-compact=tall] .channel .select { order: 2; }
+[data-compact=tall] .channel .name { order: 3; width: auto; max-width: 160px; padding: 0 10px; text-align: left; }
+[data-compact=tall] .channel .knob { order: 4; margin-left: 6px; }
+[data-compact=tall] .steps-cell { order: 5; grid-column: 1 / -1; height: 80px; }
+[data-compact=tall] .steps:not([hidden]) { display: grid; grid-template: 1fr 1fr / repeat(4, minmax(0, 1fr)) 12px repeat(4, minmax(0, 1fr)); }
+[data-compact=tall] .step.step { margin: 0; }
+[data-compact=tall] .step:nth-child(8n+1) { grid-column: 1; }
+[data-compact=tall] .step:nth-child(8n+5) { grid-column: 6; }
+/* En dos filas, el compás siguiente empieza en la mitad de una o al principio de la segunda. */
+[data-compact=tall] .bar-line { left: calc(50% - 1px); height: 50%; }
+[data-compact=tall] .bar-line[data-from="4"] { top: 0; bottom: auto; }
+[data-compact=tall] .bar-line[data-from="8"] { top: 50%; bottom: auto; left: -6px; }
+[data-compact=tall] .bar-line[data-from="12"] { top: 50%; bottom: auto; }
+
+[data-compact] .foot { position: sticky; z-index: 3; bottom: 0; gap: 8px; border-radius: 0; padding: 6px 12px; background: var(--img-panel), var(--title); }
+[data-compact] #add { flex: none; width: 48px; height: 38px; font-size: 20px; }
+[data-compact] #open-graph { flex: none; width: 44px; height: 38px; padding: 9px; border: 1px solid #0000; border-radius: var(--control-radius); background: none; color: var(--dim); }
+[data-compact] #open-graph[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+[data-compact] #open-graph svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; }
+[data-compact] .step-scroll { flex: 1; width: auto; min-width: 0; height: 38px; }
+[data-compact] .step-scroll button { flex: none; width: 34px; height: 38px; padding: 10px 8px; }
+[data-compact] .track-bar { background-size: 100% 10px; }
+[data-compact] .thumb { top: 14px; height: 10px; border-radius: 5px; }
+/* Sitio para poder subir el de los últimos canales por encima del pie. */
+[data-compact] .channels:has(.graph) { padding-bottom: 232px; }
+[data-compact] .graph { scroll-margin-bottom: 56px; }
+[data-compact=short] .channels:has(.graph) { padding-bottom: 160px; }
+[data-compact=short] .graph-area { height: 110px; background: repeating-linear-gradient(#0000 0 28px, var(--line) 28px 29px); }
+[data-compact] .graph-column { flex: 1; width: auto; }
+[data-compact] .graph-tabs button { flex: 1 1 auto; padding: 10px 2px; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- ventanas --- */
+[data-compact] .window-title { flex: none; height: 36px; cursor: default; white-space: nowrap; }
+[data-compact] .window-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
+[data-compact] .window-button.minimise { display: none; }
+/* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
+[data-compact=short] .window-title { display: none; }
+/* También si se había minimizado como ventana suelta: aquí no habría forma de abrirla. */
+[data-compact] .window-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+[data-compact] .window-header:not([hidden]) { flex: none; }
+[data-compact] .window-pages { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
+[data-compact] .window-page:not([hidden]) { min-height: 0; }
+[data-compact] .window-page:has(> .roll, > .playlist) { height: 100%; }
+[data-compact=tall] .window-header:not([hidden]) { flex-direction: column; height: auto; }
+[data-compact=tall] .window-tab { flex: 1; height: 44px; padding: 10px; }
+[data-compact=tall] .window-controls { justify-content: space-between; gap: 4px; margin: 0; padding: 10px 12px 8px; background: var(--panel); }
+[data-compact=tall] .columns { grid-template-columns: minmax(0, 1fr); }
+[data-compact] .envelope-box { width: auto; }
+[data-compact=wide] .window .envelope { width: 100%; }
+[data-compact=tall] .window .envelope { width: 100%; }
+[data-compact=tall] .knobs { justify-content: space-between; gap: 0; }
+[data-compact] .settings { width: auto; }
+[data-compact] :is(.settings, .box) .line { flex-wrap: wrap; }
+[data-compact=tall] .knobs.line { flex-wrap: nowrap; }
+[data-compact] .box h3 { max-width: 100%; box-sizing: border-box; }
+[data-compact] :is(.settings .key, .box > .key, .box .line > .key) { min-height: 38px; white-space: normal; }
+[data-compact] .file-button { display: grid; place-items: center; }
+[data-compact] .settings .select-box { min-width: 0; max-width: 100%; height: 38px; }
+[data-compact] .settings input[type=checkbox] { flex: none; width: 20px; height: 20px; }
+[data-compact] .settings label.line { flex-wrap: nowrap; }
+[data-compact] .folder-list li { min-height: 44px; }
+[data-compact] .piano .white, [data-compact] .piano .black { -webkit-touch-callout: none; }
+
+/* --- piano roll y playlist --- */
+[data-compact] :is(.roll, .playlist) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
+[data-compact] .roll { --heads: 52px; }
+[data-compact=tall] .timeline-tools > div > span { display: none; }
+[data-compact] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
+[data-compact] .timeline-tools .select-box { height: 36px; }
+[data-compact] .values .select-box { padding: 0 4px; font-size: 10px; }
+[data-compact] .values .select-box::after { display: none; }
+[data-compact=tall] .item-bar:not([hidden]) { flex-wrap: nowrap; gap: 4px; padding: 5px 6px; }
+[data-compact=tall] .item-bar span { display: none; }
+[data-compact=tall] .item-bar .tool { flex: 1 1 0; min-width: 0; height: 42px; padding: 0; }
+[data-compact=tall] .playlist { --heads: 78px; flex-direction: column; }
+[data-compact=tall] .playlist-main { min-height: 0; }
+/* Los patrones, en una fila que se desplaza de lado. */
+[data-compact=tall] .picker { display: flex; gap: 4px; width: auto; padding: 5px 6px; overflow: auto hidden; scrollbar-width: none; }
+[data-compact] .pick { height: 36px; user-select: none; -webkit-touch-callout: none; }
+[data-compact=tall] .pick { flex: none; width: auto; max-width: 160px; margin: 0; background: var(--key); }
+[data-compact=tall] .pick[aria-pressed=true] { background: var(--hover); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+/* Apaisado sobra ancho y falta alto: la barra de lo elegido va a un lado. */
+[data-compact=short] .roll { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+[data-compact=short] .playlist-main { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+[data-compact=short] :is(.roll, .playlist-main) > :not(.item-bar) { grid-column: 1; }
+[data-compact=short] .item-bar:not([hidden]) { display: grid; grid-column: 2; grid-row: 1 / -1; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 44px); align-content: start; align-items: stretch; gap: 4px; padding: 5px; border: 0; border-left: 1px solid var(--line); }
+[data-compact=short] .item-bar span { display: none; }
+[data-compact=short] .item-bar .tool { height: auto; padding: 0; }
+[data-compact=short] .values { height: 52px; }
+
+/* --- menús y avisos --- */
+[data-compact] .popup { max-height: 100dvh; overscroll-behavior: contain; }
+[data-compact=tall] .menu { flex-direction: column; }
+[data-compact=tall] .menu > div + div { border-top: 1px solid var(--line); border-left: 0; }
+[data-compact] .menu button { min-height: 40px; }
+[data-compact] .menu kbd { display: none; }
+[data-compact] .form { flex-wrap: wrap; }
+[data-compact] .form input[type=text] { font-size: 16px; }
+[data-compact] .form .key { min-height: 38px; padding: 3px 14px; }
+[data-compact] .cover { padding: 8px; }
+[data-compact] .agreement { padding: 14px 16px; }
+@media (pointer: coarse) {
+  .envelope circle { r: 9px; }
+}

@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { stepOf, STEPS } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
+import { isCompact } from './layout.ts';
 import { paintBar, VALUES, valueAt, VELOCITY, type NoteValue } from './note-values.ts';
 
 export interface GraphEditor {
@@ -70,7 +71,9 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   function refresh(): void {
     if (row) {
       el.style.top = `${row.offsetTop + row.offsetHeight}px`;
-      el.style.left = `${row.querySelector<HTMLElement>('.steps-cell')!.offsetLeft}px`;
+      const cell = row.querySelector<HTMLElement>('.steps-cell')!;
+      el.style.left = `${cell.offsetLeft}px`;
+      el.style.width = `${cell.offsetWidth}px`;
     }
     buttons.forEach((b, i) => b.setAttribute('aria-selected', String(VALUES[i] === value)));
     columns.forEach(({ column, bar }, i) => {
@@ -129,6 +132,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
       row = nextRow;
       stop = channel.onChange(refresh);
       refresh();
+      if (isCompact()) el.scrollIntoView({ block: 'nearest' });
     },
     scrollTo(next) {
       first = next;

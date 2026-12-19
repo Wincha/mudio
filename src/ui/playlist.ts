@@ -3,6 +3,7 @@ import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
 import { createGridEditor } from './grid-editor.ts';
+import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
 import { patternTint } from './theme.ts';
 import type { View } from './timeline.ts';
@@ -130,10 +131,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       b.setAttribute('aria-pressed', String(p === song.current));
       b.style.setProperty('--tint', p.color ?? patternTint(p.id));
       b.onclick = () => song.select(p);
-      b.oncontextmenu = (e) => {
-        e.preventDefault();
-        patternMenu(p, e.clientX, e.clientY);
-      };
+      onMenu(b, (x, y) => patternMenu(p, x, y));
       return b;
     }));
     leds.forEach((led, track) => {

@@ -6,12 +6,18 @@ const SAME = 20;
 
 let animation: Animation | undefined;
 let frame = 0;
+/** En pantallas pequeñas el panel tapa la consola: no se queda puesto. */
+const STAY = 5000;
+let timer = 0;
 
 /** Enseña un texto en el panel de ayuda. Si no cabe, va y vuelve solo. */
 export function showHint(text: string): void {
   const el = document.getElementById('hint')!;
   const line = el.firstElementChild as HTMLElement;
   const before = line.textContent;
+  clearTimeout(timer);
+  el.classList.toggle('shown', text !== '');
+  if (text) timer = window.setTimeout(() => el.classList.remove('shown'), STAY);
   if (text === before) return;
   line.textContent = text;
   // Al recorrer el piano roll solo cambia la nota: empezar de cero no dejaría leer el final.

@@ -226,4 +226,8 @@ export const messages: Messages = {
   'theme.tip': '書き出したテーマは ZIP です。色を編集し、画像を追加して再圧縮し、読み込んでください。',
   'theme.bad': '{file} を読み込めませんでした。テーマではないか、壊れています。',
   'theme.image': '{file} を読み込めませんでした。画像 {image} がないか、10 MB を超えているか、PNG・JPEG・GIF・WebP ではありません。',
+
+  'tab.rack': 'ラック',
+  'tab.roll': 'ノート',
+  'tab.settings': '設定',
 };

@@ -226,4 +226,8 @@ export const messages: Messages = {
   'theme.tip': 'Esportatutako gaia ZIP bat da: editatu koloreak eta gehitu zure irudiak, konprimitu berriro eta inportatu.',
   'theme.bad': 'Ezin izan da {file} inportatu: ez da gai bat edo hondatuta dago.',
   'theme.image': 'Ezin izan da {file} inportatu: {image} irudia falta da, 10 MB baino gehiago ditu edo ez da PNG, JPEG, GIF edo WebP.',
+
+  'tab.rack': 'Rack',
+  'tab.roll': 'Notak',
+  'tab.settings': 'Ezarpenak',
 };

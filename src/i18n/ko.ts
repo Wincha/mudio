@@ -226,4 +226,8 @@ export const messages: Messages = {
   'theme.tip': '내보낸 테마는 ZIP 파일입니다. 색을 편집하고 이미지를 추가한 뒤 다시 압축해 가져오세요.',
   'theme.bad': '{file} 파일을 가져올 수 없습니다. 테마가 아니거나 손상되었습니다.',
   'theme.image': '{file} 파일을 가져올 수 없습니다. 이미지 {image}이(가) 없거나 10MB를 넘거나 PNG, JPEG, GIF, WebP가 아닙니다.',
+
+  'tab.rack': '랙',
+  'tab.roll': '노트',
+  'tab.settings': '설정',
 };
