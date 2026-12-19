@@ -143,10 +143,10 @@ export const es = {
   'snap.step': 'Paso',
   'snap.fraction': '{n} de paso',
   'snap.free': 'Libre',
-  'playlist.tip': 'Clic: colocar. Arrastrar: repetir o mover. Borde derecho: duración. Botón derecho: borrar',
+  'playlist.tip': 'Clic: colocar. Arrastrar: repetir o mover. Borde derecho: duración. Botón derecho o mantener pulsado: borrar',
   'playlist.track': 'Encender o apagar la pista {n}',
   'ruler.tip': 'Clic: la canción empieza aquí. Ctrl y rueda: zoom',
-  'roll.notes': '{note}. Clic: nota. Borde: duración. Botón derecho: borrar. Ctrl: elegir varias',
+  'roll.notes': '{note}. Clic: nota. Borde: duración. Botón derecho o mantener pulsado: borrar. Ctrl: elegir varias',
   'roll.lane': 'Valor del carril',
   'graph.tip': 'Arrastra sobre los pasos encendidos. Botón derecho: valor de fábrica',
 

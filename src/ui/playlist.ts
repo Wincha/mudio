@@ -2,6 +2,7 @@ import type { Clip, Pattern, Song } from '../core/song.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight } from './forms.ts';
+import { onLongPress } from './long-press.ts';
 import { patternName } from './names.ts';
 import { createTimeline, type View } from './timeline.ts';
 
@@ -140,6 +141,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
     const { step, row: track } = at(e);
     const clip = clipAt(step, track);
     if (clip) {
+      onLongPress(e, () => {
+        drag = { kind: 'erase' };
+        song.removeClip(clip);
+      });
       drag = atEdge(clip, step) ? { kind: 'resize', clip } : { kind: 'move', clip, grab: step - clip.start };
       if (clip.pattern !== song.current) song.select(clip.pattern);
       return;

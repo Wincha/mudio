@@ -98,7 +98,7 @@
 .playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .timeline-tools > div { display: flex; align-items: center; gap: 6px; }
 .timeline-tools { flex: none; padding: 4px 8px; background: #3f484d; font-size: 12px; }
-.timeline { display: grid; flex: 1; grid-template: 24px auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; }
+.timeline { display: grid; flex: 1; grid-template: 24px auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; -webkit-touch-callout: none; }
 .corner { position: sticky; z-index: 3; top: 0; left: 0; background: #3f484d; }
 .ruler { position: sticky; z-index: 2; top: 0; width: var(--width); background: #21272b; cursor: pointer; touch-action: none; }
 .ruler span { position: absolute; padding-left: 3px; border-left: 1px solid #4a555b; color: #8d999f; font-size: 11px; line-height: 24px; pointer-events: none; }

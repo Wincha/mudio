@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': 'Pas',
   'snap.fraction': '{n} de pas',
   'snap.free': 'Lliure',
-  'playlist.tip': 'Clic: col·locar. Arrossegar: repetir o moure. Vora dreta: durada. Botó dret: esborrar',
+  'playlist.tip': 'Clic: col·locar. Arrossegar: repetir o moure. Vora dreta: durada. Botó dret o mantenir premut: esborrar',
   'playlist.track': 'Encén o apaga la pista {n}',
   'ruler.tip': 'Clic: la cançó comença aquí. Ctrl i roda: zoom',
-  'roll.notes': '{note}. Clic: nota. Vora: durada. Botó dret: esborrar. Ctrl: triar-ne diverses',
+  'roll.notes': '{note}. Clic: nota. Vora: durada. Botó dret o mantenir premut: esborrar. Ctrl: triar-ne diverses',
   'roll.lane': 'Valor del carril',
   'graph.tip': 'Arrossega sobre els passos encesos. Botó dret: valor de fàbrica',
 

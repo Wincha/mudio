@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': 'Urratsa',
   'snap.fraction': 'urratsaren {n}',
   'snap.free': 'Librea',
-  'playlist.tip': 'Klik: jarri. Arrastatu: errepikatu edo mugitu. Eskuineko ertza: iraupena. Eskuineko botoia: ezabatu',
+  'playlist.tip': 'Klik: jarri. Arrastatu: errepikatu edo mugitu. Eskuineko ertza: iraupena. Eskuineko botoia edo luze sakatu: ezabatu',
   'playlist.track': 'Piztu edo itzali {n}. pista',
   'ruler.tip': 'Klik: abestia hemen hasten da. Ctrl eta gurpila: zooma',
-  'roll.notes': '{note}. Klik: nota. Ertza: iraupena. Eskuineko botoia: ezabatu. Ctrl: hautatu hainbat',
+  'roll.notes': '{note}. Klik: nota. Ertza: iraupena. Eskuineko botoia edo luze sakatu: ezabatu. Ctrl: hautatu hainbat',
   'roll.lane': 'Erreiaren balioa',
   'graph.tip': 'Arrastatu piztutako urratsen gainetik. Eskuineko botoia: fabrikako balioa',
 

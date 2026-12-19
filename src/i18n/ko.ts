@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': '스텝',
   'snap.fraction': '{n} 스텝',
   'snap.free': '없음',
-  'playlist.tip': '클릭: 배치. 드래그: 반복 또는 이동. 오른쪽 가장자리: 길이. 오른쪽 클릭: 삭제',
+  'playlist.tip': '클릭: 배치. 드래그: 반복 또는 이동. 오른쪽 가장자리: 길이. 오른쪽 클릭 또는 길게 누르기: 삭제',
   'playlist.track': '트랙 {n} 켜기 또는 끄기',
   'ruler.tip': '클릭: 여기서 송 시작. Ctrl과 휠: 확대/축소',
-  'roll.notes': '{note}. 클릭: 노트. 가장자리: 길이. 오른쪽 클릭: 삭제. Ctrl: 여러 개 선택',
+  'roll.notes': '{note}. 클릭: 노트. 가장자리: 길이. 오른쪽 클릭 또는 길게 누르기: 삭제. Ctrl: 여러 개 선택',
   'roll.lane': '레인 값',
   'graph.tip': '켜진 스텝 위에서 드래그하세요. 오른쪽 클릭: 기본값',
 

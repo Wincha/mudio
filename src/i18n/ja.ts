@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': 'ステップ',
   'snap.fraction': '{n} ステップ',
   'snap.free': 'なし',
-  'playlist.tip': 'クリック:配置。ドラッグ:繰り返しまたは移動。右端:長さ。右クリック:削除',
+  'playlist.tip': 'クリック:配置。ドラッグ:繰り返しまたは移動。右端:長さ。右クリックか長押し:削除',
   'playlist.track': 'トラック {n} のオン/オフ',
   'ruler.tip': 'クリック:ここからソングを開始。Ctrl+ホイール:ズーム',
-  'roll.notes': '{note}。クリック:ノート。端:長さ。右クリック:削除。Ctrl:複数選択',
+  'roll.notes': '{note}。クリック:ノート。端:長さ。右クリックか長押し:削除。Ctrl:複数選択',
   'roll.lane': 'レーンの値',
   'graph.tip': 'オンのステップ上をドラッグ。右クリック:初期値',
 

@@ -131,3 +131,30 @@ test('la consola lleva la versión y la firma a la izquierda de la tuerca, y cab
   expect(gear.x - author.x - author.width).toBeLessThan(10);
   expect(gear.x + gear.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+test('el fondo y la consola llegan hasta donde llegue la página', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.locator('#open-roll').click();
+  const title = (await page.locator('.window-title').boundingBox())!;
+  await page.mouse.move(title.x + 200, title.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(title.x + 500, 480, { steps: 4 });
+  await page.mouse.up();
+  /** Claridad, de 0 a 255, en ese punto de la pantalla. */
+  const light = async (x: number, y: number) => {
+    const png = (await page.screenshot({ clip: { x, y, width: 2, height: 2 } })).toString('base64');
+    return page.evaluate(async (src) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${src}`)).blob());
+      const g = new OffscreenCanvas(2, 2).getContext('2d')!;
+      g.drawImage(image, 0, 0);
+      return g.getImageData(0, 0, 1, 1).data[1];
+    }, png);
+  };
+  await page.evaluate(() => scrollTo(1e4, 0));
+  expect(await light(795, 200)).toBeGreaterThan(80);
+  const right = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth - scrollX);
+  expect(right).toBeLessThan(2);
+  expect(await page.locator('#console').evaluate((c) => c.getBoundingClientRect().right)).toBeGreaterThanOrEqual(798);
+  await page.evaluate(() => scrollTo(0, 1e4));
+  expect(await light(5, 495)).toBeGreaterThan(80);
+});

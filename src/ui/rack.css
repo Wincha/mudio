@@ -1,7 +1,12 @@
 :root { color-scheme: dark; --green: #b6f53a; --ink: #dfe6e9; --dim: #aab6bb; }
-body { margin: 0; min-height: 100vh; background: #20272b; color: var(--ink); font: 14px/1.4 'Segoe UI', system-ui, sans-serif; }
+/* Al menos lo que ocupa la consola: si no cabe, la página se desplaza y el fondo la acompaña. */
+body { margin: 0; min-width: min-content; min-height: 100vh; min-height: 100dvh; background: #20272b; color: var(--ink); font: 14px/1.4 'Segoe UI', system-ui, sans-serif; }
 /* Sin `position`: el rack y las ventanas se colocan en coordenadas de página. */
-#workspace { min-height: calc(100vh - 48px); background: radial-gradient(circle at 60% 40%, #69747c, #586269); }
+#workspace { min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); }
+/* Fijo a la pantalla: una ventana puede alargar la página más allá del espacio de trabajo. El color de detrás
+   es el de los bordes, para lo que asome al rebotar o al esconderse la barra del navegador. */
+body:has(#workspace) { background: #586269; }
+#workspace::before { content: ''; position: fixed; z-index: -1; inset: 0; background: radial-gradient(circle at 60% 40%, #69747c, #586269); }
 .bench { max-width: 800px; margin: 24px auto; padding: 0 16px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -17,7 +22,7 @@ button, input { font: inherit; color: inherit; }
   background: linear-gradient(#47525a, #39434a); border-bottom: 1px solid #1d2428; }
 /* Solo el panel de ayuda cede sitio: su texto se desplaza. */
 .console > :not(.hint) { flex: none; }
-.hint { flex: 0 1 380px; min-width: 120px; height: 32px; box-sizing: border-box; padding: 0 10px; overflow: hidden; white-space: nowrap;
+.hint { contain: inline-size; flex: 0 1 380px; min-width: 120px; height: 32px; box-sizing: border-box; padding: 0 10px; overflow: hidden; white-space: nowrap;
   border: 1px solid #2a3236; border-radius: 3px; background: #343d42; color: var(--ink); font-size: 12px; line-height: 30px; }
 .hint span { display: inline-block; }
 .author { margin-right: -6px; color: var(--dim); font-size: 10px; white-space: nowrap; }

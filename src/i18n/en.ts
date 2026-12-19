@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': 'Step',
   'snap.fraction': '{n} step',
   'snap.free': 'None',
-  'playlist.tip': 'Click: place. Drag: repeat or move. Right edge: length. Right-click: delete',
+  'playlist.tip': 'Click: place. Drag: repeat or move. Right edge: length. Right-click or long press: delete',
   'playlist.track': 'Turn track {n} on or off',
   'ruler.tip': 'Click: the song starts here. Ctrl and wheel: zoom',
-  'roll.notes': '{note}. Click: note. Edge: length. Right-click: delete. Ctrl: select several',
+  'roll.notes': '{note}. Click: note. Edge: length. Right-click or long press: delete. Ctrl: select several',
   'roll.lane': 'Lane value',
   'graph.tip': 'Drag over the active steps. Right-click: default value',
 

@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': '步进',
   'snap.fraction': '{n} 步',
   'snap.free': '无',
-  'playlist.tip': '单击:放置。拖动:重复或移动。右边缘:时长。右键:删除',
+  'playlist.tip': '单击:放置。拖动:重复或移动。右边缘:时长。右键或长按:删除',
   'playlist.track': '开启或关闭轨道 {n}',
   'ruler.tip': '单击:歌曲从这里开始。Ctrl 加滚轮:缩放',
-  'roll.notes': '{note}。单击:音符。边缘:时长。右键:删除。Ctrl:多选',
+  'roll.notes': '{note}。单击:音符。边缘:时长。右键或长按:删除。Ctrl:多选',
   'roll.lane': '参数栏的值',
   'graph.tip': '在已开启的步进上拖动。右键:默认值',
 

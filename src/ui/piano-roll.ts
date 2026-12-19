@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t } from '../i18n/index.ts';
+import { onLongPress } from './long-press.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
 import { noteName } from './piano.ts';
 import { createSelect } from './select.ts';
@@ -204,6 +205,12 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
       drag = { kind: 'move', note, from: new Map([[note, { ...note }]]), step, row };
       return sound(e, note.note);
     }
+    const held = note;
+    onLongPress(e, () => {
+      drag = { kind: 'erase' };
+      silence(e);
+      remove((n) => n === held);
+    });
     remember(note);
     if (!selection.has(note)) {
       selection.clear();

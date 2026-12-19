@@ -140,10 +140,10 @@ export const messages: Messages = {
   'snap.step': 'Passo',
   'snap.fraction': '{n} di passo',
   'snap.free': 'Libera',
-  'playlist.tip': 'Clic: posiziona. Trascina: ripeti o sposta. Bordo destro: durata. Tasto destro: cancella',
+  'playlist.tip': 'Clic: posiziona. Trascina: ripeti o sposta. Bordo destro: durata. Tasto destro o pressione prolungata: cancella',
   'playlist.track': 'Accendi o spegni la traccia {n}',
   'ruler.tip': 'Clic: il brano comincia qui. Ctrl e rotella: zoom',
-  'roll.notes': '{note}. Clic: nota. Bordo: durata. Tasto destro: cancella. Ctrl: selezione multipla',
+  'roll.notes': '{note}. Clic: nota. Bordo: durata. Tasto destro o pressione prolungata: cancella. Ctrl: selezione multipla',
   'roll.lane': 'Valore della corsia',
   'graph.tip': 'Trascina sui passi accesi. Tasto destro: valore predefinito',
 
