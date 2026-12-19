@@ -6,6 +6,7 @@ interface Dsp {
   init(outRate: number, maxVoices: number): void;
   alloc_sample(frames: number, channels: number, sampleRate: number): number;
   note_on(...params: number[]): void;
+  note_off(id: number): void;
   stop_all(): void;
   out_ptr(channel: number): number;
   process(frame: number, frames: number): void;
@@ -25,9 +26,13 @@ class WasmProcessor extends AudioWorkletProcessor {
 
   private receive(msg: ToProcessor): void {
     if (msg.type === 'note') {
-      const { when, duration, note, root, velocity, start, end, adsr } = msg.note;
-      this.dsp.note_on(when, duration, note, root, velocity, start, end,
-        adsr.attack, adsr.decay, adsr.sustain, adsr.release);
+      const { when, duration, note, root, velocity, start, end } = msg.note;
+      const live = 'id' in msg.note ? msg.note : undefined;
+      const { attack, decay, sustain, release } = msg.note.adsr;
+      this.dsp.note_on(live?.id ?? -1, when, duration, note, root, velocity, start, end,
+        live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0);
+    } else if (msg.type === 'off') {
+      this.dsp.note_off(msg.id);
     } else if (msg.type === 'sample') {
       const { channels, sampleRate: rate } = msg.sample;
       const frames = channels[0].length;

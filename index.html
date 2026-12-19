@@ -7,13 +7,25 @@
     <style>
       body { font: 16px/1.5 system-ui; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
       pre { white-space: pre-wrap; }
+      #params { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: .25rem 2rem; }
+      #params label { display: grid; grid-template-columns: 6rem 1fr 5rem; gap: .5rem; align-items: center; }
     </style>
   </head>
   <body>
     <h1>Banco de audio</h1>
-    <p><label>Motor <select id="engine"></select></label>
-      <label>Sample <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" /></label></p>
-    <p>Toca con el teclado: Z–M es la octava central y Q–U la siguiente.</p>
+    <p><label>Sample <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" /></label></p>
+    <p>Toca con el teclado: Z–M es la octava central y Q–U la siguiente. La nota suena mientras mantienes la tecla.</p>
+    <form id="params">
+      <label>Nota base <input name="root" type="range" min="0" max="127" step="1" value="60" /><output></output></label>
+      <label>Inicio <input name="start" type="range" min="0" max="1" step="any" value="0" /><output></output></label>
+      <label>Fin <input name="end" type="range" min="0" max="1" step="any" value="1" /><output></output></label>
+      <label>Delay <input name="delay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+      <label>Attack <input name="attack" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+      <label>Hold <input name="hold" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+      <label>Decay <input name="decay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
+      <label>Sustain <input name="sustain" type="range" min="0" max="1" step="0.01" value="1" /><output></output></label>
+      <label>Release <input name="release" type="range" min="0" max="3" step="0.001" value="0" /><output></output></label>
+    </form>
     <button id="run">Medir los 4 motores</button>
     <pre id="log"></pre>
     <script type="module" src="/src/main.ts"></script>

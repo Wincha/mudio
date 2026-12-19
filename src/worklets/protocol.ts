@@ -1,8 +1,9 @@
-import type { Note, SampleData } from '../core/types.ts';
+import type { LiveNote, Note, SampleData } from '../core/types.ts';
 
 export type ToProcessor =
   | { type: 'sample'; sample: SampleData }
-  | { type: 'note'; note: Note }
+  | { type: 'note'; note: Note | LiveNote }
+  | { type: 'off'; id: number }
   | { type: 'stop' }
   | { type: 'ping' };
 

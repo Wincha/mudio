@@ -278,19 +278,8 @@ fn render_voice(
         if v.stage == Stage::Delay {
             v.pos += v.rate * count;
         } else {
-            let (mut pos, mut level) = (v.pos, v.level);
-            for (ol, or) in l[i..stop].iter_mut().zip(&mut r[i..stop]) {
-                let k = pos as usize;
-                let t = (pos - k as f64) as f32;
-                let g = level as f32 * v.gain;
-                let a = hermite(left, k, t) * g;
-                *ol += a;
-                *or += right.map_or(a, |right| hermite(right, k, t) * g);
-                pos += v.rate;
-                level += v.inc;
-            }
-            v.pos = pos;
-            v.level = level;
+            let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
+            (v.pos, v.level) = mix(left, right, &mut l[i..stop], &mut r[i..stop], ramp);
         }
         i = stop;
         v.stage_left -= count;
@@ -301,6 +290,45 @@ fn render_voice(
             v.next_stage();
         }
     }
+}
+
+struct Ramp {
+    pos: f64,
+    rate: f64,
+    level: f64,
+    inc: f64,
+    gain: f32,
+}
+
+/// Bucle caliente. Mono o estéreo se decide fuera del bucle: si se comprueba en cada muestra,
+/// Chromium tarda entre un 30 y un 75 % más.
+#[inline(never)]
+fn mix(left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: Ramp) -> (f64, f64) {
+    let Ramp { mut pos, rate, mut level, inc, gain } = ramp;
+    if let Some(right) = right {
+        for (ol, or) in l.iter_mut().zip(r) {
+            let k = pos as usize;
+            let t = (pos - k as f64) as f32;
+            let g = level as f32 * gain;
+            let a = hermite(left, k, t) * g;
+            *ol += a;
+            *or += hermite(right, k, t) * g;
+            pos += rate;
+            level += inc;
+        }
+    } else {
+        for (ol, or) in l.iter_mut().zip(r) {
+            let k = pos as usize;
+            let t = (pos - k as f64) as f32;
+            let g = level as f32 * gain;
+            let a = hermite(left, k, t) * g;
+            *ol += a;
+            *or += a;
+            pos += rate;
+            level += inc;
+        }
+    }
+    (pos, level)
 }
 
 /// Interpolación cúbica de 4 puntos (Catmull-Rom), repitiendo los extremos.

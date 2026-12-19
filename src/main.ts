@@ -1,31 +1,55 @@
 import * as bench from './bench/bench.ts';
 import { decodeSample } from './core/decode.ts';
+import { createInstrument, type Instrument, type ParamChanges } from './core/instrument.ts';
 import type { SampleData } from './core/types.ts';
-import { ENGINE_IDS, type Engine, type EngineId } from './engines/engine.ts';
+import { ENGINE_IDS } from './engines/engine.ts';
 import { createEngine } from './engines/index.ts';
 
-const api = { ...bench, decodeSample, createEngine, ENGINE_IDS };
+const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS };
 declare global {
   interface Window { studio: typeof api }
 }
 window.studio = api;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const select = $<HTMLSelectElement>('engine');
 const file = $<HTMLInputElement>('file');
 const run = $<HTMLButtonElement>('run');
 const log = $('log');
-for (const id of ENGINE_IDS) select.add(new Option(id));
+const params = $<HTMLFormElement>('params');
 
 let ctx: AudioContext | undefined;
 let sample: SampleData | undefined;
-let engine: Engine | undefined;
+let instrument: Instrument | undefined;
 
-async function load(): Promise<void> {
-  engine?.dispose();
-  engine = undefined;
-  if (ctx && sample) engine = await createEngine(select.value as EngineId, ctx, sample);
+// Nombres de las notas: la nota MIDI 60 es C5.
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = (n: number) => `${NAMES[n % 12]}${Math.floor(n / 12)}`;
+
+const slider = (name: string) => params.elements.namedItem(name) as HTMLInputElement;
+
+function readParams(): ParamChanges {
+  const value = (name: string) => slider(name).valueAsNumber;
+  const end = slider('end');
+  return {
+    root: value('root'), start: value('start'),
+    end: end.value === end.max ? Infinity : end.valueAsNumber,
+    envelope: {
+      delay: value('delay'), attack: value('attack'), hold: value('hold'),
+      decay: value('decay'), sustain: value('sustain'), release: value('release'),
+    },
+  };
 }
+
+function showParams(): void {
+  for (const input of params.querySelectorAll('input')) {
+    const n = input.valueAsNumber;
+    input.nextElementSibling!.textContent =
+      input.name === 'root' ? noteName(n) : input.name === 'sustain' ? `${Math.round(n * 100)} %` : `${n.toFixed(3)} s`;
+  }
+}
+params.oninput = showParams;
+params.onchange = () => instrument?.setParams(readParams());
+showParams();
 
 const guard = (f: () => Promise<void>) => () => f().catch((e: Error) => { log.textContent = `Error: ${e.message}`; });
 
@@ -34,10 +58,16 @@ file.onchange = guard(async () => {
   if (!picked) return;
   ctx ??= new AudioContext({ latencyHint: 'interactive' });
   sample = await decodeSample(ctx, await picked.arrayBuffer());
-  await load();
-  log.textContent = `${picked.name}: ${sample.channels.length} canal(es), ${(sample.channels[0].length / sample.sampleRate).toFixed(2)} s`;
+  const seconds = sample.channels[0].length / sample.sampleRate;
+  for (const name of ['start', 'end']) slider(name).max = String(seconds);
+  slider('start').value = '0';
+  slider('end').value = slider('end').max;
+  showParams();
+  instrument?.dispose();
+  instrument = undefined;
+  instrument = await createInstrument(ctx, sample, readParams());
+  log.textContent = `${picked.name}: ${sample.channels.length} canal(es), ${seconds.toFixed(2)} s`;
 });
-select.onchange = guard(load);
 
 // Dos filas de teclado: Z = do central, Q = una octava más.
 const KEYS = ['KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM',
@@ -46,8 +76,14 @@ addEventListener('keydown', (e) => {
   const key = KEYS.indexOf(e.code);
   if (key < 0 || e.repeat || e.ctrlKey || e.metaKey) return;
   void ctx?.resume();
-  engine?.noteOn(bench.note({ note: 60 + key, duration: 1, adsr: { attack: 0.001, decay: 0, sustain: 1, release: 0.05 } }));
+  instrument?.noteOn(60 + key);
 });
+addEventListener('keyup', (e) => {
+  const key = KEYS.indexOf(e.code);
+  if (key >= 0) instrument?.noteOff(60 + key);
+});
+// Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
+addEventListener('blur', () => instrument?.stopAll());
 
 run.onclick = guard(async () => {
   run.disabled = true;

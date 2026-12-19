@@ -12,6 +12,12 @@ export interface Adsr {
   release: number;
 }
 
+/** Envolvente completa: delay → attack → hold → decay → sustain → release. Solo el motor WASM. */
+export interface Envelope extends Adsr {
+  delay: number;
+  hold: number;
+}
+
 export interface Note {
   /** Instante de inicio en el reloj del AudioContext. Pasado = cuanto antes. */
   when: number;
@@ -25,6 +31,15 @@ export interface Note {
   start: number;
   end: number;
   adsr: Adsr;
+}
+
+/** Nota con lo que solo entiende el motor WASM. */
+export interface LiveNote extends Note {
+  /** Identifica la nota para soltarla. */
+  id: number;
+  adsr: Envelope;
+  /** Fundido mínimo al soltar, robar, parar o llegar a un fin recortado. */
+  declick: number;
 }
 
 export const MAX_VOICES = 512;
