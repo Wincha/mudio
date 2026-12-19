@@ -12,7 +12,6 @@
   <body>
     <!-- Los textos están en src/i18n: `data-t` pone el contenido; `-label` y `-title`, esos atributos; `data-keys`, el atajo. -->
     <header class="console" id="console">
-      <button id="file" class="key icon" type="button" aria-haspopup="menu" data-t-label="file" data-t-title="file.tip"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg></button>
       <div class="capsule history" role="group" data-t-label="history">
         <button id="undo" type="button" disabled data-t-label="undo" data-t-title="undo" data-keys="Ctrl+Z"><svg viewBox="0 0 16 16"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
         <button id="redo" type="button" disabled data-t-label="redo" data-t-title="redo" data-keys="Ctrl+Y"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
@@ -30,6 +29,7 @@
         <button id="pattern-next" type="button" data-t-label="pattern.next" data-t-title="pattern.next">›</button>
         <button id="pattern-add" type="button" data-t-label="pattern.new" data-t-title="pattern.new">+</button>
       </div>
+      <button id="open-browser" class="key icon" type="button" aria-pressed="false" data-t-label="browser" data-t-title="browser.tip" data-keys="Alt+F8"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg></button>
       <button id="open-playlist" class="key icon" type="button" data-t-label="playlist" data-t-title="playlist"><svg viewBox="0 0 24 24"><path d="M2 8.5h20M2 15.5h20"/><g class="fill"><rect x="2" y="3" width="8" height="4" rx="1"/><rect x="12" y="3" width="6" height="4" rx="1"/><rect x="6" y="10" width="10" height="4" rx="1"/><rect x="2" y="17" width="5" height="4" rx="1"/><rect x="13" y="17" width="9" height="4" rx="1"/></g></svg></button>
       <button id="open-roll" class="key icon" type="button" data-t-label="roll" data-t-title="roll.tip" data-keys="F7"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 13v7M15 13v7"/><g class="fill"><rect x="7" y="4" width="4" height="9"/><rect x="13" y="4" width="4" height="9"/></g></svg></button>
       <button id="open-mixer" class="key icon" type="button" data-t-label="mixer" data-t-title="mixer.tip" data-keys="F9"><svg viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><g class="fill"><rect x="3" y="13" width="6" height="4" rx="1"/><rect x="9" y="6" width="6" height="4" rx="1"/><rect x="15" y="10" width="6" height="4" rx="1"/></g></svg></button>
@@ -38,6 +38,8 @@
       <button id="settings" class="key icon" type="button" data-t-label="settings" data-t-title="settings.tip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M10.6 3h2.8l.5 2.7 1.9.8 2.3-1.6 2 2-1.6 2.3.8 1.9 2.7.5v2.8l-2.7.5-.8 1.9 1.6 2.3-2 2-2.3-1.6-1.9.8-.5 2.7h-2.8l-.5-2.7-1.9-.8-2.3 1.6-2-2 1.6-2.3-.8-1.9L2 14.4v-2.8l2.7-.5.8-1.9-1.6-2.3 2-2 2.3 1.6 1.9-.8z"/></svg></button>
     </header>
 
+    <!-- Navegador de archivos. En pantallas pequeñas va en una ventana. -->
+    <aside id="browser" data-t-label="browser" hidden></aside>
     <main id="workspace">
       <section class="rack" id="rack" data-t-label="rack">
         <div class="rack-title" id="rack-title"><span data-t="rack"></span>
@@ -50,6 +52,7 @@
 
     <!-- Solo en pantallas pequeñas: ver src/ui/layout.ts. -->
     <nav id="tabs">
+      <button id="tab-browser" type="button"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg><span data-t="tab.browser"></span></button>
       <button id="tab-rack" type="button"><svg viewBox="0 0 24 24"><g class="fill"><rect x="3" y="5" width="4" height="6" rx="1"/><rect x="10" y="5" width="4" height="6" rx="1"/><rect x="17" y="5" width="4" height="6" rx="1"/><rect x="3" y="14" width="4" height="6" rx="1"/><rect x="10" y="14" width="4" height="6" rx="1"/><rect x="17" y="14" width="4" height="6" rx="1"/></g></svg><span data-t="tab.rack"></span></button>
       <button id="tab-roll" type="button"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 13v7M15 13v7"/><g class="fill"><rect x="7" y="4" width="4" height="9"/><rect x="13" y="4" width="4" height="9"/></g></svg><span data-t="tab.roll"></span></button>
       <button id="tab-playlist" type="button"><svg viewBox="0 0 24 24"><g class="fill"><rect x="2" y="4" width="9" height="4" rx="1"/><rect x="13" y="4" width="6" height="4" rx="1"/><rect x="6" y="10" width="11" height="4" rx="1"/><rect x="2" y="16" width="6" height="4" rx="1"/><rect x="13" y="16" width="9" height="4" rx="1"/></g></svg><span data-t="playlist"></span></button>

@@ -73,12 +73,12 @@ test('cancelar a medias acaba enseguida', async ({ page }) => {
 
 const win = (page: Page) => page.getByRole('dialog', { name: 'Exportar audio' });
 async function openExport(page: Page) {
-  await page.getByRole('button', { name: 'Archivo' }).click();
-  await page.getByRole('menu').getByText('Exportar audio…').click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Exportar audio…' }).click();
   await expect(win(page)).toBeVisible();
 }
 
-test('se exporta desde el menú Archivo, y el archivo se puede abrir', async ({ page }) => {
+test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page }) => {
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
   await page.goto('/');
   await page.locator('.channel').first().locator('.step').first().click();

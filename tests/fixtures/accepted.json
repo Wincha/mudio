@@ -31,6 +31,7 @@
                   "key": "current",
                   "value": {
                     "embedSamples": true,
+                    "browser": false,
                     "folders": [],
                     "agreement": {
                       "version": 1,

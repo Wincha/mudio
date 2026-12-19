@@ -61,13 +61,21 @@ export function openName(now: string, action: string, x: number, y: number, done
 }
 
 export function openConfirm(question: string, action: string, x: number, y: number, run: () => void): void {
+  openChoice(question, [{ label: action, run }], x, y);
+}
+
+/** Pregunta qué hacer. Siempre se puede cancelar. */
+export function openChoice(question: string, options: { label: string; run(): void }[], x: number, y: number): void {
   const cancel = button(t('cancel'));
-  const el = form(question, button(action, 'submit'), cancel);
-  el.onsubmit = (e) => {
-    e.preventDefault();
-    close();
-    run();
-  };
+  const el = form(question, ...options.map(({ label, run }) => {
+    const b = button(label);
+    b.onclick = () => {
+      close();
+      run();
+    };
+    return b;
+  }), cancel);
+  if (options.length > 1) el.classList.add('choice');
   const close = openPopup(el, x, y);
   cancel.onclick = close;
   cancel.focus();

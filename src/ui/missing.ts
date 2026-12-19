@@ -1,4 +1,4 @@
-import { findSamples, isReadable, type Environment, type SoundFolder } from '../core/environment.ts';
+import { findSamples, isReadable, type Environment, type UserFolder } from '../core/environment.ts';
 import type { SampleRef } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { AUDIO_FILES } from './channel-menu.ts';
@@ -13,7 +13,7 @@ export interface MissingHost {
   provide(ref: SampleRef, file: File): Promise<void>;
   /** Hay samples nuevos: los canales tienen que cogerlos. */
   found(): void;
-  addFolder(): Promise<SoundFolder | undefined>;
+  addFolder(): Promise<UserFolder | undefined>;
   hint(text: string): void;
 }
 
@@ -22,7 +22,7 @@ export function createMissing(env: Environment, host: MissingHost) {
   let refresh = () => {};
 
   /** Busca en esas carpetas. Contesta si ya están todos. */
-  async function search(folders: SoundFolder[]): Promise<boolean> {
+  async function search(folders: UserFolder[]): Promise<boolean> {
     const missing = host.list().map(({ ref }) => ref);
     const found = await findSamples(folders, missing);
     let note = '';

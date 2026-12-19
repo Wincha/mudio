@@ -5,6 +5,7 @@ import { isLight } from './forms.ts';
 import { isCompact } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { preview } from './playlist.ts';
+import { dropSound, type Sound } from './sound-drag.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
 export interface ChannelRow {
@@ -24,7 +25,7 @@ export interface RowEvents {
   open(): void;
   menu(x: number, y: number): void;
   openRoll(): void;
-  drop(file: File): void;
+  drop(sound: Sound): void;
   hint(text: string): void;
 }
 
@@ -152,17 +153,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   // Con una cosa a la vista cada vez, lo que se toca es lo que se edita en las otras pantallas.
   el.addEventListener('click', () => { if (isCompact()) events.select(); }, true);
 
-  el.ondragover = (e) => {
-    e.preventDefault();
-    el.classList.add('drop');
-  };
-  el.ondragleave = () => el.classList.remove('drop');
-  el.ondrop = (e) => {
-    e.preventDefault();
-    el.classList.remove('drop');
-    const file = e.dataTransfer?.files[0];
-    if (file) events.drop(file);
-  };
+  dropSound(el, events.drop);
 
   el.append(...controls.map((c) => c.el), name, select, cell);
   const flash = () => {

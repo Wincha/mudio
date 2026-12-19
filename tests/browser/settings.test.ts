@@ -9,9 +9,10 @@ const names = (page: Page) => page.locator('.channel .name').allTextContents();
 const missing = (page: Page) => page.getByRole('dialog', { name: 'Samples que faltan' });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Configuración' });
 
-async function menu(page: Page, button: string, item: string) {
-  await page.getByRole('button', { name: button, exact: true }).click();
-  await page.getByRole('menu').getByText(item, { exact: true }).click();
+/** Los botones de archivo están en la cabecera del navegador. */
+async function fileAction(page: Page, name: string) {
+  if (!await page.locator('#browser').isVisible()) await page.locator('#open-browser').click();
+  await page.locator('#browser').getByRole('button', { name, exact: true }).click();
 }
 
 /** Sin los selectores nativos, que un test no puede manejar. */
@@ -34,7 +35,7 @@ async function projectWithoutSamples(page: Page): Promise<string> {
   await page.keyboard.press('Enter');
   const path = await (await download).path();
   expect((await readFile(path)).length).toBeLessThan(5000);
-  await menu(page, 'Archivo', 'Nuevo');
+  await fileAction(page, 'Nuevo');
   await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await open(page);
@@ -53,7 +54,7 @@ test.describe('con el navegador en inglés', () => {
 
   test('habla el idioma del navegador; al cambiarlo no se para la música ni se pierde el historial', async ({ page }) => {
     await open(page);
-    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
+    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
     await expect(page.locator('#pattern')).toHaveText('Pattern 1');
     await page.getByRole('button', { name: 'Step 1', exact: true }).first().click();
     await page.getByRole('button', { name: 'Piano roll' }).click();
@@ -63,7 +64,7 @@ test.describe('con el navegador en inglés', () => {
     await expect(page.getByRole('menu').getByRole('menuitemcheckbox')).toHaveText(['Automatic (from the browser)',
       'Español', 'English', 'Català', 'Galego', 'Euskara', 'Français', 'Italiano', 'Português', '中文', '日本語', '한국어']);
     await page.getByRole('menu').getByText('Français').click();
-    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'Fichier');
+    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Explorateur');
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
     await expect(page.locator('#pattern')).toHaveText('Motif 1');
     await expect(page.getByRole('dialog', { name: 'Configuration' })).toBeVisible();
@@ -73,11 +74,11 @@ test.describe('con el navegador en inglés', () => {
     await expect(page.getByRole('button', { name: 'Pas 1', exact: true }).first()).toHaveAttribute('aria-pressed', 'false');
 
     await open(page);
-    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'Fichier');
+    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Explorateur');
     await page.getByRole('button', { name: 'Configuration' }).click();
     await page.getByRole('button', { name: 'Langue' }).click();
     await page.getByRole('menu').getByText('Automatique').click();
-    await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
+    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
   });
 });
 
@@ -85,19 +86,21 @@ test('no queda nada en español al cambiar a otro idioma', async ({ page }) => {
   await open(page);
   // Abierto antes de cambiar: lo que ya está en pantalla también tiene que traducirse.
   await page.locator('#open-graph').click();
-  for (const id of ['#open-playlist', '#open-roll']) await page.locator(id).click();
+  for (const id of ['#open-browser', '#open-playlist', '#open-roll']) await page.locator(id).click();
   await page.locator('.channel .name').first().click();
   await page.locator('.window-tab:visible').nth(1).click();
   // La última, para que ninguna otra ventana la tape.
   await page.locator('#settings').click();
   await page.getByRole('button', { name: 'Idioma' }).click();
   await page.getByRole('menu').getByText('日本語').click();
-  await expect(page.locator('#file')).toHaveAttribute('aria-label', 'ファイル');
+  await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'ブラウザー');
   const spanish = () => page.evaluate(() => [...document.body.querySelectorAll('*')].flatMap((el) => [
     ...['title', 'aria-label', 'aria-valuetext'].map((a) => el.getAttribute(a)),
     ...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent),
   ]).filter((s) => s && /[áéíóúñ¿]|\b(paso|pista|nota|de|el|la|centro|inicio|fin|pan|volumen|cerrar)\b/i.test(s)));
   expect(await spanish()).toEqual([]);
+  // Cerrado el navegador, el rack vuelve a asomar por la izquierda de las ventanas.
+  await page.keyboard.press('Alt+F8');
   await page.locator('.channel .name').first().click({ button: 'right' });
   expect(await spanish()).toEqual([]);
 });
@@ -108,9 +111,9 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   await page.getByRole('button', { name: 'Configuración' }).click();
   await settings(page).getByRole('checkbox').uncheck();
   const folder = page.waitForEvent('filechooser');
-  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).click();
+  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).first().click();
   await (await folder).setFiles('tests/fixtures');
-  await expect(settings(page).locator('.folder-list')).toContainText('fixtures');
+  await expect(settings(page).locator('.folder-list').first()).toContainText('fixtures');
   await expect(settings(page).getByText('sin autorizar')).toHaveCount(0);
   const download = page.waitForEvent('download');
   await settings(page).getByRole('button', { name: 'Guardar entorno…' }).click();
@@ -120,7 +123,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
 
   await settings(page).getByRole('checkbox').check();
   await settings(page).getByRole('button', { name: 'Quitar fixtures' }).click();
-  await expect(settings(page).getByText('Todavía no hay ninguna.')).toBeVisible();
+  await expect(settings(page).getByText('Todavía no hay ninguna.').first()).toBeVisible();
   const load = async (what: Parameters<FileChooser['setFiles']>[0]) => {
     const chooser = page.waitForEvent('filechooser');
     await settings(page).getByRole('button', { name: 'Cargar entorno…' }).click();
@@ -148,7 +151,7 @@ test('un proyecto al que le faltan samples se abre igual y pregunta dónde busca
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await open(page);
   await expect(page.locator('#hint')).toContainText('Samples que faltan: 1');
-  await menu(page, 'Archivo', 'Samples que faltan…');
+  await fileAction(page, 'Samples que faltan…');
 
   const search = async (folder: string) => {
     const chooser = page.waitForEvent('filechooser');
@@ -184,8 +187,8 @@ test('si el sample está en una carpeta del entorno, aparece sin preguntar', asy
     });
   });
   await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).click();
-  await expect(settings(page).locator('.folder-list')).toContainText('Sonidos');
+  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).first().click();
+  await expect(settings(page).locator('.folder-list').first()).toContainText('Sonidos');
   // El entorno se guarda aparte y sin avisar: recargar antes dejaría la carpeta sin apuntar.
   await page.waitForTimeout(500);
   await open(page);

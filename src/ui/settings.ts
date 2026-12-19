@@ -1,6 +1,6 @@
 import {
   decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, saveEnvironment,
-  type Environment, type SoundFolder,
+  type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
@@ -21,8 +21,10 @@ const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSIO
 export interface Settings {
   /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */
   toggle(): void;
-  /** Pide una carpeta de sonidos y la añade al entorno. Nada si se cancela. */
-  addFolder(): Promise<SoundFolder | undefined>;
+  /** Pide una carpeta y la añade al entorno. Nada si se cancela. */
+  addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
+  /** Pide permiso para leer una carpeta que lo tiene pendiente. */
+  allow(kind: FolderKind, folder: UserFolder): Promise<void>;
 }
 
 export function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
@@ -53,7 +55,7 @@ export function languageSelect(env: Environment, change: (code: Language | undef
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, hint: (text: string) => void): Settings {
+export function createSettings(env: Environment, hint: (text: string) => void, onChange: () => void): Settings {
   let refresh = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
@@ -62,33 +64,36 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
   });
   const changed = () => {
     refresh();
+    onChange();
     report(saveEnvironment(env));
   };
 
   /** Ocupa el sitio de `instead` o de la que estuviera pendiente con el mismo nombre. */
-  async function addFolder(instead?: SoundFolder): Promise<SoundFolder | undefined> {
-    const picked = await pickFolder();
+  async function addFolder(kind: FolderKind, instead?: UserFolder): Promise<UserFolder | undefined> {
+    const picked = await pickFolder(kind);
     if (!picked) return undefined;
-    for (const f of env.folders) {
+    const all = env[kind];
+    for (const f of all) {
       if (f.handle && picked.handle && await f.handle.isSameEntry(picked.handle)) return f;
     }
-    const target = instead ?? env.folders.find((f) => f.name === picked.name && !f.handle && !f.files);
+    const target = instead ?? all.find((f) => f.name === picked.name && !f.handle && !f.files);
     if (target) {
       delete target.handle;
       delete target.files;
       Object.assign(target, picked);
     } else {
-      env.folders.push(picked);
+      all.push(picked);
     }
     changed();
     return target ?? picked;
   }
 
-  async function allow(folder: SoundFolder): Promise<void> {
+  async function allow(kind: FolderKind, folder: UserFolder): Promise<void> {
     // Si ya se conoce la carpeta, basta con volver a dar permiso.
     if (folder.handle) await isReadable(folder, true);
-    else await addFolder(folder);
+    else await addFolder(kind, folder);
     refresh();
+    onChange();
   }
 
   function save(kind: FileKind, name: string, content: Promise<Blob>): void {
@@ -118,7 +123,9 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     }
     const next = content.environment;
     // Las carpetas ya autorizadas en este navegador no hay que volver a elegirlas.
-    next.folders = next.folders.map((f) => env.folders.find((known) => known.name === f.name) ?? f);
+    for (const kind of ['folders', 'songFolders'] as const) {
+      next[kind] = next[kind].map((f) => env[kind].find((known) => known.name === f.name) ?? f);
+    }
     // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.
     next.agreement = env.agreement;
     Object.assign(env, next);
@@ -161,6 +168,36 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     if (newer) hint(t('env.newer', { file: name, version: app ?? '?' }));
   }
 
+  function folderBox(kind: FolderKind): Control {
+    const list = make('ul', 'folder-list');
+    let turn = 0;
+    return {
+      el: make('section', 'box', make('h3', '', text(kind)), text(`${kind}.tip`, 'dim'), list,
+        button('folders.add', () => report(addFolder(kind)))),
+      refresh() {
+        const mine = ++turn;
+        void Promise.all(env[kind].map((f) => isReadable(f))).then((readable) => {
+          if (mine !== turn) return;
+          const rows = env[kind].map((folder, i) => {
+            const name = make('span', 'folder-name');
+            name.textContent = folder.name;
+            const forget = make('button', 'window-button');
+            forget.type = 'button';
+            forget.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+            tag(tag(forget, 'label', 'folders.forget', { name: folder.name }), 'title', 'remove');
+            forget.onclick = () => {
+              env[kind] = env[kind].filter((f) => f !== folder);
+              changed();
+            };
+            return make('li', '', name,
+              ...(readable[i] ? [] : [text('folders.pending', 'warning'), button('folders.allow', () => report(allow(kind, folder)))]), forget);
+          });
+          list.replaceChildren(...(rows.length > 0 ? rows : [make('li', '', text('folders.none', 'dim'))]));
+        });
+      },
+    };
+  }
+
   function createGui(): HTMLElement {
     const themes: Choice<string>[] = [];
     const theme = createSelect('theme', themes, () => env.theme, (id) => {
@@ -194,8 +231,8 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     });
     const version = make('strong', '');
     version.textContent = `mudio ${VERSION}`;
-    const folders = make('ul', 'folder-list');
-    let turn = 0;
+    const folders = folderBox('folders');
+    const songFolders = folderBox('songFolders');
     refresh = () => {
       themes.splice(0, Infinity,
         ...(Object.keys(BUILTIN) as BuiltinId[]).map((id): Choice<string> => ({ value: id, label: `theme.${id}` })),
@@ -206,25 +243,8 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
       language.refresh();
       embed.checked = env.embedSamples;
       compression.refresh();
-      const mine = ++turn;
-      void Promise.all(env.folders.map((f) => isReadable(f))).then((readable) => {
-        if (mine !== turn) return;
-        const rows = env.folders.map((folder, i) => {
-          const name = make('span', 'folder-name');
-          name.textContent = folder.name;
-          const forget = make('button', 'window-button');
-          forget.type = 'button';
-          forget.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
-          tag(tag(forget, 'label', 'folders.forget', { name: folder.name }), 'title', 'remove');
-          forget.onclick = () => {
-            env.folders = env.folders.filter((f) => f !== folder);
-            changed();
-          };
-          return make('li', '', name,
-            ...(readable[i] ? [] : [text('folders.pending', 'warning'), button('folders.allow', () => report(allow(folder)))]), forget);
-        });
-        folders.replaceChildren(...(rows.length > 0 ? rows : [make('li', '', text('folders.none', 'dim'))]));
-      });
+      folders.refresh();
+      songFolders.refresh();
     };
     refresh();
     return make('div', 'settings',
@@ -232,8 +252,7 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
       make('section', 'box', make('h3', '', text('theme')),
         make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
         text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
-      make('section', 'box', make('h3', '', text('folders')), text('folders.tip', 'dim'), folders,
-        button('folders.add', () => report(addFolder()))),
+      folders.el, songFolders.el,
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
@@ -245,7 +264,8 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
   }
 
   return {
-    addFolder: () => addFolder(),
+    addFolder: (kind) => addFolder(kind),
+    allow,
     toggle() {
       const opened = findWindow('settings');
       if (opened) {

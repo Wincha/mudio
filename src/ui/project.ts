@@ -5,13 +5,24 @@ import { defaultProject, readProject, type ProjectState } from '../core/project-
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
-import { shortcut, t } from '../i18n/index.ts';
+import { t, type Key } from '../i18n/index.ts';
 import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
-import { openMenu } from './popup.ts';
 
 /** Sin cambios durante este tiempo, se anota el paso en el historial y se guarda la sesión. */
 const REST = 500;
+
+/** Algo que se hace con el archivo del proyecto. */
+export interface FileAction {
+  label: Key;
+  /** SVG en línea. */
+  icon: string;
+  /** Atajo, como `Ctrl+Shift+S`. */
+  keys?: string;
+  /** Si ahora no viene al caso. */
+  disabled?(): boolean;
+  run(): void;
+}
 
 /** Lo que la aplicación pone de su parte. */
 export interface ProjectHost {
@@ -25,6 +36,8 @@ export interface ProjectHost {
   pattern(): number;
   /** Se ha abierto un proyecto de un archivo. */
   opened(): void;
+  /** Cuántos samples faltan en lo que hay abierto. */
+  missing(): number;
   /** Enseña los samples que faltan. */
   showMissing(): void;
   exportAudio(): void;
@@ -41,7 +54,6 @@ const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
 export function createProject(host: ProjectHost, library: SampleLibrary, env: Environment) {
   const undoButton = $<HTMLButtonElement>('undo');
   const redoButton = $<HTMLButtonElement>('redo');
-  const fileButton = $('file');
   let history = new History('');
   /** Estado que hay en el archivo. `undefined` si lo abierto no está en ninguno tal cual. */
   let saved: string | undefined;
@@ -148,9 +160,11 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     show();
   }
 
+  /** Dónde preguntar: bajo los botones de archivo si están a la vista; si no, donde empieza el espacio de trabajo. */
   const place = () => {
-    const { left, bottom } = fileButton.getBoundingClientRect();
-    return [left, bottom] as const;
+    const bar = document.querySelector('.file-bar');
+    const { left, bottom } = (bar?.checkVisibility() ? bar : $('console')).getBoundingClientRect();
+    return [left + 8, bottom] as const;
   };
 
   /** Hace `work`, preguntando antes si se perdería algo. */
@@ -238,15 +252,17 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   undoButton.onclick = () => travel('undo');
   redoButton.onclick = () => travel('redo');
-  fileButton.onclick = () => openMenu(...place(), t('file'), [[
-    [{ label: t('file.new'), run: create }, { label: t('file.open'), shortcut: 'Ctrl+O', run: open }],
-    [
-      { label: t('file.save'), shortcut: 'Ctrl+S', run: () => save() },
-      { label: t('file.saveAs'), shortcut: shortcut('Ctrl+Shift+S'), run: () => save(true) },
-    ],
-    [{ label: t('export.menu'), run: host.exportAudio }],
-    [{ label: t('missing.menu'), disabled: missingOf(history.state).length === 0, run: host.showMissing }],
-  ]]);
+  const files: FileAction[] = [
+    { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
+    { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
+    { label: 'file.save', keys: 'Ctrl+S', run: () => save(), icon: '<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>' },
+    { label: 'file.saveAs', keys: 'Ctrl+Shift+S', run: () => save(true), icon: '<svg viewBox="0 0 24 24"><path d="M20 10V7l-3-3H4v16h6M8 4v5h7V4M13 20l1-3.5 6-6 2.5 2.5-6 6z"/></svg>' },
+    { label: 'export.menu', run: host.exportAudio, icon: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 15v5h16v-5"/></svg>' },
+    {
+      label: 'missing.menu', disabled: () => host.missing() === 0, run: host.showMissing,
+      icon: '<svg viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21M10.5 7.5v3.5M10.5 13.4v.1"/></svg>',
+    },
+  ];
 
   // Cada gesto empieza cerrando el anterior. En captura, antes de que cambie nada.
   addEventListener('pointerdown', () => {
@@ -284,7 +300,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   });
 
   return {
-    touch,
+    touch, files,
+    /** Abre ese archivo. Con `from`, se podrá guardar encima. */
+    openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */
     get name() { return name; },
     /** Vuelve a escribir el título de la página. */

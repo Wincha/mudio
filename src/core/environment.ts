@@ -10,13 +10,16 @@ import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type 
  * Carpeta que el usuario ha dejado leer. Una página no puede usar rutas: solo lo que se le autoriza.
  * Con solo el nombre, está pendiente de autorizar.
  */
-export interface SoundFolder {
+export interface UserFolder {
   name: string;
   /** Solo en Chromium. Se recuerda entre sesiones, aunque el navegador puede volver a pedir permiso. */
   handle?: FileSystemDirectoryHandle;
   /** Los demás navegadores entregan los archivos una vez, hasta que se recarga la página. */
   files?: File[];
 }
+
+/** Las listas de carpetas del entorno. */
+export type FolderKind = 'folders' | 'songFolders';
 
 /** La configuración del programa, aparte de las canciones. */
 export interface Environment {
@@ -26,7 +29,11 @@ export interface Environment {
   embedSamples: boolean;
   /** Con qué se comprimen los proyectos y entornos que se guarden. Para abrirlos da igual. */
   compression: Compression;
-  folders: SoundFolder[];
+  /** De sonidos. */
+  folders: UserFolder[];
+  songFolders: UserFolder[];
+  /** Si el navegador de archivos está a la vista. */
+  browser: boolean;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -44,19 +51,21 @@ const DOCUMENT = 'environment.json';
 const STEPS: Step[] = [
   // 2: temas y aspecto de los mandos.
   (p) => p,
+  // 3: carpetas de canciones y navegador de archivos.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export function encodeEnvironment({ language, embedSamples, compression, folders, theme, knobs, themes, agreement }: Environment): Promise<Blob> {
+export function encodeEnvironment({ agreement, folders, songFolders, themes, ...rest }: Environment): Promise<Blob> {
   const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
   const document = {
-    language, embedSamples, compression, folders: folders.map(({ name }) => ({ name })),
-    theme, knobs, themes: packed.map((x) => x.document),
+    ...rest, folders: folders.map(({ name }) => ({ name })), songFolders: songFolders.map(({ name }) => ({ name })),
+    themes: packed.map((x) => x.document),
   };
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }, ...packed.flatMap((x) => x.files)],
-    { agreement, compression }, ENVIRONMENT_TYPE);
+    { agreement, compression: rest.compression }, ENVIRONMENT_TYPE);
 }
 
 export interface EnvironmentFile {
@@ -83,17 +92,21 @@ export async function decodeEnvironment(file: ArrayBuffer): Promise<EnvironmentF
   return { environment: { ...environment, agreement: manifest.agreement }, app: manifest.app, newer };
 }
 
+const readFolders = (raw: unknown): UserFolder[] => (Array.isArray(raw) ? raw as ({ name?: unknown } | null)[] : [])
+  .flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : []));
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
   const themes = Array.isArray(raw.themes) ? raw.themes.map(readTheme) : [];
   const theme = typeof raw.theme === 'string' ? raw.theme : '';
-  const folders = Array.isArray(raw.folders) ? raw.folders as ({ name?: unknown } | null)[] : [];
   return {
     language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
     embedSamples: raw.embedSamples !== false,
     compression: isCompression(raw.compression) ? raw.compression : 'deflate',
-    folders: folders.flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : [])),
+    folders: readFolders(raw.folders),
+    songFolders: readFolders(raw.songFolders),
+    browser: raw.browser !== false,
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',
@@ -114,7 +127,7 @@ export async function loadEnvironment(): Promise<Environment> {
       const store = db.transaction('environment').objectStore('environment');
       const stored = await done(store.get('current') as IDBRequest<StoredEnvironment | undefined>);
       // Las carpetas, tal cual: llevan su permiso, que en un archivo no puede ir.
-      if (stored) return { ...readEnvironment(stored, stored.version ?? 1), folders: stored.folders };
+      if (stored) return { ...readEnvironment(stored, stored.version ?? 1), folders: stored.folders, songFolders: stored.songFolders ?? [] };
     } finally {
       db.close();
     }
@@ -133,13 +146,13 @@ export function saveEnvironment(env: Environment): Promise<void> {
   return work;
 }
 
-async function store({ folders, ...rest }: Environment): Promise<void> {
+async function store({ folders, songFolders, ...rest }: Environment): Promise<void> {
   const db = await connect();
   try {
     const transaction = db.transaction('environment', 'readwrite');
-    const stored: StoredEnvironment = {
-      ...rest, version: FORMAT.version, folders: folders.map(({ name, handle }) => ({ name, handle })),
-    };
+    // Los archivos de una carpeta sin permiso duradero no se guardan: podrían ser gigas.
+    const keep = (all: UserFolder[]) => all.map(({ name, handle }) => ({ name, handle }));
+    const stored: StoredEnvironment = { ...rest, version: FORMAT.version, folders: keep(folders), songFolders: keep(songFolders) };
     await done(transaction.objectStore('environment').put(stored, 'current'));
   } finally {
     db.close();
@@ -150,7 +163,7 @@ async function store({ folders, ...rest }: Environment): Promise<void> {
 type Permission = (options: { mode: 'read' }) => Promise<PermissionState>;
 
 /** Si se puede leer. Con `ask` se pide permiso, y hay que llamarlo desde un gesto del usuario. */
-export async function isReadable(folder: SoundFolder, ask = false): Promise<boolean> {
+export async function isReadable(folder: UserFolder, ask = false): Promise<boolean> {
   if (folder.files) return true;
   if (!folder.handle) return false;
   const handle = folder.handle as FileSystemDirectoryHandle & { queryPermission?: Permission; requestPermission?: Permission };
@@ -159,7 +172,7 @@ export async function isReadable(folder: SoundFolder, ask = false): Promise<bool
   return await handle.requestPermission?.({ mode: 'read' }) === 'granted';
 }
 
-async function* filesIn({ handle, files }: SoundFolder): AsyncGenerator<{ name: string; open(): Promise<File> }> {
+async function* filesIn({ handle, files }: UserFolder): AsyncGenerator<{ name: string; open(): Promise<File> }> {
   for (const file of files ?? []) yield { name: file.name, open: async () => file };
   const pending = handle ? [handle] : [];
   for (let folder = pending.pop(); folder; folder = pending.pop()) {
@@ -185,7 +198,7 @@ export interface Found {
 const normal = (name: string) => name.normalize().toLowerCase();
 
 /** Busca samples por su nombre en esas carpetas y las de dentro. Lo que no está no sale en el resultado. */
-export async function findSamples(folders: SoundFolder[], wanted: SampleRef[]): Promise<Map<string, Found>> {
+export async function findSamples(folders: UserFolder[], wanted: SampleRef[]): Promise<Map<string, Found>> {
   const found = new Map<string, Found>();
   const names = Map.groupBy(wanted, (w) => normal(w.name));
   for (const folder of folders) {

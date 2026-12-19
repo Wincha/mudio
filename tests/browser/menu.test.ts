@@ -67,6 +67,8 @@ test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su
   await expect(page.locator('.channel')).toHaveCount(0);
   await page.keyboard.press('z');
   await page.getByRole('button', { name: 'Añadir canal' }).click();
+  // Con su cabecera, para que se sepa de qué es.
+  await expect(page.getByRole('menu').locator('strong')).toHaveText('Añadir canal');
   await page.getByRole('menuitem', { name: 'Sample' }).click();
   await expect.poll(() => names(page)).toEqual(['Sample']);
   // Vacío no es lo mismo que le falte algo.

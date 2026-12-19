@@ -35,7 +35,7 @@ test('sin aceptar el acuerdo no hay programa, ni quitando el aviso de la página
     document.querySelector('.cover')!.remove();
     for (const el of document.querySelectorAll('[inert]')) el.removeAttribute('inert');
   });
-  await page.locator('#file').click();
+  await page.locator('#open-browser').click();
   await page.locator('#open-roll').click();
   await page.locator('#play').click();
   await expect(page.locator('.channel, .window, .menu')).toHaveCount(0);
@@ -50,7 +50,7 @@ test('se puede leer en otro idioma, y queda elegido', async ({ page }) => {
   await page.getByRole('button', { name: 'Accept and start' }).click();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.reload();
-  await expect(page.locator('#file')).toHaveAttribute('aria-label', 'File');
+  await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(page.locator('.cover')).toHaveCount(0);
 });

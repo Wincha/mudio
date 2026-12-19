@@ -1,10 +1,11 @@
 import type { Channel } from '../core/channel.ts';
+import { AUDIO_EXTENSIONS } from '../core/folders.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
 import { openConfirm, openRename } from './forms.ts';
 import { openMenu } from './popup.ts';
 
-export const AUDIO_FILES = '.wav,.ogg,.mp3,.flac';
+export const AUDIO_FILES = AUDIO_EXTENSIONS.join(',');
 
 /** Abre el selector de archivos. Hay que llamarlo desde un gesto del usuario. */
 export function pickSample(chosen: (file: File) => void): void {
@@ -32,7 +33,7 @@ export interface ChannelActions {
 
 /** Qué clase de canal añadir. */
 export function openAddMenu(x: number, y: number, sample: () => void): void {
-  openMenu(x, y, t('channel.add'), [[[{ label: t('sample'), run: sample }]]]);
+  openMenu(x, y, t('channel.add'), [[[{ label: t('sample'), run: sample }]]], true);
 }
 
 // Común a todos los canales: se puede copiar de uno y pegar en otro.

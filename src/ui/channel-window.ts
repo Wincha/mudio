@@ -7,6 +7,7 @@ import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, toKnob, toSeconds } from './envelope-graph.ts';
 import { trackName } from './names.ts';
 import { createSampleFx } from './sample-fx.ts';
+import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -39,8 +40,8 @@ function button(label: Key, onclick: () => void): HTMLButtonElement {
 export interface ChannelWindowEvents {
   hint: Hint;
   isEmpty(): boolean;
-  /** Carga un archivo en el canal. Rechaza con un mensaje legible. */
-  load(file: File): Promise<void>;
+  /** Carga un sonido en el canal. Rechaza con un mensaje legible. */
+  load(sound: Sound): Promise<void>;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -82,16 +83,18 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpt
       input.type = 'file';
       input.accept = AUDIO_FILES;
       const picker = make('label', 'key file-button', text('sample.load'), input);
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        status.textContent = t('sample.loading', { file: file.name });
+      const put = async (sound: Sound) => {
+        status.textContent = t('sample.loading', { file: sound.name });
         try {
-          await load(file);
+          await load(sound);
           status.textContent = '';
         } catch (e) {
           status.textContent = (e as Error).message;
         }
+      };
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (file) await put(soundOf(file));
         // Permite volver a elegir el mismo archivo.
         input.value = '';
       };
@@ -115,13 +118,15 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpt
       destroyWave = wave.destroy;
       const file = use({ el: name, refresh: () => { name.classList.toggle('empty', isEmpty()); name.textContent = isEmpty() ? t('channel.empty') : channel.name; } });
       file.refresh();
-      return make('div', 'tab-sample',
+      const gui = make('div', 'tab-sample',
         make('div', 'columns sample-columns',
           make('div', 'stack',
             panel(text('file'), make('div', 'line', name, picker), status),
             panel(text('playback'), make('div', 'line', start.el, end.el))),
           use(createSampleFx(channel, hint)).el),
         wave.el);
+      dropSound(gui, (sound) => void put(sound));
+      return gui;
     },
     destroyGui: () => destroyWave(),
   };

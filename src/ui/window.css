@@ -208,6 +208,31 @@
 .agreement-foot .dim { margin-left: auto; }
 .agreement .key { padding: 6px 16px; }
 .agreement a, .settings a { color: var(--accent); }
+.browser { display: flex; flex-direction: column; height: 100%; user-select: none; }
+.file-bar { display: flex; flex: none; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--title); }
+.file-bar .key { flex: 1 1 0; min-width: 0; height: 30px; padding: 5px 0; }
+.file-bar .key[hidden] { display: none; }
+.file-bar span { display: none; }
+.browser svg { flex: none; display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.file-bar svg { width: 20px; height: 20px; margin: auto; }
+.tree { flex: 1; min-height: 0; padding: 4px 4px 16px; overflow: hidden auto; }
+.tree h3 { margin: 10px 8px 4px; color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.tree p { margin: 4px 8px 4px 30px; }
+.branch-inside { margin-left: 15px; border-left: 1px solid var(--line); }
+.entry { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 26px; padding: 2px 8px; border: 0; border-radius: var(--control-radius); background: none; font-size: 13px; text-align: left; cursor: pointer; }
+.entry svg { color: var(--dim); }
+.entry:hover, .browser-file:hover { background: var(--hover); }
+.entry:focus-visible { outline-offset: -2px; }
+.entry[aria-expanded=true] svg { color: var(--accent); }
+.entry.add { color: var(--dim); }
+.entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-file { display: flex; align-items: center; border-radius: var(--control-radius); }
+.browser-file .entry { flex: 1; width: auto; }
+.browser-file .entry:hover { background: none; }
+.browser-file .entry[draggable=true] { cursor: grab; }
+.use { flex: none; width: 28px; height: 26px; padding: 5px 6px; border: 0; border-radius: var(--control-radius); background: none; color: var(--accent); cursor: pointer; }
+.use:hover { background: var(--accent); color: var(--on-accent); }
+.tab-sample.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
 .folder-list { max-height: 240px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 3px; background: var(--sunk); }
 .folder-list li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
 .folder-list li + li { border-top: 1px solid var(--line); }

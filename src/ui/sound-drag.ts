@@ -1,0 +1,48 @@
+import { isSong } from '../core/folders.ts';
+
+/** Un sonido que todavía no está en el proyecto. */
+export interface Sound {
+  name: string;
+  /** Cómo leerlo o, si es de fábrica, su clave en la biblioteca. */
+  source: string | (() => Promise<File>);
+}
+
+export const soundOf = (file: File): Sound => ({ name: file.name, source: async () => file });
+
+/** El que se está arrastrando. El navegador no deja pasar más que texto entre origen y destino. */
+let dragged: Sound | undefined;
+
+export function dragSound(el: HTMLElement, sound: Sound): void {
+  el.draggable = true;
+  el.addEventListener('dragstart', (e) => {
+    dragged = sound;
+    e.dataTransfer!.effectAllowed = 'copy';
+    // Firefox no empieza a arrastrar sin datos.
+    e.dataTransfer!.setData('text/plain', sound.name);
+  });
+  el.addEventListener('dragend', () => { dragged = undefined; });
+}
+
+/** Deja soltar aquí un sonido del navegador de archivos o un archivo de fuera. Lo de dentro tiene preferencia. */
+export function dropSound(el: HTMLElement, drop: (sound: Sound) => void): void {
+  const welcome = (e: DragEvent) => dragged !== undefined || e.dataTransfer?.types.includes('Files');
+  el.addEventListener('dragover', (e) => {
+    if (e.defaultPrevented || !welcome(e)) return el.classList.remove('drop');
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+    el.classList.add('drop');
+  });
+  el.addEventListener('dragleave', (e) => {
+    if (!el.contains(e.relatedTarget as Node | null)) el.classList.remove('drop');
+  });
+  el.addEventListener('drop', (e) => {
+    el.classList.remove('drop');
+    if (e.defaultPrevented) return;
+    const file = e.dataTransfer?.files[0];
+    const sound = dragged ?? (file && soundOf(file));
+    // Una canción no se carga en un canal: la recoge quien la abra.
+    if (!sound || isSong(sound.name)) return;
+    e.preventDefault();
+    drop(sound);
+  });
+}

@@ -10,7 +10,7 @@ const start = async (page: Page) => {
 const tab = (page: Page, name: string) => page.locator('#tabs').getByRole('button', { name });
 /** Lo que se sale de la pantalla por los lados, en píxeles. */
 const overflow = (page: Page) => page.evaluate(() =>
-  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .fx-row *, .export *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
+  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .fx-row *, .export *, .browser *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
     .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
     .map((el) => el.getBoundingClientRect())
     .map((b) => Math.max(b.right - innerWidth, -b.left))));
@@ -40,7 +40,7 @@ test.describe('teléfono', () => {
     const bar = (await page.locator('#console').boundingBox())!;
     const tabs = (await page.locator('#tabs').boundingBox())!;
     await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'true');
-    for (const [name, inside] of [['Notas', '.roll'], ['Playlist', '.playlist'], ['Mixer', '.mixer'], ['Ajustes', '.settings']]) {
+    for (const [name, inside] of [['Notas', '.roll'], ['Playlist', '.playlist'], ['Mixer', '.mixer'], ['Archivos', '.browser'], ['Ajustes', '.settings']]) {
       await tab(page, name).click();
       await expect(page.locator(inside)).toBeVisible();
       await expect(page.locator('.window')).toHaveCount(1);
@@ -134,7 +134,7 @@ for (const locale of ['en', 'ca', 'gl', 'eu', 'fr', 'it', 'pt', 'zh', 'ja', 'ko'
       await start(page);
       for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
-        for (const open of ['#tab-rack', '.channel .name', '#tab-roll', '#tab-playlist', '#tab-mixer', '#tab-settings']) {
+        for (const open of ['#tab-rack', '.channel .name', '#tab-roll', '#tab-playlist', '#tab-mixer', '#tab-browser', '#tab-settings']) {
           if (open === '.channel .name') await page.locator('#tab-rack').click();
           await page.locator(open).first().click();
           await expect.poll(() => overflow(page), { message: `${open} a ${size.width}` }).toBeLessThan(1);

@@ -117,9 +117,9 @@ test('guarda el proyecto en un archivo, empieza uno nuevo y lo vuelve a abrir', 
   await expect(page).toHaveTitle(/^mudio · mi tema/);
 
   // Guardado: nada que perder, así que no pregunta.
+  await page.getByRole('button', { name: 'Navegador' }).click();
   const fileMenu = async (item: string) => {
-    await page.getByRole('button', { name: 'Archivo' }).click();
-    await page.getByRole('menu').getByText(item, { exact: true }).click();
+    await page.locator('#browser').getByRole('button', { name: item, exact: true }).click();
   };
   await fileMenu('Nuevo');
   await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);

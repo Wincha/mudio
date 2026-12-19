@@ -1,6 +1,6 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
-import { GRIP, makeMovable, type Movable } from './movable.ts';
+import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
 
 /**
  * Ventana flotante genérica. No sabe qué aloja: cada pestaña entrega su interfaz como un
@@ -42,7 +42,7 @@ export interface WindowHandle {
 
 /** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
 const places = new Map<string, { left: number; top: number; width: number }>();
-const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void }>();
+const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void; uncover(): void }>();
 const positions = new Set<Movable>();
 const frontListeners = new Set<() => void>();
 const changed = () => { for (const listener of frontListeners) listener(); };
@@ -55,6 +55,11 @@ export function frontWindow(): string | undefined {
 }
 export function closeWindows(): void {
   for (const w of [...open.values()]) w.close();
+}
+
+/** Aparta las ventanas que hayan quedado debajo de lo que hay a la izquierda del espacio de trabajo. */
+export function uncoverWindows(): void {
+  for (const w of open.values()) w.uncover();
 }
 
 /** Lo que se aparta una ventana para no tapar el título de otra. */
@@ -162,8 +167,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   // En el centro de lo que se ve del espacio de trabajo, o un poco más allá si ya hay otra justo ahí.
   const placeDefault = () => {
     const { clientWidth, clientHeight } = document.documentElement;
-    const ceiling = Math.max(0, document.getElementById('workspace')?.getBoundingClientRect().top ?? 0);
-    let left = scrollX + Math.max(0, Math.round((clientWidth - el.offsetWidth) / 2));
+    const area = workspace();
+    const ceiling = Math.max(0, area.top - scrollY);
+    const from = Math.max(scrollX, area.left);
+    let left = from + Math.max(0, Math.round((scrollX + clientWidth - from - el.offsetWidth) / 2));
     let top = scrollY + ceiling + Math.max(0, Math.round((clientHeight - ceiling - el.offsetHeight) / 2));
     const taken = (p: Movable) => p !== position && Math.abs(p.left - left) < STEP && Math.abs(p.top - top) < STEP;
     while ([...positions].some(taken)) {
@@ -180,6 +187,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       if (!unplaced || isCompact()) return;
       unplaced = false;
       placeDefault();
+    },
+    uncover() {
+      const { left } = workspace();
+      if (!unplaced && position.left < left) position.place(left, position.top);
     },
     raise() {
       if (handle.rescue()) return;

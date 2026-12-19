@@ -1,5 +1,5 @@
 import { NewerFileError } from '../core/container.ts';
-import type { SoundFolder } from '../core/environment.ts';
+import type { FolderKind, UserFolder } from '../core/environment.ts';
 import { CompressionError } from '../core/zip.ts';
 import { t, type Key } from '../i18n/index.ts';
 
@@ -53,7 +53,7 @@ export function download(content: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-function input(options: { accept?: string; webkitdirectory?: boolean }): Promise<File[]> {
+function input(options: { accept?: string; webkitdirectory?: boolean; multiple?: boolean }): Promise<File[]> {
   return new Promise((resolve) => {
     const el = Object.assign(document.createElement('input'), { type: 'file', ...options });
     el.onchange = () => resolve([...el.files ?? []]);
@@ -82,13 +82,15 @@ export async function pickFile(kind: FileKind): Promise<{ file: File; handle?: F
 }
 
 /** Una carpeta, con permiso para leerla. Nada si se cancela. */
-export async function pickFolder(): Promise<SoundFolder | undefined> {
+export async function pickFolder(kind: FolderKind): Promise<UserFolder | undefined> {
   if (!native.showDirectoryPicker) {
-    const files = await input({ webkitdirectory: true });
-    return files.length > 0 ? { name: files[0].webkitRelativePath.split('/')[0], files } : undefined;
+    // Donde no se pueden elegir carpetas, como en muchos teléfonos, valen archivos sueltos.
+    const whole = 'webkitdirectory' in HTMLInputElement.prototype;
+    const files = await input(whole ? { webkitdirectory: true } : { multiple: true });
+    return files.length > 0 ? { name: files[0].webkitRelativePath.split('/')[0] || t('browser.loose'), files } : undefined;
   }
   try {
-    const handle = await native.showDirectoryPicker({ id: 'sounds', mode: 'read' });
+    const handle = await native.showDirectoryPicker({ id: kind === 'folders' ? 'sounds' : 'songs', mode: 'read' });
     return { name: handle.name, handle };
   } catch (e) {
     if ((e as Error).name === 'AbortError') return undefined;

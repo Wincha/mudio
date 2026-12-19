@@ -59,9 +59,9 @@ test('la compresión se elige en la configuración, y todo se abre sin importar 
     expect(new TextDecoder().decode(env.slice(0, 600))).toContain(`"compression": "${name}"`);
   }
   await page.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
   for (const file of saved) {
-    await page.getByRole('button', { name: 'Archivo' }).click();
-    await page.getByRole('menu').getByText('Nuevo', { exact: true }).click();
+    await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
     await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
     await open(page, file);
     await expect.poll(() => names(page)).toEqual(['sine', 'Clap', 'Hat', 'Snare']);
@@ -72,8 +72,8 @@ test('la compresión se elige en la configuración, y todo se abre sin importar 
 test('un proyecto más nuevo se abre avisando si es compatible; si no, pide actualizar y no toca nada', async ({ page }) => {
   await loadSine(page);
   const file = await saveProject(page);
-  await page.getByRole('button', { name: 'Archivo' }).click();
-  await page.getByRole('menu').getByText('Nuevo', { exact: true }).click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
   await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
   await open(page, await rewrite(file, { version: 99, compatible: 99, app: '9.8.7' }));
   await expect(page.locator('#hint')).toContainText('9.8.7');

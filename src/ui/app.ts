@@ -1,5 +1,8 @@
-import { Channel } from '../core/channel.ts';
+import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
+import { decodeSample, toAudioBuffer } from '../core/decode.ts';
 import { loadEnvironment } from '../core/environment.ts';
+import { isSong } from '../core/folders.ts';
+import { createKit } from '../core/kit.ts';
 import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
@@ -9,10 +12,11 @@ import type { SampleData } from '../core/types.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
+import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
-import { openConfirm, openRename } from './forms.ts';
+import { openChoice, openConfirm, openRename } from './forms.ts';
 import { createExport } from './export.ts';
 import { createMissing } from './missing.ts';
 import { patternName } from './names.ts';
@@ -29,9 +33,10 @@ import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
 import { askAgreement } from './agreement.ts';
+import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { onTheme, showTheme } from './theme.ts';
-import { closeWindows, findWindow, frontWindow, onFront, openWindow } from './window.ts';
+import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -87,6 +92,7 @@ export async function startApp(): Promise<void> {
   let created = 0;
 
   let graph: GraphEditor | undefined;
+  let browser: Browser | undefined;
   let roll: PianoRoll | undefined;
   /** Primer paso a la vista. */
   let first = 0;
@@ -100,12 +106,12 @@ export async function startApp(): Promise<void> {
         select: () => { if (selected !== entry) select(entry); },
         open() {
           select(entry);
-          toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (file) => load(entry, file) });
+          toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound) });
         },
         menu(x, y) {
           select(entry);
           openChannelMenu(channel, x, y, {
-            load: (file) => report(load(entry, file)),
+            load: (file) => report(load(entry, soundOf(file))),
             insert: () => report(insertEmpty(entry)),
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
@@ -118,7 +124,7 @@ export async function startApp(): Promise<void> {
           select(entry);
           toggleRoll(true);
         },
-        drop: (file) => report(load(entry, file)),
+        drop: (sound) => report(load(entry, sound)),
         hint,
       }),
     };
@@ -223,32 +229,35 @@ export async function startApp(): Promise<void> {
       song.start = 0;
       playlist?.setPosition(0);
       select(entries[0]);
+      // En pantallas pequeñas, lo abierto se enseña.
+      if (isCompact()) findWindow('browser')?.close();
     }
     markSilent();
   }
+  const missingNow = () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source)));
   const project = createProject({
     capture, apply, pattern: () => song.current.id, isTyping, hint,
-    opened: () => void missing.check(), showMissing: () => missing.open(), exportAudio: () => exporter.open(),
+    opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
   }, library, env);
   mixer.onChange(project.touch);
-  const settings = createSettings(env, hint);
+  const settings = createSettings(env, hint, () => browser?.refresh());
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
-    list: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source))).map((ref) => ({
+    list: () => missingNow().map((ref) => ({
       ref, users: entries.filter(({ channel }) => library.idOf(channel.source) === ref.id).map(({ channel }) => channel.name),
     })),
     async provide(ref, file) {
       await decoding(file, library.provide(ref.id, file));
     },
     found: project.relink,
-    addFolder: settings.addFolder,
+    addFolder: () => settings.addFolder('folders'),
     hint,
   });
   const exporter = createExport({
     capture, sampleRate: ctx.sampleRate, sample: (id) => library.get(id),
     pattern: () => ({ id: song.current.id, name: patternName(song.current) }),
     name: () => project.name || t('file.untitled'),
-    missing: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source))).length,
+    missing: () => missingNow().length,
   });
   const isEmpty = (channel: Channel) => library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
@@ -257,13 +266,14 @@ export async function startApp(): Promise<void> {
       row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.source)]).length > 0);
       row.el.classList.toggle('empty', isEmpty(channel));
     }
+    browser?.refresh();
   }
 
   const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
-  const title = (file: File) => file.name.replace(/\.[^.]+$/, '');
+  const title = ({ name }: Sound) => name.replace(/\.[^.]+$/, '');
 
   /** Espera a que se lea ese archivo y, si no se puede, lo cuenta en cristiano. */
-  async function decoding(file: File, work: Promise<SampleData>): Promise<SampleData> {
+  async function decoding(file: { name: string }, work: Promise<SampleData>): Promise<SampleData> {
     try {
       return await work;
     } catch (e) {
@@ -271,10 +281,12 @@ export async function startApp(): Promise<void> {
       throw new Error(t('sample.failed', { file: file.name }));
     }
   }
-  const decode = (file: File) => decoding(file, library.add(file));
+  /** Lo lee y lo deja en la biblioteca del proyecto. */
+  const read = (sound: Sound) => decoding(sound,
+    typeof sound.source === 'string' ? library.get(sound.source) : sound.source().then((file) => library.add(file)));
 
-  async function load(entry: Entry, file: File): Promise<void> {
-    await entry.channel.load(title(file), await decode(file));
+  async function load(entry: Entry, sound: Sound): Promise<void> {
+    await entry.channel.load(title(sound), await read(sound));
     markSilent();
     if (entries.includes(entry)) select(entry);
   }
@@ -287,12 +299,58 @@ export async function startApp(): Promise<void> {
     add(channel, at < 0 ? entries.length : at);
     markSilent();
   }
+  const insertSound = async (sound: Sound) => insert(title(sound), await read(sound));
   const insertEmpty = async (before?: Entry) => insert(t('sample'), await library.get(EMPTY), before);
   $('add').onclick = () => {
     const { left, top } = $('add').getBoundingClientRect();
     // Por encima del botón: el «+» está al pie. Si no cabe, el menú se recoloca solo.
-    openAddMenu(left, top - 40, () => report(insertEmpty()));
+    openAddMenu(left, top - 68, () => report(insertEmpty()));
   };
+
+  // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
+  let heard: AudioBufferSourceNode | undefined;
+  let previews = 0;
+  function stopPreview(): void {
+    previews++;
+    heard?.stop();
+    heard = undefined;
+  }
+  async function preview(sound: Sound): Promise<void> {
+    stopPreview();
+    const mine = previews;
+    const { source } = sound;
+    const sample = await decoding(sound, typeof source === 'string' ? library.get(source)
+      : source().then(async (file) => decodeSample(ctx, await file.arrayBuffer())));
+    if (mine !== previews) return;
+    heard = new AudioBufferSourceNode(ctx, { buffer: toAudioBuffer(sample) });
+    // Como sonaría en un canal nuevo, y por la pista Master.
+    const level = new GainNode(ctx, { gain: DEFAULT_VOLUME ** 2 });
+    heard.connect(level).connect(master);
+    heard.onended = () => level.disconnect();
+    heard.start();
+  }
+
+  /** Carga en el canal elegido. Si ya tiene un sample, pregunta antes. */
+  function use(sound: Sound, x: number, y: number): void {
+    const entry = selected;
+    const put = (work: Promise<void>) => report(work.then(() =>
+      hint(t('browser.used', { name: sound.name, channel: selected?.channel.name ?? '' }))));
+    if (!entry) return put(insertSound(sound));
+    if (isEmpty(entry.channel)) return put(load(entry, sound));
+    openChoice(t('browser.replace', { channel: entry.channel.name, name: sound.name }), [
+      { label: t('browser.overwrite'), run: () => put(load(entry, sound)) },
+      { label: t('browser.new'), run: () => put(insertSound(sound)) },
+    ], x, y);
+  }
+
+  dropSound($('workspace'), (sound) => report(insertSound(sound)));
+  // Una canción se puede soltar en cualquier parte. Nada de lo que se suelte debe sacar al navegador de la página.
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files[0];
+    if (!e.defaultPrevented && file && isSong(file.name)) project.openFile(async () => file);
+    e.preventDefault();
+  });
 
   $('foot').append(createStepScroll((to) => {
     first = to;
@@ -315,9 +373,25 @@ export async function startApp(): Promise<void> {
     }
     graph?.refresh();
   }
+  onLayout(layOut);
+  let edge = $('workspace').getBoundingClientRect().left;
+  browser = createBrowser(env, {
+    files: project.files, factory: createKit().map(({ name }) => ({ name, source: `kit:${name}` })),
+    preview: (sound) => report(preview(sound)), use, hint,
+    openSong: ({ open, handle }) => project.openFile(open, handle),
+    addFolder: settings.addFolder, allow: settings.allow,
+    moved() {
+      const { left } = $('workspace').getBoundingClientRect();
+      if (isCompact() || left === edge) return;
+      // El rack se mueve con el espacio de trabajo: así vuelve a su sitio al cerrar el panel.
+      if (placed) rack.place(rack.left + left - edge, rack.top);
+      edge = left;
+      uncoverWindows();
+    },
+  });
+  $('open-browser').onclick = browser.toggle;
   layOut();
   addEventListener('resize', layOut);
-  onLayout(layOut);
 
   const play = $<HTMLButtonElement>('play');
   let playlist: Playlist | undefined;
@@ -505,7 +579,7 @@ export async function startApp(): Promise<void> {
   };
 
   // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
-  const tabs = { 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
+  const tabs = { browser: $('tab-browser'), 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
   const markTab = () => {
     const top = frontWindow();
     // Los efectos se abren encima del mezclador.
@@ -521,7 +595,7 @@ export async function startApp(): Promise<void> {
   markTab();
   $('tab-rack').onclick = closeWindows;
   for (const [id, b] of Object.entries(tabs)) {
-    const open = { 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), settings: $('settings') }[id]!;
+    const open = { browser: $('open-browser'), 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), settings: $('settings') }[id]!;
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
@@ -580,6 +654,10 @@ export async function startApp(): Promise<void> {
       e.preventDefault();
       return toggleGraph();
     }
+    if (e.altKey && e.code === 'F8' && !e.repeat) {
+      e.preventDefault();
+      return browser?.toggle();
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'F7') {
       e.preventDefault();
@@ -592,7 +670,10 @@ export async function startApp(): Promise<void> {
     const typing = isTyping(e);
     if (typing && e.target !== bpm) return;
     // Con el sample sonando entero al soltar, hace falta una forma de callarlo.
-    if (e.code === 'Escape') entries.forEach(({ channel }) => channel.silence());
+    if (e.code === 'Escape') {
+      stopPreview();
+      entries.forEach(({ channel }) => channel.silence());
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) void togglePlay();

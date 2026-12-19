@@ -16,7 +16,7 @@ export interface Movable {
 }
 
 /** El espacio de trabajo, en coordenadas de página. Con una consola más ancha que la pantalla, solo lo que cabe en esta. */
-function workspace(): { left: number; top: number; right: number; bottom: number } {
+export function workspace(): { left: number; top: number; right: number; bottom: number } {
   const box = (document.getElementById('workspace') ?? document.documentElement).getBoundingClientRect();
   return { left: box.left + scrollX, top: box.top + scrollY, right: Math.min(box.right + scrollX, document.documentElement.clientWidth), bottom: box.bottom + scrollY };
 }
