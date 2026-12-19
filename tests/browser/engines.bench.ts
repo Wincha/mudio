@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-test.describe.configure({ mode: 'serial' });
-
 for (const id of ['native', 'worklet', 'tone', 'wasm'] as const) {
   test(`banco ${id}`, async ({ page }) => {
     test.setTimeout(60_000);

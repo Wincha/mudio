@@ -41,6 +41,15 @@ export async function measureCpu(id: EngineId, voices: number) {
   return { voices, ms, load: ms / (seconds * 1000) };
 }
 
+/** Algunos dispositivos (p. ej. el audio de WSL) aceptan el contexto pero no llegan a arrancar. */
+async function waitForClock(ctx: AudioContext): Promise<void> {
+  const limit = performance.now() + 3000;
+  while (ctx.currentTime < 0.2) {
+    if (performance.now() > limit) throw new Error('El dispositivo de audio no arranca: el reloj no avanza');
+    await sleep(20);
+  }
+}
+
 async function withProbe<T>(
   id: EngineId, sample: SampleData,
   run: (x: { ctx: AudioContext; engine: Awaited<ReturnType<typeof createEngine>>; ask: (m: ToProbe) => Promise<FromProbe>; send: (m: ToProbe) => void }) => Promise<T>,
@@ -60,7 +69,7 @@ async function withProbe<T>(
       probe.port.onmessage = ({ data }) => { clearTimeout(timer); resolve(data); };
       send(m);
     });
-    await sleep(300);
+    await waitForClock(ctx);
     return await run({ ctx, engine, ask, send });
   } finally {
     await ctx.close();
