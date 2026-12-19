@@ -8,6 +8,8 @@ export interface StoredSample {
 }
 
 export const EXTENSION = '.wstudio';
+/** Propio: con uno genérico, el selector de Chrome ofrecería también ejecutables. */
+export const FILE_TYPE = 'application/x-web-studio';
 const MAGIC = 'WSTUDIO1';
 const HEADER = MAGIC.length + 4;
 
@@ -22,7 +24,7 @@ export function encodeProject(project: ProjectState, samples: StoredSample[]): B
   const header = new Uint8Array(HEADER);
   new TextEncoder().encodeInto(MAGIC, header);
   new DataView(header.buffer).setUint32(MAGIC.length, json.length, true);
-  return new Blob([header, json, ...samples.map((s) => s.bytes)], { type: 'application/octet-stream' });
+  return new Blob([header, json, ...samples.map((s) => s.bytes)], { type: FILE_TYPE });
 }
 
 export function decodeProject(file: ArrayBuffer): { project: ProjectState; samples: StoredSample[] } {

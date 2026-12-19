@@ -10,16 +10,20 @@ pub struct Limiter {
     /// queda precisión para los últimos pasos y no se llegaría a recuperar del todo.
     reduction: f32,
     decay: f32,
+    /// Lo más alto que ha llegado a cada lado, antes de limitar, desde la última lectura.
+    peaks: [f32; 2],
 }
 
 impl Limiter {
     pub fn new(out_rate: f64) -> Self {
-        Limiter { reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32 }
+        Limiter { reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32, peaks: [0.0; 2] }
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         for (l, r) in l.iter_mut().zip(r) {
-            let peak = l.abs().max(r.abs());
+            let (left, right) = (l.abs(), r.abs());
+            self.peaks = [self.peaks[0].max(left), self.peaks[1].max(right)];
+            let peak = left.max(right);
             self.reduction = if self.reduction > 1e-5 { self.reduction * self.decay } else { 0.0 };
             if peak * (1.0 - self.reduction) > CEILING {
                 self.reduction = 1.0 - CEILING / peak;
@@ -28,6 +32,11 @@ impl Limiter {
             *l *= gain;
             *r *= gain;
         }
+    }
+
+    /// Pico de un lado desde la última vez que se preguntó.
+    pub fn take_peak(&mut self, channel: usize) -> f32 {
+        std::mem::take(&mut self.peaks[channel])
     }
 }
 
@@ -53,6 +62,15 @@ mod tests {
         Limiter::new(48000.0).process(&mut l, &mut r);
         assert!(l.iter().all(|x| x.abs() <= 1.0));
         assert!(l.iter().zip(&r).all(|(l, r)| (l - 2.0 * r).abs() < 1e-5));
+    }
+
+    #[test]
+    fn measures_each_side_before_limiting_and_forgets_when_read() {
+        let mut limiter = Limiter::new(48000.0);
+        limiter.process(&mut [0.1, -3.0, 0.2], &mut [0.5, 0.0, -0.25]);
+        limiter.process(&mut [1.0], &mut [0.1]);
+        assert_eq!([limiter.take_peak(0), limiter.take_peak(1)], [3.0, 0.5]);
+        assert_eq!([limiter.take_peak(0), limiter.take_peak(1)], [0.0, 0.0]);
     }
 
     #[test]

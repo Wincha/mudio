@@ -152,7 +152,7 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
       w.asked = (w.asked as number) + 1;
       return (await navigator.storage.getDirectory()).getFileHandle('tema.wstudio', { create: true });
     };
-    w.showOpenFilePicker = async () => [await (await navigator.storage.getDirectory()).getFileHandle('tema.wstudio')];
+    w.showOpenFilePicker = async (options: unknown) => (w.options = options) && [await (await navigator.storage.getDirectory()).getFileHandle('tema.wstudio')];
   });
   await open(page);
   await step(page, 0, 1).click();
@@ -178,6 +178,11 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Deshacer' })).toBeDisabled();
   expect(await on(page, 0)).toEqual([1, 2, 3]);
+  // Con un tipo genérico, Chrome ofrecería también .exe y .bin.
+  const { types, excludeAcceptAllOption } = await page.evaluate('options') as
+    { types: { accept: object }[]; excludeAcceptAllOption: boolean };
+  expect(types.map((x) => x.accept)).toEqual([{ 'application/x-web-studio': ['.wstudio'] }]);
+  expect(excludeAcceptAllOption).toBe(true);
 });
 
 test('una pausa a medio arrastre no parte el cambio, y deshacer no corta lo que suena', async ({ page }) => {

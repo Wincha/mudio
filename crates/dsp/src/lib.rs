@@ -97,6 +97,12 @@ pub extern "C" fn limit(frames: usize) {
     e.limiter.process(&mut l[..frames], &mut r[..frames]);
 }
 
+/// Pico de un lado antes de limitar, desde la última vez que se preguntó.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_peak(channel: usize) -> f32 {
+    engine().limiter.take_peak(channel)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn process(frame: f64, frames: usize) {
     let e = engine();

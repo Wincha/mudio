@@ -10,6 +10,8 @@ import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openConfirm, openRename } from './forms.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
+import { showHint as hint } from './hint.ts';
+import { createMeter } from './meter.ts';
 import { makeMovable } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
@@ -51,9 +53,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     const s = transport.segment;
     return s && Math.max(s.step, transport.positionAt(ctx.currentTime));
   };
-  const hint = (text: string) => { $('hint').textContent = text; };
 
   const master = await createMaster(ctx);
+  $('console').append(createMeter(ctx, master.port, hint));
   const library = new SampleLibrary(ctx);
   let started = false;
   const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };

@@ -1,5 +1,5 @@
 import { History } from '../core/history.ts';
-import { decodeProject, encodeProject, EXTENSION } from '../core/project-file.ts';
+import { decodeProject, encodeProject, EXTENSION, FILE_TYPE } from '../core/project-file.ts';
 import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
@@ -26,13 +26,14 @@ export interface ProjectHost {
 /** Los selectores de archivos de Chromium, que TypeScript no conoce. Permiten guardar encima. */
 type Picker<T> = (options: {
   suggestedName?: string;
+  excludeAcceptAllOption: boolean;
   types: { description: string; accept: Record<string, string[]> }[];
 }) => Promise<T>;
 const pickers = () => window as unknown as {
   showSaveFilePicker?: Picker<FileSystemFileHandle>;
   showOpenFilePicker?: Picker<FileSystemFileHandle[]>;
 };
-const types = [{ description: 'Proyecto de web-studio', accept: { 'application/octet-stream': [EXTENSION] } }];
+const types = [{ description: 'Proyecto de web-studio', accept: { [FILE_TYPE]: [EXTENSION] } }];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
@@ -184,7 +185,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
   function open(): void {
     const { showOpenFilePicker, showSaveFilePicker } = pickers();
     if (showOpenFilePicker && showSaveFilePicker) {
-      const picked = showOpenFilePicker.call(window, { types });
+      const picked = showOpenFilePicker.call(window, { types, excludeAcceptAllOption: true });
       return enqueue(async () => {
         const [from] = await picked;
         await read(await from.getFile(), from);
@@ -217,7 +218,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary) {
     if (showSaveFilePicker) {
       // El selector se abre ya: el navegador solo lo permite justo después del gesto.
       const picked = !as && handle ? handle
-        : showSaveFilePicker.call(window, { suggestedName: `${name || 'Sin título'}${EXTENSION}`, types });
+        : showSaveFilePicker.call(window, {
+          suggestedName: `${name || 'Sin título'}${EXTENSION}`, types, excludeAcceptAllOption: true,
+        });
       return enqueue(async () => {
         const to = await picked;
         try {

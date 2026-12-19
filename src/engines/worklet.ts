@@ -31,8 +31,8 @@ async function fetchDsp(): Promise<WasmOptions> {
   return { wasm: await response.arrayBuffer() };
 }
 
-/** Salida general con limitador: los canales se conectan aquí para que su suma no sature. */
-export async function createMaster(ctx: BaseAudioContext): Promise<AudioNode> {
+/** Salida general con limitador: los canales se conectan aquí para que su suma no sature. Manda su nivel por `port`. */
+export async function createMaster(ctx: BaseAudioContext): Promise<AudioWorkletNode> {
   const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
   const node = new AudioWorkletNode(ctx, 'master', {
     channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,

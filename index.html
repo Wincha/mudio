@@ -8,13 +8,13 @@
     <link rel="stylesheet" href="/src/ui/window.css" />
   </head>
   <body>
-    <header class="console">
+    <header class="console" id="console">
       <button id="file" class="key" type="button" title="Archivo: nuevo, abrir y guardar">Archivo</button>
       <div class="capsule history" role="group" aria-label="Historial">
         <button id="undo" type="button" disabled aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><svg viewBox="0 0 16 16"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
         <button id="redo" type="button" disabled aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
       </div>
-      <output class="hint" id="hint"></output>
+      <output class="hint" id="hint"><span></span></output>
       <div class="capsule" role="group" aria-label="Modo de reproducción">
         <button id="mode-pattern" type="button" aria-pressed="true" aria-label="Modo patrón" title="Modo patrón: suena el patrón elegido (L)">PAT</button>
         <button id="mode-song" type="button" aria-pressed="false" aria-label="Modo canción" title="Modo canción: suena el playlist (L)">SONG</button>

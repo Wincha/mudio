@@ -83,3 +83,24 @@ test('el piloto del canal se enciende con cada sonido, del teclado o de los paso
   await page.locator('#play').click();
   await expect.poll(flashes, { intervals: [50] }).toEqual([1, 2, 0, 0]);
 });
+
+test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se siga moviendo', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.getByRole('button', { name: 'Piano roll' }).click();
+  const box = (await page.locator('.roll .timeline').boundingBox())!;
+  // Cuánto texto queda por la derecha sin verse.
+  const hidden = () => page.locator('#hint').evaluate((el) =>
+    el.firstElementChild!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+  await page.mouse.move(box.x + 200, box.y + 100);
+  await expect.poll(hidden).toBeGreaterThan(10);
+  let y = 100;
+  await expect.poll(async () => {
+    y = y === 100 ? 140 : 100;
+    await page.mouse.move(box.x + 200, box.y + y);
+    return hidden();
+  }, { timeout: 12_000, intervals: [300] }).toBeLessThan(0);
+  // Un texto que cabe se queda quieto y entero.
+  await page.locator('#play').hover();
+  await expect(page.locator('#hint')).toHaveText('Reproducir o parar (espacio)');
+  expect(await hidden()).toBeLessThan(0);
+});

@@ -5,12 +5,19 @@ interface Dsp {
   init(outRate: number, maxVoices: number): void;
   out_ptr(channel: number): number;
   limit(frames: number): void;
+  take_peak(channel: number): number;
 }
 
-/** Salida general: suma lo que le llega y lo pasa por el limitador. */
+/** Cada cuántos segundos se manda el nivel: una vez por fotograma. */
+const REPORT = 1 / 60;
+/** Por debajo no se avisa: es silencio para el medidor. */
+const SILENCE = 0.001;
+
+/** Salida general: suma lo que le llega, lo pasa por el limitador y manda su nivel: `[instante, izquierdo, derecho]`. */
 class MasterProcessor extends AudioWorkletProcessor {
   private readonly dsp: Dsp;
   private readonly views: Float32Array[];
+  private reported = 0;
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
@@ -28,6 +35,12 @@ class MasterProcessor extends AudioWorkletProcessor {
     this.views.forEach((v, c) => v.set(input[c]));
     this.dsp.limit(frames);
     this.views.forEach((v, c) => out[c].set(v.subarray(0, frames)));
+    if (currentTime - this.reported >= REPORT) {
+      this.reported = currentTime;
+      const left = this.dsp.take_peak(0);
+      const right = this.dsp.take_peak(1);
+      if (Math.max(left, right) > SILENCE) this.port.postMessage([currentTime, left, right]);
+    }
     return true;
   }
 }
