@@ -192,10 +192,13 @@ pre { white-space: pre-wrap; }
 .meter-max.over { background: #a52a20; color: #fff; }
 
 #settings { margin-left: auto; }
+/* Cede sitio al panel de ayuda. */
+@media (max-width: 1400px) { .meter-scale { width: 130px; } }
 /* Una tablet apaisada: la versión está también en la configuración. */
-@media (max-width: 1219px) {
+@media (max-width: 1265px) {
+  .console .hint { min-width: 70px; }
   .author, .meter-max, .meter-tick { display: none; }
-  .meter-scale { width: 100px; padding: 0; }
+  .meter-scale { width: 76px; padding: 0; }
 }
 #tabs { display: none; }
 

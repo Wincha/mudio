@@ -39,7 +39,7 @@ export class Channel {
   private level = DEFAULT_VOLUME;
   private position = 0;
   private silent = false;
-  private track = 1;
+  private track = 0;
   private bend = 0;
   private range = 2;
   private cents = 0;
@@ -57,6 +57,7 @@ export class Channel {
   static async create(ctx: BaseAudioContext, name: string, sample: SampleData, output: AudioNode): Promise<Channel> {
     const channel = new Channel(ctx, name, sample, output);
     channel.instrument = await createInstrument(ctx, sample, channel.params, output);
+    channel.instrument.route(channel.track);
     channel.sendGains();
     return channel;
   }
@@ -68,6 +69,7 @@ export class Channel {
     if (this.disposed) return next.dispose();
     this.instrument.dispose();
     this.instrument = next;
+    next.route(this.track);
     this.name = name;
     this.sample = sample;
     this.params = { ...this.params, start: 0, end: Infinity };
@@ -96,7 +98,10 @@ export class Channel {
     this.color = to.color;
     this.level = to.volume;
     this.position = to.pan;
-    this.track = to.mixerTrack;
+    if (this.track !== to.mixerTrack) {
+      this.track = to.mixerTrack;
+      this.instrument.route(this.track);
+    }
     this.bend = to.pitch;
     this.range = to.pitchRange;
     this.cents = to.fineTune;
@@ -125,10 +130,12 @@ export class Channel {
     return () => this.listeners.delete(listener);
   }
 
-  /** Solo se guarda: todavía no hay mixer. */
+  /** Pista del mezclador. 0, directo a la general. */
   get mixerTrack(): number { return this.track; }
   set mixerTrack(v: number) {
+    if (v === this.track) return;
     this.track = v;
+    this.instrument.route(v);
     this.changed();
   }
 

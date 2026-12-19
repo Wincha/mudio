@@ -182,3 +182,28 @@
 .folder-list li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
 .folder-list li + li { border-top: 1px solid var(--line); }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mixer { display: flex; box-sizing: border-box; width: clamp(705px, 100vw - 64px, 960px); height: 330px; min-width: 400px; min-height: 250px; max-width: max(705px, 100vw - 34px); overflow: auto hidden; resize: both; background: var(--sunk); user-select: none; }
+.strip { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 66px; padding: 0 4px 6px; border-right: 1px solid var(--line); background: var(--panel); }
+/* La general, siempre a la vista. */
+.strip:first-child { position: sticky; z-index: 1; left: 0; width: 76px; border-right: 2px solid var(--edge); background: var(--title); }
+.strip.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.strip:first-child.selected { background: color-mix(in srgb, var(--accent) 16%, var(--title)); }
+.strip-name { align-self: stretch; height: 40px; margin: 0 -4px; padding: 3px 5px 0; border: 0; border-top: 4px solid var(--tint, #0000); background: none; cursor: pointer; -webkit-touch-callout: none; }
+.strip-name:hover { background: var(--hover); }
+.strip-name div { overflow: hidden; font-size: 11px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.strip-number { color: var(--dim); font-weight: 600; }
+.strip:first-child .strip-number { color: var(--ink); }
+.strip-row { display: flex; align-items: center; gap: 6px; }
+.strip-body { display: flex; flex: 1; align-self: stretch; justify-content: center; gap: 5px; min-height: 0; }
+.strip.off .strip-body { opacity: 0.45; }
+/* De lado se desplazan las pistas. La raya marca los 0 dB. */
+.fader { position: relative; width: 26px; cursor: ns-resize; touch-action: pan-x;
+  background: linear-gradient(var(--sunk), var(--sunk)) center / 6px 100% no-repeat; }
+.fader::before { content: ''; position: absolute; left: 0; right: 0; top: calc((100% - 24px) * 0.2 + 11.5px); height: 1px; background: var(--dim); }
+.fader-thumb { position: absolute; left: 1px; right: 1px; bottom: calc(var(--at) * (100% - 24px)); box-sizing: border-box; border-radius: min(5px, var(--control-radius)); box-shadow: var(--raised); pointer-events: none;
+  background: linear-gradient(var(--knob-ink), var(--knob-ink)) center / 70% 2px no-repeat, linear-gradient(var(--knob), color-mix(in srgb, var(--knob) 78%, var(--knob-ink))); }
+.strip-meter { display: flex; gap: 2px; }
+.strip-bar { position: relative; width: 6px; overflow: hidden; border-radius: 2px; background: linear-gradient(0deg, var(--accent) 72%, var(--hot) 86%, #ff4a3d 91%); }
+.strip-bar .meter-cover { transform-origin: 0 0; }
+.strip-value { font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }

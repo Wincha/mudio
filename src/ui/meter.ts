@@ -1,9 +1,11 @@
 import { t, tag } from '../i18n/index.ts';
+import type { Levels, Mixer } from '../core/mixer.ts';
 import { FLOOR, MeterChannel, toDb } from '../core/meter.ts';
 
 // Por encima de 0 dB queda sitio para ver cuánto se pasa.
 const TOP = 6;
-const place = (db: number) => (Math.min(TOP, db) - FLOOR) / (TOP - FLOOR);
+/** Altura en el medidor, de 0 a 1. */
+export const place = (db: number) => (Math.min(TOP, db) - FLOOR) / (TOP - FLOOR);
 
 function div(className: string): HTMLDivElement {
   const el = document.createElement('div');
@@ -11,13 +13,41 @@ function div(className: string): HTMLDivElement {
   return el;
 }
 
-const format = (db: number) => (db <= FLOOR ? '−∞' : `${db > 0 ? '+' : '−'}${Math.abs(db).toFixed(1)}`);
+export const formatDb = (db: number) => (db <= FLOOR ? '−∞' : `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)}`);
+
+/** Entrega cada nivel cuando se oye, no cuando se calcula, y llama a `draw` mientras conteste que algo se mueve. */
+export function followLevels(
+  ctx: AudioContext, mixer: Mixer, feed: (levels: Levels, now: number) => void, draw: (now: number) => boolean,
+): () => void {
+  let queue: Levels[] = [];
+  let frame = 0;
+  function step(): void {
+    frame = 0;
+    const now = performance.now() / 1000;
+    const heard = ctx.currentTime - (ctx.outputLatency || 0);
+    const ready = queue.filter(([time]) => time <= heard);
+    queue = queue.slice(ready.length);
+    for (const levels of ready) feed(levels, now);
+    if (draw(now) || (queue.length > 0 && ctx.state === 'running')) frame = requestAnimationFrame(step);
+  }
+  const stop = mixer.onLevels((levels) => {
+    queue.push(levels);
+    // Con la página oculta no se dibuja: que no se acumulen.
+    if (queue.length > 200) queue.shift();
+    frame ||= requestAnimationFrame(step);
+  });
+  step();
+  return () => {
+    stop();
+    cancelAnimationFrame(frame);
+  };
+}
 
 /**
- * Medidor de la salida general, con los picos que manda su procesador: `[instante, izquierdo, derecho]`.
+ * Medidor de la salida general.
  * Solo gasta mientras hay algo que mover.
  */
-export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: string) => void): HTMLElement {
+export function createMeter(ctx: AudioContext, mixer: Mixer, hint: (text: string) => void): HTMLElement {
   const el = div('meter');
   const scale = div('meter-scale');
   scale.setAttribute('role', 'meter');
@@ -44,26 +74,20 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
   el.append(scale, max);
 
   let highest = FLOOR;
-  let queue: [time: number, ...peaks: number[]][] = [];
-  let frame = 0;
   function showMax(): void {
-    max.textContent = format(highest);
-    tag(max, 'label', 'meter.max', { n: format(highest) });
+    max.textContent = formatDb(highest);
+    tag(max, 'label', 'meter.max', { n: formatDb(highest) });
     max.classList.toggle('over', highest > 0);
   }
-  function draw(): void {
-    frame = 0;
-    const now = performance.now() / 1000;
-    // Cada pico se enseña cuando se oye, no cuando se calcula.
-    const heard = ctx.currentTime - (ctx.outputLatency || 0);
-    const ready = queue.filter(([time]) => time <= heard);
-    queue = queue.slice(ready.length);
+  function feed([, ...levels]: Levels, now: number): void {
     const before = highest;
-    for (const [, ...peaks] of ready) {
-      peaks.forEach((peak, i) => sides[i].state.feed(peak, now));
-      highest = Math.max(highest, ...peaks.map(toDb));
-    }
+    sides.forEach(({ state }, i) => {
+      state.feed(levels[i], now);
+      highest = Math.max(highest, toDb(levels[i]));
+    });
     if (highest !== before) showMax();
+  }
+  function draw(now: number): boolean {
     let moving = false;
     for (const { cover, mark, state } of sides) {
       const hold = state.hold(now);
@@ -74,14 +98,8 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
     }
     const level = String(Math.round(Math.max(...sides.map(({ state }) => state.level(now)))));
     if (scale.getAttribute('aria-valuenow') !== level) scale.setAttribute('aria-valuenow', level);
-    if (moving || (queue.length > 0 && ctx.state === 'running')) frame = requestAnimationFrame(draw);
+    return moving;
   }
-  port.onmessage = ({ data }) => {
-    queue.push(data);
-    // Con la página oculta no se dibuja: que no se acumulen.
-    if (queue.length > 200) queue.shift();
-    frame ||= requestAnimationFrame(draw);
-  };
 
   max.onclick = () => {
     highest = FLOOR;
@@ -90,6 +108,6 @@ export function createMeter(ctx: AudioContext, port: MessagePort, hint: (text: s
   el.onpointerenter = () => hint(t('meter.tip'));
   el.onpointerleave = () => hint('');
   showMax();
-  draw();
+  followLevels(ctx, mixer, feed, draw);
   return el;
 }

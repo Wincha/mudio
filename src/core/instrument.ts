@@ -48,6 +48,8 @@ export interface Instrument {
   setSteps(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
+  /** Pista del mezclador a la que va, si la salida es uno. */
+  route(track: number): void;
   stopAll(): void;
   flush(): Promise<void>;
   dispose(): void;
@@ -105,6 +107,7 @@ export async function createInstrument(
       sendSteps();
     },
     follow: (segment) => engine.follow(segment),
+    route(track) { if (output.numberOfInputs > track) engine.route(track); },
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),
     dispose: () => engine.dispose(),

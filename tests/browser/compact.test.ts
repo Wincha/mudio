@@ -40,7 +40,7 @@ test.describe('teléfono', () => {
     const bar = (await page.locator('#console').boundingBox())!;
     const tabs = (await page.locator('#tabs').boundingBox())!;
     await expect(tab(page, 'Rack')).toHaveAttribute('aria-pressed', 'true');
-    for (const [name, inside] of [['Notas', '.roll'], ['Playlist', '.playlist'], ['Ajustes', '.settings']]) {
+    for (const [name, inside] of [['Notas', '.roll'], ['Playlist', '.playlist'], ['Mixer', '.mixer'], ['Ajustes', '.settings']]) {
       await tab(page, name).click();
       await expect(page.locator(inside)).toBeVisible();
       await expect(page.locator('.window')).toHaveCount(1);
@@ -125,7 +125,7 @@ for (const locale of ['en', 'ca', 'gl', 'eu', 'fr', 'it', 'pt', 'zh', 'ja', 'ko'
       await start(page);
       for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
-        for (const open of ['#tab-rack', '.channel .name', '#tab-roll', '#tab-playlist', '#tab-settings']) {
+        for (const open of ['#tab-rack', '.channel .name', '#tab-roll', '#tab-playlist', '#tab-mixer', '#tab-settings']) {
           if (open === '.channel .name') await page.locator('#tab-rack').click();
           await page.locator(open).first().click();
           await expect.poll(() => overflow(page), { message: `${open} a ${size.width}` }).toBeLessThan(1);
@@ -150,11 +150,11 @@ test('al ensanchar la pantalla vuelven las ventanas, y el rack y lo abierto qued
 });
 
 test('en una tablet apaisada la consola cabe entera', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.setViewportSize({ width: 960, height: 700 });
   await start(page);
   await expect(page.locator('#tabs')).toBeHidden();
   const gear = (await page.locator('#settings').boundingBox())!;
-  expect(gear.x + gear.width).toBeLessThanOrEqual(1000);
+  expect(gear.x + gear.width).toBeLessThanOrEqual(960);
 });
 
 test.describe('con el dedo', () => {

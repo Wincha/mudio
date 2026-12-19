@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': '音高范围',
   mixerTrack: '轨道',
   'mixerTrack.label': '混音器轨道',
-  'mixerTrack.value': '{n}(有混音器之前无效)',
   note: '音符',
   velocity: '力度',
   fine: '微调',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': '机架',
   'tab.roll': '音符',
   'tab.settings': '设置',
+
+  master: '主输出',
+  mixer: '混音器',
+  'mixer.tip': '混音器:每条轨道的音量、声像和电平',
+  'mixer.master': '开启或关闭:{name}',
+  'mixer.track': '开启或关闭:{name}。右键或长按:独奏',
+  'mixer.solo': '独奏此轨道',
+  'mixer.route': '将“{name}”发送到这里',
 };

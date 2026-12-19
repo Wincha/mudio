@@ -1,7 +1,7 @@
 /**
  * Todos los textos de la interfaz. Este archivo es la referencia: los demás idiomas tienen que
  * tener las mismas claves y los mismos huecos, como `{n}`. Cada concepto tiene una sola clave.
- * No se traducen estos nombres: Piano roll, Playlist y Graph editor.
+ * No se traducen estos nombres: Piano roll, Playlist, Graph editor y Mixer, salvo donde tienen el suyo.
  */
 export const es = {
   language: 'Idioma',
@@ -77,7 +77,6 @@ export const es = {
   'range.label': 'Rango del tono',
   mixerTrack: 'Pista',
   'mixerTrack.label': 'Pista de mixer',
-  'mixerTrack.value': '{n} (sin efecto hasta que haya mixer)',
   note: 'Nota',
   velocity: 'Velocidad',
   fine: 'Afinado fino',
@@ -233,6 +232,14 @@ export const es = {
   'tab.rack': 'Rack',
   'tab.roll': 'Notas',
   'tab.settings': 'Ajustes',
+
+  master: 'Master',
+  mixer: 'Mixer',
+  'mixer.tip': 'Mixer: volumen, panorama y nivel de cada pista',
+  'mixer.master': 'Encender o apagar: {name}',
+  'mixer.track': 'Encender o apagar: {name}. Botón derecho o mantener pulsado: escuchar solo esta',
+  'mixer.solo': 'Escuchar solo esta pista',
+  'mixer.route': 'Enviar aquí «{name}»',
 };
 
 export type Key = keyof typeof es;

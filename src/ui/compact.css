@@ -24,7 +24,7 @@ html { touch-action: manipulation; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
-[data-compact] :is(#open-playlist, #open-roll, #settings, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] :is(#open-playlist, #open-roll, #open-mixer, #settings, .author, .meter-max, .meter-tick) { display: none; }
 [data-compact] .console .key { width: 44px; height: 38px; }
 [data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-compact] .capsule.history button { width: 38px; padding: 9px; }
@@ -122,7 +122,7 @@ html { touch-action: manipulation; }
 [data-compact] .window-header:not([hidden]) { flex: none; }
 [data-compact] .window-pages { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
 [data-compact] .window-page:not([hidden]) { min-height: 0; }
-[data-compact] .window-page:has(> .roll, > .playlist) { height: 100%; }
+[data-compact] .window-page:has(> .roll, > .playlist, > .mixer) { height: 100%; }
 [data-compact=tall] .window-header:not([hidden]) { flex-direction: column; height: auto; }
 [data-compact=tall] .window-tab { flex: 1; height: 44px; padding: 10px; }
 [data-compact=tall] .window-controls { justify-content: space-between; gap: 4px; margin: 0; padding: 10px 12px 8px; background: var(--panel); }
@@ -143,8 +143,8 @@ html { touch-action: manipulation; }
 [data-compact] .folder-list li { min-height: 44px; }
 [data-compact] .piano .white, [data-compact] .piano .black { -webkit-touch-callout: none; }
 
-/* --- piano roll y playlist --- */
-[data-compact] :is(.roll, .playlist) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
+/* --- piano roll, playlist y mixer --- */
+[data-compact] :is(.roll, .playlist, .mixer) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
 [data-compact] .roll { --heads: 52px; }
 [data-compact=tall] .timeline-tools > div > span { display: none; }
 [data-compact] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
@@ -161,6 +161,12 @@ html { touch-action: manipulation; }
 [data-compact] .pick { height: 36px; user-select: none; -webkit-touch-callout: none; }
 [data-compact=tall] .pick { flex: none; width: auto; max-width: 160px; margin: 0; background: var(--key); }
 [data-compact=tall] .pick[aria-pressed=true] { background: var(--hover); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+[data-compact] .strip { width: 72px; }
+[data-compact] .strip:first-child { width: 78px; }
+[data-compact] .fader { width: 34px; }
+[data-compact] .strip .led { width: 26px; height: 34px; }
+[data-compact] .strip .knob { width: 30px; height: 30px; }
+[data-compact=short] .strip { gap: 2px; }
 /* Apaisado sobra ancho y falta alto: la barra de lo elegido va a un lado. */
 [data-compact=short] .roll { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
 [data-compact=short] .playlist-main { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }

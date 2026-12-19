@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': 'Pitch range',
   mixerTrack: 'Track',
   'mixerTrack.label': 'Mixer track',
-  'mixerTrack.value': '{n} (no effect until there is a mixer)',
   note: 'Note',
   velocity: 'Velocity',
   fine: 'Fine pitch',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': 'Rack',
   'tab.roll': 'Notes',
   'tab.settings': 'Settings',
+
+  master: 'Master',
+  mixer: 'Mixer',
+  'mixer.tip': 'Mixer: volume, pan and level of each track',
+  'mixer.master': 'Turn on or off: {name}',
+  'mixer.track': 'Turn on or off: {name}. Right-click or hold: solo',
+  'mixer.solo': 'Solo this track',
+  'mixer.route': 'Send “{name}” here',
 };

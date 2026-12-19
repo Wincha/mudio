@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': 'ピッチの範囲',
   mixerTrack: 'トラック',
   'mixerTrack.label': 'ミキサートラック',
-  'mixerTrack.value': '{n}(ミキサーができるまで効果なし)',
   note: 'ノート',
   velocity: 'ベロシティ',
   fine: '微調整',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': 'ラック',
   'tab.roll': 'ノート',
   'tab.settings': '設定',
+
+  master: 'マスター',
+  mixer: 'ミキサー',
+  'mixer.tip': 'ミキサー:各トラックの音量、パン、レベル',
+  'mixer.master': 'オン/オフ:{name}',
+  'mixer.track': 'オン/オフ:{name}。右クリックまたは長押し:ソロ',
+  'mixer.solo': 'このトラックだけ聴く',
+  'mixer.route': '「{name}」をここへ送る',
 };

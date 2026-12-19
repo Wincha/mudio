@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': 'Tonuaren tartea',
   mixerTrack: 'Pista',
   'mixerTrack.label': 'Mixerreko pista',
-  'mixerTrack.value': '{n} (eraginik gabe mixerra egon arte)',
   note: 'Nota',
   velocity: 'Abiadura',
   fine: 'Afinazio fina',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': 'Rack',
   'tab.roll': 'Notak',
   'tab.settings': 'Ezarpenak',
+
+  master: 'Master',
+  mixer: 'Mixer',
+  'mixer.tip': 'Mixerra: pista bakoitzaren bolumena, panorama eta maila',
+  'mixer.master': 'Piztu edo itzali: {name}',
+  'mixer.track': 'Piztu edo itzali: {name}. Eskuineko botoia edo sakatuta eduki: hau bakarrik entzun',
+  'mixer.solo': 'Entzun pista hau bakarrik',
+  'mixer.route': 'Bidali hona «{name}»',
 };

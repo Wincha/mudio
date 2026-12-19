@@ -6,7 +6,7 @@ const FADING_VOICES: usize = 32;
 /// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
 const DECLICK_IN: f64 = 0.001;
 /// Constante de tiempo, en segundos, con que volumen y panorama siguen al mando.
-const GAIN_SMOOTH: f64 = 0.01;
+pub(crate) const GAIN_SMOOTH: f64 = 0.01;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
@@ -385,7 +385,7 @@ impl Sampler {
     }
 }
 
-fn apply_gain(out: &mut [f32], gain: &mut f32, target: f32, step: f32) {
+pub(crate) fn apply_gain(out: &mut [f32], gain: &mut f32, target: f32, step: f32) {
     if *gain == target {
         if target != 1.0 {
             out.iter_mut().for_each(|x| *x *= target);

@@ -2,9 +2,11 @@
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
 pub mod limiter;
+pub mod mixer;
 pub mod sampler;
 
 use limiter::Limiter;
+use mixer::Mixer;
 use sampler::{Note, Params, Sampler};
 use std::cell::UnsafeCell;
 
@@ -13,6 +15,7 @@ const MAX_BLOCK: usize = 4096;
 struct Engine {
     sampler: Sampler,
     limiter: Limiter,
+    mixer: Mixer,
     out: [Vec<f32>; 2],
 }
 
@@ -32,6 +35,7 @@ pub extern "C" fn init(out_rate: f64, max_voices: usize) {
     let engine = Engine {
         sampler: Sampler::new(out_rate, max_voices),
         limiter: Limiter::new(out_rate),
+        mixer: Mixer::new(out_rate, MAX_BLOCK),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
     };
     // SAFETY: igual que en `engine`.
@@ -89,12 +93,34 @@ pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
     engine().out[channel].as_ptr()
 }
 
-/// Limita en el sitio lo que el host haya escrito en `out_ptr`.
+/// Volumen de cada lado de una pista del mezclador. La 0 es la general.
 #[unsafe(no_mangle)]
-pub extern "C" fn limit(frames: usize) {
+pub extern "C" fn set_track(track: usize, left: f32, right: f32) {
+    engine().mixer.set_gains(track, left, right);
+}
+
+/// Mezcla en una pista lo que el host haya escrito en `out_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn mix_track(track: usize, frames: usize) {
     let e = engine();
     let [l, r] = &mut e.out;
-    e.limiter.process(&mut l[..frames], &mut r[..frames]);
+    e.mixer.add(track, &mut l[..frames], &mut r[..frames]);
+}
+
+/// Deja en `out_ptr` la mezcla del bloque, ya limitada.
+#[unsafe(no_mangle)]
+pub extern "C" fn mix_end(frames: usize) {
+    let e = engine();
+    let [l, r] = &mut e.out;
+    let (l, r) = (&mut l[..frames], &mut r[..frames]);
+    e.mixer.finish(l, r);
+    e.limiter.process(l, r);
+}
+
+/// Pico de un lado de una pista, desde la última vez que se preguntó.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_track_peak(track: usize, channel: usize) -> f32 {
+    engine().mixer.take_peak(track, channel)
 }
 
 /// Pico de un lado antes de limitar, desde la última vez que se preguntó.

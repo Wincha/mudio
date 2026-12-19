@@ -23,9 +23,11 @@ export interface ValueOptions {
 export interface PaintedOptions extends ValueOptions {
   /** Pinta el valor en el control. `fraction` va de 0 a 1. */
   paint(el: HTMLElement, value: number, fraction: number): void;
+  /** Píxeles que hay que arrastrar para ir de un extremo al otro. */
+  travel?(): number;
 }
 
-// Recorrido del ratón, en píxeles, para ir de un extremo al otro.
+// Si no se dice otro, recorrido del ratón, en píxeles, para ir de un extremo al otro.
 const TRAVEL = 160;
 
 /** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
@@ -66,7 +68,7 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
   el.onpointermove = (e) => {
     if (!el.hasPointerCapture(e.pointerId)) return;
     // Con Ctrl, ajuste fino.
-    set(exact + ((last - e.clientY) / TRAVEL) * range * (e.ctrlKey ? 0.2 : 1));
+    set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (e.ctrlKey ? 0.2 : 1));
     last = e.clientY;
   };
   el.ondblclick = () => set(o.reset);
@@ -101,10 +103,10 @@ export function knob(o: ValueOptions, className = ''): Control {
 }
 
 /** Número en una pantalla LCD. */
-export function lcd(o: ValueOptions, className: string): Control {
+export function lcd(o: ValueOptions & { short?(value: number): string }, className: string): Control {
   const el = document.createElement('div');
   el.className = className;
-  return dragValue(el, { ...o, paint: (t, value) => { t.textContent = String(value); } });
+  return dragValue(el, { ...o, paint: (t, value) => { t.textContent = o.short?.(value) ?? String(value); } });
 }
 
 /** Mando con su etiqueta debajo. */

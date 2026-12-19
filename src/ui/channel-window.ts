@@ -5,6 +5,7 @@ import { muteLed, panKnob, trackLcd, volumeKnob, type Hint } from './channel-con
 import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, toKnob, toSeconds } from './envelope-graph.ts';
+import { trackName } from './names.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -181,7 +182,7 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
   };
 
   const handle = openWindow({
-    id, title: () => channel.name, subtitle: () => t('track', { n: channel.mixerTrack }),
+    id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
     header, tabs: [sampleTab, envelopeTab],
     onClose: () => stopListening(),
   });

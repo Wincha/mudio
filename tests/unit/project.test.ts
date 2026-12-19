@@ -73,6 +73,11 @@ test('un archivo que no es un proyecto, o está cortado, se rechaza', async () =
   await expect(decodeProject(await (await zip([{ name: 'a', bytes: new Uint8Array(3) }])).arrayBuffer())).rejects.toThrow();
 });
 
+test('un proyecto de antes del mezclador se abre con las pistas de fábrica', () => {
+  const { mixer: _, ...old } = project();
+  expect(readProject({ ...old, version: 1 })).toEqual(project());
+});
+
 test('los valores de un archivo ajeno se corrigen o se rechazan', () => {
   const bad = JSON.parse(JSON.stringify(project()));
   bad.channels[0].color = 'red; background: url(http://x)';
@@ -81,13 +86,15 @@ test('los valores de un archivo ajeno se corrigen o se rechazan', () => {
   bad.clips[0].track = -5;
   bad.clips.push({ pattern: 77, track: 0, start: 0 });
   bad.patterns[0].notes[99] = [[0, 0, 60, 0, 1, 0]];
+  bad.mixer = [{ track: 900, volume: 50, pan: 'x', color: 'url(x)' }];
   const p = readProject(bad);
+  expect(p.mixer).toEqual([{ track: 125, name: '', color: undefined, volume: 1.25, pan: 0, muted: false }]);
   expect(p.channels[0]).toMatchObject({ color: undefined, volume: 1 });
   expect(p.channels[0].params.envelope.attack).toBe(0.02);
   // Los clips y las notas de algo que no existe se descartan.
   expect(p.clips).toEqual([{ pattern: 1, track: 0, start: 16, length: 8 }]);
   expect(Object.keys(p.patterns[0].notes)).toEqual(['1']);
   expect(() => readProject({ ...bad, patterns: [] })).toThrow();
-  expect(() => readProject({ ...bad, version: 2 })).toThrow(/versión/);
+  expect(() => readProject({ ...bad, version: 3 })).toThrow(/versión/);
   expect(() => readProject(null)).toThrow();
 });

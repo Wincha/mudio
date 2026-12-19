@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': '피치 범위',
   mixerTrack: '트랙',
   'mixerTrack.label': '믹서 트랙',
-  'mixerTrack.value': '{n} (믹서가 생길 때까지 효과 없음)',
   note: '노트',
   velocity: '벨로시티',
   fine: '미세 조정',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': '랙',
   'tab.roll': '노트',
   'tab.settings': '설정',
+
+  master: '마스터',
+  mixer: '믹서',
+  'mixer.tip': '믹서: 각 트랙의 볼륨, 팬, 레벨',
+  'mixer.master': '켜기 또는 끄기: {name}',
+  'mixer.track': '켜기 또는 끄기: {name}. 오른쪽 클릭 또는 길게 누르기: 솔로',
+  'mixer.solo': '이 트랙만 듣기',
+  'mixer.route': '여기로 “{name}” 보내기',
 };

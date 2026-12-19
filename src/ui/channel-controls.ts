@@ -1,6 +1,8 @@
 import { DEFAULT_VOLUME, type Channel } from '../core/channel.ts';
+import { MASTER, TRACKS } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { knob, lcd, type Control } from './drag-value.ts';
+import { trackName } from './names.ts';
 
 // Controles que aparecen tanto en la fila del rack como en la ventana del canal.
 
@@ -40,9 +42,10 @@ export function volumeKnob(channel: Channel, hint: Hint, className?: string): Co
 
 export function trackLcd(channel: Channel, hint: Hint, className: string): Control {
   return lcd({
-    label: 'mixerTrack.label', min: 0, max: 125, reset: 1, hint,
+    label: 'mixerTrack.label', min: 0, max: TRACKS - 1, reset: 0, hint,
     get: () => channel.mixerTrack,
     change: (v) => { channel.mixerTrack = v; },
-    format: (n) => t('mixerTrack.value', { n }),
+    format: (n) => trackName(n),
+    short: (n) => (n === MASTER ? 'M' : String(n)),
   }, className);
 }

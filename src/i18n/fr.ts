@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': 'Plage de hauteur',
   mixerTrack: 'Piste',
   'mixerTrack.label': 'Piste du mixer',
-  'mixerTrack.value': '{n} (sans effet tant qu’il n’y a pas de mixer)',
   note: 'Note',
   velocity: 'Vélocité',
   fine: 'Accord fin',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': 'Rack',
   'tab.roll': 'Notes',
   'tab.settings': 'Réglages',
+
+  master: 'Master',
+  mixer: 'Mixer',
+  'mixer.tip': 'Mixer : volume, panoramique et niveau de chaque piste',
+  'mixer.master': 'Activer ou désactiver : {name}',
+  'mixer.track': 'Activer ou désactiver : {name}. Clic droit ou appui long : écouter en solo',
+  'mixer.solo': 'Écouter cette piste en solo',
+  'mixer.route': 'Envoyer « {name} » ici',
 };

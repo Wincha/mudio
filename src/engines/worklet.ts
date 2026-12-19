@@ -1,3 +1,4 @@
+import { TRACKS } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
@@ -18,6 +19,8 @@ export interface WasmEngine extends Engine {
   /** Notas en bucle y lo que tienen en común. Con `gate` duran lo suyo; con `cut`, cada paso apaga lo anterior. */
   setSteps(sequence: Sequence, note: LiveNote, gate: boolean, cut: boolean): void;
   follow(segment: Segment | null): void;
+  /** Cambia la entrada de la salida a la que va: la pista del mezclador. */
+  route(input: number): void;
 }
 
 export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<Engine> {
@@ -31,11 +34,11 @@ async function fetchDsp(): Promise<WasmOptions> {
   return { wasm: await response.arrayBuffer() };
 }
 
-/** Salida general con limitador: los canales se conectan aquí para que su suma no sature. Manda su nivel por `port`. */
+/** Mezclador y salida general con limitador, con una entrada por pista. Ver `core/mixer.ts`. */
 export async function createMaster(ctx: BaseAudioContext): Promise<AudioWorkletNode> {
   const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
   const node = new AudioWorkletNode(ctx, 'master', {
-    channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
+    numberOfInputs: TRACKS, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
   });
   node.connect(ctx.destination);
   return node;
@@ -55,6 +58,10 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, gate, cut) => send({ type: 'steps', sequence, note, gate, cut }),
     follow: (segment) => send({ type: 'transport', segment }),
+    route(input) {
+      node.disconnect();
+      node.connect(output, 0, input);
+    },
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.
       node.port.addEventListener('message', ({ data }) => { if (data === 'closed') node.disconnect(); });

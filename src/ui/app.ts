@@ -1,5 +1,6 @@
 import { Channel } from '../core/channel.ts';
 import { loadEnvironment } from '../core/environment.ts';
+import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, unpackNote, type ProjectState } from '../core/project-state.ts';
 import { SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
@@ -20,6 +21,7 @@ import { showHint as hint } from './hint.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
+import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
 import { makeMovable } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
@@ -70,7 +72,9 @@ export async function startApp(): Promise<void> {
   };
 
   const master = await createMaster(ctx);
-  $('meter').append(createMeter(ctx, master.port, hint));
+  const mixer = new Mixer(master);
+  let mixerView: MixerView | undefined;
+  $('meter').append(createMeter(ctx, mixer, hint));
   const library = new SampleLibrary(ctx);
   let started = false;
   const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
@@ -118,6 +122,7 @@ export async function startApp(): Promise<void> {
       }),
     };
     channel.onChange(tint);
+    channel.onChange(() => mixerView?.refresh());
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
     entry.row.scrollTo(first);
@@ -139,6 +144,7 @@ export async function startApp(): Promise<void> {
     entry.channel.dispose();
     tint();
     graph?.refresh();
+    mixerView?.refresh();
   }
 
   /** Piano roll y graph editor llevan el color del canal elegido, que sin uno propio depende de su sitio. */
@@ -153,6 +159,7 @@ export async function startApp(): Promise<void> {
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
     tint();
+    mixerView?.refresh();
     if (entry) {
       graph?.show(entry.channel, entry.row.el);
       roll?.show(entry.channel);
@@ -182,6 +189,7 @@ export async function startApp(): Promise<void> {
       lastPattern: song.lastPattern,
       clips: song.clips.map(({ pattern, track, start, length }) => ({ pattern: pattern.id, track, start, length })),
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
+      mixer: mixer.state,
     };
   }
 
@@ -205,6 +213,7 @@ export async function startApp(): Promise<void> {
     });
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
+    mixer.restore(state.mixer);
     const patterns = state.patterns.map(({ id, name, color, notes }): Pattern => ({
       id, name, color,
       notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
@@ -228,6 +237,7 @@ export async function startApp(): Promise<void> {
     capture, apply, pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), showMissing: () => missing.open(),
   }, library, env);
+  mixer.onChange(project.touch);
   const settings = createSettings(env, hint);
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
@@ -271,6 +281,7 @@ export async function startApp(): Promise<void> {
   /** Canal nuevo con ese archivo, antes de `before` o al final. */
   async function insert(file: File, before?: Entry): Promise<void> {
     const channel = await Channel.create(ctx, title(file), await decode(file), master);
+    channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
   }
@@ -437,6 +448,29 @@ export async function startApp(): Promise<void> {
   }
   $('open-roll').onclick = () => toggleRoll();
 
+  function toggleMixer(): void {
+    const opened = findWindow('mixer');
+    if (opened) {
+      if (!opened.rescue()) opened.close();
+      return;
+    }
+    openWindow({
+      id: 'mixer', title: () => t('mixer'),
+      tabs: [{
+        id: 'mixer', label: () => t('mixer'), icon: '',
+        createGui() {
+          mixerView = createMixerView(mixer, { ctx, hint, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
+          return mixerView.el;
+        },
+        destroyGui() {
+          mixerView?.destroy();
+          mixerView = undefined;
+        },
+      }],
+    });
+  }
+  $('open-mixer').onclick = toggleMixer;
+
   $('open-playlist').onclick = () => {
     const opened = findWindow('playlist');
     if (opened) {
@@ -464,7 +498,7 @@ export async function startApp(): Promise<void> {
   };
 
   // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
-  const tabs = { 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), settings: $('tab-settings') };
+  const tabs = { 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
   const markTab = () => {
     const front = frontWindow();
     let rest = true;
@@ -478,7 +512,7 @@ export async function startApp(): Promise<void> {
   markTab();
   $('tab-rack').onclick = closeWindows;
   for (const [id, b] of Object.entries(tabs)) {
-    const open = { 'piano-roll': $('open-roll'), playlist: $('open-playlist'), settings: $('settings') }[id]!;
+    const open = { 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), settings: $('settings') }[id]!;
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
@@ -493,6 +527,7 @@ export async function startApp(): Promise<void> {
   };
 
   const readAgain = () => {
+    mixerView?.refresh();
     // Elegir otra vez el mismo patrón hace que canales, ventanas y playlist se vuelvan a leer.
     song.select(song.current);
     project.refresh();
@@ -538,6 +573,10 @@ export async function startApp(): Promise<void> {
     if (e.code === 'F7') {
       e.preventDefault();
       return toggleRoll();
+    }
+    if (e.code === 'F9') {
+      e.preventDefault();
+      return toggleMixer();
     }
     const typing = isTyping(e);
     if (typing && e.target !== bpm) return;

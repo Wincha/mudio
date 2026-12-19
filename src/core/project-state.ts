@@ -1,6 +1,7 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
 import { migrate, type Step } from './container.ts';
+import { MAX_VOLUME, TRACKS, type TrackState } from './mixer.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -8,7 +9,10 @@ import { MAX_STEPS, type PatternNote } from './notes.ts';
  * anterior en la nueva; si solo añade algo opcional, basta con `(p) => p`. Los pasos no se tocan ni se
  * quitan: son los que permiten abrir cualquier proyecto antiguo.
  */
-const STEPS: Step[] = [];
+const STEPS: Step[] = [
+  // 2: el mezclador.
+  (p) => ({ ...p, mixer: [] }),
+];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
  * La versión más antigua que entiende lo que se guarda ahora. Solo sube cuando las anteriores lo
@@ -45,6 +49,8 @@ export interface ProjectState {
   lastPattern: number;
   clips: { pattern: number; track: number; start: number; length?: number }[];
   mutedTracks: number[];
+  /** Solo las pistas que se han tocado. */
+  mixer: TrackState[];
 }
 
 export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
@@ -60,7 +66,7 @@ export function defaultProject(): ProjectState {
       pitch: 0, pitchRange: 2, fineTune: 0, params: { ...DEFAULTS, end: null },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
-    lastPattern: 1, clips: [], mutedTracks: [],
+    lastPattern: 1, clips: [], mutedTracks: [], mixer: [],
   };
 }
 
@@ -82,7 +88,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     return {
       id: id(c.id), sample: text(c.sample), name: text(c.name), color: color(c.color),
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
-      mixerTrack: number(c.mixerTrack, 0, 125, 0),
+      mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
@@ -124,6 +130,10 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
+    mixer: list(p.mixer).map(object).map((t) => ({
+      track: Math.round(number(t.track, 0, TRACKS - 1, 0)), name: text(t.name ?? ''), color: color(t.color),
+      volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
+    })),
   };
 }
 

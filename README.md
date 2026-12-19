@@ -8,15 +8,15 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 
 > **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, piano roll and playlist, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
 
-> En desarrollo. Ya se pueden componer y guardar canciones con samples; todavía no hay mixer, efectos, sintetizadores ni exportación a audio.
+> En desarrollo. Ya se pueden componer y guardar canciones con samples; todavía no hay efectos, sintetizadores ni exportación a audio.
 
 ## Qué hace ya
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, panorama, tono y envolvente.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
-- **Medidor de nivel** y limitador en la salida general.
+- **Mixer** de 125 pistas y Master, con volumen, panorama, solo y nivel en cada una, y limitador en la salida general.
 - **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.
-- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: rack, notas, playlist y ajustes.
+- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: rack, notas, playlist, mixer y ajustes.
 - **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 

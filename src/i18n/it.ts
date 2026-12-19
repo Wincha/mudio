@@ -74,7 +74,6 @@ export const messages: Messages = {
   'range.label': 'Intervallo del tono',
   mixerTrack: 'Traccia',
   'mixerTrack.label': 'Traccia del mixer',
-  'mixerTrack.value': '{n} (senza effetto finché non c’è il mixer)',
   note: 'Nota',
   velocity: 'Velocità',
   fine: 'Accordatura fine',
@@ -230,4 +229,12 @@ export const messages: Messages = {
   'tab.rack': 'Rack',
   'tab.roll': 'Note',
   'tab.settings': 'Opzioni',
+
+  master: 'Master',
+  mixer: 'Mixer',
+  'mixer.tip': 'Mixer: volume, panorama e livello di ogni traccia',
+  'mixer.master': 'Accendi o spegni: {name}',
+  'mixer.track': 'Accendi o spegni: {name}. Tasto destro o pressione prolungata: ascolta solo questa',
+  'mixer.solo': 'Ascolta solo questa traccia',
+  'mixer.route': 'Invia qui «{name}»',
 };
