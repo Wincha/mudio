@@ -1,9 +1,8 @@
-import { DEFAULT_VOLUME, type Channel } from '../core/channel.ts';
-import { dragValue, knob } from './drag-value.ts';
+import type { Channel } from '../core/channel.ts';
+import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
 export interface ChannelRow {
   el: HTMLElement;
-  refreshName(): void;
   setSelected(selected: boolean): void;
   /** Marca el paso que suena, o ninguno con -1. */
   setNow(step: number): void;
@@ -11,6 +10,8 @@ export interface ChannelRow {
 
 export interface RowEvents {
   select(): void;
+  /** Pulsación en el nombre: abre o cierra la ventana del canal. */
+  open(): void;
   drop(file: File): void;
   hint(text: string): void;
 }
@@ -33,40 +34,19 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   el.className = 'channel';
   el.setAttribute('role', 'group');
 
-  const led = button('led', 'Canal encendido');
-  setOn(led, !channel.muted);
-  led.onclick = () => {
-    channel.muted = !channel.muted;
-    setOn(led, !channel.muted);
-  };
-
-  const pan = knob({
-    label: 'Panorama', min: -100, max: 100, initial: Math.round(channel.pan * 100), reset: 0, hint,
-    format: (v) => (v === 0 ? 'centro' : `${Math.abs(v)} % ${v < 0 ? 'izquierda' : 'derecha'}`),
-    change: (v) => { channel.pan = v / 100; },
-  });
-  const volume = knob({
-    label: 'Volumen', min: 0, max: 100, initial: Math.round(channel.volume * 100), reset: DEFAULT_VOLUME * 100, hint,
-    format: (v) => `${v} %`,
-    change: (v) => { channel.volume = v / 100; },
-  });
-  const track = document.createElement('div');
-  track.className = 'track';
-  dragValue(track, {
-    label: 'Pista de mixer', min: 0, max: 125, initial: channel.mixerTrack, reset: channel.mixerTrack, hint,
-    format: (v) => `${v} (sin efecto hasta que haya mixer)`,
-    change: (v) => { channel.mixerTrack = v; },
-    paint: (t, v) => { t.textContent = String(v); },
-  });
+  const controls = [muteLed(channel), panKnob(channel, hint), volumeKnob(channel, hint), trackLcd(channel, hint, 'track')];
 
   const name = button('name key');
   const select = button('select', 'Seleccionar canal');
-  name.onclick = select.onclick = events.select;
-  const refreshName = () => {
+  name.onclick = events.open;
+  select.onclick = events.select;
+  const refresh = () => {
+    for (const c of controls) c.refresh();
     name.textContent = name.title = channel.name;
     el.setAttribute('aria-label', channel.name);
   };
-  refreshName();
+  refresh();
+  channel.onChange(refresh);
 
   const steps = document.createElement('div');
   steps.className = 'steps';
@@ -117,11 +97,10 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     if (file) events.drop(file);
   };
 
-  el.append(led, pan, volume, track, name, select, steps);
+  el.append(...controls.map((c) => c.el), name, select, steps);
   let now = -1;
   return {
     el,
-    refreshName,
     setSelected(selected) {
       el.classList.toggle('selected', selected);
       setOn(select, selected);

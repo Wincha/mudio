@@ -1,39 +1,48 @@
+/** Un control en pantalla que sabe volver a leer su valor. */
+export interface Control {
+  el: HTMLElement;
+  refresh(): void;
+}
+
 export interface ValueOptions {
   label: string;
   min: number;
   max: number;
-  initial: number;
   /** Valor de fábrica, al que vuelve el doble clic. */
   reset: number;
-  format(value: number): string;
+  /** El valor vive fuera: así dos controles del mismo parámetro no se contradicen. */
+  get(): number;
   change(value: number): void;
-  /** Pinta el valor en el control. `fraction` va de 0 a 1. */
-  paint(el: HTMLElement, value: number, fraction: number): void;
+  format(value: number): string;
   /** Muestra la pista de ayuda. */
   hint(text: string): void;
+}
+
+export interface PaintedOptions extends ValueOptions {
+  /** Pinta el valor en el control. `fraction` va de 0 a 1. */
+  paint(el: HTMLElement, value: number, fraction: number): void;
 }
 
 // Recorrido del ratón, en píxeles, para ir de un extremo al otro.
 const TRAVEL = 160;
 
-/** Control que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
-export function dragValue(el: HTMLElement, o: ValueOptions): void {
+/** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
+export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
   const range = o.max - o.min;
-  let value = o.initial;
-  let exact = value;
+  let exact = 0;
   let last = 0;
-  const show = () => {
+  const refresh = () => {
+    const value = o.get();
     el.setAttribute('aria-valuenow', String(value));
     el.setAttribute('aria-valuetext', o.format(value));
     o.paint(el, value, (value - o.min) / range);
   };
-  const help = () => o.hint(`${o.label}: ${o.format(value)}`);
+  const help = () => o.hint(`${o.label}: ${o.format(o.get())}`);
   const set = (next: number) => {
     exact = Math.min(o.max, Math.max(o.min, next));
-    if (Math.round(exact) !== value) {
-      value = Math.round(exact);
-      o.change(value);
-      show();
+    if (Math.round(exact) !== o.get()) {
+      o.change(Math.round(exact));
+      refresh();
     }
     help();
   };
@@ -47,7 +56,7 @@ export function dragValue(el: HTMLElement, o: ValueOptions): void {
     if (e.button !== 0) return;
     el.setPointerCapture(e.pointerId);
     last = e.clientY;
-    exact = value;
+    exact = o.get();
   };
   el.onpointermove = (e) => {
     if (!el.hasPointerCapture(e.pointerId)) return;
@@ -60,21 +69,38 @@ export function dragValue(el: HTMLElement, o: ValueOptions): void {
   el.onpointerleave = () => o.hint('');
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
-    set(value - Math.sign(e.deltaY) * Math.max(1, Math.round(range / 50)));
+    set(o.get() - Math.sign(e.deltaY) * Math.max(1, Math.round(range / 50)));
   }, { passive: false });
   el.onkeydown = (e) => {
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     if (!move) return;
     e.preventDefault();
-    set(value + move);
+    set(o.get() + move);
   };
-  show();
+  refresh();
+  return { el, refresh };
 }
 
-export function knob(o: Omit<ValueOptions, 'paint'>): HTMLElement {
+export function knob(o: ValueOptions, className = ''): Control {
   const el = document.createElement('div');
-  el.className = 'knob';
+  el.className = `knob ${className}`;
   // 270 grados de giro, con el centro arriba.
-  dragValue(el, { ...o, paint: (k, _, fraction) => k.style.setProperty('--turn', `${fraction * 270 - 135}deg`) });
-  return el;
+  return dragValue(el, { ...o, paint: (k, _, fraction) => k.style.setProperty('--angle', `${fraction * 270}deg`) });
+}
+
+/** Número en una pantalla LCD. */
+export function lcd(o: ValueOptions, className: string): Control {
+  const el = document.createElement('div');
+  el.className = className;
+  return dragValue(el, { ...o, paint: (t, value) => { t.textContent = String(value); } });
+}
+
+/** Mando con su etiqueta debajo. */
+export function labelled(text: string, control: Control): Control {
+  const el = document.createElement('div');
+  el.className = 'control';
+  const label = document.createElement('span');
+  label.textContent = text;
+  el.append(control.el, label);
+  return { el, refresh: control.refresh };
 }

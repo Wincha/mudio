@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width" />
     <title>web-studio</title>
     <link rel="stylesheet" href="/src/ui/rack.css" />
+    <link rel="stylesheet" href="/src/ui/window.css" />
   </head>
   <body>
     <main>
@@ -17,28 +18,11 @@
         <div class="channels" id="channels"></div>
       </section>
 
-      <section class="panel" aria-label="Ajustes del canal">
-        <header>
-          <h2 id="selected"></h2>
-          <input id="file" type="file" accept=".wav,.ogg,.mp3,.flac" aria-label="Cargar sample" />
-          <span id="status"></span>
-        </header>
-        <form id="params">
-          <label>Nota base <input name="root" type="range" min="0" max="127" step="1" value="60" /><output></output></label>
-          <label>Inicio <input name="start" type="range" min="0" max="1" step="any" value="0" /><output></output></label>
-          <label>Fin <input name="end" type="range" min="0" max="1" step="any" value="1" /><output></output></label>
-          <label>Delay <input name="delay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-          <label>Attack <input name="attack" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-          <label>Hold <input name="hold" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-          <label>Decay <input name="decay" type="range" min="0" max="2" step="0.001" value="0" /><output></output></label>
-          <label>Sustain <input name="sustain" type="range" min="0" max="1" step="0.01" value="1" /><output></output></label>
-          <label>Release <input name="release" type="range" min="0" max="3" step="0.001" value="0" /><output></output></label>
-        </form>
-      </section>
+      <div id="desktop"></div>
 
-      <p class="help">Espacio: reproducir o parar. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
-        Mandos: arrastra en vertical; doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal seleccionado.
-        Arrastra un archivo sobre un canal para cambiar su sample.</p>
+      <p class="help">Espacio: reproducir o parar. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
+        Nombre del canal: abre su ventana. Mandos: arrastra en vertical; doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal
+        seleccionado. Arrastra un archivo sobre un canal para cambiar su sample.</p>
 
       <details id="bench">
         <summary>Banco de audio</summary>

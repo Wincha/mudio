@@ -8,6 +8,10 @@ export interface SamplerParams {
   /** Fragmento que se reproduce, en segundos del sample. */
   start: number;
   end: number;
+  /** Afinación en semitonos, con decimales. */
+  tune: number;
+  /** Apagada, de fábrica: el sample suena entero aunque se suelte la tecla. */
+  envelopeOn: boolean;
   envelope: Envelope;
 }
 
@@ -28,14 +32,14 @@ export interface NoteOptions {
 
 export interface Instrument {
   noteOn(note: number, options?: NoteOptions): void;
-  /** Suelta la tecla. No afecta a las notas lanzadas con duración. */
+  /** Suelta la tecla. No afecta a las notas lanzadas con duración ni hace nada sin envolvente. */
   noteOff(note: number, releasedAt?: number): void;
   /**
    * Afecta también a las notas que suenan, salvo `start` y `delay`, que ya han pasado.
    * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
    */
   setParams(changes: ParamChanges): void;
-  /** Pasos encendidos: cada uno toca C5 y deja sonar el sample entero. */
+  /** Pasos encendidos. Cada uno toca C5: con envolvente dura un paso; sin ella, el sample entero. */
   setSteps(steps: readonly boolean[]): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
@@ -44,10 +48,12 @@ export interface Instrument {
   dispose(): void;
 }
 
-/** Sin envolvente: volumen pleno mientras dura la nota. 60 es C5. */
+const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 };
+
+/** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, start: 0, end: Infinity,
-  envelope: { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 },
+  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false,
+  envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
 };
 /** Solo se suaviza el final; el ataque queda intacto. */
 const DECLICK = 0.01;
@@ -66,23 +72,27 @@ export async function createInstrument(
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let steps: readonly boolean[] = [];
+  const root = () => params.root - params.tune;
+  const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
 
   const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
-    id, when, duration, note, velocity, root: params.root, start: params.start, end: params.end,
-    adsr: params.envelope, declick: DECLICK,
+    id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
+    adsr: envelope(), declick: DECLICK,
   });
-  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity));
+  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn);
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration, pressedAt } = {}) {
       const id = duration === undefined ? note : SCHEDULED;
       engine.noteOn(makeNote(id, note, velocity, when, duration ?? Infinity), toWallClock(pressedAt));
     },
-    noteOff: (note, releasedAt) => engine.noteOff(note, toWallClock(releasedAt)),
+    noteOff(note, releasedAt) {
+      if (params.envelopeOn) engine.noteOff(note, toWallClock(releasedAt));
+    },
     setParams(next) {
       params = mergeParams(params, next);
-      engine.setParams({ root: params.root, end: params.end, envelope: params.envelope });
+      engine.setParams({ root: root(), end: params.end, envelope: envelope() });
       if (steps.includes(true)) sendSteps();
     },
     setSteps(next) {

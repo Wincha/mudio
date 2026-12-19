@@ -6,8 +6,9 @@ import { Transport } from './core/transport.ts';
 import { ENGINE_IDS } from './engines/engine.ts';
 import { createEngine } from './engines/index.ts';
 import { startApp } from './ui/app.ts';
+import { openWindow } from './ui/window.ts';
 
-const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Transport };
+const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Transport, openWindow };
 declare global {
   interface Window { studio: typeof api }
 }
@@ -17,7 +18,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const run = $<HTMLButtonElement>('run');
 const log = $('log');
 const app = startApp();
-app.catch((e: Error) => { $('status').textContent = `No se pudo arrancar el audio: ${e.message}`; });
+app.catch((e: Error) => { $('hint').textContent = `No se pudo arrancar el audio: ${e.message}`; });
 
 const guard = (f: () => Promise<void>) => () => f().catch((e: Error) => { log.textContent = `Error: ${e.message}`; });
 

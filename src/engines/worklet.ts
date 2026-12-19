@@ -12,8 +12,8 @@ export interface WasmEngine extends Engine {
   noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
-  /** Pasos encendidos y la nota que toca cada uno. */
-  setSteps(steps: boolean[], note: LiveNote): void;
+  /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso. */
+  setSteps(steps: boolean[], note: LiveNote, gate: boolean): void;
   follow(segment: Segment | null): void;
 }
 
@@ -35,7 +35,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
-    setSteps: (steps, note) => send({ type: 'steps', steps, note }),
+    setSteps: (steps, note, gate) => send({ type: 'steps', steps, note, gate }),
     follow: (segment) => send({ type: 'transport', segment }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.

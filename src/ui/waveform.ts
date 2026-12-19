@@ -1,0 +1,190 @@
+import type { Channel } from '../core/channel.ts';
+import type { SampleData } from '../core/types.ts';
+import type { Control } from './drag-value.ts';
+
+const BLOCK = 256;
+
+interface Peaks {
+  min: Float32Array;
+  max: Float32Array;
+}
+
+const cache = new WeakMap<SampleData, Peaks>();
+
+/** Mínimo y máximo de cada bloque, para dibujar samples largos sin recorrerlos enteros cada vez. */
+function peaksOf(sample: SampleData): Peaks {
+  let peaks = cache.get(sample);
+  if (peaks) return peaks;
+  const length = sample.channels[0].length;
+  const blocks = Math.ceil(length / BLOCK);
+  peaks = { min: new Float32Array(blocks).fill(Infinity), max: new Float32Array(blocks).fill(-Infinity) };
+  const { min, max } = peaks;
+  for (const pcm of sample.channels) {
+    for (let b = 0; b < blocks; b++) {
+      let lo = min[b];
+      let hi = max[b];
+      for (let i = b * BLOCK, end = Math.min(length, i + BLOCK); i < end; i++) {
+        const x = pcm[i];
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+      min[b] = lo;
+      max[b] = hi;
+    }
+  }
+  cache.set(sample, peaks);
+  return peaks;
+}
+
+export interface Waveform extends Control {
+  destroy(): void;
+}
+
+/** Onda del sample: clic para escuchar, rueda para el zoom y asas para inicio y fin. */
+export function createWaveform(channel: Channel, hint: (text: string) => void): Waveform {
+  const el = document.createElement('div');
+  el.className = 'wave';
+  const canvas = document.createElement('canvas');
+  const info = document.createElement('span');
+  info.className = 'wave-info';
+  const handles = { start: document.createElement('div'), end: document.createElement('div') };
+  handles.start.className = 'handle start';
+  handles.end.className = 'handle end';
+  el.append(canvas, info, handles.start, handles.end);
+
+  let sample = channel.sample;
+  let total = sample.channels[0].length;
+  // Parte visible, en frames.
+  let from = 0;
+  let visible = total;
+  let frame = 0;
+
+  const limits = () => ({
+    start: channel.params.start * sample.sampleRate,
+    end: Math.min(total, channel.params.end * sample.sampleRate),
+  });
+
+  function draw(): void {
+    frame = 0;
+    const ratio = devicePixelRatio;
+    const width = Math.round(el.clientWidth * ratio);
+    const height = Math.round(el.clientHeight * ratio);
+    if (!width || !height) return;
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    const g = canvas.getContext('2d')!;
+    const { start, end } = limits();
+    const middle = height / 2;
+    const y = (x: number) => middle - x * middle * 0.94;
+    const perPixel = visible / width;
+    g.clearRect(0, 0, width, height);
+    g.fillStyle = '#3f484d';
+    g.fillRect(0, middle, width, ratio);
+
+    if (perPixel < 2) {
+      // Muy de cerca se unen las muestras con una línea.
+      g.lineWidth = 1.5 * ratio;
+      g.strokeStyle = '#c3ccd1';
+      for (const pcm of sample.channels) {
+        g.beginPath();
+        for (let i = Math.floor(from); i <= Math.min(total - 1, Math.ceil(from + visible)); i++) {
+          g.lineTo((i - from) / perPixel, y(pcm[i]));
+        }
+        g.stroke();
+      }
+    } else {
+      const blocks = perPixel >= BLOCK * 2 ? peaksOf(sample) : undefined;
+      for (let px = 0; px < width; px++) {
+        const a = Math.floor(from + px * perPixel);
+        // Una muestra de más, para que las columnas vecinas se toquen.
+        const b = Math.min(total, Math.floor(from + (px + 1) * perPixel) + 1);
+        let lo = Infinity;
+        let hi = -Infinity;
+        if (blocks) {
+          for (let k = Math.floor(a / BLOCK); k < Math.ceil(b / BLOCK); k++) {
+            lo = Math.min(lo, blocks.min[k]);
+            hi = Math.max(hi, blocks.max[k]);
+          }
+        } else {
+          for (const pcm of sample.channels) {
+            for (let i = a; i < b; i++) {
+              if (pcm[i] < lo) lo = pcm[i];
+              if (pcm[i] > hi) hi = pcm[i];
+            }
+          }
+        }
+        if (lo > hi) continue;
+        g.fillStyle = a >= start && a < end ? '#c3ccd1' : '#566269';
+        g.fillRect(px, y(hi), 1, Math.max(ratio, y(lo) - y(hi)));
+      }
+    }
+    for (const [key, at] of [['start', start], ['end', end]] as const) {
+      const x = (at - from) / visible;
+      handles[key].hidden = x < 0 || x > 1;
+      handles[key].style.left = `${x * 100}%`;
+    }
+  }
+  const schedule = () => { frame ||= requestAnimationFrame(draw); };
+
+  function refresh(): void {
+    if (channel.sample !== sample) {
+      sample = channel.sample;
+      total = sample.channels[0].length;
+      from = 0;
+      visible = total;
+    }
+    info.textContent = `${sample.channels.length === 1 ? 'mono' : 'estéreo'}, ${channel.seconds.toFixed(2)} s`;
+    schedule();
+  }
+
+  for (const key of ['start', 'end'] as const) {
+    const handle = handles[key];
+    // Distancia del puntero a la línea, para que el asa no salte al cogerla.
+    let grab = 0;
+    handle.onpointerdown = (e) => {
+      const box = handle.getBoundingClientRect();
+      grab = e.clientX - (key === 'start' ? box.left : box.right);
+      if (e.button === 0) handle.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    };
+    handle.onpointermove = (e) => {
+      if (!handle.hasPointerCapture(e.pointerId)) return;
+      const box = el.getBoundingClientRect();
+      const at = from + ((e.clientX - grab - box.left) / box.width) * visible;
+      const { start, end } = limits();
+      if (key === 'start') channel.setParams({ start: Math.min(end - 1, Math.max(0, at)) / sample.sampleRate });
+      else channel.setParams({ end: at >= total ? Infinity : Math.max(start + 1, at) / sample.sampleRate });
+      const value = key === 'start' ? channel.params.start : Math.min(channel.seconds, channel.params.end);
+      hint(`${key === 'start' ? 'Inicio' : 'Fin'}: ${value.toFixed(3)} s`);
+    };
+    handle.onpointerup = () => hint('');
+  }
+  canvas.onpointerdown = (e) => { if (e.button === 0) channel.noteOn(60, { pressedAt: e.timeStamp }); };
+  el.onpointerenter = () => hint('Onda: clic para escuchar, rueda para el zoom, Mayús y rueda para desplazar');
+  el.onpointerleave = () => hint('');
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const box = el.getBoundingClientRect();
+    const at = (e.clientX - box.left) / box.width;
+    const sideways = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+    if (sideways) {
+      from += Math.sign(sideways) * visible * 0.1;
+    } else {
+      const next = Math.min(total, Math.max(Math.min(32, total), visible * (e.deltaY > 0 ? 1.25 : 0.8)));
+      from += (visible - next) * at;
+      visible = next;
+    }
+    from = Math.max(0, Math.min(total - visible, from));
+    schedule();
+  }, { passive: false });
+
+  const observer = new ResizeObserver(schedule);
+  observer.observe(el);
+  refresh();
+  return {
+    el, refresh,
+    destroy() {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    },
+  };
+}

@@ -30,15 +30,15 @@ export class StepSequencer {
     this.segments = [];
   }
 
-  /** Llama a `hit` con el frame de cada paso encendido que cae en el bloque. */
-  process(frame: number, frames: number, hit: (frame: number) => void): void {
+  /** Llama a `hit` con el frame y la duración de cada paso encendido que cae en el bloque. */
+  process(frame: number, frames: number, hit: (frame: number, stepSeconds: number) => void): void {
     const end = frame + frames;
     while (this.segments.length > 0) {
       const upcoming = this.segments[1];
       const limit = upcoming ? Math.min(end, Math.round(upcoming.time * this.sampleRate)) : end;
       for (let at = this.frameOf(this.next); at < limit; at = this.frameOf(this.next)) {
         const late = frame - at > LATE_SECONDS * this.sampleRate;
-        if (!late && this.steps[this.next % STEPS]) hit(Math.max(at, frame));
+        if (!late && this.steps[this.next % STEPS]) hit(Math.max(at, frame), this.segments[0].stepSeconds);
         this.next++;
       }
       if (limit === end) return;

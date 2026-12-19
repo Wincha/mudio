@@ -6,9 +6,9 @@ button, input { font: inherit; color: inherit; }
 
 .rack { width: fit-content; max-width: 100%; border: 1px solid #14191c; border-radius: 6px; overflow: hidden; background: #566269; user-select: none;
   box-shadow: inset 0 1px 0 #8a979e, 0 12px 32px #0008; }
-.bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+.bar { contain: inline-size; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
   background: linear-gradient(#47525a, #39434a); border-bottom: 1px solid #1d2428; }
-.hint { margin-left: auto; color: var(--dim); font-size: 12px; }
+.hint { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
 .channels { overflow-x: auto; }
 
 .key { border: 1px solid #22292d; border-radius: 4px; background: linear-gradient(#77848b, #56626a);
@@ -36,7 +36,7 @@ button, input { font: inherit; color: inherit; }
   background: radial-gradient(circle at 50% 25%, #6b777e, #2d363b 75%); border: 1px solid #20272b;
   box-shadow: 0 1px 0 #7f8c93, 0 2px 4px #0008; }
 .knob::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 9px; margin: -9px 0 0 -1px;
-  border-radius: 1px; background: var(--ink); transform: rotate(var(--turn)); transform-origin: 50% 100%; }
+  border-radius: 1px; background: var(--ink); transform: rotate(calc(var(--angle) - 135deg)); transform-origin: 50% 100%; }
 
 .track { width: 38px; height: 28px; line-height: 28px; cursor: ns-resize; touch-action: none; }
 .name { width: 84px; height: 30px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 1px #0008; }
@@ -57,13 +57,6 @@ button, input { font: inherit; color: inherit; }
 .step.now::before { border-color: var(--green); }
 .step.now[aria-pressed=true]::before { --glow: var(--green); }
 
-.panel { margin-top: 16px; padding: 12px 16px; border: 1px solid #14191c; border-radius: 6px; background: #2b3439; }
-.panel h2 { margin: 0; font-size: 14px; font-weight: 600; }
-.panel header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
-#status { color: var(--dim); }
-#params { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 32px; }
-#params label { display: grid; grid-template-columns: 72px 1fr 64px; gap: 8px; align-items: center; }
-#params input { accent-color: var(--green); min-width: 0; }
 .help { color: var(--dim); max-width: 65ch; }
 details .key { padding: 4px 12px; margin-top: 12px; }
 pre { white-space: pre-wrap; }

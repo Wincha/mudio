@@ -10,7 +10,7 @@ test('soltar la tecla apaga solo esa nota, con su release', async ({ page, brows
   const levels = await page.evaluate(async () => {
     const { createInstrument, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 48000, 48000);
-    const inst = await createInstrument(ctx, synthSample(() => 1, 2), { envelope: { release: 0.1 } });
+    const inst = await createInstrument(ctx, synthSample(() => 1, 2), { envelopeOn: true, envelope: { attack: 0, hold: 0, decay: 0, sustain: 1, release: 0.1 } });
     inst.noteOn(60, { velocity: 0.25 });
     inst.noteOn(64, { velocity: 0.5 });
     await inst.flush();
@@ -33,7 +33,7 @@ test('nota base, inicio, fin y delay/hold llegan al motor', async ({ page }) => 
     const ctx = new OfflineAudioContext(2, 48000, 48000);
     const ramp = synthSample((i) => i / 48000, 1);
     const inst = await createInstrument(ctx, ramp, { start: 0.1 });
-    inst.setParams({ root: 48, start: 0.25, end: 0.75, envelope: { delay: 0.05, hold: 0.05, decay: 0, sustain: 0.5 } });
+    inst.setParams({ root: 48, start: 0.25, end: 0.75, envelopeOn: true, envelope: { delay: 0.05, attack: 0, hold: 0.05, decay: 0, sustain: 0.5 } });
     inst.noteOn(60);
     await inst.flush();
     const x = (await ctx.startRendering()).getChannelData(0);
@@ -70,18 +70,21 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
       post.call(this, message, options as StructuredSerializeOptions);
     };
   });
-  await page.setInputFiles('#file', 'tests/fixtures/sine.wav');
-  await expect(page.locator('#selected')).toHaveText('sine');
-  await expect(page.locator('#status')).toHaveText('estéreo, 1.00 s');
-  await page.locator('[name=root]').fill('48');
-  await page.locator('[name=release]').fill('0.5');
-  await page.locator('[name=end]').fill('0.5');
+  await page.locator('.channel .name').first().click();
+  const win = page.getByRole('dialog');
+  await win.locator('input[type=file]').setInputFiles('tests/fixtures/sine.wav');
+  await expect(page.getByRole('dialog', { name: 'sine' })).toBeVisible();
+  // Sin envolvente, soltar no envía nada; con ella, sí.
+  await page.keyboard.press('z');
+  await win.getByRole('tab', { name: 'Envolvente' }).click();
+  await win.getByRole('button', { name: 'Envolvente de volumen' }).click();
   await page.keyboard.down('x');
   await page.keyboard.up('x');
   const sent = await page.evaluate(() => (window as unknown as { sent: { type: string }[] }).sent
     .filter((m) => ['note', 'off'].includes(m.type)));
   expect(sent).toMatchObject([
-    { type: 'note', note: { id: 62, note: 62, root: 48, start: 0, end: 0.5, duration: Infinity, adsr: { release: 0.5 } } },
+    { type: 'note', note: { id: 60 } },
+    { type: 'note', note: { id: 62, note: 62, root: 60, start: 0, end: Infinity, duration: Infinity, adsr: { release: 0.1 } } },
     { type: 'off', id: 62 },
   ]);
 });
@@ -120,7 +123,7 @@ test('los cambios se oyen en la nota que ya suena', async ({ page, browserName }
     inst.noteOn(60);
     await inst.flush();
     void ctx.suspend(0.256).then(async () => {
-      inst.setParams({ root: 48, end: 1, envelope: { sustain: 0.5 } });
+      inst.setParams({ root: 48, end: 1, envelopeOn: true, envelope: { attack: 0, hold: 0, decay: 0, sustain: 0.5 } });
       await inst.flush();
       await ctx.resume();
     });

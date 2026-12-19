@@ -23,8 +23,9 @@ class WasmProcessor extends AudioWorkletProcessor {
   private readonly clock = new LiveClock(sampleRate);
   private readonly sequencer = new StepSequencer(sampleRate);
   private stepNote?: LiveNote;
-  private readonly hit = (frame: number) => {
-    if (this.stepNote) this.play(this.stepNote, frame / sampleRate);
+  private gate = false;
+  private readonly hit = (frame: number, stepSeconds: number) => {
+    if (this.stepNote) this.play(this.stepNote, frame / sampleRate, this.gate ? stepSeconds : Infinity);
   };
 
   constructor(options: AudioWorkletNodeOptions) {
@@ -40,10 +41,10 @@ class WasmProcessor extends AudioWorkletProcessor {
     return this.clock.frameAt(pressedAt, this.nextFrame) / sampleRate;
   }
 
-  private play(n: Note | LiveNote, when: number): void {
+  private play(n: Note | LiveNote, when: number, duration = n.duration): void {
     const live = 'id' in n ? n : undefined;
     const { attack, decay, sustain, release } = n.adsr;
-    this.dsp.note_on(live?.id ?? -1, when, n.duration, n.note, n.root, n.velocity, n.start, n.end,
+    this.dsp.note_on(live?.id ?? -1, when, duration, n.note, n.root, n.velocity, n.start, n.end,
       live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0);
   }
 
@@ -53,6 +54,7 @@ class WasmProcessor extends AudioWorkletProcessor {
     } else if (msg.type === 'steps') {
       this.sequencer.steps = msg.steps;
       this.stepNote = msg.note;
+      this.gate = msg.gate;
     } else if (msg.type === 'transport') {
       if (msg.segment) {
         this.sequencer.addSegment(msg.segment);
