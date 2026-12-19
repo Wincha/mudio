@@ -47,6 +47,7 @@ pub extern "C" fn note_on(
     attack: f64, decay: f64, sustain: f64, release: f64,
 ) {
     engine().sampler.note_on(&Note {
+        id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0,
         when, duration, note, root, velocity, start, end, attack, decay, sustain, release,
     });
 }

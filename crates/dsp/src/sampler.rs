@@ -9,6 +9,8 @@ enum Stage {
 }
 
 pub struct Note {
+    /// Identifica la nota para `note_off`.
+    pub id: f64,
     pub when: f64,
     pub duration: f64,
     pub note: f64,
@@ -16,10 +18,14 @@ pub struct Note {
     pub velocity: f64,
     pub start: f64,
     pub end: f64,
+    pub delay: f64,
     pub attack: f64,
+    pub hold: f64,
     pub decay: f64,
     pub sustain: f64,
     pub release: f64,
+    /// Fundido mínimo, en segundos, al soltar, robar, parar o llegar a un fin recortado.
+    pub declick: f64,
 }
 
 #[derive(Clone)]
@@ -115,6 +121,8 @@ impl Sampler {
     pub fn stop_all(&mut self) {
         self.voices.iter_mut().for_each(|v| v.active = false);
     }
+
+    pub fn note_off(&mut self, _id: f64) {}
 
     pub fn note_on(&mut self, n: &Note) {
         let Some(slot) = self
@@ -237,7 +245,7 @@ mod tests {
 
     fn note() -> Note {
         Note {
-            when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, start: 0.0,
+            id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, start: 0.0,
             end: f64::INFINITY, attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.0,
         }
     }
@@ -292,5 +300,87 @@ mod tests {
         let (l, active) = render(&[1.0; 48000], &notes, 128, 2);
         assert!((l[64] - 0.6).abs() < 1e-6);
         assert_eq!(active, 2);
+    }
+
+    fn max_step(x: &[f32]) -> f32 {
+        x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max)
+    }
+
+    /// Sampler con señal constante, para oír solo la envolvente.
+    fn dc(voices: usize) -> Sampler {
+        let mut s = Sampler::new(SR, voices);
+        s.alloc_sample(96000, 1, SR).fill(1.0);
+        s
+    }
+
+    fn run(s: &mut Sampler, from: usize, frames: usize) -> Vec<f32> {
+        let (mut l, mut r) = (vec![0.0; frames], vec![0.0; frames]);
+        for (b, (l, r)) in l.chunks_mut(128).zip(r.chunks_mut(128)).enumerate() {
+            s.process(l, r, (from + b * 128) as f64);
+        }
+        l
+    }
+
+    fn held(id: f64) -> Note {
+        Note { id, duration: f64::INFINITY, release: 0.1, declick: 0.003, ..note() }
+    }
+
+    #[test]
+    fn note_off_releases_only_that_note() {
+        let mut s = dc(8);
+        s.note_on(&Note { velocity: 0.25, ..held(1.0) });
+        s.note_on(&Note { velocity: 0.5, ..held(2.0) });
+        assert_eq!(run(&mut s, 0, 12800)[12799], 0.75);
+        s.note_off(2.0);
+        let l = run(&mut s, 12800, 6400);
+        assert!((l[2400] - 0.5).abs() < 0.01, "{}", l[2400]);
+        assert_eq!((l[6000], s.active_voices()), (0.25, 1));
+    }
+
+    #[test]
+    fn delay_and_hold_stages() {
+        let n = Note { delay: 0.1, attack: 0.1, hold: 0.1, decay: 0.1, sustain: 0.5, duration: 1.0, ..note() };
+        let (l, _) = render(&[1.0; 48000], &[n], 24000, 8);
+        for (i, want) in [(4700, 0.0), (7200, 0.5), (9700, 1.0), (14300, 1.0), (16800, 0.75), (20000, 0.5)] {
+            assert!((l[i] - want).abs() < 0.01, "frame {i}: {} != {want}", l[i]);
+        }
+    }
+
+    #[test]
+    fn declick_smooths_release_zero_steal_and_stop() {
+        let limit = 1.0 / (0.003 * 48000.0) + 1e-3;
+        let mut s = dc(1);
+        s.note_on(&Note { release: 0.0, attack: 0.01, ..held(1.0) });
+        run(&mut s, 0, 1280);
+        s.note_off(1.0);
+        assert!(max_step(&run(&mut s, 1280, 1280)) < limit);
+
+        s.note_on(&Note { attack: 0.01, ..held(2.0) });
+        run(&mut s, 2560, 1280);
+        s.note_on(&Note { attack: 0.01, ..held(3.0) });
+        assert!(max_step(&run(&mut s, 3840, 1280)) < limit * 1.5, "robo");
+        assert_eq!(s.active_voices(), 1);
+
+        s.stop_all();
+        let l = run(&mut s, 5120, 1280);
+        assert!(l[0] > 0.9 && max_step(&l) < limit, "stop");
+        assert_eq!(s.active_voices(), 0);
+    }
+
+    #[test]
+    fn declick_fades_a_trimmed_end_but_not_the_natural_one() {
+        let trimmed = Note { end: 0.02, declick: 0.003, ..note() };
+        let (l, _) = render(&[1.0; 48000], &[trimmed], 1280, 8);
+        assert!(max_step(&l) < 0.01 && l[700] == 1.0 && l[960] == 0.0);
+        let (l, _) = render(&[1.0; 960], &[Note { declick: 0.003, ..note() }], 1280, 8);
+        assert_eq!((l[959], l[960]), (1.0, 0.0));
+    }
+
+    #[test]
+    fn stopping_discards_notes_not_started_yet() {
+        let mut s = dc(8);
+        s.note_on(&Note { when: 0.1, ..held(1.0) });
+        s.stop_all();
+        assert!(run(&mut s, 0, 9600).iter().all(|x| *x == 0.0));
     }
 }

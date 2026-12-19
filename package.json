@@ -15,7 +15,7 @@
     "vitest": "^5.1.2"
   },
   "scripts": {
-    "wasm": "cargo build --release --target wasm32-unknown-unknown && mkdir -p src/wasm && cp target/wasm32-unknown-unknown/release/dsp.wasm src/wasm/",
+    "wasm": "node scripts/build-wasm.mjs",
     "dev": "pnpm wasm && vite",
     "build": "pnpm wasm && tsc && vite build",
     "test:unit": "vitest run",
