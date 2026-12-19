@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
-import { openMenu, openPopup } from './popup.ts';
+import { openRemove, openRename } from './forms.ts';
+import { openMenu } from './popup.ts';
 
 export const AUDIO_FILES = '.wav,.ogg,.mp3,.flac';
 
@@ -26,62 +27,6 @@ export interface ChannelActions {
 // Común a todos los canales: se puede copiar de uno y pegar en otro.
 let clipboard: boolean[] | undefined;
 
-function button(text: string, type: 'button' | 'submit' = 'button'): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = type;
-  b.className = 'key';
-  b.textContent = text;
-  return b;
-}
-
-function form(...children: (Node | string)[]): HTMLFormElement {
-  const el = document.createElement('form');
-  el.className = 'form';
-  el.append(...children);
-  return el;
-}
-
-function field(text: string, type: string, value: string): { label: HTMLLabelElement; input: HTMLInputElement } {
-  const label = document.createElement('label');
-  const input = document.createElement('input');
-  Object.assign(input, { type, value });
-  label.append(text, input);
-  return { label, input };
-}
-
-function openRename(channel: Channel, x: number, y: number): void {
-  const name = field('Nombre', 'text', channel.name);
-  const color = field('Color', 'color', channel.color ?? '#62707a');
-  const plain = button('Sin color');
-  const el = form(name.label, color.label, plain, button('Aceptar', 'submit'));
-  const apply = (next: string | undefined) => {
-    channel.describe(name.input.value.trim() || channel.name, next);
-    close();
-  };
-  let picked = channel.color;
-  color.input.oninput = () => { picked = color.input.value; };
-  plain.onclick = () => apply(undefined);
-  el.onsubmit = (e) => {
-    e.preventDefault();
-    apply(picked);
-  };
-  const close = openPopup(el, x, y);
-  name.input.select();
-}
-
-function openRemove(channel: Channel, x: number, y: number, remove: () => void): void {
-  const cancel = button('Cancelar');
-  const el = form(`¿Eliminar «${channel.name}» y sus pasos?`, button('Eliminar', 'submit'), cancel);
-  el.onsubmit = (e) => {
-    e.preventDefault();
-    close();
-    remove();
-  };
-  const close = openPopup(el, x, y);
-  cancel.onclick = close;
-  cancel.focus();
-}
-
 /** Menú del botón derecho sobre el nombre del canal. */
 export function openChannelMenu(channel: Channel, x: number, y: number, actions: ChannelActions): void {
   const fill = (every: number) => ({
@@ -90,7 +35,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
   });
   const copy = () => { clipboard = [...channel.steps]; };
   openMenu(x, y, channel.name, [[
-    [{ label: 'Renombrar y color…', run: () => openRename(channel, x, y) }],
+    [{ label: 'Renombrar y color…', run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
     [
       { label: 'Cargar sample…', run: () => pickSample(actions.load) },
       {
@@ -101,7 +46,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: 'Insertar canal…', run: () => pickSample(actions.insert) },
       { label: 'Clonar', run: actions.clone },
-      { label: 'Eliminar…', run: () => openRemove(channel, x, y, actions.remove) },
+      { label: 'Eliminar…', run: () => openRemove(`¿Eliminar «${channel.name}» y sus pasos?`, x, y, actions.remove) },
     ],
   ], [
     [

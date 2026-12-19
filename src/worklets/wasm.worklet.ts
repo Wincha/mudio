@@ -27,10 +27,13 @@ class WasmProcessor extends AudioWorkletProcessor {
   private stepNote?: LiveNote;
   private gate = false;
   private cut = false;
-  private readonly hit = (frame: number, stepSeconds: number) => {
+  private readonly hit = (frame: number, stepSeconds: number, times: number) => {
     if (!this.stepNote) return;
     if (this.cut) this.dsp.cut(frame / sampleRate);
-    this.play(this.stepNote, frame / sampleRate, this.gate ? stepSeconds : Infinity);
+    // Cortándose a sí mismo, dos golpes a la vez son uno.
+    for (let i = this.cut ? 1 : times; i > 0; i--) {
+      this.play(this.stepNote, frame / sampleRate, this.gate ? stepSeconds : Infinity);
+    }
   };
 
   constructor(options: AudioWorkletNodeOptions) {
@@ -59,7 +62,8 @@ class WasmProcessor extends AudioWorkletProcessor {
     } else if (msg.type === 'gains') {
       this.dsp.set_gains(msg.left, msg.right);
     } else if (msg.type === 'steps') {
-      this.sequencer.steps = msg.steps;
+      this.sequencer.steps = msg.sequence.steps;
+      this.sequencer.offset = msg.sequence.offset;
       this.stepNote = msg.note;
       this.gate = msg.gate;
       this.cut = msg.cut;

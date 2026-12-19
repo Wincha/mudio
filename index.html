@@ -9,9 +9,20 @@
   </head>
   <body>
     <header class="console">
+      <output class="hint" id="hint"></output>
+      <div class="capsule" role="group" aria-label="Modo de reproducción">
+        <button id="mode-pattern" type="button" aria-pressed="true" aria-label="Modo patrón" title="Modo patrón: suena el patrón elegido (L)">PAT</button>
+        <button id="mode-song" type="button" aria-pressed="false" aria-label="Modo canción" title="Modo canción: suena el playlist (L)">SONG</button>
+      </div>
       <button id="play" class="key" type="button" aria-pressed="false" aria-label="Reproducir" title="Reproducir o parar (espacio)"></button>
-      <label class="tempo"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
-      <span class="hint" id="hint"></span>
+      <label class="tempo" title="Tempo, en pulsos por minuto"><input id="bpm" type="number" min="10" max="522" value="130" /> BPM</label>
+      <div class="pattern-box" role="group" aria-label="Patrón">
+        <button id="pattern-previous" type="button" aria-label="Patrón anterior" title="Patrón anterior">‹</button>
+        <button id="pattern" type="button" title="Patrón elegido. Clic: lista. Botón derecho: opciones. Rueda: cambiar">Patrón 1</button>
+        <button id="pattern-next" type="button" aria-label="Patrón siguiente" title="Patrón siguiente">›</button>
+        <button id="pattern-add" type="button" aria-label="Patrón nuevo" title="Patrón nuevo">+</button>
+      </div>
+      <button id="open-playlist" class="key" type="button" title="Playlist">Playlist</button>
     </header>
 
     <main id="workspace">
@@ -25,7 +36,7 @@
     </main>
 
     <footer>
-      <p class="help">Espacio: reproducir o parar. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
+      <p class="help">Espacio: reproducir o parar. L: cambiar entre patrón y canción. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
         Nombre del canal: abre su ventana; con el botón derecho, su menú. Mandos: arrastra en vertical; botón derecho o doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal
         seleccionado. Las ventanas y el rack se mueven por su título y se pegan a los bordes. La barra de debajo de los pasos enseña más compases: el patrón se alarga hasta el último paso encendido. Arrastra un archivo sobre un canal para cambiar su sample.</p>
 

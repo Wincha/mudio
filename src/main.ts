@@ -3,6 +3,7 @@ import { Channel } from './core/channel.ts';
 import { createKit } from './core/kit.ts';
 import { decodeSample } from './core/decode.ts';
 import { createInstrument } from './core/instrument.ts';
+import { Song } from './core/song.ts';
 import { Transport } from './core/transport.ts';
 import { ENGINE_IDS } from './engines/engine.ts';
 import { createEngine } from './engines/index.ts';
@@ -10,7 +11,7 @@ import { createMaster } from './engines/worklet.ts';
 import { startApp } from './ui/app.ts';
 import { openWindow } from './ui/window.ts';
 
-const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Transport, createKit, createMaster, openWindow };
+const api = { ...bench, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Song, Transport, createKit, createMaster, openWindow };
 declare global {
   interface Window { studio: typeof api }
 }

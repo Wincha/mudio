@@ -70,8 +70,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const title = div('window-title', name, sub, minimise, close);
   const tabList = div('window-tabs');
   tabList.setAttribute('role', 'tablist');
+  const head = div('window-header', tabList, ...(spec.header ? [spec.header] : []));
+  // Con una sola pestaña y sin controles, no hay nada que elegir.
+  head.hidden = spec.tabs.length === 1 && !spec.header;
   const pages = div('window-pages');
-  const body = div('window-body', div('window-header', tabList, ...(spec.header ? [spec.header] : [])), pages);
+  const body = div('window-body', head, pages);
   const el = div('window', title, body);
   el.setAttribute('role', 'dialog');
 

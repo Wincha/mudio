@@ -1,4 +1,4 @@
-import type { Segment } from '../core/step-sequencer.ts';
+import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 
 /** `pressedAt`: hora de la pulsación, como `Date.now()`. Sustituye a `when`. */
@@ -8,7 +8,7 @@ export type ToProcessor =
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
   | { type: 'gains'; left: number; right: number }
-  | { type: 'steps'; steps: boolean[]; note: LiveNote; gate: boolean; cut: boolean }
+  | { type: 'steps'; sequence: Sequence; note: LiveNote; gate: boolean; cut: boolean }
   | { type: 'transport'; segment: Segment | null }
   | { type: 'stop' }
   | { type: 'ping' }

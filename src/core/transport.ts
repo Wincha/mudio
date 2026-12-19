@@ -28,9 +28,10 @@ export class Transport {
     this.start(time, this.positionAt(time));
   }
 
-  play(): void {
+  /** Arranca en ese paso. */
+  play(step = 0): void {
     if (this.playing) this.stop();
-    this.start(this.clock.currentTime + LEAD, 0);
+    this.start(this.clock.currentTime + LEAD, step);
   }
 
   stop(): void {

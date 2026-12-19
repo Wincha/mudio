@@ -86,3 +86,34 @@
 .piano .white.down { background: var(--green); }
 .piano .black.down { background: #86b92b; }
 .piano [data-label]::before { content: attr(data-label); position: absolute; top: -18px; left: 2px; font-size: 11px; line-height: 18px; color: var(--ink); }
+
+.window-header[hidden] { display: none; }
+.playlist { display: flex; box-sizing: border-box; width: min(960px, 100vw - 64px); height: 340px; min-width: 400px; min-height: 160px; max-width: calc(100vw - 34px); overflow: hidden; resize: both; }
+.picker { flex: none; box-sizing: border-box; width: 120px; padding: 4px; overflow-y: auto; background: #2a3135; }
+.pick { display: block; width: 100%; height: 28px; margin-bottom: 3px; padding: 0 8px; border: 0; border-left: 6px solid var(--tint); border-radius: 3px; overflow: hidden;
+  background: #3f484d; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.pick[aria-pressed=true] { background: #5d6a71; color: #fff; }
+.playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.playlist-tools { flex: none; padding: 4px 8px; background: #3f484d; font-size: 12px; }
+.playlist-tools select { margin-left: 6px; font: inherit; }
+.playlist-scroll { display: grid; flex: 1; grid-template: 24px auto / 100px auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: #21272b; user-select: none; }
+.corner { position: sticky; z-index: 3; top: 0; left: 0; background: #3f484d; }
+.ruler { position: sticky; z-index: 2; top: 0; width: var(--width); background: #21272b; cursor: pointer; touch-action: none; }
+.ruler span { position: absolute; padding-left: 3px; border-left: 1px solid #4a555b; color: #8d999f; font-size: 11px; line-height: 24px; pointer-events: none; }
+.ruler .strong { color: #fff; }
+.heads { position: sticky; z-index: 2; left: 0; background: #3f484d; }
+.head { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: calc(var(--row) * 1px); padding: 0 4px 0 8px; border-bottom: 1px solid #2a3135; color: var(--dim); font-size: 12px; }
+.head.off { opacity: 0.6; }
+/* Línea por tiempo, por compás y por pista; cada cuatro compases cambia el tono. */
+.lanes { --bar: calc(var(--px) * 16px); position: relative; width: var(--width); overflow: hidden; touch-action: none; background:
+  repeating-linear-gradient(#0000 0 calc(var(--row) * 1px - 1px), #1d262b 0 calc(var(--row) * 1px)),
+  repeating-linear-gradient(90deg, #18212699 0 1px, #0000 0 var(--bar)),
+  repeating-linear-gradient(90deg, #18212655 0 1px, #0000 0 calc(var(--bar) / 4)),
+  repeating-linear-gradient(90deg, #34454f 0 calc(var(--bar) * 4), #2e3d46 0 calc(var(--bar) * 8)); }
+.clip { position: absolute; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: calc(var(--length) * var(--px) * 1px - 1px); height: calc(var(--row) * 1px - 1px);
+  box-sizing: border-box; border: 1px solid #0006; border-radius: 3px; overflow: hidden; background: var(--tint); color: #fff; font-size: 10px; line-height: 12px; pointer-events: none; }
+.clip.light { color: #14191c; }
+.clip.off { opacity: 0.4; }
+.clip span { display: block; padding: 0 4px; overflow: hidden; white-space: nowrap; background: #0002; }
+.clip svg { display: block; width: 100%; height: 15px; fill: currentColor; }
+.playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #ffa830; pointer-events: none; }

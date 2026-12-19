@@ -1,0 +1,66 @@
+import { openPopup } from './popup.ts';
+
+function button(text: string, type: 'button' | 'submit' = 'button'): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = type;
+  b.className = 'key';
+  b.textContent = text;
+  return b;
+}
+
+function form(...children: (Node | string)[]): HTMLFormElement {
+  const el = document.createElement('form');
+  el.className = 'form';
+  el.append(...children);
+  return el;
+}
+
+function field(text: string, type: string, value: string): { label: HTMLLabelElement; input: HTMLInputElement } {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  Object.assign(input, { type, value });
+  label.append(text, input);
+  return { label, input };
+}
+
+/** Pide nombre y color para un canal o un patrón. */
+export function openRename(
+  now: { name: string; color?: string }, x: number, y: number, done: (name: string, color: string | undefined) => void,
+): void {
+  const name = field('Nombre', 'text', now.name);
+  const color = field('Color', 'color', now.color ?? '#62707a');
+  const plain = button('Sin color');
+  const el = form(name.label, color.label, plain, button('Aceptar', 'submit'));
+  const apply = (next: string | undefined) => {
+    done(name.input.value.trim() || now.name, next);
+    close();
+  };
+  let picked = now.color;
+  color.input.oninput = () => { picked = color.input.value; };
+  plain.onclick = () => apply(undefined);
+  el.onsubmit = (e) => {
+    e.preventDefault();
+    apply(picked);
+  };
+  const close = openPopup(el, x, y);
+  name.input.select();
+}
+
+export function openRemove(question: string, x: number, y: number, remove: () => void): void {
+  const cancel = button('Cancelar');
+  const el = form(question, button('Eliminar', 'submit'), cancel);
+  el.onsubmit = (e) => {
+    e.preventDefault();
+    close();
+    remove();
+  };
+  const close = openPopup(el, x, y);
+  cancel.onclick = close;
+  cancel.focus();
+}
+
+/** Si sobre ese color se lee mejor el texto oscuro. */
+export function isLight(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140;
+}

@@ -3,7 +3,7 @@ import { patternLength, StepSequencer } from '../../src/core/step-sequencer.ts';
 import { Transport } from '../../src/core/transport.ts';
 
 const SR = 48000;
-const all = Array<boolean>(16).fill(true);
+const all = new Uint8Array(16).fill(1);
 
 function run(seq: StepSequencer, from: number, to: number): number[] {
   const hits: number[] = [];
@@ -13,7 +13,7 @@ function run(seq: StepSequencer, from: number, to: number): number[] {
 
 test('dispara los pasos encendidos en su frame exacto y repite el patrón', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = all.map((_, i) => i % 4 === 0);
+  seq.steps = all.map((_, i) => Number(i % 4 === 0));
   seq.addSegment({ time: 0.1, step: 0, stepSeconds: 0.01 });
   expect(run(seq, 0, 14336)).toEqual([0, 4, 8, 12, 16].map((k) => 4800 + k * 480));
 });
@@ -72,7 +72,17 @@ test('el patrón dura los compases que hagan falta hasta el último paso encendi
 
 test('un patrón de dos compases suena entero antes de repetirse', () => {
   const seq = new StepSequencer(SR);
-  seq.steps = Array.from({ length: 32 }, (_, i) => i === 0 || i === 20);
+  seq.steps = Uint8Array.from({ length: 32 }, (_, i) => Number(i === 0 || i === 20));
   seq.addSegment({ time: 0, step: 0, stepSeconds: 0.01 });
   expect(run(seq, 0, 480 * 54)).toEqual([0, 20, 32, 52].map((k) => k * 480));
+});
+
+test('el desplazamiento mueve el inicio de la vuelta, y un paso doble da dos golpes', () => {
+  const seq = new StepSequencer(SR);
+  seq.steps = Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? 2 : 0));
+  seq.offset = 4;
+  seq.addSegment({ time: 0, step: 0, stepSeconds: 0.01 });
+  const hits: number[][] = [];
+  for (let f = 0; f < 480 * 24; f += 128) seq.process(f, 128, (frame, _, times) => hits.push([frame, times]));
+  expect(hits).toEqual([[4 * 480, 2], [20 * 480, 2]]);
 });

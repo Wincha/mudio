@@ -1,5 +1,5 @@
 import { createWasm } from '../engines/worklet.ts';
-import type { Segment } from './step-sequencer.ts';
+import type { Segment, Sequence } from './step-sequencer.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
 export interface SamplerParams {
@@ -44,7 +44,7 @@ export interface Instrument {
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Pasos encendidos. Cada uno toca C5: con envolvente dura un paso; sin ella, el sample entero. */
-  setSteps(steps: readonly boolean[]): void;
+  setSteps(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
   stopAll(): void;
@@ -75,7 +75,7 @@ export async function createInstrument(
   ctx: BaseAudioContext, sample: SampleData, changes: ParamChanges = {}, output: AudioNode = ctx.destination,
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
-  let steps: readonly boolean[] = [];
+  let sequence: Sequence = { steps: new Uint8Array(), offset: 0 };
   const root = () => params.root - params.tune;
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
@@ -84,7 +84,7 @@ export async function createInstrument(
     id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
     adsr: envelope(), declick: DECLICK,
   });
-  const sendSteps = () => engine.setSteps([...steps], makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn, params.cutSelf);
+  const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.envelopeOn, params.cutSelf);
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration, pressedAt } = {}) {
@@ -97,11 +97,11 @@ export async function createInstrument(
     setParams(next) {
       params = mergeParams(params, next);
       engine.setParams({ root: root(), end: params.end, envelope: envelope() });
-      if (steps.includes(true)) sendSteps();
+      if (sequence.steps.some(Boolean)) sendSteps();
     },
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
-      steps = next;
+      sequence = next;
       sendSteps();
     },
     follow: (segment) => engine.follow(segment),

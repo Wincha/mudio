@@ -46,8 +46,8 @@ test('un paso en el segundo compás alarga el patrón de todos los canales', asy
     const lengths: number[] = [];
     Object.assign(window, { lengths });
     const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, m: { type: string; steps: boolean[] }, o?: StructuredSerializeOptions | Transferable[]) {
-      if (m.type === 'steps') lengths.push(m.steps.length);
+    MessagePort.prototype.postMessage = function (this: MessagePort, m: { type: string; sequence: { steps: Uint8Array } }, o?: StructuredSerializeOptions | Transferable[]) {
+      if (m.type === 'steps') lengths.push(m.sequence.steps.length);
       post.call(this, m, o as StructuredSerializeOptions);
     };
   });

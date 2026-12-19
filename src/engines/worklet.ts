@@ -1,4 +1,4 @@
-import type { Segment } from '../core/step-sequencer.ts';
+import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
 import samplerUrl from '../worklets/sampler.worklet.ts?worker&url';
@@ -16,7 +16,7 @@ export interface WasmEngine extends Engine {
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso; con `cut`, apaga lo anterior. */
-  setSteps(steps: boolean[], note: LiveNote, gate: boolean, cut: boolean): void;
+  setSteps(sequence: Sequence, note: LiveNote, gate: boolean, cut: boolean): void;
   follow(segment: Segment | null): void;
 }
 
@@ -53,7 +53,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
-    setSteps: (steps, note, gate, cut) => send({ type: 'steps', steps, note, gate, cut }),
+    setSteps: (sequence, note, gate, cut) => send({ type: 'steps', sequence, note, gate, cut }),
     follow: (segment) => send({ type: 'transport', segment }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.

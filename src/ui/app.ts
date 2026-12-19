@@ -1,16 +1,19 @@
 import { Channel } from '../core/channel.ts';
 import { decodeSample } from '../core/decode.ts';
 import { createKit } from '../core/kit.ts';
-import { patternLength, STEPS } from '../core/step-sequencer.ts';
+import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
+import { openRemove, openRename } from './forms.ts';
 import { makeMovable } from './movable.ts';
+import { createPlaylist, type Playlist } from './playlist.ts';
+import { openMenu } from './popup.ts';
 import { createStepScroll } from './step-scroll.ts';
-import { findWindow } from './window.ts';
+import { findWindow, openWindow } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -38,6 +41,11 @@ interface Entry {
 export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const ctx = new AudioContext({ latencyHint: 'interactive' });
   const transport = new Transport(ctx);
+  const song = new Song();
+  song.position = () => {
+    const s = transport.segment;
+    return s && Math.max(s.step, transport.positionAt(ctx.currentTime));
+  };
   const hint = (text: string) => { $('hint').textContent = text; };
 
   const master = await createMaster(ctx);
@@ -54,12 +62,6 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
 
   /** Primer paso a la vista. */
   let first = 0;
-  let length = STEPS;
-  /** El patrón dura lo mismo para todos los canales. */
-  function updateLength(): void {
-    length = patternLength(entries.map((e) => e.channel.steps));
-    for (const { channel } of entries) channel.length = length;
-  }
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length): void {
@@ -88,8 +90,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
     entry.row.scrollTo(first);
-    channel.onChange(updateLength);
-    updateLength();
+    song.addChannel(channel);
     // Si ya está sonando, entra en el compás.
     if (transport.segment) channel.follow(transport.segment);
     select(entry);
@@ -102,8 +103,8 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     findWindow(entry.id)?.close();
     entries.splice(at, 1);
     entry.row.el.remove();
+    song.removeChannel(entry.channel);
     entry.channel.dispose();
-    updateLength();
   }
 
   function select(entry: Entry | undefined): void {
@@ -149,39 +150,141 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   addEventListener('resize', () => rack.place(rack.left, rack.top));
 
   const play = $<HTMLButtonElement>('play');
+  let playlist: Playlist | undefined;
   /** Último paso ya mostrado, contado desde que se pulsó play. */
   let shown = -1;
+  let frame = 0;
   transport.onSegment = (segment) => entries.forEach(({ channel }) => channel.follow(segment));
+  function start(): void {
+    const from = song.mode === 'song' && song.start < song.length ? song.start : 0;
+    if (transport.playing) transport.stop();
+    song.rewind();
+    transport.play(from);
+    shown = from - 1;
+    frame ||= requestAnimationFrame(showPosition);
+  }
   async function togglePlay(): Promise<void> {
     if (transport.playing) {
       transport.stop();
     } else {
       await ctx.resume();
-      transport.play();
-      shown = -1;
-      requestAnimationFrame(showPosition);
+      start();
     }
     play.setAttribute('aria-pressed', String(transport.playing));
   }
   function showPosition(): void {
+    frame = 0;
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
     const last = transport.playing ? Math.floor(position) : -1;
-    const step = last >= 0 ? last % length : -1;
+    // Antes del primer paso todavía no suena nada.
+    const index = last >= 0 && last >= shown ? song.indexAt(last) : -1;
     for (const { channel, row } of entries) {
-      row.setNow(step);
-      if (channel.muted) continue;
+      // En modo canción, los pasos a la vista pueden no ser los que suenan.
+      row.setNow(song.mode === 'pattern' ? index : -1);
       // Entre dos fotogramas pueden caber varios pasos.
-      for (let k = Math.max(shown + 1, last - length + 1, 0); k <= last; k++) {
-        if (!channel.steps[k % length]) continue;
+      for (let k = Math.max(shown + 1, last - song.length + 1); k <= last; k++) {
+        if (!channel.soundsAt(song.indexAt(k))) continue;
         row.flash();
         break;
       }
     }
+    playlist?.setPosition(song.mode === 'song' && index >= 0 ? index : song.start);
     shown = Math.max(shown, last);
-    if (transport.playing) requestAnimationFrame(showPosition);
+    if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
   play.onclick = () => void togglePlay();
+
+  const modes = { pattern: $('mode-pattern'), song: $('mode-song') };
+  function setMode(mode: 'pattern' | 'song'): void {
+    if (mode === song.mode) return;
+    const playing = transport.playing;
+    // Parado antes de cambiar: un modo no sigue por donde iba el otro.
+    if (playing) transport.stop();
+    song.mode = mode;
+    if (playing) start();
+  }
+  modes.pattern.onclick = () => setMode('pattern');
+  modes.song.onclick = () => setMode('song');
+
+  function patternMenu(pattern: Pattern, x: number, y: number): void {
+    openMenu(x, y, pattern.name, [[
+      [{
+        label: 'Renombrar y color…',
+        run: () => openRename(pattern, x, y, (name, color) => song.describe(pattern, name, color)),
+      }],
+      [
+        { label: 'Clonar', run: () => song.select(song.clonePattern(pattern)) },
+        {
+          label: 'Eliminar…', disabled: song.patterns.length === 1,
+          run: () => openRemove(`¿Eliminar «${pattern.name}» y sus clips?`, x, y, () => song.removePattern(pattern)),
+        },
+      ],
+    ]]);
+  }
+  const current = $('pattern');
+  current.onclick = () => {
+    const box = current.getBoundingClientRect();
+    openMenu(box.left, box.bottom, 'Patrones', [[song.patterns.map((p) => (
+      { label: p.name, checked: p === song.current, run: () => song.select(p) }))]]);
+  };
+  current.oncontextmenu = (e) => {
+    e.preventDefault();
+    patternMenu(song.current, e.clientX, e.clientY);
+  };
+  const turnPattern = (by: number) => {
+    const next = song.patterns[song.patterns.indexOf(song.current) + by];
+    if (next) song.select(next);
+  };
+  $('pattern-previous').onclick = () => turnPattern(-1);
+  $('pattern-next').onclick = () => turnPattern(1);
+  current.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    turnPattern(Math.sign(e.deltaY));
+  }, { passive: false });
+  $('pattern-add').onclick = () => song.select(song.addPattern());
+
+  $('open-playlist').onclick = () => {
+    const opened = findWindow('playlist');
+    if (opened) {
+      if (!opened.rescue()) opened.close();
+      return;
+    }
+    openWindow({
+      id: 'playlist', title: () => 'Playlist', subtitle: () => song.current.name,
+      tabs: [{
+        id: 'playlist', label: 'Playlist', icon: '',
+        createGui() {
+          playlist = createPlaylist(song, {
+            hint, patternMenu,
+            seek(step) {
+              song.start = step;
+              if (transport.playing && song.mode === 'song') start();
+              else playlist?.setPosition(step);
+            },
+          });
+          return playlist.el;
+        },
+        destroyGui: () => { playlist = undefined; },
+      }],
+    });
+  };
+
+  song.onChange = () => {
+    current.textContent = song.current.name;
+    modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
+    modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));
+    findWindow('playlist')?.refresh();
+    playlist?.refresh();
+  };
+
+  // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
+  const named = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[title]') : null);
+  addEventListener('pointerover', (e) => {
+    const el = named(e);
+    if (el) hint(el.title);
+  });
+  addEventListener('pointerout', (e) => { if (named(e)) hint(''); });
 
   const bpm = $<HTMLInputElement>('bpm');
   const bpmValid = () => bpm.value !== '' && bpm.validity.valid;
@@ -210,6 +313,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
       if (!e.repeat) void togglePlay();
       return;
     }
+    if (e.code === 'KeyL' && !typing && !e.repeat) return setMode(song.mode === 'song' ? 'pattern' : 'song');
     const key = KEYS.indexOf(e.code);
     if (key < 0 || e.repeat || typing || !selected) return;
     wake();

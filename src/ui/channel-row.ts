@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { STEPS } from '../core/step-sequencer.ts';
+import { isLight } from './forms.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
 export interface ChannelRow {
@@ -32,12 +33,6 @@ function button(className: string, label?: string): HTMLButtonElement {
 
 const isOn = (b: Element) => b.getAttribute('aria-pressed') === 'true';
 const setOn = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
-
-/** Si sobre ese color se lee mejor el texto oscuro. */
-function isLight(color: string): boolean {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 140;
-}
 
 /** Fila de canal del rack. */
 export function createChannelRow(channel: Channel, events: RowEvents): ChannelRow {
