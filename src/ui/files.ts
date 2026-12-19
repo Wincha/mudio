@@ -1,4 +1,7 @@
+import { NewerFileError } from '../core/container.ts';
 import type { SoundFolder } from '../core/environment.ts';
+import { CompressionError } from '../core/zip.ts';
+import { t, type Key } from '../i18n/index.ts';
 
 /** Una clase de archivo que se guarda y se abre. */
 export interface FileKind {
@@ -6,6 +9,13 @@ export interface FileKind {
   name(): string;
   extension: string;
   type: string;
+}
+
+/** Por qué no se ha podido abrir un archivo. `otherwise`, si no es por ser de una versión más nueva. */
+export function explain(error: unknown, file: string, otherwise: Key): string {
+  if (error instanceof NewerFileError) return t('file.tooNew', { file, version: error.app });
+  if (error instanceof CompressionError) return t('file.codec', { file, method: error.method });
+  return t(otherwise, { file });
 }
 
 /** Los selectores de Chromium, que TypeScript no conoce. Son los que permiten guardar encima y recordar carpetas. */

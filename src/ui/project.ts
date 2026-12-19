@@ -6,7 +6,7 @@ import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
 import { shortcut, t } from '../i18n/index.ts';
-import { canSave, download, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
+import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
 import { openMenu } from './popup.ts';
 
@@ -53,6 +53,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let applying = false;
   let queue = Promise.resolve();
   let storing = Promise.resolve();
+  let lastStore = 0;
   let warned = false;
 
   const unsaved = () => history.state !== saved;
@@ -68,9 +69,11 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   function store(): void {
     const { state } = history;
+    const mine = ++lastStore;
     const session = { state, name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
     storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
-      if (!dirty) document.documentElement.dataset.session = 'guardada';
+      // Si hay otro guardado en cola, todavía falta lo último.
+      if (!dirty && mine === lastStore) document.documentElement.dataset.session = 'guardada';
     }, (e: Error) => {
       console.error(e);
       // Una vez basta: sin sitio o sin permiso, fallaría con cada cambio.
@@ -167,13 +170,15 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       content = await decodeProject(await file.arrayBuffer());
     } catch (e) {
       console.error(e);
-      throw new Error(t('file.bad', { file: file.name }));
+      throw new Error(explain(e, file.name, 'file.bad'));
     }
     discard(async () => {
       library.store(content.samples, content.external);
-      await replace(content.project, { name: withoutExtension(file.name), handle: from });
+      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer ? undefined : from });
       store();
       host.opened();
+      // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
+      if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
     });
   }
 
@@ -197,9 +202,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     const project = JSON.parse(state) as ProjectState;
     const samples = samplesOf(state);
     const missing = missingOf(state);
-    if (env.embedSamples) return encodeProject(project, samples, missing, env.agreement);
+    if (env.embedSamples) return encodeProject(project, samples, missing, env);
     const refs = samples.map(({ id, name, bytes }) => ({ id, name, size: bytes.byteLength }));
-    return encodeProject(project, [], [...refs, ...missing], env.agreement);
+    return encodeProject(project, [], [...refs, ...missing], env);
   }
 
   /** Guarda. Con `as`, siempre pregunta dónde. */

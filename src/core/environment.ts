@@ -1,5 +1,7 @@
 import { isLanguage, type Language } from '../i18n/index.ts';
 import { readAgreement, type Agreement } from './agreement.ts';
+import { isCompression, type Compression } from './codecs.ts';
+import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
 import { connect, done } from './storage.ts';
 
@@ -21,6 +23,8 @@ export interface Environment {
   language?: Language;
   /** Si los samples van dentro del archivo del proyecto. Si no, solo se apunta cuáles son. */
   embedSamples: boolean;
+  /** Con qué se comprimen los proyectos y entornos que se guarden. Para abrirlos da igual. */
+  compression: Compression;
   folders: SoundFolder[];
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
@@ -28,47 +32,82 @@ export interface Environment {
 
 export const ENVIRONMENT_EXTENSION = '.wsenv';
 export const ENVIRONMENT_TYPE = 'application/x-web-studio-environment';
-const KIND = 'web-studio-environment';
+const DOCUMENT = 'environment.json';
+
+/** Versiones del entorno, con las mismas reglas que las del proyecto: ver `project-state.ts`. */
+const STEPS: Step[] = [];
+const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export const encodeEnvironment = ({ language, embedSamples, folders, agreement }: Environment): string => JSON.stringify({
-  kind: KIND, version: 1, agreement, language, embedSamples, folders: folders.map(({ name }) => ({ name })),
-}, null, 2);
+export function encodeEnvironment({ language, embedSamples, compression, folders, agreement }: Environment): Promise<Blob> {
+  const document = { language, embedSamples, compression, folders: folders.map(({ name }) => ({ name })) };
+  return pack(FORMAT, [{ name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }],
+    { agreement, compression }, ENVIRONMENT_TYPE);
+}
+
+export interface EnvironmentFile {
+  environment: Environment;
+  /** Como en un proyecto: versión de mudio que lo guardó, y si es posterior a esta. */
+  app?: string;
+  newer: boolean;
+}
 
 /** Lee un archivo de entorno. Lanza si no lo es. */
-export function decodeEnvironment(text: string): Environment {
-  const raw = JSON.parse(text) as Record<string, unknown> | null;
-  if (raw?.kind !== KIND || raw.version !== 1) throw new Error('No es un entorno de web-studio');
+export async function decodeEnvironment(file: ArrayBuffer): Promise<EnvironmentFile> {
+  // Los primeros eran solo texto.
+  if (new Uint8Array(file)[0] === '{'.charCodeAt(0)) {
+    const raw = JSON.parse(new TextDecoder().decode(file)) as Record<string, unknown>;
+    if (raw.kind !== 'web-studio-environment' || raw.version !== 1) throw new Error('No es un entorno de mudio');
+    return { environment: readEnvironment(raw, 1), newer: false };
+  }
+  const { manifest, files, newer } = await openContainer(file, FORMAT);
+  const environment = readEnvironment(await readJson(files, DOCUMENT), Math.min(manifest.version, FORMAT.version));
+  return { environment: { ...environment, agreement: manifest.agreement }, app: manifest.app, newer };
+}
+
+/** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
+function readEnvironment(from: object, version: number): Environment {
+  const raw = migrate(from, version, STEPS) as Record<string, unknown>;
   const folders = Array.isArray(raw.folders) ? raw.folders as ({ name?: unknown } | null)[] : [];
   return {
     language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
     embedSamples: raw.embedSamples !== false,
+    compression: isCompression(raw.compression) ? raw.compression : 'deflate',
     folders: folders.flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : [])),
     agreement: readAgreement(raw.agreement),
   };
 }
 
+interface StoredEnvironment extends Environment {
+  /** Falta en lo guardado antes de que hubiera versiones. */
+  version?: number;
+}
+
 export async function loadEnvironment(): Promise<Environment> {
-  const empty: Environment = { embedSamples: true, folders: [] };
   try {
     const db = await connect();
     try {
       const store = db.transaction('environment').objectStore('environment');
-      return { ...empty, ...await done(store.get('current') as IDBRequest<Environment | undefined>) };
+      const stored = await done(store.get('current') as IDBRequest<StoredEnvironment | undefined>);
+      // Las carpetas, tal cual: llevan su permiso, que en un archivo no puede ir.
+      if (stored) return { ...readEnvironment(stored, stored.version ?? 1), folders: stored.folders };
     } finally {
       db.close();
     }
   } catch (e) {
     console.error(e);
-    return empty;
   }
+  return readEnvironment({}, FORMAT.version);
 }
 
-export async function saveEnvironment({ language, embedSamples, folders, agreement }: Environment): Promise<void> {
+export async function saveEnvironment({ folders, ...rest }: Environment): Promise<void> {
   const db = await connect();
   try {
     const store = db.transaction('environment', 'readwrite').objectStore('environment');
-    await done(store.put({ language, embedSamples, agreement, folders: folders.map(({ name, handle }) => ({ name, handle })) }, 'current'));
+    const stored: StoredEnvironment = {
+      ...rest, version: FORMAT.version, folders: folders.map(({ name, handle }) => ({ name, handle })),
+    };
+    await done(store.put(stored, 'current'));
   } finally {
     db.close();
   }

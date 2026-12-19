@@ -4,7 +4,9 @@ import {
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
-import { canSave, download, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
+import type { Compression } from '../core/codecs.ts';
+import { VERSION } from '../core/version.ts';
+import { canSave, download, explain, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
 import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -85,29 +87,33 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
   }
 
   function save(): void {
-    const content = new Blob([encodeEnvironment(env)], { type: ENVIRONMENT_TYPE });
+    const content = encodeEnvironment(env);
     const name = 'mudio';
     if (canSave()) {
       report(pickDestination(KIND, name).then(async (to) => {
-        await writeFile(to, content);
+        await writeFile(to, await content);
         hint(t('file.saved', { file: to.name }));
       }));
     } else {
-      download(content, name + ENVIRONMENT_EXTENSION);
-      hint(t('file.saved', { file: name + ENVIRONMENT_EXTENSION }));
+      report(content.then((blob) => {
+        download(blob, name + ENVIRONMENT_EXTENSION);
+        hint(t('file.saved', { file: name + ENVIRONMENT_EXTENSION }));
+      }));
     }
   }
 
   async function load(): Promise<void> {
     const picked = await pickFile(KIND);
     if (!picked) return;
-    let next: Environment;
+    const { name } = picked.file;
+    let content;
     try {
-      next = decodeEnvironment(await picked.file.text());
+      content = await decodeEnvironment(await picked.file.arrayBuffer());
     } catch (e) {
       console.error(e);
-      throw new Error(t('env.bad', { file: picked.file.name }));
+      throw new Error(explain(e, name, 'env.bad'));
     }
+    const next = content.environment;
     // Las carpetas ya autorizadas en este navegador no hay que volver a elegirlas.
     next.folders = next.folders.map((f) => env.folders.find((known) => known.name === f.name) ?? f);
     // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.
@@ -115,6 +121,7 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
     Object.assign(env, next);
     await setLanguage(env.language);
     changed();
+    if (content.newer) hint(t('env.newer', { file: name, version: content.app ?? '?' }));
   }
 
   function createGui(): HTMLElement {
@@ -128,11 +135,20 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
       env.embedSamples = embed.checked;
       changed();
     };
+    const compressions = (['deflate', 'zstd', 'store'] as const)
+      .map((value): Choice<Compression> => ({ value, label: `compression.${value}` }));
+    const compression = createSelect('compression', compressions, () => env.compression, (value) => {
+      env.compression = value;
+      changed();
+    });
+    const version = make('strong', '');
+    version.textContent = `mudio ${VERSION}`;
     const folders = make('ul', 'folder-list');
     let turn = 0;
     refresh = () => {
       language.refresh();
       embed.checked = env.embedSamples;
+      compression.refresh();
       const mine = ++turn;
       void Promise.all(env.folders.map((f) => isReadable(f))).then((readable) => {
         if (mine !== turn) return;
@@ -158,11 +174,12 @@ export function createSettings(env: Environment, hint: (text: string) => void): 
       make('section', 'box', make('h3', '', text('language')), language.el),
       make('section', 'box', make('h3', '', text('folders')), text('folders.tip', 'dim'), folders,
         button('folders.add', () => report(addFolder()))),
-      make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim')),
+      make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
+        make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
         make('div', 'line', button('env.save', save), button('env.load', () => report(load())))),
       make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')),
-      make('section', 'box', make('h3', '', text('about')), text('about.tip', 'dim'), repository(),
+      make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), repository(),
         text('agreement.warranty', 'dim'),
         ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));
   }

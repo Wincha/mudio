@@ -1,6 +1,6 @@
-import { readAgreement, type Agreement } from './agreement.ts';
-import { readProject, type ProjectState } from './project-state.ts';
-import { unzip, zip } from './zip.ts';
+import type { Agreement } from './agreement.ts';
+import { openContainer, pack, readJson, type Format, type PackOptions } from './container.ts';
+import { PROJECT_COMPATIBLE, PROJECT_VERSION, readProject, type ProjectState } from './project-state.ts';
 
 /** Lo que hace falta para volver a encontrar un sample. */
 export interface SampleRef {
@@ -21,7 +21,7 @@ export const EXTENSION = '.wstudio';
 /** Propio: con uno genérico, el selector de Chrome ofrecería también ejecutables. */
 export const FILE_TYPE = 'application/x-web-studio';
 const DOCUMENT = 'project.json';
-const FORMAT = 'mudio-project';
+const FORMAT: Format = { name: 'mudio-project', version: PROJECT_VERSION, compatible: PROJECT_COMPATIBLE };
 
 export interface ProjectFile {
   project: ProjectState;
@@ -29,25 +29,29 @@ export interface ProjectFile {
   external: SampleRef[];
   /** Quien lo guardó había aceptado el acuerdo de uso. Los proyectos antiguos no lo llevan. */
   agreement?: Agreement;
+  /** Versión de mudio que lo guardó, si se sabe. */
+  app?: string;
+  /** Es de una versión posterior: se ha podido leer, pero quizá no todo. */
+  newer: boolean;
 }
 
 /**
- * Un proyecto en un solo archivo: un ZIP con el documento y, en su carpeta, los samples en su formato
- * original. De los `external` solo se apunta cuáles son.
+ * Un proyecto en un solo archivo: el contenedor con el documento y, en su carpeta, los samples en su
+ * formato original. De los `external` solo se apunta cuáles son.
  */
 export function encodeProject(
-  project: ProjectState, samples: StoredSample[], external: SampleRef[], agreement: Agreement,
+  project: ProjectState, samples: StoredSample[], external: SampleRef[], options: PackOptions,
 ): Promise<Blob> {
   // El número evita que dos se llamen igual; hay caracteres que Windows no admite en un nombre.
   const paths = samples.map(({ name }, i) => `samples/${i + 1} ${name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`);
   const document = {
-    format: FORMAT, agreement, project, external,
+    project, external,
     samples: samples.map(({ id, name, bytes }, i) => ({ id, name, size: bytes.byteLength, path: paths[i] })),
   };
-  return zip([
+  return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document)) },
     ...samples.map(({ bytes }, i) => ({ name: paths[i], bytes: new Uint8Array(bytes) })),
-  ], FILE_TYPE);
+  ], options, FILE_TYPE);
 }
 
 const readRef = ({ id, name, size }: Record<keyof SampleRef, unknown>): SampleRef =>
@@ -55,30 +59,22 @@ const readRef = ({ id, name, size }: Record<keyof SampleRef, unknown>): SampleRe
 
 export async function decodeProject(file: ArrayBuffer): Promise<ProjectFile> {
   if (new TextDecoder().decode(file.slice(0, OLD_MAGIC.length)) === OLD_MAGIC) return decodeOld(file);
-  const files = await unzip(new Uint8Array(file));
-  const document = files.get(DOCUMENT);
-  if (!document) throw new Error('No es un proyecto de mudio');
-  const { format, agreement, project, samples, external } = JSON.parse(new TextDecoder().decode(document)) as {
-    format: unknown; agreement: unknown; project: unknown;
-    samples: Record<keyof SampleRef | 'path', unknown>[]; external: Record<keyof SampleRef, unknown>[];
-  };
-  if (format !== FORMAT || !Array.isArray(samples) || !Array.isArray(external)) throw new Error('El proyecto está dañado');
-  const result: ProjectFile = {
-    project: readProject(project), samples: [], external: external.map(readRef), agreement: readAgreement(agreement),
-  };
-  for (const raw of samples) {
-    const ref = readRef(raw);
-    const bytes = files.get(String(raw.path));
+  const { manifest, files, newer } = await openContainer(file, FORMAT);
+  const { project, samples, external } = await readJson(files, DOCUMENT);
+  if (!Array.isArray(samples) || !Array.isArray(external)) throw new Error('El proyecto está dañado');
+  const inside = await Promise.all(samples.map(async (raw) => ({ ref: readRef(raw), bytes: await files.get(String(raw.path))?.() })));
+  return {
+    project: readProject(project, Math.min(manifest.version, PROJECT_VERSION)),
+    samples: inside.flatMap(({ ref: { id, name }, bytes }) => (bytes ? [{ id, name, bytes }] : [])),
     // Alguien puede haber abierto el ZIP y quitado un sonido: falta, pero lo demás vale.
-    if (bytes) result.samples.push({ id: ref.id, name: ref.name, bytes });
-    else result.external.push(ref);
-  }
-  return result;
+    external: [...external.map(readRef), ...inside.filter((x) => !x.bytes).map((x) => x.ref)],
+    agreement: manifest.agreement, app: manifest.app, newer,
+  };
 }
 
 const OLD_MAGIC = 'WSTUDIO1';
 
-/** El formato anterior al ZIP: la marca, la longitud del JSON, el JSON y los samples seguidos. */
+/** El formato anterior al contenedor: la marca, la longitud del JSON, el JSON y los samples seguidos. */
 function decodeOld(file: ArrayBuffer): ProjectFile {
   const header = OLD_MAGIC.length + 4;
   let at = header + new DataView(file).getUint32(OLD_MAGIC.length, true);
@@ -88,7 +84,8 @@ function decodeOld(file: ArrayBuffer): ProjectFile {
   };
   if (!Array.isArray(samples) || !Array.isArray(external)) throw new Error('El proyecto está dañado');
   return {
-    project: readProject(project),
+    newer: false,
+    project: readProject(project, 1),
     external: external.map(readRef),
     samples: samples.map(readRef).map(({ id, name, size }) => {
       const end = at + size;

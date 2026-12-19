@@ -3,7 +3,7 @@ import { History } from '../../src/core/history.ts';
 import { accept } from '../../src/core/agreement.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
-import { unzip, zip } from '../../src/core/zip.ts';
+import { openZip, zip } from '../../src/core/zip.ts';
 
 test('deshacer y rehacer recorren los cambios, y un cambio nuevo olvida lo deshecho', () => {
   const h = new History('a');
@@ -42,14 +42,15 @@ test('un proyecto se guarda en un archivo con sus samples y vuelve igual', async
   const agreement = accept('es');
   // Dos sonidos distintos pueden llamarse igual, y un nombre puede no valer como archivo.
   const samples = [{ id: 'abc', name: 'caja ñ.wav', bytes }, { id: 'd', name: 'caja ñ.wav', bytes: new ArrayBuffer(9) }, { id: 'e', name: '../a:b.wav', bytes }];
-  const file = await (await encodeProject(project(), samples, [], agreement)).arrayBuffer();
+  const file = await (await encodeProject(project(), samples, [], { agreement, compression: 'deflate' })).arrayBuffer();
   const back = await decodeProject(file);
   expect(back.project).toEqual(project());
   expect(back.samples).toEqual(samples);
   expect(back.agreement).toEqual(agreement);
+  expect(back.newer).toBe(false);
   // Es un ZIP normal: se puede abrir con cualquier programa y sacar los sonidos.
-  expect([...(await unzip(new Uint8Array(file))).keys()])
-    .toEqual(['project.json', 'samples/1 caja ñ.wav', 'samples/2 caja ñ.wav', 'samples/3 .._a_b.wav']);
+  expect([...openZip(new Uint8Array(file)).keys()])
+    .toEqual(['manifest.json', 'project.json', 'samples/1 caja ñ.wav', 'samples/2 caja ñ.wav', 'samples/3 .._a_b.wav']);
 });
 
 test('los proyectos de antes, que no eran un ZIP, se siguen abriendo', async () => {
@@ -64,7 +65,7 @@ test('los proyectos de antes, que no eran un ZIP, se siguen abriendo', async () 
 });
 
 test('un archivo que no es un proyecto, o está cortado, se rechaza', async () => {
-  const good = await (await encodeProject(project(), [{ id: 'abc', name: 'x.wav', bytes: new ArrayBuffer(50) }], [], accept('es'))).arrayBuffer();
+  const good = await (await encodeProject(project(), [{ id: 'abc', name: 'x.wav', bytes: new ArrayBuffer(50) }], [], { agreement: accept('es'), compression: 'store' })).arrayBuffer();
   for (const bad of [new TextEncoder().encode('hola, no soy un proyecto').buffer, new ArrayBuffer(0), good.slice(0, 40), good.slice(0, -10)]) {
     await expect(decodeProject(bad)).rejects.toThrow();
   }

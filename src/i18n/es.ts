@@ -195,6 +195,16 @@ export const es = {
   'about.tip': 'mudio es software libre, con licencia AGPL-3.0. El código, la licencia y las instrucciones están en GitHub.',
   'about.link': 'mudio en GitHub',
   'about.accepted': 'Acuerdo aceptado: {date}',
+
+  'file.newer': '{file} se guardó con mudio {version}, más nueva que esta. Está abierto, pero puede faltar algo; al guardar se te preguntará dónde.',
+  'env.newer': '{file} se guardó con mudio {version}, más nueva que esta. Se ha cargado, pero puede faltar algo.',
+  'file.tooNew': '{file} se guardó con mudio {version} y esta versión no puede leerlo. Actualiza mudio para abrirlo.',
+  'file.codec': '{file} usa una compresión que esta versión no conoce ({method}). Actualiza mudio para abrirlo.',
+  compression: 'Compresión',
+  'compression.deflate': 'Deflate: ocupa menos',
+  'compression.zstd': 'Zstandard: abre más rápido',
+  'compression.store': 'Sin comprimir',
+  'compression.tip': 'Para los proyectos y entornos que guardes. Cada archivo dice con cuál se guardó, así que siempre se pueden abrir todos. Son archivos ZIP; algunos programas de ZIP no leen Zstandard.',
 };
 
 export type Key = keyof typeof es;

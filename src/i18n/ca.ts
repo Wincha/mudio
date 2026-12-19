@@ -192,4 +192,14 @@ export const messages: Messages = {
   'about.tip': 'mudio és programari lliure, amb llicència AGPL-3.0. El codi, la llicència i les instruccions són a GitHub.',
   'about.link': 'mudio a GitHub',
   'about.accepted': 'Acord acceptat: {date}',
+
+  'file.newer': '{file} es va desar amb mudio {version}, més nova que aquesta. És obert, però pot faltar-hi alguna cosa; en desar se’t preguntarà on.',
+  'env.newer': '{file} es va desar amb mudio {version}, més nova que aquesta. S’ha carregat, però pot faltar-hi alguna cosa.',
+  'file.tooNew': '{file} es va desar amb mudio {version} i aquesta versió no el pot llegir. Actualitza mudio per obrir-lo.',
+  'file.codec': '{file} fa servir una compressió que aquesta versió no coneix ({method}). Actualitza mudio per obrir-lo.',
+  compression: 'Compressió',
+  'compression.deflate': 'Deflate: ocupa menys',
+  'compression.zstd': 'Zstandard: obre més ràpid',
+  'compression.store': 'Sense comprimir',
+  'compression.tip': 'Per als projectes i entorns que desis. Cada fitxer diu amb quina es va desar, així que sempre es poden obrir tots. Són fitxers ZIP; alguns programes de ZIP no llegeixen Zstandard.',
 };

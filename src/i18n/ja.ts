@@ -192,4 +192,14 @@ export const messages: Messages = {
   'about.tip': 'mudio は AGPL-3.0 ライセンスの自由ソフトウェアです。コード、ライセンス、説明は GitHub にあります。',
   'about.link': 'GitHub の mudio',
   'about.accepted': '同意した日: {date}',
+
+  'file.newer': '{file} はこれより新しい mudio {version} で保存されました。開きましたが、一部が欠けている可能性があります。保存時に保存先を確認します。',
+  'env.newer': '{file} はこれより新しい mudio {version} で保存されました。読み込みましたが、一部が欠けている可能性があります。',
+  'file.tooNew': '{file} は mudio {version} で保存されたため、このバージョンでは読み込めません。mudio を更新してください。',
+  'file.codec': '{file} はこのバージョンが対応していない圧縮方式（{method}）を使用しています。mudio を更新してください。',
+  compression: '圧縮',
+  'compression.deflate': 'Deflate: サイズが小さい',
+  'compression.zstd': 'Zstandard: 速く開ける',
+  'compression.store': '圧縮なし',
+  'compression.tip': '保存するプロジェクトと環境に使われます。各ファイルに圧縮方式が記録されるため、どれでもいつでも開けます。形式は ZIP ですが、Zstandard を読めない ZIP ソフトもあります。',
 };

@@ -3,20 +3,25 @@ import { accept } from '../../src/core/agreement.ts';
 import { decodeEnvironment, encodeEnvironment, findSamples } from '../../src/core/environment.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
 import { defaultProject } from '../../src/core/project-state.ts';
+import { openZip } from '../../src/core/zip.ts';
 
-test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', () => {
+const json = (x: object | string) => new TextEncoder().encode(typeof x === 'string' ? x : JSON.stringify(x)).buffer;
+
+test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', async () => {
   const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], agreement: accept('gl') };
-  expect(decodeEnvironment(encodeEnvironment(env))).toEqual({ ...env, folders: [{ name: 'Baterías' }] });
+  const file = await (await encodeEnvironment({ ...env, compression: 'store' })).arrayBuffer();
+  expect(await decodeEnvironment(file)).toEqual({ environment: { ...env, compression: 'store', folders: [{ name: 'Baterías' }] }, app: expect.any(String), newer: false });
+  expect([...openZip(new Uint8Array(file)).keys()]).toEqual(['manifest.json', 'environment.json']);
 });
 
-test('un entorno ajeno se corrige o se rechaza', () => {
-  const read = (x: object) => decodeEnvironment(JSON.stringify({ kind: 'web-studio-environment', version: 1, ...x }));
-  expect(read({ language: 'klingon', folders: [null, {}, { name: 3 }, { name: 'ok' }] }))
-    .toEqual({ language: undefined, embedSamples: true, folders: [{ name: 'ok' }] });
-  expect(read({ folders: 'no' }).folders).toEqual([]);
-  expect(() => read({ kind: 'otro' })).toThrow();
-  expect(() => decodeEnvironment('null')).toThrow();
-  expect(() => decodeEnvironment('nada')).toThrow();
+test('un entorno ajeno se corrige o se rechaza, también los de antes, que eran solo texto', async () => {
+  const read = async (x: object) => (await decodeEnvironment(json({ kind: 'web-studio-environment', version: 1, ...x }))).environment;
+  expect(await read({ language: 'klingon', folders: [null, {}, { name: 3 }, { name: 'ok' }] }))
+    .toEqual({ language: undefined, embedSamples: true, compression: 'deflate', folders: [{ name: 'ok' }] });
+  expect((await read({ compression: 'mágica' })).compression).toBe('deflate');
+  expect((await read({ folders: 'no' })).folders).toEqual([]);
+  await expect(read({ kind: 'otro' })).rejects.toThrow();
+  for (const bad of ['null', 'nada', '{}', '']) await expect(decodeEnvironment(json(bad))).rejects.toThrow();
 });
 
 test('busca por nombre, sin mayúsculas, y prefiere el del mismo tamaño', async () => {
@@ -33,7 +38,7 @@ test('busca por nombre, sin mayúsculas, y prefiere el del mismo tamaño', async
 test('un proyecto puede llevar solo el nombre de sus samples', async () => {
   const external = [{ id: 'x', name: 'caja.wav', size: 1234 }];
   const bytes = new Uint8Array([1, 2]).buffer;
-  const back = await decodeProject(await (await encodeProject(defaultProject(), [{ id: 'y', name: 'y.wav', bytes }], external, accept('es'))).arrayBuffer());
+  const back = await decodeProject(await (await encodeProject(defaultProject(), [{ id: 'y', name: 'y.wav', bytes }], external, { agreement: accept('es'), compression: 'deflate' })).arrayBuffer());
   expect(back.external).toEqual(external);
   expect(back.samples).toEqual([{ id: 'y', name: 'y.wav', bytes }]);
 });

@@ -192,4 +192,14 @@ export const messages: Messages = {
   'about.tip': 'mudio 是自由软件，采用 AGPL-3.0 许可证。代码、许可证和说明都在 GitHub 上。',
   'about.link': 'GitHub 上的 mudio',
   'about.accepted': '已接受协议：{date}',
+
+  'file.newer': '{file} 由较新的 mudio {version} 保存。文件已打开，但可能缺少部分内容；保存时会询问保存位置。',
+  'env.newer': '{file} 由较新的 mudio {version} 保存。已加载，但可能缺少部分内容。',
+  'file.tooNew': '{file} 由 mudio {version} 保存，当前版本无法读取。请更新 mudio 后再打开。',
+  'file.codec': '{file} 使用了当前版本不支持的压缩方式（{method}）。请更新 mudio 后再打开。',
+  compression: '压缩',
+  'compression.deflate': 'Deflate：文件更小',
+  'compression.zstd': 'Zstandard：打开更快',
+  'compression.store': '不压缩',
+  'compression.tip': '用于你保存的项目和环境。每个文件都会注明所用的压缩方式，因此始终都能打开。它们是 ZIP 文件；部分 ZIP 程序无法读取 Zstandard。',
 };

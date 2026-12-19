@@ -1,6 +1,20 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
+import { migrate, type Step } from './container.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
+
+/**
+ * Versiones del proyecto. Cada cambio en lo que se guarda añade aquí un paso que convierte la versión
+ * anterior en la nueva; si solo añade algo opcional, basta con `(p) => p`. Los pasos no se tocan ni se
+ * quitan: son los que permiten abrir cualquier proyecto antiguo.
+ */
+const STEPS: Step[] = [];
+export const PROJECT_VERSION = STEPS.length + 1;
+/**
+ * La versión más antigua que entiende lo que se guarda ahora. Solo sube cuando las anteriores lo
+ * leerían mal; si solo se perdería lo nuevo, se queda como está.
+ */
+export const PROJECT_COMPATIBLE = 1;
 
 /** Inicio, duración, nota, afinado fino, velocidad y panorama. */
 export type PackedNote = [number, number, number, number, number, number];
@@ -23,7 +37,7 @@ export interface PatternState {
 
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
 export interface ProjectState {
-  version: 1;
+  version: number;
   bpm: number;
   channels: ChannelState[];
   patterns: PatternState[];
@@ -40,7 +54,7 @@ export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNot
 /** Los cuatro canales de fábrica y un patrón vacío. */
 export function defaultProject(): ProjectState {
   return {
-    version: 1, bpm: 130,
+    version: PROJECT_VERSION, bpm: 130,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
       pitch: 0, pitchRange: 2, fineTune: 0, params: { ...DEFAULTS, end: null },
@@ -54,9 +68,11 @@ export function defaultProject(): ProjectState {
  * Lee un proyecto que puede venir de cualquier sitio. Los valores raros se corrigen, para que un
  * archivo ajeno no pueda romper la interfaz; si la estructura no es la de un proyecto, lanza.
  */
-export function readProject(raw: unknown): ProjectState {
-  const p = object(raw);
-  if (p.version !== 1) throw new Error(`Proyecto de una versión desconocida: ${String(p.version)}`);
+export function readProject(raw: unknown, version = object(raw).version): ProjectState {
+  if (!Number.isSafeInteger(version) || (version as number) < 1 || (version as number) > PROJECT_VERSION) {
+    throw new Error(`Proyecto de una versión desconocida: ${String(version)}`);
+  }
+  const p = object(migrate(object(raw), version as number, STEPS));
   const channels = list(p.channels).map((raw): ChannelState => {
     const c = object(raw);
     const params = object(c.params);
@@ -97,7 +113,7 @@ export function readProject(raw: unknown): ProjectState {
     throw new Error('El proyecto está dañado');
   }
   return {
-    version: 1,
+    version: PROJECT_VERSION,
     bpm: number(p.bpm, 10, 522, 130),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),

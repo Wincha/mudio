@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -121,9 +122,12 @@ test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se 
   expect(await hidden()).toBeLessThan(0);
 });
 
-test('la consola lleva la firma a la izquierda de la tuerca, y cabe entera', async ({ page }) => {
-  const author = (await page.getByText("by Dj'Wincha").boundingBox())!;
+test('la consola lleva la versión y la firma a la izquierda de la tuerca, y cabe entera', async ({ page }) => {
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  await expect(page.locator('.author')).toHaveText(`v${version} by Dj'Wincha`);
+  const author = (await page.locator('.author').boundingBox())!;
   const gear = (await page.locator('#settings').boundingBox())!;
   expect(author.x + author.width).toBeLessThanOrEqual(gear.x);
+  expect(gear.x - author.x - author.width).toBeLessThan(10);
   expect(gear.x + gear.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

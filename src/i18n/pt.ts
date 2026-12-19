@@ -192,4 +192,14 @@ export const messages: Messages = {
   'about.tip': 'O mudio é software livre, com licença AGPL-3.0. O código, a licença e as instruções estão no GitHub.',
   'about.link': 'mudio no GitHub',
   'about.accepted': 'Acordo aceite: {date}',
+
+  'file.newer': '{file} foi guardado com o mudio {version}, mais recente do que esta versão. Está aberto, mas pode faltar algo; ao guardar será perguntado onde.',
+  'env.newer': '{file} foi guardado com o mudio {version}, mais recente do que esta versão. Foi carregado, mas pode faltar algo.',
+  'file.tooNew': '{file} foi guardado com o mudio {version} e esta versão não consegue lê-lo. Atualiza o mudio para o abrir.',
+  'file.codec': '{file} usa uma compressão que esta versão não conhece ({method}). Atualiza o mudio para o abrir.',
+  compression: 'Compressão',
+  'compression.deflate': 'Deflate: ocupa menos',
+  'compression.zstd': 'Zstandard: abre mais depressa',
+  'compression.store': 'Sem compressão',
+  'compression.tip': 'Para os projetos e ambientes que guardares. Cada ficheiro diz com qual foi guardado, por isso podem sempre abrir-se todos. São ficheiros ZIP; alguns programas de ZIP não leem Zstandard.',
 };

@@ -12,9 +12,27 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, panorama, tono y envolvente.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
 - **Medidor de nivel** y limitador en la salida general.
-- **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro. Lo último que haces se guarda solo en el navegador.
+- **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Entorno** aparte, con la configuración y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
+
+## Archivos y versiones
+Los proyectos (`.wstudio`) y los entornos (`.wsenv`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir:
+
+| Dato | Qué dice |
+|---|---|
+| `format` | Si es un proyecto o un entorno |
+| `version` | Versión del formato con que se guardó |
+| `compatible` | Versión más antigua del formato que puede leerlo |
+| `app` | Versión de mudio que lo guardó |
+| `compression` | Compresión elegida al guardar; no depende de la versión |
+| `agreement` | Cuándo y en qué idioma se aceptaron las condiciones de uso |
+
+- **Archivo antiguo:** se convierte al abrirlo, pasando por cada versión intermedia.
+- **Archivo más nuevo, pero compatible:** se abre y avisa de que puede faltar algo.
+- **Archivo más nuevo e incompatible:** no se abre, y pide actualizar mudio.
+
+Cada pieza del ZIP lleva además el identificador estándar de su compresión, que es el que se usa al leerla. Por eso se puede añadir otra sin cambiar la versión del formato.
 
 ## Navegadores
 Funciona en Chrome, Edge y Firefox. Guardar encima del mismo archivo y recordar las carpetas de sonidos solo es posible en Chrome y Edge; en Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.

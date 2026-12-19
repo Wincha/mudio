@@ -1,6 +1,10 @@
+import { CODECS, codecOf, type Compression } from './codecs.ts';
+
 export interface ZipFile {
   name: string;
   bytes: Uint8Array<ArrayBuffer>;
+  /** Si no, la de todo el archivo. */
+  compression?: Compression;
 }
 
 // Firmas y tamaños de las tres partes de un ZIP: cada archivo, el índice y el final.
@@ -10,26 +14,36 @@ const END = 0x06054b50;
 const LOCAL_SIZE = 30;
 const CENTRAL_SIZE = 46;
 const END_SIZE = 22;
-const DEFLATE = 8;
 
-// El navegador comprime a gzip, que por dentro es lo mismo que un ZIP: una cabecera de 10 bytes,
-// los datos, la suma CRC-32 y el tamaño. Así no hace falta comprimir ni sumar en JavaScript.
-const GZIP_HEADER = [0x1f, 0x8b, DEFLATE, 0, 0, 0, 0, 0, 0, 0];
+/** Una pieza usa una compresión que esta versión no conoce. */
+export class CompressionError extends Error {
+  readonly method: number;
+  constructor(method: number) {
+    super(`Compresión desconocida: ${method}`);
+    this.method = method;
+  }
+}
 
-const through = (parts: BlobPart[], stream: CompressionStream | DecompressionStream) =>
-  new Response(new Blob(parts).stream().pipeThrough(stream)).arrayBuffer();
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1;
+  return n;
+});
+function crc32(bytes: Uint8Array): number {
+  let crc = -1;
+  for (let i = 0; i < bytes.length; i++) crc = CRC[(crc ^ bytes[i]) & 255] ^ crc >>> 8;
+  return ~crc >>> 0;
+}
 
-async function deflate(bytes: Uint8Array<ArrayBuffer>): Promise<{ data: Uint8Array<ArrayBuffer>; crc: number }> {
-  const packed = await through([bytes], new CompressionStream('gzip'));
-  return {
-    data: new Uint8Array(packed, GZIP_HEADER.length, packed.byteLength - GZIP_HEADER.length - 8),
-    crc: new DataView(packed).getUint32(packed.byteLength - 8, true),
-  };
+async function compress(bytes: Uint8Array<ArrayBuffer>, compression: Compression) {
+  const { method, pack } = CODECS[compression];
+  const data = await pack(bytes);
+  // Lo que ya viene comprimido, como un mp3, no encoge más: se deja como está.
+  return data.length < bytes.length ? { data, method } : { data: bytes, method: CODECS.store.method };
 }
 
 /** Un ZIP normal, que abre cualquier programa. */
-export async function zip(files: ZipFile[], type = 'application/zip'): Promise<Blob> {
-  const packed = await Promise.all(files.map(({ bytes }) => deflate(bytes)));
+export async function zip(files: ZipFile[], compression: Compression = 'deflate', type = 'application/zip'): Promise<Blob> {
+  const packed = await Promise.all(files.map((f) => compress(f.bytes, f.compression ?? compression)));
   const now = new Date();
   const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
   const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
@@ -38,13 +52,16 @@ export async function zip(files: ZipFile[], type = 'application/zip'): Promise<B
   let at = 0;
   let indexSize = 0;
   files.forEach(({ name, bytes }, i) => {
-    const { data, crc } = packed[i];
+    const { data, method } = packed[i];
+    const crc = crc32(bytes);
+    /** Versión del formato ZIP que hace falta para leerlo. */
+    const needs = method === CODECS.zstd.method ? 63 : 20;
     const path = new TextEncoder().encode(name);
     /** Lo que se repite en el archivo y en el índice. */
     const common = (view: DataView, from: number) => {
-      view.setUint16(from, 20, true);
+      view.setUint16(from, needs, true);
       view.setUint16(from + 2, 0x0800, true); // Nombres en UTF-8.
-      view.setUint16(from + 4, DEFLATE, true);
+      view.setUint16(from + 4, method, true);
       view.setUint16(from + 6, time, true);
       view.setUint16(from + 8, date, true);
       view.setUint32(from + 10, crc, true);
@@ -57,7 +74,7 @@ export async function zip(files: ZipFile[], type = 'application/zip'): Promise<B
     common(local, 4);
     const central = new DataView(new ArrayBuffer(CENTRAL_SIZE));
     central.setUint32(0, CENTRAL, true);
-    central.setUint16(4, 20, true);
+    central.setUint16(4, needs, true);
     common(central, 6);
     central.setUint32(42, at, true);
     parts.push(local, path, data);
@@ -76,8 +93,11 @@ export async function zip(files: ZipFile[], type = 'application/zip'): Promise<B
   return new Blob([...parts, ...index, end], { type });
 }
 
-/** Lo que hay dentro de un ZIP, por su nombre. Lanza si está cortado o dañado. */
-export async function unzip(file: Uint8Array<ArrayBuffer>): Promise<Map<string, ArrayBuffer>> {
+/**
+ * Lo que hay dentro de un ZIP, por su nombre y en orden. Cada pieza se descomprime al pedirla.
+ * Lanza si está cortado o dañado.
+ */
+export function openZip(file: Uint8Array<ArrayBuffer>): Map<string, () => Promise<ArrayBuffer>> {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   // El final puede llevar detrás un comentario de hasta 64 kB.
   let end = file.length - END_SIZE;
@@ -85,7 +105,7 @@ export async function unzip(file: Uint8Array<ArrayBuffer>): Promise<Map<string, 
     if (--end < file.length - END_SIZE - 0xffff) end = -1;
   }
   if (end < 0) throw new Error('No es un ZIP o está cortado');
-  const entries: Promise<[string, ArrayBuffer]>[] = [];
+  const entries = new Map<string, () => Promise<ArrayBuffer>>();
   let at = view.getUint32(end + 16, true);
   for (let n = view.getUint16(end + 10, true); n > 0; n--) {
     if (view.getUint32(at, true) !== CENTRAL) throw new Error('El ZIP está dañado');
@@ -101,16 +121,15 @@ export async function unzip(file: Uint8Array<ArrayBuffer>): Promise<Map<string, 
     if (view.getUint32(local, true) !== LOCAL) throw new Error('El ZIP está dañado');
     const from = local + LOCAL_SIZE + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     if (from + packed > file.length) throw new Error('El ZIP está cortado');
-    entries.push(extract(file.slice(from, from + packed), method, crc, size).then((bytes) => [name, bytes]));
+    entries.set(name, () => extract(file.slice(from, from + packed), method, crc, size));
   }
-  return new Map(await Promise.all(entries));
+  return entries;
 }
 
 async function extract(data: Uint8Array<ArrayBuffer>, method: number, crc: number, size: number): Promise<ArrayBuffer> {
-  if (method === DEFLATE) {
-    // Con la suma y el tamaño detrás, es el navegador quien comprueba que los datos están bien.
-    return through([new Uint8Array(GZIP_HEADER), data, new Uint8Array(new Uint32Array([crc, size]).buffer)], new DecompressionStream('gzip'));
-  }
-  if (method !== 0 || data.length !== size || (await deflate(data)).crc !== crc) throw new Error('El ZIP está dañado');
-  return data.buffer;
+  const codec = codecOf(method);
+  if (!codec) throw new CompressionError(method);
+  const bytes = await codec.unpack(data, size);
+  if (bytes.length !== size || crc32(bytes) !== crc) throw new Error('El ZIP está dañado');
+  return bytes.buffer;
 }

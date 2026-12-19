@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 // Aislamiento de origen: habilita SharedArrayBuffer y relojes de más precisión.
@@ -6,7 +7,10 @@ const headers = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version) },
   server: { headers },
   preview: { headers },
   worker: { format: 'es' },

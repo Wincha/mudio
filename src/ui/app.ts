@@ -1,10 +1,11 @@
 import { Channel } from '../core/channel.ts';
 import { loadEnvironment } from '../core/environment.ts';
-import { packNote, unpackNote, type ProjectState } from '../core/project-state.ts';
+import { packNote, PROJECT_VERSION, unpackNote, type ProjectState } from '../core/project-state.ts';
 import { SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
+import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
 import { openChannelMenu, pickSample } from './channel-menu.ts';
@@ -54,6 +55,7 @@ const windowOf = (entry: Entry) => `channel-${entry.id}`;
 export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
   await setLanguage(env.language);
+  $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
   const ctx = new AudioContext({ latencyHint: 'interactive' });
   const transport = new Transport(ctx);
@@ -148,7 +150,7 @@ export async function startApp(): Promise<void> {
 
   function capture(): ProjectState {
     return {
-      version: 1,
+      version: PROJECT_VERSION,
       bpm: transport.bpm,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;

@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
-import { unzip } from '../../src/core/zip.ts';
+import { expect, test, type Download, type Page } from '@playwright/test';
+import { openZip } from '../../src/core/zip.ts';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const agreement = (page: Page) => page.getByRole('dialog', { name: 'Antes de empezar' });
+/** Lo que el archivo descargado dice de sí mismo. */
+const manifest = async (file: Download) => JSON.parse(new TextDecoder().decode(
+  await openZip(new Uint8Array(await readFile(await file.path()))).get('manifest.json')!()));
 const today = () => new Date().toISOString().slice(0, 10);
 
 test.beforeEach(async ({ page }) => {
@@ -63,8 +66,7 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   let download = page.waitForEvent('download');
   await page.keyboard.press('Control+s');
   await page.keyboard.press('Enter');
-  const files = await unzip(new Uint8Array(await readFile(await (await download).path())));
-  expect(JSON.parse(new TextDecoder().decode(files.get('project.json'))).agreement).toEqual(expected);
+  expect((await manifest(await download)).agreement).toEqual(expected);
 
   await page.getByRole('button', { name: 'Configuración' }).click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
@@ -72,7 +74,7 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   await expect(settings.getByRole('link', { name: 'mudio en GitHub' })).toHaveAttribute('href', 'https://github.com/Wincha/mudio');
   download = page.waitForEvent('download');
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
-  expect(JSON.parse(await readFile(await (await download).path(), 'utf8')).agreement).toEqual(expected);
+  expect((await manifest(await download)).agreement).toEqual(expected);
 
   // El de otra persona no sustituye al propio.
   const chooser = page.waitForEvent('filechooser');
@@ -83,5 +85,5 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   await expect(settings.getByRole('checkbox')).not.toBeChecked();
   download = page.waitForEvent('download');
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
-  expect(JSON.parse(await readFile(await (await download).path(), 'utf8')).agreement).toEqual(expected);
+  expect((await manifest(await download)).agreement).toEqual(expected);
 });

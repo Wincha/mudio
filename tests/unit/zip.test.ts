@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
-import { unzip, zip } from '../../src/core/zip.ts';
+import { CompressionError, openZip, zip } from '../../src/core/zip.ts';
+
+const unzip = async (file: Uint8Array<ArrayBuffer>) => new Map(await Promise.all(
+  [...openZip(file)].map(async ([name, read]) => [name, await read()] as const)));
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const files = [
@@ -37,4 +40,21 @@ test('un ZIP cortado o con un byte cambiado se rechaza', async () => {
   const bad = good.slice();
   bad[50] ^= 0xff;
   await expect(unzip(bad)).rejects.toThrow();
+});
+
+test('se puede guardar sin comprimir, y lo que no encoge se guarda tal cual', async () => {
+  const method = async (bytes: Uint8Array<ArrayBuffer>, compression: 'store' | 'deflate') =>
+    new DataView(await (await zip([{ name: 'a', bytes }], compression)).arrayBuffer()).getUint16(8, true);
+  expect(await method(new Uint8Array(500), 'deflate')).toBe(8);
+  expect(await method(new Uint8Array(500), 'store')).toBe(0);
+  expect(await method(crypto.getRandomValues(new Uint8Array(500)), 'deflate')).toBe(0);
+});
+
+test('si no se conoce una compresión lo dice, y lo demás se puede leer', async () => {
+  const packed = await pack();
+  const at = packed.findIndex((_, i) => packed[i] === 0x50 && packed[i + 1] === 0x4b && packed[i + 2] === 1);
+  packed[at + 10] = 97;
+  const inside = openZip(packed);
+  await expect(inside.get('project.json')!()).rejects.toThrow(CompressionError);
+  expect(new Uint8Array(await inside.get('samples/1 caja ñ.wav')!())).toEqual(files[1].bytes);
 });
