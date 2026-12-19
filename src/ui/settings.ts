@@ -3,6 +3,7 @@ import {
   type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
+import { createAudioSettings, type AudioOutput } from './audio-settings.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
 import {
@@ -54,8 +55,15 @@ export function languageSelect(env: Environment, change: (code: Language | undef
   });
 }
 
+export interface SettingsHost {
+  hint(text: string): void;
+  /** Las carpetas han podido cambiar. */
+  onChange(): void;
+  audio: AudioOutput;
+}
+
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, hint: (text: string) => void, onChange: () => void): Settings {
+export function createSettings(env: Environment, { hint, onChange, audio }: SettingsHost): Settings {
   let refresh = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
@@ -126,6 +134,8 @@ export function createSettings(env: Environment, hint: (text: string) => void, o
     for (const kind of ['folders', 'songFolders'] as const) {
       next[kind] = next[kind].map((f) => env[kind].find((known) => known.name === f.name) ?? f);
     }
+    // La tarjeta de otro ordenador no sirve aquí.
+    if (env.audio.output) next.audio.output = env.audio.output;
     // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.
     next.agreement = env.agreement;
     Object.assign(env, next);
@@ -231,6 +241,7 @@ export function createSettings(env: Environment, hint: (text: string) => void, o
     });
     const version = make('strong', '');
     version.textContent = `mudio ${VERSION}`;
+    const sound = createAudioSettings(env, audio, changed, report);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
     refresh = () => {
@@ -243,6 +254,7 @@ export function createSettings(env: Environment, hint: (text: string) => void, o
       language.refresh();
       embed.checked = env.embedSamples;
       compression.refresh();
+      sound.refresh();
       folders.refresh();
       songFolders.refresh();
     };
@@ -252,7 +264,7 @@ export function createSettings(env: Environment, hint: (text: string) => void, o
       make('section', 'box', make('h3', '', text('theme')),
         make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
         text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
-      folders.el, songFolders.el,
+      sound.el, folders.el, songFolders.el,
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),

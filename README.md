@@ -13,14 +13,15 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 ## Qué hace ya
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente.
 - **Efectos del sample**: **pogo** (dobla el tono al principio o al final), al revés, normalizar, recortar, fundidos, ganancia con saturación, graves y agudos, filtro, modulación en anillo, reverb y retardo estéreo. Se calculan una vez, fuera del hilo de audio, y al tocar no gastan.
+- **Navegador de archivos**: tus carpetas de sonidos y de canciones en un panel. Pulsa un sonido para escucharlo, arrástralo a un canal para cambiar su sample o a otro sitio para añadir un canal. Arriba están los botones de nuevo, abrir, guardar y exportar.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
 - **Mixer** de 125 pistas y Master, con volumen, balance, solo y nivel en cada una, y limitador en la salida general.
 - **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb**, **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
 - **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
-- **Exportar a audio**: la canción o un patrón, en WAV de 16, 24 o 32 bits. Se calcula con el mismo motor con el que suena, más deprisa que en tiempo real, y puede dejar acabar los sonidos, cortarlos o unir el final con el principio para hacer bucles.
+- **Exportar a audio**: la canción o un patrón, en WAV de 16, 24 o 32 bits o en FLAC de 16 o 24, que suena igual y ocupa menos. Se calcula con el mismo motor con el que suena, más deprisa que en tiempo real, y puede dejar acabar los sonidos, cortarlos o unir el final con el principio para hacer bucles.
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.
-- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: rack, notas, playlist, mixer y ajustes.
-- **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
+- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: archivos, rack, notas, playlist, mixer y ajustes.
+- **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos y canciones. También se elige ahí la tarjeta de sonido, la frecuencia de muestreo y el búfer. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
 ## Archivos y versiones
@@ -70,7 +71,7 @@ Las imágenes pueden ser PNG, JPEG, GIF o WebP, de hasta 10 MB, y van dentro del
 Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
 
 ## Navegadores
-Funciona en Chrome, Edge y Firefox. Guardar encima del mismo archivo y recordar las carpetas de sonidos solo es posible en Chrome y Edge; en Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.
+Funciona en Chrome, Edge y Firefox. Guardar encima del mismo archivo y recordar las carpetas solo es posible en Chrome y Edge; en Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar. Elegir la tarjeta de sonido también depende del navegador: donde no se puede, suena por la del sistema.
 
 ## Ponerlo en marcha
 Hacen falta [Node.js](https://nodejs.org), [pnpm](https://pnpm.io) y [Rust](https://rustup.rs).

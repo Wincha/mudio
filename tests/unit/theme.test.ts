@@ -45,7 +45,7 @@ test('una imagen que falta, que no lo es o que es enorme se dice, no se calla', 
 });
 
 test('el entorno lleva el tema elegido, los mandos y los temas importados', async () => {
-  const env = { embedSamples: true, compression: 'deflate' as const, folders: [], songFolders: [], browser: true, theme: 'my:Mío', knobs: 'arc' as const, themes: [mine()] };
+  const env = { embedSamples: true, compression: 'deflate' as const, folders: [], songFolders: [], browser: true, audio: {}, theme: 'my:Mío', knobs: 'arc' as const, themes: [mine()] };
   const { environment } = await decodeEnvironment(await (await encodeEnvironment(env)).arrayBuffer());
   expect(environment).toMatchObject(env);
   expect(findTheme(environment.theme, environment.themes)).toEqual(mine());

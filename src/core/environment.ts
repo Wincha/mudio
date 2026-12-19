@@ -18,6 +18,18 @@ export interface UserFolder {
   files?: File[];
 }
 
+export const SAMPLE_RATES = [44100, 48000, 88200, 96000, 192000];
+/** En milisegundos. */
+export const BUFFERS = [10, 20, 40, 80, 160];
+
+/** Cómo sale el sonido. Lo que falta lo decide el navegador. */
+export interface AudioOptions {
+  /** Tarjeta de sonido. Su identificador solo vale en este navegador. */
+  output?: { id: string; name: string };
+  rate?: number;
+  buffer?: number;
+}
+
 /** Las listas de carpetas del entorno. */
 export type FolderKind = 'folders' | 'songFolders';
 
@@ -34,6 +46,7 @@ export interface Environment {
   songFolders: UserFolder[];
   /** Si el navegador de archivos está a la vista. */
   browser: boolean;
+  audio: AudioOptions;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -53,15 +66,17 @@ const STEPS: Step[] = [
   (p) => p,
   // 3: carpetas de canciones y navegador de archivos.
   (p) => p,
+  // 4: tarjeta, frecuencia y búfer.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export function encodeEnvironment({ agreement, folders, songFolders, themes, ...rest }: Environment): Promise<Blob> {
+export function encodeEnvironment({ agreement, folders, songFolders, themes, audio, ...rest }: Environment): Promise<Blob> {
   const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
   const document = {
     ...rest, folders: folders.map(({ name }) => ({ name })), songFolders: songFolders.map(({ name }) => ({ name })),
-    themes: packed.map((x) => x.document),
+    audio: { ...audio, output: undefined }, themes: packed.map((x) => x.document),
   };
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }, ...packed.flatMap((x) => x.files)],
@@ -95,6 +110,16 @@ export async function decodeEnvironment(file: ArrayBuffer): Promise<EnvironmentF
 const readFolders = (raw: unknown): UserFolder[] => (Array.isArray(raw) ? raw as ({ name?: unknown } | null)[] : [])
   .flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : []));
 
+function readAudio(raw: unknown): AudioOptions {
+  const { output, rate, buffer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { id, name } = (typeof output === 'object' && output !== null ? output : {}) as Record<string, unknown>;
+  return {
+    ...(typeof id === 'string' && id && typeof name === 'string' && { output: { id, name: name.slice(0, 200) } }),
+    ...(SAMPLE_RATES.includes(rate as number) && { rate: rate as number }),
+    ...(BUFFERS.includes(buffer as number) && { buffer: buffer as number }),
+  };
+}
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
@@ -107,6 +132,7 @@ function readEnvironment(from: object, version: number): Environment {
     folders: readFolders(raw.folders),
     songFolders: readFolders(raw.songFolders),
     browser: raw.browser !== false,
+    audio: readAudio(raw.audio),
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',

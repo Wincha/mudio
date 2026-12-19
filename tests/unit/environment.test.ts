@@ -8,18 +8,20 @@ import { openZip } from '../../src/core/zip.ts';
 const json = (x: object | string) => new TextEncoder().encode(typeof x === 'string' ? x : JSON.stringify(x)).buffer;
 
 test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', async () => {
-  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], songFolders: [{ name: 'Temas', files: [] }], browser: false, theme: 'print', knobs: 'bar' as const, themes: [], agreement: accept('gl') };
+  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], songFolders: [{ name: 'Temas', files: [] }], browser: false, audio: { rate: 96000, buffer: 40, output: { id: 'abc', name: 'Interfaz' } }, theme: 'print', knobs: 'bar' as const, themes: [], agreement: accept('gl') };
   const file = await (await encodeEnvironment({ ...env, compression: 'store' })).arrayBuffer();
-  expect(await decodeEnvironment(file)).toEqual({ environment: { ...env, compression: 'store', folders: [{ name: 'Baterías' }], songFolders: [{ name: 'Temas' }] }, app: expect.any(String), newer: false });
+  expect(await decodeEnvironment(file)).toEqual({ environment: { ...env, compression: 'store', folders: [{ name: 'Baterías' }], songFolders: [{ name: 'Temas' }], audio: { rate: 96000, buffer: 40 } }, app: expect.any(String), newer: false });
   expect([...openZip(new Uint8Array(file)).keys()]).toEqual(['manifest.json', 'environment.json']);
 });
 
 test('un entorno ajeno se corrige o se rechaza, también los de antes, que eran solo texto', async () => {
   const read = async (x: object) => (await decodeEnvironment(json({ kind: 'web-studio-environment', version: 1, ...x }))).environment;
   expect(await read({ language: 'klingon', folders: [null, {}, { name: 3 }, { name: 'ok' }] }))
-    .toEqual({ language: undefined, embedSamples: true, compression: 'deflate', folders: [{ name: 'ok' }], songFolders: [], browser: true, theme: 'plum', knobs: 'dial', themes: [] });
+    .toEqual({ language: undefined, embedSamples: true, compression: 'deflate', folders: [{ name: 'ok' }], songFolders: [], browser: true, audio: {}, theme: 'plum', knobs: 'dial', themes: [] });
   expect((await read({ compression: 'mágica' })).compression).toBe('deflate');
   expect((await read({ folders: 'no' })).folders).toEqual([]);
+  // Una frecuencia que no existe impediría arrancar.
+  expect((await read({ audio: { rate: 5, buffer: 'x', output: 3 } })).audio).toEqual({});
   await expect(read({ kind: 'otro' })).rejects.toThrow();
   for (const bad of ['null', 'nada', '{}', '']) await expect(decodeEnvironment(json(bad))).rejects.toThrow();
 });

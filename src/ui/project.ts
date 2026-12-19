@@ -83,6 +83,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   function store(): void {
     const { state } = history;
     const mine = ++lastStore;
+    delete document.documentElement.dataset.session;
     const session = { state, name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
     storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
       // Si hay otro guardado en cola, todavía falta lo último.
@@ -305,6 +306,11 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */
     get name() { return name; },
+    /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */
+    async settle(): Promise<void> {
+      flush();
+      await storing;
+    },
     /** Vuelve a escribir el título de la página. */
     refresh: show,
     /** Pone en los canales los samples que hayan aparecido. No es un cambio del proyecto. */

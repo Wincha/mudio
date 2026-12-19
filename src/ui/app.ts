@@ -1,6 +1,6 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
-import { loadEnvironment } from '../core/environment.ts';
+import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isSong } from '../core/folders.ts';
 import { createKit } from '../core/kit.ts';
 import { Mixer } from '../core/mixer.ts';
@@ -12,6 +12,7 @@ import type { SampleData } from '../core/types.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
+import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
@@ -69,7 +70,8 @@ export async function startApp(): Promise<void> {
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
-  const ctx = new AudioContext({ latencyHint: 'interactive' });
+  const audio = await openAudio(env.audio);
+  const { ctx } = audio;
   const transport = new Transport(ctx);
   const song = new Song();
   song.position = () => {
@@ -240,7 +242,16 @@ export async function startApp(): Promise<void> {
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
   }, library, env);
   mixer.onChange(project.touch);
-  const settings = createSettings(env, hint, () => browser?.refresh());
+  const settings = createSettings(env, {
+    hint, onChange: () => browser?.refresh(),
+    audio: {
+      ...audio,
+      async restart() {
+        await Promise.all([project.settle(), saveEnvironment(env)]);
+        location.reload();
+      },
+    },
+  });
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
     list: () => missingNow().map((ref) => ({
@@ -698,6 +709,7 @@ export async function startApp(): Promise<void> {
   await project.start();
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
+  if (audio.failed) hint(t('audio.output.failed', { name: audio.failed }));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   started = true;
