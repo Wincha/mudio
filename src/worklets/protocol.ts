@@ -5,7 +5,9 @@ export type ToProcessor =
   | { type: 'note'; note: Note | LiveNote }
   | { type: 'off'; id: number }
   | { type: 'stop' }
-  | { type: 'ping' };
+  | { type: 'ping' }
+  /** Apaga las voces y, cuando ya no suena nada, libera el procesador y contesta 'closed'. */
+  | { type: 'close' };
 
 export interface WasmOptions {
   wasm: ArrayBuffer;

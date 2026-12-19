@@ -47,8 +47,10 @@ function showParams(): void {
       input.name === 'root' ? noteName(n) : input.name === 'sustain' ? `${Math.round(n * 100)} %` : `${n.toFixed(3)} s`;
   }
 }
-params.oninput = showParams;
-params.onchange = () => instrument?.setParams(readParams());
+params.oninput = () => {
+  showParams();
+  instrument?.setParams(readParams());
+};
 showParams();
 
 const guard = (f: () => Promise<void>) => () => f().catch((e: Error) => { log.textContent = `Error: ${e.message}`; });
@@ -84,6 +86,13 @@ addEventListener('keyup', (e) => {
 });
 // Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
 addEventListener('blur', () => instrument?.stopAll());
+
+const copy = $<HTMLButtonElement>('copy');
+copy.onclick = guard(async () => {
+  await navigator.clipboard.writeText(log.textContent ?? '');
+  copy.textContent = 'Copiado';
+  setTimeout(() => { copy.textContent = 'Copiar resultado'; }, 1500);
+});
 
 run.onclick = guard(async () => {
   run.disabled = true;

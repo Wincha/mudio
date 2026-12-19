@@ -43,7 +43,8 @@ for (const id of ['native', 'worklet', 'tone', 'wasm'] as const) {
       expect(Math.abs(crossings - 880)).toBeLessThanOrEqual(1);
     });
 
-    test('ADSR lineal y sin saltos', async ({ page }) => {
+    test('ADSR lineal y sin saltos', async ({ page, browserName }) => {
+      test.skip(id === 'tone' && browserName === 'firefox', 'Tone.js usa cancelAndHoldAtTime, que Firefox no tiene');
       const r = await page.evaluate(async (id) => {
         const { renderOffline, synthSample, note } = window.studio;
         const adsr = { attack: 0.1, decay: 0.1, sustain: 0.5, release: 0.1 };

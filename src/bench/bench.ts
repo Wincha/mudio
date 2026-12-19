@@ -61,7 +61,8 @@ async function withProbe<T>(
     const probe = new AudioWorkletNode(ctx, 'probe', {
       outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit',
     });
-    probe.connect(ctx.destination);
+    // En silencio: los pulsos de la medida de latencia se oirían como clics.
+    probe.connect(new GainNode(ctx, { gain: 0 })).connect(ctx.destination);
     const engine = await createEngine(id, ctx, sample, probe);
     const send = (m: ToProbe) => probe.port.postMessage(m);
     const ask = (m: ToProbe) => new Promise<FromProbe>((resolve, reject) => {

@@ -20,8 +20,8 @@
     "build": "pnpm wasm && tsc && vite build",
     "test:unit": "vitest run",
     "test:rust": "cargo test",
-    "test:browser": "pnpm build && playwright test --project exactitud",
+    "test:browser": "pnpm build && playwright test --project=exactitud --project=firefox --workers=4",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
-    "bench": "pnpm build && playwright test --project banco"
+    "bench": "pnpm build && playwright test --project=banco"
   }
 }

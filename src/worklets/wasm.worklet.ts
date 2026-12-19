@@ -15,6 +15,7 @@ interface Dsp {
 class WasmProcessor extends AudioWorkletProcessor {
   private readonly dsp: Dsp;
   private views: Float32Array[] = [];
+  private closeFrame = Infinity;
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
@@ -41,6 +42,9 @@ class WasmProcessor extends AudioWorkletProcessor {
       channels.forEach((c, i) => pcm.set(c, i * frames));
     } else if (msg.type === 'stop') {
       this.dsp.stop_all();
+    } else if (msg.type === 'close') {
+      this.dsp.stop_all();
+      this.closeFrame = currentFrame + 0.05 * sampleRate;
     } else {
       this.port.postMessage('pong');
     }
@@ -55,7 +59,9 @@ class WasmProcessor extends AudioWorkletProcessor {
     }
     out[0].set(this.views[0]);
     out[1].set(this.views[1]);
-    return true;
+    if (currentFrame < this.closeFrame) return true;
+    this.port.postMessage('closed');
+    return false;
   }
 }
 

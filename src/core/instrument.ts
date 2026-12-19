@@ -1,5 +1,4 @@
 import { createWasm } from '../engines/worklet.ts';
-import { cutFragment } from './fragment.ts';
 import type { Envelope, SampleData } from './types.ts';
 
 export interface SamplerParams {
@@ -25,10 +24,7 @@ export interface Instrument {
   noteOn(note: number, options?: NoteOptions): void;
   /** Suelta la tecla. No afecta a las notas lanzadas con duración. */
   noteOff(note: number): void;
-  /**
-   * Afecta a las notas siguientes. Cambiar `start` o `end` sustituye el PCM
-   * del hilo de audio, y eso corta las notas que estén sonando.
-   */
+  /** Afecta a las notas siguientes. No envía nada al hilo de audio: se puede llamar al arrastrar un control. */
   setParams(changes: ParamChanges): void;
   stopAll(): void;
   flush(): Promise<void>;
@@ -40,7 +36,8 @@ const DEFAULTS: SamplerParams = {
   root: 60, start: 0, end: Infinity,
   envelope: { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 },
 };
-const DECLICK = 0.003;
+/** Solo se suaviza el final; el ataque queda intacto. */
+const DECLICK = 0.01;
 const SCHEDULED = -1;
 
 export async function createInstrument(
@@ -49,25 +46,20 @@ export async function createInstrument(
   const merge = (p: SamplerParams, c: ParamChanges): SamplerParams =>
     ({ ...p, ...c, envelope: { ...p.envelope, ...c.envelope } });
   let params = merge(DEFAULTS, changes);
-  let fragment = cutFragment(sample, params.start, params.end);
-  const engine = await createWasm(ctx, fragment.sample, output);
+  const engine = await createWasm(ctx, sample, output);
 
   return {
     noteOn(note, { velocity = 1, when = 0, duration } = {}) {
       engine.noteOn({
         id: duration === undefined ? note : SCHEDULED,
         when, duration: duration ?? Infinity, note, velocity,
-        root: params.root, start: fragment.start, end: fragment.end,
+        root: params.root, start: params.start, end: params.end,
         adsr: params.envelope, declick: DECLICK,
       });
     },
     noteOff: (note) => engine.noteOff(note),
     setParams(next) {
-      const { start, end } = params;
       params = merge(params, next);
-      if (params.start === start && params.end === end) return;
-      fragment = cutFragment(sample, params.start, params.end);
-      engine.setSample(fragment.sample);
     },
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),

@@ -4,12 +4,20 @@ export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
   reporter: 'list',
+  timeout: 15_000,
   use: {
+    actionTimeout: 3_000,
     baseURL: 'http://localhost:4173',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
   },
   projects: [
-    { name: 'exactitud', testMatch: '*.test.ts', workers: 4 },
+    {
+      name: 'exactitud', testMatch: '*.test.ts',
+      use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
+    },
+    {
+      name: 'firefox', testMatch: '*.test.ts',
+      use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
+    },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.
     // Salida nula: el audio de WSL acumula hasta 1 s de retraso. La latencia real se mide en el navegador del usuario.
     {

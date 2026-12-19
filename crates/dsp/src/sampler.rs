@@ -3,6 +3,8 @@
 
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
 const FADING_VOICES: usize = 32;
+/// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
+const DECLICK_IN: f64 = 0.001;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
@@ -31,7 +33,7 @@ pub struct Note {
     pub decay: f64,
     pub sustain: f64,
     pub release: f64,
-    /// Fundido mínimo, en segundos, al soltar, robar, parar o llegar a un fin recortado.
+    /// Fundido mínimo en curva S, en segundos, al soltar, robar, parar o llegar a un fin recortado.
     pub declick: f64,
 }
 
@@ -55,6 +57,9 @@ struct Voice {
     stage_left: f64,
     level: f64,
     inc: f64,
+    /// Fundido en curva S: `level` baja de 1 a 0 y el nivel real sale de `amp`.
+    smooth: bool,
+    peak: f64,
     attack: f64,
     hold: f64,
     decay: f64,
@@ -68,8 +73,8 @@ impl Voice {
         Voice {
             active: false, fading: false, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
             end_pos: 0.0, trimmed: false, rate: 1.0, gain: 1.0, gate_left: 0.0,
-            stage: Stage::Delay, stage_left: 0.0, level: 0.0, inc: 0.0, attack: 0.0, hold: 0.0,
-            decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
+            stage: Stage::Delay, stage_left: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
+            attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
         }
     }
 
@@ -120,12 +125,42 @@ impl Voice {
         }
     }
 
+    /// Igual que `fade`, pero en curva S. Para fundidos cortos: una recta tan breve se oye como un clic.
+    fn fade_smooth(&mut self, frames: f64) {
+        if self.stage == Stage::Release && self.stage_left <= frames {
+            return;
+        }
+        self.peak = self.amp();
+        self.level = 1.0;
+        self.smooth = true;
+        if self.peak > 0.0 {
+            self.stage = Stage::Release;
+            self.stage_left = frames;
+            self.inc = -1.0 / frames;
+        } else {
+            self.active = false;
+        }
+    }
+
+    fn amp(&self) -> f64 {
+        if self.smooth { self.peak * smoothstep(self.level as f32) as f64 } else { self.level }
+    }
+
+    /// Suelta la tecla.
+    fn release(&mut self) {
+        if self.release < self.declick {
+            self.fade_smooth(self.declick);
+        } else {
+            self.fade(self.release);
+        }
+    }
+
     /// Apaga la voz cuanto antes sin que se oiga un clic.
     fn kill(&mut self) {
         let started = self.start_frame == f64::NEG_INFINITY;
         if started && self.declick > 0.0 {
             self.fading = true;
-            self.fade(self.declick);
+            self.fade_smooth(self.declick);
         } else {
             self.active = false;
         }
@@ -207,22 +242,25 @@ impl Sampler {
         let frames = |seconds: f64| (seconds * out).round();
         let end_pos = (n.end * self.sample_rate).round().min(self.frames as f64);
         let declick = frames(n.declick);
+        let pos = (n.start * self.sample_rate).round().max(0.0);
+        let mid_wave = pos > 0.0 || n.delay > 0.0;
+        let min_attack = if declick > 0.0 && mid_wave { frames(DECLICK_IN) } else { 0.0 };
         *v = Voice {
             active: true,
             id: n.id,
             order: self.counter,
             start_frame: frames(n.when),
-            pos: (n.start * self.sample_rate).round().max(0.0),
+            pos,
             end_pos,
             trimmed: end_pos < self.frames as f64,
             rate: 2f64.powf((n.note - n.root) / 12.0) * self.sample_rate / out,
             gain: n.velocity as f32,
             gate_left: frames(n.duration),
-            attack: frames(n.attack),
+            attack: frames(n.attack).max(min_attack),
             hold: frames(n.hold),
             decay: frames(n.decay),
             sustain: n.sustain,
-            release: frames(n.release).max(declick),
+            release: frames(n.release),
             declick,
             ..Voice::idle()
         };
@@ -252,7 +290,7 @@ fn render_voice(
 
     while v.active && i < l.len() {
         if v.gate_left == 0.0 && v.stage != Stage::Release {
-            v.fade(v.release);
+            v.release();
             continue;
         }
         let sample_left = ((v.end_pos - v.pos) / v.rate).ceil();
@@ -270,7 +308,7 @@ fn render_voice(
                 count = count.min(before_fade);
             } else if v.stage != Stage::Release || v.stage_left > sample_left {
                 // En pleno delay no suena nada: el fragmento se agota y la voz termina.
-                v.fade(sample_left);
+                v.fade_smooth(sample_left);
                 continue;
             }
         }
@@ -279,7 +317,13 @@ fn render_voice(
             v.pos += v.rate * count;
         } else {
             let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
-            (v.pos, v.level) = mix(left, right, &mut l[i..stop], &mut r[i..stop], ramp);
+            let (l, r) = (&mut l[i..stop], &mut r[i..stop]);
+            (v.pos, v.level) = if v.smooth {
+                let gain = v.gain * v.peak as f32;
+                mix::<true>(left, right, l, r, Ramp { gain, ..ramp })
+            } else {
+                mix::<false>(left, right, l, r, ramp)
+            };
         }
         i = stop;
         v.stage_left -= count;
@@ -303,13 +347,16 @@ struct Ramp {
 /// Bucle caliente. Mono o estéreo se decide fuera del bucle: si se comprueba en cada muestra,
 /// Chromium tarda entre un 30 y un 75 % más.
 #[inline(never)]
-fn mix(left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: Ramp) -> (f64, f64) {
+fn mix<const SMOOTH: bool>(
+    left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: Ramp,
+) -> (f64, f64) {
     let Ramp { mut pos, rate, mut level, inc, gain } = ramp;
     if let Some(right) = right {
         for (ol, or) in l.iter_mut().zip(r) {
             let k = pos as usize;
             let t = (pos - k as f64) as f32;
-            let g = level as f32 * gain;
+            let x = level as f32;
+            let g = if SMOOTH { smoothstep(x) } else { x } * gain;
             let a = hermite(left, k, t) * g;
             *ol += a;
             *or += hermite(right, k, t) * g;
@@ -320,7 +367,8 @@ fn mix(left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: 
         for (ol, or) in l.iter_mut().zip(r) {
             let k = pos as usize;
             let t = (pos - k as f64) as f32;
-            let g = level as f32 * gain;
+            let x = level as f32;
+            let g = if SMOOTH { smoothstep(x) } else { x } * gain;
             let a = hermite(left, k, t) * g;
             *ol += a;
             *or += a;
@@ -329,6 +377,11 @@ fn mix(left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], ramp: 
         }
     }
     (pos, level)
+}
+
+#[inline(always)]
+fn smoothstep(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
 }
 
 /// Interpolación cúbica de 4 puntos (Catmull-Rom), repitiendo los extremos.
@@ -430,8 +483,10 @@ mod tests {
         l
     }
 
+    const DECLICK: f64 = 0.01;
+
     fn held(id: f64) -> Note {
-        Note { id, duration: f64::INFINITY, release: 0.1, declick: 0.003, ..note() }
+        Note { id, duration: f64::INFINITY, release: 0.1, declick: DECLICK, ..note() }
     }
 
     #[test]
@@ -457,7 +512,8 @@ mod tests {
 
     #[test]
     fn declick_smooths_release_zero_steal_and_stop() {
-        let limit = 1.0 / (0.003 * 48000.0) + 1e-3;
+        // La pendiente máxima de la curva en S es 1,5 veces la de una recta.
+        let limit = (1.5 / (DECLICK * SR) + 1e-3) as f32;
         let mut s = dc(1);
         s.note_on(&Note { release: 0.0, attack: 0.01, ..held(1.0) });
         run(&mut s, 0, 1280);
@@ -478,10 +534,10 @@ mod tests {
 
     #[test]
     fn declick_fades_a_trimmed_end_but_not_the_natural_one() {
-        let trimmed = Note { end: 0.02, declick: 0.003, ..note() };
+        let trimmed = Note { end: 0.02, declick: DECLICK, ..note() };
         let (l, _) = render(&[1.0; 48000], &[trimmed], 1280, 8);
-        assert!(max_step(&l) < 0.01 && l[700] == 1.0 && l[960] == 0.0);
-        let (l, _) = render(&[1.0; 960], &[Note { declick: 0.003, ..note() }], 1280, 8);
+        assert!(max_step(&l) < 0.01 && l[470] == 1.0 && l[960] == 0.0);
+        let (l, _) = render(&[1.0; 960], &[Note { declick: DECLICK, ..note() }], 1280, 8);
         assert_eq!((l[959], l[960]), (1.0, 0.0));
     }
 
@@ -527,6 +583,28 @@ mod tests {
     fn the_sample_advances_during_the_delay() {
         let (l, _) = render(&ramp(), &[Note { delay: 0.01, ..note() }], 1280, 8);
         assert_eq!((l[479], l[480]), (0.0, 480.0));
+    }
+
+    #[test]
+    fn declick_is_s_shaped() {
+        let mut s = dc(1);
+        s.note_on(&Note { release: 0.0, velocity: 0.8, ..held(1.0) });
+        run(&mut s, 0, 1280);
+        s.note_off(1.0);
+        let l = run(&mut s, 1280, 1280);
+        for (i, want) in [(0, 0.8), (120, 0.675), (240, 0.4), (360, 0.125), (480, 0.0)] {
+            assert!((l[i] - want).abs() < 0.001, "frame {i}: {} != {want}", l[i]);
+        }
+    }
+
+    #[test]
+    fn entering_mid_wave_is_ramped_but_the_sample_start_is_not() {
+        let entry = |n: Note| render(&[1.0; 48000], &[n], 1280, 8).0;
+        let declick = DECLICK;
+        assert_eq!(entry(Note { declick, ..note() })[0], 1.0);
+        let cut = entry(Note { start: 0.1, declick, ..note() });
+        assert!(cut[0] == 0.0 && max_step(&cut) < 0.03 && cut[60] == 1.0);
+        assert!(max_step(&entry(Note { delay: 0.01, declick, ..note() })) < 0.03);
     }
 
     #[test]

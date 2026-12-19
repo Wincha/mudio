@@ -8,8 +8,6 @@ import type { Engine } from './engine.ts';
 export interface WasmEngine extends Engine {
   noteOn(note: Note | LiveNote): void;
   noteOff(id: number): void;
-  /** Sustituye el PCM y se queda con su memoria: los arrays de `sample` dejan de ser utilizables. */
-  setSample(sample: SampleData): void;
 }
 
 export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<Engine> {
@@ -24,11 +22,15 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
   const node = new AudioWorkletNode(ctx, 'wasm-sampler', {
     numberOfInputs: 0, outputChannelCount: [2], processorOptions,
   });
-  const send = (msg: ToProcessor, transfer: Transferable[] = []) => node.port.postMessage(msg, transfer);
+  const send = (msg: ToProcessor) => node.port.postMessage(msg);
   return {
     ...await fromNode(node, sample, output),
     noteOff: (id) => send({ type: 'off', id }),
-    setSample: (next) => send({ type: 'sample', sample: next }, next.channels.map((c) => c.buffer)),
+    dispose() {
+      // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.
+      node.port.addEventListener('message', ({ data }) => { if (data === 'closed') node.disconnect(); });
+      send({ type: 'close' });
+    },
   };
 }
 

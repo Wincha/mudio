@@ -5,7 +5,8 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => 'studio' in window);
 });
 
-test('soltar la tecla apaga solo esa nota, con su release', async ({ page }) => {
+test('soltar la tecla apaga solo esa nota, con su release', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox no tiene OfflineAudioContext.suspend');
   const levels = await page.evaluate(async () => {
     const { createInstrument, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 48000, 48000);
@@ -54,7 +55,7 @@ test('una nota programada dura lo indicado y no la suelta el teclado', async ({ 
     inst.noteOff(60);
     await inst.flush();
     const x = (await ctx.startRendering()).getChannelData(0);
-    return [x[4799], x[4800], x[14000], x[14600]];
+    return [x[4799], x[4800], x[14000], x[15000]];
   });
   expect(r).toEqual([0, 1, 1, 0]);
 });
@@ -82,4 +83,80 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
     { type: 'note', note: { id: 62, note: 62, root: 48, start: 0, end: 0.5, duration: Infinity, adsr: { release: 0.5 } } },
     { type: 'off', id: 62 },
   ]);
+});
+
+for (const action of ['mover el inicio', 'cerrar el instrumento'] as const) {
+  test(`${action} no corta en seco lo que suena`, async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox no tiene OfflineAudioContext.suspend');
+    const r = await page.evaluate(async (action) => {
+      const { createInstrument, synthSample } = window.studio;
+      const ctx = new OfflineAudioContext(2, 24000, 48000);
+      const inst = await createInstrument(ctx, synthSample(() => 1, 1));
+      inst.noteOn(60);
+      await inst.flush();
+      void ctx.suspend(0.256).then(async () => {
+        if (action === 'mover el inicio') inst.setParams({ start: 0.5 });
+        else inst.dispose();
+        await inst.flush();
+        await ctx.resume();
+      });
+      const x = (await ctx.startRendering()).getChannelData(0);
+      let step = 0;
+      for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+      return { step, before: x[12000], after: x[20000] };
+    }, action);
+    expect(r).toMatchObject({ before: 1, after: action === 'mover el inicio' ? 1 : 0 });
+    expect(r.step).toBeLessThan(0.01);
+  });
+}
+
+test('mover inicio y fin no vuelve a enviar el PCM', async ({ page }) => {
+  const types = await page.evaluate(async () => {
+    const { createInstrument, synthSample } = window.studio;
+    const inst = await createInstrument(new OfflineAudioContext(2, 128, 48000), synthSample(() => 1, 1));
+    const sent: string[] = [];
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: { type: string }, options?: StructuredSerializeOptions | Transferable[]) {
+      sent.push(message.type);
+      post.call(this, message, options as StructuredSerializeOptions);
+    };
+    inst.setParams({ start: 0.2, end: 0.4 });
+    inst.noteOn(60);
+    return sent;
+  });
+  expect(types).toEqual(['note']);
+});
+
+test('el botón copia el resultado', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { document.title = text; } },
+    });
+    document.getElementById('log')!.textContent = 'resultado';
+  });
+  await page.click('#copy');
+  await expect(page).toHaveTitle('resultado');
+  await expect(page.locator('#copy')).toHaveText('Copiado');
+});
+
+test('en la nota base devuelve el sample idéntico, y silencio absoluto al acabar', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const { createInstrument, synthSample } = window.studio;
+    const sample = synthSample((i) => 0.5 * Math.sin(i * 0.05) + 0.4 * Math.sin(i * i), 0.5, 2);
+    const ctx = new OfflineAudioContext(2, 48000, 48000);
+    const inst = await createInstrument(ctx, sample);
+    inst.noteOn(60);
+    await inst.flush();
+    const buffer = await ctx.startRendering();
+    let error = 0;
+    let tail = 0;
+    for (let c = 0; c < 2; c++) {
+      buffer.getChannelData(c).forEach((x, i) => {
+        if (i < 24000) error = Math.max(error, Math.abs(x - sample.channels[c][i]));
+        else tail = Math.max(tail, Math.abs(x));
+      });
+    }
+    return { error, tail };
+  });
+  expect(r).toEqual({ error: 0, tail: 0 });
 });
