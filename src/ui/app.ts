@@ -3,6 +3,7 @@ import { decodeSample } from '../core/decode.ts';
 import { createKit } from '../core/kit.ts';
 import { STEPS } from '../core/step-sequencer.ts';
 import { Transport } from '../core/transport.ts';
+import { createMaster } from '../engines/worklet.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 
@@ -27,8 +28,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const transport = new Transport(ctx);
   const hint = (text: string) => { $('hint').textContent = text; };
 
+  const master = await createMaster(ctx);
   const channels = await Promise.all(
-    createKit().map(({ name, sample }) => Channel.create(ctx, name, sample, ctx.destination)));
+    createKit().map(({ name, sample }) => Channel.create(ctx, name, sample, master)));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   const wake = () => { if (ctx.state !== 'running') void ctx.resume(); };

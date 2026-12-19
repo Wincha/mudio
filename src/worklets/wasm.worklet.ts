@@ -10,6 +10,7 @@ interface Dsp {
   note_on(...params: number[]): void;
   set_params(...params: number[]): void;
   note_off(id: number, when: number): void;
+  set_gains(left: number, right: number): void;
   stop_all(): void;
   out_ptr(channel: number): number;
   process(frame: number, frames: number): void;
@@ -51,6 +52,8 @@ class WasmProcessor extends AudioWorkletProcessor {
   private receive(msg: ToProcessor): void {
     if (msg.type === 'note') {
       this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
+    } else if (msg.type === 'gains') {
+      this.dsp.set_gains(msg.left, msg.right);
     } else if (msg.type === 'steps') {
       this.sequencer.steps = msg.steps;
       this.stepNote = msg.note;

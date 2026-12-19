@@ -35,10 +35,12 @@ test('el canal toca los pasos encendidos en su frame, con volumen, panorama y mu
     };
   });
   expect(r.normal.onsets).toEqual([0, 14400]);
-  expect(r.normal.l).toBeCloseTo(0.5, 3);
-  expect(r.normal.r).toBeCloseTo(0.5, 3);
-  expect(r.left.l).toBeGreaterThan(0.5);
-  expect(r.left.r).toBeCloseTo(0, 3);
+  // 78 % deja margen para mezclar; girar el panorama baja un lado y no sube el otro.
+  const level = 0.5 * 0.78 ** 2;
+  expect(r.normal.l).toBeCloseTo(level, 4);
+  expect(r.normal.r).toBeCloseTo(level, 4);
+  expect(r.left.l).toBeCloseTo(level, 4);
+  expect(r.left.r).toBe(0);
   expect(r.mute.onsets).toEqual([]);
   expect(r.muteLive.onsets).toHaveLength(1);
 });
@@ -122,11 +124,37 @@ test('el ritmo no se mueve aunque la página se bloquee medio segundo', async ({
     const block = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms); };
     await new Promise((ok) => setTimeout(ok, 100));
     block(500);
-    await new Promise((ok) => setTimeout(ok, 250));
+    // Con el equipo cargado el dispositivo tarda en arrancar: se espera al reloj de audio, no al del sistema.
+    while (ctx.currentTime < transport.segment!.time + 0.8) await new Promise((ok) => setTimeout(ok, 10));
     transport.stop();
     await ctx.close();
     return onsets.slice(1).map((t, i) => t - onsets[i]);
   });
   expect(r.length).toBeGreaterThan(5);
   for (const gap of r) expect(Math.abs(gap - 0.1)).toBeLessThan(0.0001);
+});
+
+test('los cuatro canales a la vez no saturan la salida, ni con un mando a tope', async ({ page }) => {
+  const peaks = await page.evaluate(async () => {
+    const { Channel, Transport, createKit, createMaster } = window.studio;
+    const render = async (volume?: number) => {
+      const ctx = new OfflineAudioContext(2, 96000, 48000);
+      const transport = new Transport(ctx, 130);
+      const master = await createMaster(ctx);
+      const channels = await Promise.all(createKit().map(({ name, sample }) => Channel.create(ctx, name, sample, master)));
+      for (const c of channels) for (let i = 0; i < 16; i += 2) c.setStep(i, true);
+      if (volume) channels[0].volume = volume;
+      channels[0].pan = -1;
+      transport.play();
+      for (const c of channels) c.follow(transport.segment);
+      await Promise.all(channels.map((c) => c.flush()));
+      const buffer = await ctx.startRendering();
+      return Math.max(...[0, 1].map((ch) => buffer.getChannelData(ch).reduce((m, x) => Math.max(m, Math.abs(x)), 0)));
+    };
+    return [await render(), await render(1)];
+  });
+  for (const peak of peaks) {
+    expect(peak).toBeGreaterThan(0.5);
+    expect(peak).toBeLessThanOrEqual(1);
+  }
 });

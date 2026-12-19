@@ -1,8 +1,10 @@
 //! ABI C mínima para el AudioWorklet: sin wasm-bindgen, que no funciona bien ahí.
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
+pub mod limiter;
 pub mod sampler;
 
+use limiter::Limiter;
 use sampler::{Note, Params, Sampler};
 use std::cell::UnsafeCell;
 
@@ -10,6 +12,7 @@ const MAX_BLOCK: usize = 4096;
 
 struct Engine {
     sampler: Sampler,
+    limiter: Limiter,
     out: [Vec<f32>; 2],
 }
 
@@ -28,6 +31,7 @@ fn engine() -> &'static mut Engine {
 pub extern "C" fn init(out_rate: f64, max_voices: usize) {
     let engine = Engine {
         sampler: Sampler::new(out_rate, max_voices),
+        limiter: Limiter::new(out_rate),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
     };
     // SAFETY: igual que en `engine`.
@@ -66,6 +70,11 @@ pub extern "C" fn note_off(id: f64, when: f64) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn set_gains(left: f32, right: f32) {
+    engine().sampler.set_gains(left, right);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn stop_all() {
     engine().sampler.stop_all();
 }
@@ -73,6 +82,14 @@ pub extern "C" fn stop_all() {
 #[unsafe(no_mangle)]
 pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
     engine().out[channel].as_ptr()
+}
+
+/// Limita en el sitio lo que el host haya escrito en `out_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn limit(frames: usize) {
+    let e = engine();
+    let [l, r] = &mut e.out;
+    e.limiter.process(&mut l[..frames], &mut r[..frames]);
 }
 
 #[unsafe(no_mangle)]

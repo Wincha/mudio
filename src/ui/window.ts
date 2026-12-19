@@ -58,7 +58,6 @@ function div(className: string, ...children: (Node | string)[]): HTMLDivElement 
 /** Abre una ventana. Si ya hay una con ese `id`, la cierra antes. */
 export function openWindow(spec: WindowSpec): WindowHandle {
   open.get(spec.id)?.close();
-  const desktop = document.getElementById('desktop') ?? document.body;
   const name = document.createElement('strong');
   const sub = document.createElement('span');
   const minimise = button('window-button', 'Minimizar', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
@@ -121,7 +120,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   let top = 0;
   const place = (x: number, y: number) => {
     // El título nunca sale del todo, o no habría por dónde recuperarla.
-    left = Math.max(80 - el.offsetWidth, Math.min(desktop.clientWidth - 80, x));
+    left = Math.max(80 - el.offsetWidth, Math.min(document.documentElement.clientWidth - 80, x));
     top = Math.max(0, y);
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
@@ -152,8 +151,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   refresh();
   raise();
-  desktop.append(el);
-  place(cascade * 28, cascade * 28);
+  // En el cuerpo de la página, para poder pasar por encima de todo. Aparece donde indica `#desktop`.
+  document.body.append(el);
+  const origin = document.getElementById('desktop')?.getBoundingClientRect();
+  place((origin?.left ?? 0) + scrollX + cascade * 28, (origin?.top ?? 0) + scrollY + cascade * 28);
   cascade = (cascade + 1) % 6;
   open.set(spec.id, handle);
   tabs[0]?.show();

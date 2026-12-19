@@ -7,6 +7,7 @@ export type ToProcessor =
   | { type: 'note'; note: Note | LiveNote; pressedAt?: number }
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
+  | { type: 'gains'; left: number; right: number }
   | { type: 'steps'; steps: boolean[]; note: LiveNote; gate: boolean }
   | { type: 'transport'; segment: Segment | null }
   | { type: 'stop' }

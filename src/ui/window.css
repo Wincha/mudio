@@ -1,4 +1,4 @@
-#desktop { position: relative; margin-top: 24px; min-height: 480px; }
+#desktop { margin-top: 24px; min-height: 480px; }
 
 .window { position: absolute; width: max-content; min-width: 707px; max-width: calc(100vw - 32px); box-sizing: border-box;
   border: 1px solid #14191c; border-radius: 6px; overflow: hidden; background: #31373b; box-shadow: 0 16px 40px #000a; }

@@ -53,6 +53,21 @@ test('la ventana se arrastra, se minimiza y pasa delante al pulsarla', async ({ 
   expect(await z('Kick')).toBeGreaterThan(await z('Clap'));
 });
 
+test('la ventana se puede poner encima del rack', async ({ page }) => {
+  const win = await openKick(page);
+  const rack = (await page.locator('.rack').boundingBox())!;
+  const t = (await win.locator('.window-title').boundingBox())!;
+  await page.mouse.move(t.x + 200, t.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(rack.x + 250, rack.y + 60, { steps: 5 });
+  await page.mouse.up();
+  const box = (await win.boundingBox())!;
+  expect(box.y).toBeLessThan(rack.y + rack.height / 2);
+  // Está delante de verdad: el clic en su título no llega a los pasos de debajo.
+  const onTop = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.window'), { x: box.x + 300, y: box.y + 60 });
+  expect(onTop).toBe(true);
+});
+
 test('la ayuda no cambia el ancho del rack', async ({ page }) => {
   const width = async () => (await page.locator('.rack').boundingBox())!.width;
   const before = await width();
@@ -170,6 +185,7 @@ test('sin envolvente el sample suena entero al soltar; con ella, los pasos duran
       const transport = new Transport(ctx, 150);
       const c = await Channel.create(ctx, 'P', sample, ctx.destination);
       c.setParams({ envelopeOn, envelope: { attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 } });
+      c.volume = 1;
       c.setStep(0, true);
       transport.play();
       c.follow(transport.segment);
@@ -188,6 +204,7 @@ test('PITCH desplaza el tono hasta el rango elegido', async ({ page }) => {
     const { Channel, synthSample } = window.studio;
     const ctx = new OfflineAudioContext(2, 4800, 48000);
     const c = await Channel.create(ctx, 'P', synthSample((i) => i / 48000, 1), ctx.destination);
+    c.volume = 1;
     c.pitchRange = 12;
     c.pitch = 1;
     c.noteOn(60);

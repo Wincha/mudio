@@ -39,6 +39,8 @@ export interface Instrument {
    * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
    */
   setParams(changes: ParamChanges): void;
+  /** Volumen de cada lado. El motor lo suaviza. */
+  setGains(left: number, right: number): void;
   /** Pasos encendidos. Cada uno toca C5: con envolvente dura un paso; sin ella, el sample entero. */
   setSteps(steps: readonly boolean[]): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
@@ -95,6 +97,7 @@ export async function createInstrument(
       engine.setParams({ root: root(), end: params.end, envelope: envelope() });
       if (steps.includes(true)) sendSteps();
     },
+    setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
       steps = next;
       sendSteps();

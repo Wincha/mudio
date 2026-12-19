@@ -4,10 +4,8 @@ import {
 import { STEPS, type Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
-/** El valor de fábrica. Aquí equivale a no tocar el nivel del sample. */
+/** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
 export const DEFAULT_VOLUME = 0.78;
-// Suavizado de los mandos, para que girarlos no suene a escalones.
-const SMOOTH = 0.003;
 
 /** Un canal del rack: sample, pasos, volumen, panorama y mute. */
 export class Channel {
@@ -22,33 +20,29 @@ export class Channel {
   private cents = 0;
   private readonly listeners = new Set<() => void>();
   private segment: Segment | null = null;
-  private readonly gain: GainNode;
-  private readonly panner: StereoPannerNode;
   private instrument!: Instrument;
 
   private constructor(
-    private readonly ctx: BaseAudioContext, public name: string, public sample: SampleData, output: AudioNode,
-  ) {
-    this.gain = new GainNode(ctx);
-    this.panner = new StereoPannerNode(ctx);
-    this.gain.connect(this.panner).connect(output);
-  }
+    private readonly ctx: BaseAudioContext, public name: string, public sample: SampleData, private readonly output: AudioNode,
+  ) {}
 
   static async create(ctx: BaseAudioContext, name: string, sample: SampleData, output: AudioNode): Promise<Channel> {
     const channel = new Channel(ctx, name, sample, output);
-    channel.instrument = await createInstrument(ctx, sample, channel.params, channel.gain);
+    channel.instrument = await createInstrument(ctx, sample, channel.params, output);
+    channel.sendGains();
     return channel;
   }
 
   /** Cambia el sample y conserva pasos, mandos y envolvente; el recorte vuelve al sample entero. */
   async load(name: string, sample: SampleData): Promise<void> {
-    const next = await createInstrument(this.ctx, sample, {}, this.gain);
+    const next = await createInstrument(this.ctx, sample, {}, this.output);
     this.instrument.dispose();
     this.instrument = next;
     this.name = name;
     this.sample = sample;
     this.params = { ...this.params, start: 0, end: Infinity };
     next.setParams(this.params);
+    this.sendGains();
     this.sendSteps();
     if (this.segment) next.follow(this.segment);
     this.changed();
@@ -91,7 +85,7 @@ export class Channel {
   get volume(): number { return this.level; }
   set volume(v: number) {
     this.level = v;
-    this.gain.gain.setTargetAtTime((v / DEFAULT_VOLUME) ** 2, this.ctx.currentTime, SMOOTH);
+    this.sendGains();
     this.changed();
   }
 
@@ -106,7 +100,7 @@ export class Channel {
   get pan(): number { return this.position; }
   set pan(v: number) {
     this.position = v;
-    this.panner.pan.setTargetAtTime(v, this.ctx.currentTime, SMOOTH);
+    this.sendGains();
     this.changed();
   }
 
@@ -143,6 +137,12 @@ export class Channel {
 
   private changed(): void {
     for (const listener of this.listeners) listener();
+  }
+
+  private sendGains(): void {
+    // Balance: girar hacia un lado solo baja el otro. Subir el primero saturaría la salida.
+    const level = this.level ** 2;
+    this.instrument.setGains(level * Math.min(1, 1 - this.position), level * Math.min(1, 1 + this.position));
   }
 
   private sendSteps(): void {

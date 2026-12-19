@@ -3,6 +3,7 @@ import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
 import samplerUrl from '../worklets/sampler.worklet.ts?worker&url';
 import wasmWorkletUrl from '../worklets/wasm.worklet.ts?worker&url';
+import masterUrl from '../worklets/master.worklet.ts?worker&url';
 import wasmUrl from '../wasm/dsp.wasm?url';
 import type { Engine } from './engine.ts';
 
@@ -12,6 +13,8 @@ export interface WasmEngine extends Engine {
   noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
+  /** Volumen de cada lado. El motor lo suaviza. */
+  setGains(left: number, right: number): void;
   /** Pasos encendidos y la nota que toca cada uno. Con `gate`, la nota dura un paso. */
   setSteps(steps: boolean[], note: LiveNote, gate: boolean): void;
   follow(segment: Segment | null): void;
@@ -22,10 +25,24 @@ export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData,
   return fromNode(new AudioWorkletNode(ctx, 'ts-sampler', { numberOfInputs: 0, outputChannelCount: [2] }), sample, output);
 }
 
-export async function createWasm(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<WasmEngine> {
-  const [response] = await Promise.all([fetch(wasmUrl), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
+async function fetchDsp(): Promise<WasmOptions> {
+  const response = await fetch(wasmUrl);
   if (!response.ok) throw new Error(`No se pudo cargar el DSP: HTTP ${response.status}`);
-  const processorOptions: WasmOptions = { wasm: await response.arrayBuffer() };
+  return { wasm: await response.arrayBuffer() };
+}
+
+/** Salida general con limitador: los canales se conectan aquí para que su suma no sature. */
+export async function createMaster(ctx: BaseAudioContext): Promise<AudioNode> {
+  const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
+  const node = new AudioWorkletNode(ctx, 'master', {
+    channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
+  });
+  node.connect(ctx.destination);
+  return node;
+}
+
+export async function createWasm(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<WasmEngine> {
+  const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
   const node = new AudioWorkletNode(ctx, 'wasm-sampler', {
     numberOfInputs: 0, outputChannelCount: [2], processorOptions,
   });
@@ -35,6 +52,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
+    setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (steps, note, gate) => send({ type: 'steps', steps, note, gate }),
     follow: (segment) => send({ type: 'transport', segment }),
     dispose() {

@@ -1,0 +1,66 @@
+//! Limitador de la salida general: evita que la suma de canales sature.
+
+const CEILING: f32 = 0.99;
+const RELEASE: f64 = 0.1;
+
+/// Por debajo del techo no toca la señal. Por encima, baja al instante y se recupera poco a poco.
+/// No mira hacia delante, así que no añade latencia.
+pub struct Limiter {
+    /// Cuánto se baja la ganancia. Se guarda esto y no la ganancia porque, cerca de 1, a `f32` no le
+    /// queda precisión para los últimos pasos y no se llegaría a recuperar del todo.
+    reduction: f32,
+    decay: f32,
+}
+
+impl Limiter {
+    pub fn new(out_rate: f64) -> Self {
+        Limiter { reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32 }
+    }
+
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        for (l, r) in l.iter_mut().zip(r) {
+            let peak = l.abs().max(r.abs());
+            self.reduction = if self.reduction > 1e-5 { self.reduction * self.decay } else { 0.0 };
+            if peak * (1.0 - self.reduction) > CEILING {
+                self.reduction = 1.0 - CEILING / peak;
+            }
+            let gain = 1.0 - self.reduction;
+            *l *= gain;
+            *r *= gain;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(level: f32, frames: usize) -> Vec<f32> {
+        (0..frames).map(|i| level * (i as f32 * 0.01).sin()).collect()
+    }
+
+    #[test]
+    fn leaves_quiet_signals_untouched() {
+        let (mut l, mut r) = (sine(0.98, 48000), sine(0.5, 48000));
+        let before = (l.clone(), r.clone());
+        Limiter::new(48000.0).process(&mut l, &mut r);
+        assert!((l, r) == before);
+    }
+
+    #[test]
+    fn never_exceeds_the_ceiling_and_keeps_the_balance() {
+        let (mut l, mut r) = (sine(3.0, 48000), sine(1.5, 48000));
+        Limiter::new(48000.0).process(&mut l, &mut r);
+        assert!(l.iter().all(|x| x.abs() <= 1.0));
+        assert!(l.iter().zip(&r).all(|(l, r)| (l - 2.0 * r).abs() < 1e-5));
+    }
+
+    #[test]
+    fn recovers_after_a_peak() {
+        let mut limiter = Limiter::new(48000.0);
+        limiter.process(&mut [2.0], &mut [2.0]);
+        let (mut l, mut r) = (vec![0.5; 96000], vec![0.5; 96000]);
+        limiter.process(&mut l, &mut r);
+        assert!(l[0] < 0.3 && l[95999] == 0.5);
+    }
+}

@@ -5,6 +5,8 @@
 const FADING_VOICES: usize = 32;
 /// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
 const DECLICK_IN: f64 = 0.001;
+/// Constante de tiempo, en segundos, con que volumen y panorama siguen al mando.
+const GAIN_SMOOTH: f64 = 0.01;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
@@ -220,6 +222,10 @@ impl Voice {
 
 pub struct Sampler {
     out_rate: f64,
+    /// Ganancia actual y de destino, izquierda y derecha.
+    gains: [f32; 2],
+    target_gains: [f32; 2],
+    gain_step: f32,
     max_voices: usize,
     voices: Vec<Voice>,
     data: Vec<f32>,
@@ -234,6 +240,9 @@ impl Sampler {
     pub fn new(out_rate: f64, max_voices: usize) -> Self {
         Sampler {
             out_rate,
+            gains: [1.0; 2],
+            target_gains: [1.0; 2],
+            gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * out_rate)).exp()) as f32,
             max_voices,
             voices: vec![Voice::idle(); max_voices + FADING_VOICES],
             data: Vec::new(),
@@ -256,6 +265,14 @@ impl Sampler {
     /// Voces que cuentan en la polifonía: las que se apagan tras un robo o un stop, no.
     pub fn active_voices(&self) -> usize {
         self.voices.iter().filter(|v| v.active && !v.fading).count()
+    }
+
+    /// Volumen de cada lado de la salida. Cambia poco a poco, salvo que no suene nada.
+    pub fn set_gains(&mut self, left: f32, right: f32) {
+        self.target_gains = [left, right];
+        if self.voices.iter().all(|v| !v.active) {
+            self.gains = self.target_gains;
+        }
     }
 
     /// Apaga las notas que suenan y descarta las que no han empezado.
@@ -333,7 +350,7 @@ impl Sampler {
         self.counter += 1;
     }
 
-    /// Suma las voces activas en `l` y `r`. `frame` es el primer frame del bloque.
+    /// Suma las voces activas en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
         let left = &self.data[..self.frames];
@@ -344,6 +361,25 @@ impl Sampler {
             }
         }
         self.now = frame + len;
+        for (out, (gain, target)) in [l, r].into_iter().zip(self.gains.iter_mut().zip(self.target_gains)) {
+            apply_gain(out, gain, target, self.gain_step);
+        }
+    }
+}
+
+fn apply_gain(out: &mut [f32], gain: &mut f32, target: f32, step: f32) {
+    if *gain == target {
+        if target != 1.0 {
+            out.iter_mut().for_each(|x| *x *= target);
+        }
+        return;
+    }
+    for x in out.iter_mut() {
+        *gain += (target - *gain) * step;
+        *x *= *gain;
+    }
+    if (target - *gain).abs() < 1e-4 {
+        *gain = target;
     }
 }
 
@@ -705,6 +741,26 @@ mod tests {
         s.note_off(1.0, 2000.0 / SR);
         let l = run(&mut s, 128, 1280);
         assert_eq!((l[0], l[1000]), (0.25, 0.5));
+    }
+
+    #[test]
+    fn mix_gains_glide_while_sounding_and_snap_when_silent() {
+        let mut s = dc(8);
+        s.set_gains(0.5, 0.25);
+        s.note_on(&held(1.0));
+        let (mut l, mut r) = (vec![0.0; 128], vec![0.0; 128]);
+        s.process(&mut l, &mut r, 0.0);
+        assert_eq!((l[0], r[0]), (0.5, 0.25));
+        s.set_gains(1.0, 0.0);
+        let mut all = vec![l[127]];
+        for b in 1..40 {
+            l.fill(0.0);
+            r.fill(0.0);
+            s.process(&mut l, &mut r, b as f64 * 128.0);
+            all.extend_from_slice(&l);
+        }
+        assert!(max_step(&all) < 0.002, "{}", max_step(&all));
+        assert_eq!((l[127], r[127]), (1.0, 0.0));
     }
 
     fn params() -> Params {
