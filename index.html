@@ -9,6 +9,11 @@
   </head>
   <body>
     <header class="console">
+      <button id="file" class="key" type="button" title="Archivo: nuevo, abrir y guardar">Archivo</button>
+      <div class="capsule history" role="group" aria-label="Historial">
+        <button id="undo" type="button" disabled aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><svg viewBox="0 0 16 16"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
+        <button id="redo" type="button" disabled aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
+      </div>
       <output class="hint" id="hint"></output>
       <div class="capsule" role="group" aria-label="Modo de reproducción">
         <button id="mode-pattern" type="button" aria-pressed="true" aria-label="Modo patrón" title="Modo patrón: suena el patrón elegido (L)">PAT</button>
@@ -39,7 +44,7 @@
     </main>
 
     <footer>
-      <p class="help">Espacio: reproducir o parar. L: cambiar entre patrón y canción. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
+      <p class="help">Ctrl+Z y Ctrl+Y: deshacer y rehacer. Ctrl+S: guardar el proyecto en un archivo, con sus samples. Lo que haces se guarda además solo en este navegador. Espacio: reproducir o parar. L: cambiar entre patrón y canción. Escape: callar todo. Pasos: clic para encender o apagar, arrastra para pintar, botón derecho para borrar.
         Nombre del canal: abre su ventana; con el botón derecho, su menú. Mandos: arrastra en vertical; botón derecho o doble clic, valor de fábrica. Teclas Z–M y Q–U: tocan el canal
         seleccionado. Las ventanas y el rack se mueven por su título y se pegan a los bordes. La barra de debajo de los pasos enseña más compases: el patrón se alarga hasta el último paso encendido. Piano roll: clic para poner una nota, arrastra para moverla, por su borde derecho cambia la duración, botón derecho para borrar; Ctrl y arrastrar elige varias, Mayús y arrastrar las copia; Ctrl+A, C, X y V; Supr; Mayús o Ctrl con las flechas sube o baja un semitono o una octava. Arrastra un archivo sobre un canal para cambiar su sample.</p>
 

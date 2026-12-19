@@ -46,13 +46,26 @@ export function openRename(
   name.input.select();
 }
 
-export function openRemove(question: string, x: number, y: number, remove: () => void): void {
-  const cancel = button('Cancelar');
-  const el = form(question, button('Eliminar', 'submit'), cancel);
+/** Pide un nombre. */
+export function openName(now: string, action: string, x: number, y: number, done: (name: string) => void): void {
+  const name = field('Nombre', 'text', now);
+  const el = form(name.label, button(action, 'submit'));
   el.onsubmit = (e) => {
     e.preventDefault();
     close();
-    remove();
+    done(name.input.value.trim() || now);
+  };
+  const close = openPopup(el, x, y);
+  name.input.select();
+}
+
+export function openConfirm(question: string, action: string, x: number, y: number, run: () => void): void {
+  const cancel = button('Cancelar');
+  const el = form(question, button(action, 'submit'), cancel);
+  el.onsubmit = (e) => {
+    e.preventDefault();
+    close();
+    run();
   };
   const close = openPopup(el, x, y);
   cancel.onclick = close;

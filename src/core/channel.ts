@@ -8,6 +8,20 @@ import type { SampleData } from './types.ts';
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
 export const DEFAULT_VOLUME = 0.78;
 
+/** Todo lo que se ajusta en un canal, sin el sample ni las notas. */
+export interface ChannelSettings {
+  name: string;
+  color?: string;
+  volume: number;
+  pan: number;
+  muted: boolean;
+  mixerTrack: number;
+  pitch: number;
+  pitchRange: number;
+  fineTune: number;
+  params: SamplerParams;
+}
+
 /** Un canal del rack: sample, pasos, volumen, panorama y mute. */
 export class Channel {
   params: SamplerParams = DEFAULTS;
@@ -67,18 +81,30 @@ export class Channel {
   /** Copia con todos los ajustes y sin pasos. */
   async clone(): Promise<Channel> {
     const copy = await Channel.create(this.ctx, this.name, this.sample, this.output);
-    copy.color = this.color;
-    copy.level = this.level;
-    copy.position = this.position;
-    copy.silent = this.silent;
-    copy.track = this.track;
-    copy.bend = this.bend;
-    copy.range = this.range;
-    copy.cents = this.cents;
-    copy.setParams(this.params);
-    copy.sendGains();
-    copy.sendSteps();
+    copy.restore(this.settings);
     return copy;
+  }
+
+  get settings(): ChannelSettings {
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, params } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, params };
+  }
+
+  /** Pone todos los ajustes a la vez. */
+  restore(to: ChannelSettings): void {
+    this.name = to.name;
+    this.color = to.color;
+    this.level = to.volume;
+    this.position = to.pan;
+    this.track = to.mixerTrack;
+    this.bend = to.pitch;
+    this.range = to.pitchRange;
+    this.cents = to.fineTune;
+    const muted = this.silent !== to.muted;
+    this.silent = to.muted;
+    this.sendGains();
+    if (muted) this.sendSteps();
+    this.setParams(to.params);
   }
 
   dispose(): void {

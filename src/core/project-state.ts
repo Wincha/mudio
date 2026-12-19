@@ -1,0 +1,140 @@
+import type { ChannelSettings } from './channel.ts';
+import { DEFAULTS, type SamplerParams } from './instrument.ts';
+import { MAX_STEPS, type PatternNote } from './notes.ts';
+
+/** Inicio, duración, nota, afinado fino, velocidad y panorama. */
+export type PackedNote = [number, number, number, number, number, number];
+
+export interface ChannelState extends Omit<ChannelSettings, 'params'> {
+  id: number;
+  /** Clave del sample: `kit:` y su nombre, o la de un archivo del usuario. */
+  sample: string;
+  /** `end` es `null` si llega hasta el final, porque JSON no tiene infinito. */
+  params: Omit<SamplerParams, 'end'> & { end: number | null };
+}
+
+export interface PatternState {
+  id: number;
+  name: string;
+  color?: string;
+  /** Por identificador de canal. Los canales sin notas no están. */
+  notes: Record<string, PackedNote[]>;
+}
+
+/** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
+export interface ProjectState {
+  version: 1;
+  bpm: number;
+  channels: ChannelState[];
+  patterns: PatternState[];
+  /** Último patrón creado, para numerar el siguiente. */
+  lastPattern: number;
+  clips: { pattern: number; track: number; start: number; length?: number }[];
+  mutedTracks: number[];
+}
+
+export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
+export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNote): PatternNote =>
+  ({ start, length, note, fine, velocity, pan });
+
+/** Los cuatro canales de fábrica y un patrón vacío. */
+export function defaultProject(): ProjectState {
+  return {
+    version: 1, bpm: 130,
+    channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
+      id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
+      pitch: 0, pitchRange: 2, fineTune: 0, params: { ...DEFAULTS, end: null },
+    })),
+    patterns: [{ id: 1, name: 'Patrón 1', color: undefined, notes: {} }],
+    lastPattern: 1, clips: [], mutedTracks: [],
+  };
+}
+
+/**
+ * Lee un proyecto que puede venir de cualquier sitio. Los valores raros se corrigen, para que un
+ * archivo ajeno no pueda romper la interfaz; si la estructura no es la de un proyecto, lanza.
+ */
+export function readProject(raw: unknown): ProjectState {
+  const p = object(raw);
+  if (p.version !== 1) throw new Error(`Proyecto de una versión desconocida: ${String(p.version)}`);
+  const channels = list(p.channels).map((raw): ChannelState => {
+    const c = object(raw);
+    const params = object(c.params);
+    const e = object(params.envelope);
+    const time = (key: 'delay' | 'attack' | 'hold' | 'decay' | 'release') =>
+      number(e[key], 0, 60, DEFAULTS.envelope[key]);
+    return {
+      id: id(c.id), sample: text(c.sample), name: text(c.name), color: color(c.color),
+      volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
+      mixerTrack: number(c.mixerTrack, 0, 125, 0),
+      pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
+      params: {
+        root: number(params.root, 0, 127, DEFAULTS.root),
+        start: number(params.start, 0, 1e6, 0),
+        end: params.end === null ? null : number(params.end, 0, 1e6, 1e6),
+        tune: number(params.tune, -200, 200, 0),
+        envelopeOn: params.envelopeOn === true,
+        cutSelf: params.cutSelf === true,
+        envelope: {
+          delay: time('delay'), attack: time('attack'), hold: time('hold'), decay: time('decay'),
+          sustain: number(e.sustain, 0, 1, DEFAULTS.envelope.sustain), release: time('release'),
+        },
+      },
+    };
+  });
+  const channelIds = new Set(channels.map((c) => String(c.id)));
+  const patterns = list(p.patterns).map((raw): PatternState => {
+    const { id: key, name, color: tint, notes } = object(raw);
+    return {
+      id: id(key), name: text(name), color: color(tint),
+      notes: Object.fromEntries(Object.entries(object(notes)).filter(([channel]) => channelIds.has(channel))
+        .map(([channel, all]) => [channel, list(all).map(readNote)])),
+    };
+  });
+  const patternIds = new Set(patterns.map((x) => x.id));
+  if (patterns.length === 0 || patternIds.size !== patterns.length || channelIds.size !== channels.length) {
+    throw new Error('El proyecto está dañado');
+  }
+  return {
+    version: 1,
+    bpm: number(p.bpm, 10, 522, 130),
+    channels, patterns,
+    lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
+    clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number)).map((c) => ({
+      pattern: c.pattern as number,
+      track: Math.round(number(c.track, 0, 99, 0)),
+      start: Math.round(number(c.start, 0, 1e5, 0)),
+      ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
+    })),
+    mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
+  };
+}
+
+function readNote(raw: unknown): PackedNote {
+  const [start, length, note, fine, velocity, pan] = list(raw);
+  return [
+    number(start, 0, MAX_STEPS - 0.01, 0), number(length, 0, MAX_STEPS, 0), Math.round(number(note, 0, 127, 60)),
+    number(fine, -100, 100, 0), number(velocity, 0, 1, 0.78), number(pan, -1, 1, 0),
+  ];
+}
+
+function object(x: unknown): Record<string, unknown> {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw new Error('El proyecto está dañado');
+  return x as Record<string, unknown>;
+}
+
+function list(x: unknown): unknown[] {
+  if (!Array.isArray(x)) throw new Error('El proyecto está dañado');
+  return x;
+}
+
+function id(x: unknown): number {
+  if (!Number.isSafeInteger(x) || (x as number) < 1) throw new Error('El proyecto está dañado');
+  return x as number;
+}
+
+const text = (x: unknown) => String(x).slice(0, 500);
+const number = (x: unknown, min: number, max: number, otherwise: number) =>
+  (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
+// Acaba dentro de un estilo: solo se acepta exactamente esto.
+const color = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x : undefined);

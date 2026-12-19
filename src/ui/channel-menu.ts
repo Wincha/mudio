@@ -1,6 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
-import { openRemove, openRename } from './forms.ts';
+import { openConfirm, openRename } from './forms.ts';
 import { openMenu } from './popup.ts';
 
 export const AUDIO_FILES = '.wav,.ogg,.mp3,.flac';
@@ -55,7 +55,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: 'Insertar canal…', run: () => pickSample(actions.insert) },
       { label: 'Clonar', run: actions.clone },
-      { label: 'Eliminar…', run: () => openRemove(`¿Eliminar «${channel.name}» y sus pasos?`, x, y, actions.remove) },
+      { label: 'Eliminar…', run: () => openConfirm(`¿Eliminar «${channel.name}» y sus pasos?`, 'Eliminar', x, y, actions.remove) },
     ],
   ], [
     [

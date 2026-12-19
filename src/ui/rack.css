@@ -104,6 +104,13 @@ pre { white-space: pre-wrap; }
 
 .capsule { display: flex; flex-direction: column; overflow: hidden; border: 1px solid #1d2428; border-radius: 6px; background: #20272b; }
 .capsule button { width: 46px; height: 17px; padding: 0; border: 0; background: none; color: #8d999f; font-size: 10px; line-height: 17px; cursor: pointer; }
+.capsule.history { flex-direction: row; flex: none; }
+.capsule.history button { width: 28px; height: 26px; padding: 5px; }
+.capsule.history button + button { border-left: 1px solid #39434a; }
+.capsule.history button:disabled { opacity: 0.35; cursor: default; }
+.capsule.history button:enabled:hover { color: #fff; }
+.capsule svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; }
+#file { height: 28px; padding: 0 10px; font-size: 12px; }
 .capsule button[aria-pressed=true] { background: linear-gradient(#ffd08a, #f5952e); color: #20272b; font-weight: 600; }
 .pattern-box { display: flex; height: 28px; border: 1px solid #2a3236; border-radius: 4px; overflow: hidden; }
 .pattern-box button { width: 22px; padding: 0; border: 0; background: #39444a; cursor: pointer; }

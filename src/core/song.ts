@@ -6,6 +6,8 @@ import { pack, type NoteEvent } from './step-sequencer.ts';
 export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'>;
 
 export interface Pattern {
+  /** No se repite en el proyecto, aunque se eliminen patrones. */
+  readonly id: number;
   name: string;
   /** Como `#rrggbb`. */
   color?: string;
@@ -19,6 +21,16 @@ export interface Clip {
   start: number;
   /** Sin valor, dura lo que el patrón, aunque este cambie. */
   length?: number;
+}
+
+/** El contenido de una canción, para cambiarlo entero. */
+export interface SongContent {
+  /** Al menos uno. */
+  patterns: Pattern[];
+  clips: Clip[];
+  mutedTracks: Iterable<number>;
+  lastPattern: number;
+  current: Pattern;
 }
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
@@ -48,6 +60,9 @@ export class Song {
     this.current = this.newPattern();
     this.patterns.push(this.current);
   }
+
+  /** Identificador del último patrón creado. */
+  get lastPattern(): number { return this.created; }
 
   get mode(): 'pattern' | 'song' { return this.playing; }
   set mode(v: 'pattern' | 'song') {
@@ -108,6 +123,16 @@ export class Song {
     this.update();
   }
 
+  /** Cambia todo el contenido. Si está sonando, sigue por donde iba. */
+  restore({ patterns, clips, mutedTracks, lastPattern, current }: SongContent): void {
+    this.patterns.splice(0, Infinity, ...patterns);
+    this.clips.splice(0, Infinity, ...clips);
+    this.mutedTracks.clear();
+    for (const t of mutedTracks) this.mutedTracks.add(t);
+    this.created = lastPattern;
+    this.select(current);
+  }
+
   place(pattern: Pattern, track: number, start: number): Clip {
     const clip: Clip = { pattern, track, start };
     this.clips.push(clip);
@@ -145,7 +170,8 @@ export class Song {
   }
 
   private newPattern(): Pattern {
-    return { name: `Patrón ${++this.created}`, notes: new Map() };
+    const id = ++this.created;
+    return { id, name: `Patrón ${id}`, notes: new Map() };
   }
 
   private notesOf(pattern: Pattern, channel: Player): PatternNote[] {

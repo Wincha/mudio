@@ -1,6 +1,6 @@
 import { Channel } from '../core/channel.ts';
-import { decodeSample } from '../core/decode.ts';
-import { createKit } from '../core/kit.ts';
+import { packNote, unpackNote, type ProjectState } from '../core/project-state.ts';
+import { SampleLibrary } from '../core/sample-library.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
@@ -8,12 +8,13 @@ import { createMaster } from '../engines/worklet.ts';
 import { openChannelMenu, pickSample } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
-import { openRemove, openRename } from './forms.ts';
+import { openConfirm, openRename } from './forms.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { makeMovable } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
+import { createProject } from './project.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -33,11 +34,13 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 interface Entry {
-  /** También identifica su ventana. */
-  id: string;
+  /** No se repite en el proyecto, aunque se eliminen canales. */
+  id: number;
   channel: Channel;
   row: ChannelRow;
 }
+
+const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
 /** Monta el rack. Devuelve cómo pararlo todo, para que el banco mida sin nada de fondo. */
 export async function startApp(): Promise<{ suspend(): Promise<void> }> {
@@ -51,11 +54,9 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   const hint = (text: string) => { $('hint').textContent = text; };
 
   const master = await createMaster(ctx);
-  const kit = await Promise.all(
-    createKit().map(({ name, sample }) => Channel.create(ctx, name, sample, master)));
-  // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
-  await ctx.suspend();
-  const wake = () => { if (ctx.state !== 'running') void ctx.resume(); };
+  const library = new SampleLibrary(ctx);
+  let started = false;
+  const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
   addEventListener('pointerdown', wake, true);
 
   const entries: Entry[] = [];
@@ -68,15 +69,15 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   let first = 0;
 
   /** Pone el canal en el rack, en esa posición. */
-  function add(channel: Channel, at = entries.length): void {
+  function add(channel: Channel, at = entries.length, id = ++created): void {
     const entry: Entry = {
-      id: `channel-${++created}`,
+      id,
       channel,
       row: createChannelRow(channel, {
         select: () => select(entry),
         open() {
           select(entry);
-          toggleChannelWindow(entry.id, channel, { hint, load: (file) => load(entry, file) });
+          toggleChannelWindow(windowOf(entry), channel, { hint, load: (file) => load(entry, file) });
         },
         menu(x, y) {
           select(entry);
@@ -101,6 +102,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
     entry.row.scrollTo(first);
+    channel.onChange(project.touch);
     song.addChannel(channel);
     // Si ya está sonando, entra en el compás.
     if (transport.segment) channel.follow(transport.segment);
@@ -111,7 +113,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     const at = entries.indexOf(entry);
     if (at < 0) return;
     if (selected === entry) select(entries[at + 1] ?? entries[at - 1]);
-    findWindow(entry.id)?.close();
+    findWindow(windowOf(entry))?.close();
     entries.splice(at, 1);
     entry.row.el.remove();
     song.removeChannel(entry.channel);
@@ -133,12 +135,77 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     }
   }
 
+  function capture(): ProjectState {
+    return {
+      version: 1,
+      bpm: transport.bpm,
+      channels: entries.map(({ id, channel }) => {
+        const { params, ...settings } = channel.settings;
+        const end = Number.isFinite(params.end) ? params.end : null;
+        return { id, sample: library.idOf(channel.sample), ...settings, params: { ...params, end } };
+      }),
+      patterns: song.patterns.map(({ id, name, color, notes }) => ({
+        id, name, color,
+        notes: Object.fromEntries(entries.flatMap(({ id, channel }) => {
+          const own = notes.get(channel);
+          return own?.length ? [[id, own.map(packNote)]] : [];
+        })),
+      })),
+      lastPattern: song.lastPattern,
+      clips: song.clips.map(({ pattern, track, start, length }) => ({ pattern: pattern.id, track, start, length })),
+      mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
+    };
+  }
+
+  /** Los canales que ya están se aprovechan, para no cortar lo que suena ni cerrar sus ventanas. */
+  async function apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void> {
+    wake();
+    const known = new Map(fresh ? [] : entries.map((e) => [e.id, e.channel]));
+    // Primero todo lo que tarda o puede fallar.
+    const samples = await Promise.all(state.channels.map((c) => {
+      const now = known.get(c.id)?.sample;
+      return now && library.idOf(now) === c.sample ? now : library.get(c.sample);
+    }));
+    const channels = await Promise.all(state.channels.map((c, i) =>
+      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master)));
+    await Promise.all(channels.map((channel, i) =>
+      (channel.sample === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i]))));
+
+    if (fresh && transport.playing) await togglePlay();
+    for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
+    channels.forEach((channel, i) => {
+      const { id, params, sample: _, ...settings } = state.channels[i];
+      if (!known.has(id)) add(channel, i, id);
+      channel.restore({ ...settings, params: { ...params, end: params.end ?? Infinity } });
+    });
+    created = Math.max(created, ...state.channels.map((c) => c.id));
+
+    const patterns = state.patterns.map(({ id, name, color, notes }): Pattern => ({
+      id, name, color,
+      notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
+    }));
+    const find = (id: number) => patterns.find((p) => p.id === id);
+    song.restore({
+      patterns, mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
+      clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
+      current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
+    });
+    if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
+    bpm.value = String(state.bpm);
+    if (fresh) {
+      song.start = 0;
+      playlist?.setPosition(0);
+      select(entries[0]);
+    }
+  }
+  const project = createProject({ capture, apply, pattern: () => song.current.id, isTyping, hint }, library);
+
   const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
   const title = (file: File) => file.name.replace(/\.[^.]+$/, '');
 
   async function decode(file: File): Promise<SampleData> {
     try {
-      return await decodeSample(ctx, await file.arrayBuffer());
+      return await library.add(file);
     } catch (e) {
       console.error(e);
       throw new Error(`No se pudo leer ${file.name}. Prueba con wav, ogg, mp3 o flac.`);
@@ -237,7 +304,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
         { label: 'Clonar', run: () => song.select(song.clonePattern(pattern)) },
         {
           label: 'Eliminar…', disabled: song.patterns.length === 1,
-          run: () => openRemove(`¿Eliminar «${pattern.name}» y sus clips?`, x, y, () => song.removePattern(pattern)),
+          run: () => openConfirm(`¿Eliminar «${pattern.name}» y sus clips?`, 'Eliminar', x, y, () => song.removePattern(pattern)),
         },
       ],
     ]]);
@@ -336,6 +403,7 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
     findWindow('playlist')?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
+    project.touch();
   };
 
   // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
@@ -348,7 +416,11 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
 
   const bpm = $<HTMLInputElement>('bpm');
   const bpmValid = () => bpm.value !== '' && bpm.validity.valid;
-  bpm.oninput = () => { if (bpmValid()) transport.bpm = bpm.valueAsNumber; };
+  bpm.oninput = () => {
+    if (!bpmValid()) return;
+    transport.bpm = bpm.valueAsNumber;
+    project.touch();
+  };
   bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };
 
   const held = new Set<number>();
@@ -397,11 +469,10 @@ export async function startApp(): Promise<{ suspend(): Promise<void> }> {
   // Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
   addEventListener('blur', releaseKeys);
 
-  kit.forEach((channel, i) => {
-    channel.mixerTrack = i + 1;
-    add(channel);
-  });
-  select(entries[0]);
+  await project.start();
+  // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
+  await ctx.suspend();
+  started = true;
   return {
     async suspend() {
       if (transport.playing) await togglePlay();
