@@ -1,10 +1,12 @@
-# mudio
+# mudio: DAW online y de código abierto para crear música en el navegador
 
-**Un estudio de música en el navegador, sin instalar nada.**
+**Un estudio de música digital en una página web: gratis, sin cuenta y sin instalar nada.**
 
-mudio (**mu**sic + stu**dio**) es un programa para crear música: cargas tus sonidos, programas ritmos por pasos, escribes melodías en el piano roll y ordenas los patrones en una línea de tiempo hasta tener la canción entera. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
+mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador o la tablet. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
 
 Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
+
+> **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, piano roll and playlist, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
 
 > En desarrollo. Ya se pueden componer y guardar canciones con samples; todavía no hay mixer, efectos, sintetizadores ni exportación a audio.
 
@@ -13,26 +15,56 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
 - **Medidor de nivel** y limitador en la salida general.
 - **Proyectos** en un solo archivo `.wstudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
-- **Entorno** aparte, con la configuración y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
+- **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.
+- **Pantallas táctiles**: tirador para estirar notas y clips, barra de duración y zoom con dos dedos.
+- **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
 ## Archivos y versiones
-Los proyectos (`.wstudio`) y los entornos (`.wsenv`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir:
+Los proyectos (`.wstudio`), los entornos (`.wsenv`) y los temas (`.wstheme`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir:
 
 | Dato | Qué dice |
 |---|---|
-| `format` | Si es un proyecto o un entorno |
+| `format` | Si es un proyecto, un entorno o un tema |
 | `version` | Versión del formato con que se guardó |
 | `compatible` | Versión más antigua del formato que puede leerlo |
 | `app` | Versión de mudio que lo guardó |
 | `compression` | Compresión elegida al guardar; no depende de la versión |
-| `agreement` | Cuándo y en qué idioma se aceptaron las condiciones de uso |
+| `agreement` | Cuándo y en qué idioma se aceptaron las condiciones de uso. Los temas no lo llevan |
 
 - **Archivo antiguo:** se convierte al abrirlo, pasando por cada versión intermedia.
 - **Archivo más nuevo, pero compatible:** se abre y avisa de que puede faltar algo.
 - **Archivo más nuevo e incompatible:** no se abre, y pide actualizar mudio.
 
 Cada pieza del ZIP lleva además el identificador estándar de su compresión, que es el que se usa al leerla. Por eso se puede añadir otra sin cambiar la versión del formato.
+
+## Hacer un tema
+En Configuración, exporta el tema que más se parezca a lo que buscas. Es un ZIP: descomprímelo, edita `theme.json`, vuelve a comprimir los archivos (no la carpeta que los contiene) e impórtalo. Si importas otro con el mismo nombre, lo sustituye.
+
+| Dato | Valores |
+|---|---|
+| `name` | El nombre que se verá en la lista |
+| `scheme` | `dark` o `light` |
+| `colors` | Los colores de la interfaz, siempre como `#rrggbb` |
+| `channels`, `patterns` | Cinco colores para los canales y los patrones que no tengan uno propio |
+| `steps` | Forma de los pasos: `pills`, `dots` o `bars` |
+| `radius`, `controlRadius` | Esquinas de las ventanas y de los controles, de 0 a 32 píxeles |
+| `font` | `outfit`, `archivo`, `barlow` o `system` |
+| `images` | Imágenes, si las hay |
+
+Las imágenes pueden ser PNG, JPEG, GIF o WebP, de hasta 10 MB, y van dentro del ZIP:
+
+```json
+"images": {
+  "background": { "file": "images/fondo.jpg", "fit": "cover" },
+  "panel": { "file": "images/madera.png", "fit": "tile" }
+}
+```
+
+- **Sitios:** `background` (fondo), `bar` (barra de arriba), `panel` (ventanas), `step` y `stepOn` (paso apagado y encendido) y `knob` (mandos circulares).
+- **Ajuste (`fit`):** `cover` llena el sitio, `tile` la repite y `stretch` la estira.
+
+Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
 
 ## Navegadores
 Funciona en Chrome, Edge y Firefox. Guardar encima del mismo archivo y recordar las carpetas de sonidos solo es posible en Chrome y Edge; en Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.
@@ -62,6 +94,8 @@ Los sonidos incluidos (Kick, Clap, Hat y Snare) se pueden usar libremente en cua
 Copyright © 2026 Dj'Wincha y quienes contribuyan a mudio.
 
 mudio es software libre, con licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). Puedes usarlo, modificarlo y distribuirlo, también con fines comerciales. Si lo distribuyes, o publicas una versión modificada, aunque sea como página web, tienes que ofrecer su código con esta misma licencia.
+
+Las letras incluidas, Outfit, Archivo y Barlow, tienen licencia [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ## Sin garantía ni responsabilidad
 mudio se ofrece **tal cual, sin garantía de ningún tipo**. En la medida en que lo permita la ley, sus autores y quienes contribuyan **no se hacen responsables de ningún daño** derivado de usarlo o de no poder usarlo, como la pérdida de proyectos o de datos, daños en equipos o en la audición, pérdidas económicas o reclamaciones por los sonidos que use cada persona. Lo usas bajo tu responsabilidad: guarda copias de tus proyectos y cuida el volumen. Los términos completos están en los apartados 15, 16 y 17 de la [licencia](LICENSE).
