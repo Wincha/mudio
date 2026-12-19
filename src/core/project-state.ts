@@ -1,6 +1,7 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
 import { readEffects } from './effects.ts';
+import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { MAX_VOLUME, TRACKS, type TrackState } from './mixer.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
@@ -14,6 +15,8 @@ const STEPS: Step[] = [
   // 2: el mezclador.
   (p) => ({ ...p, mixer: [] }),
   // 3: los efectos de cada pista. Las que no los traen no tienen ninguno.
+  (p) => p,
+  // 4: los efectos del sample. Los canales que no los traen suenan como estaban.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -66,7 +69,7 @@ export function defaultProject(): ProjectState {
     version: PROJECT_VERSION, bpm: 130,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
-      pitch: 0, pitchRange: 2, fineTune: 0, params: { ...DEFAULTS, end: null },
+      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, end: null },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
     lastPattern: 1, clips: [], mutedTracks: [], mixer: [],
@@ -93,6 +96,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
+      fx: readSampleFx(c.fx),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         start: number(params.start, 0, 1e6, 0),

@@ -18,6 +18,8 @@ export interface WasmEngine extends Engine {
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `gate` duran lo suyo; con `cut`, cada paso apaga lo anterior. */
   setSteps(sequence: Sequence, note: LiveNote, gate: boolean, cut: boolean): void;
+  /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
+  setSample(sample: SampleData): void;
   follow(segment: Segment | null): void;
   /** Cambia la entrada de la salida a la que va: la pista del mezclador. */
   route(input: number): void;
@@ -57,6 +59,11 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     setParams: (params) => send({ type: 'params', params }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, gate, cut) => send({ type: 'steps', sequence, note, gate, cut }),
+    setSample({ sampleRate, channels }) {
+      const copy = channels.map((c) => c.slice());
+      const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };
+      node.port.postMessage(msg, copy.map((c) => c.buffer));
+    },
     follow: (segment) => send({ type: 'transport', segment }),
     route(input) {
       node.disconnect();

@@ -10,7 +10,7 @@ const start = async (page: Page) => {
 const tab = (page: Page, name: string) => page.locator('#tabs').getByRole('button', { name });
 /** Lo que se sale de la pantalla por los lados, en píxeles. */
 const overflow = (page: Page) => page.evaluate(() =>
-  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
+  Math.max(0, ...[...document.querySelectorAll<HTMLElement>('#console > *, #tabs > *, .fx-row *, .channel > *, .step, .foot *, .window-header *, .box, .item-bar *, .timeline-tools *')]
     .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
     .map((el) => el.getBoundingClientRect())
     .map((b) => Math.max(b.right - innerWidth, -b.left))));
@@ -60,7 +60,13 @@ test.describe('teléfono', () => {
   test('la ventana del canal se abre entera y al cerrarla se vuelve al rack', async ({ page }) => {
     await page.locator('.channel .name').nth(1).click();
     await expect(page.locator('.window')).toBeVisible();
-    expect(await overflow(page)).toBeLessThan(1);
+    for (const size of [{ width: 320, height: 568 }, LANDSCAPE, PHONE]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => overflow(page)).toBeLessThan(1);
+      const pogo = page.getByRole('slider', { name: 'Pogo' });
+      await pogo.scrollIntoViewIfNeeded();
+      await expect(pogo).toBeInViewport();
+    }
     await page.getByRole('tab', { name: 'Envolvente' }).click();
     const graph = (await page.locator('.envelope').boundingBox())!;
     expect(graph.x + graph.width).toBeLessThanOrEqual(PHONE.width);

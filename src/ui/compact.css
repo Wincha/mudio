@@ -127,6 +127,9 @@ html { touch-action: manipulation; }
 [data-compact=tall] .window-tab { flex: 1; height: 44px; padding: 10px; }
 [data-compact=tall] .window-controls { justify-content: space-between; gap: 4px; margin: 0; padding: 10px 12px 8px; background: var(--panel); }
 [data-compact=tall] .columns { grid-template-columns: minmax(0, 1fr); }
+[data-compact] .fx-row > :is(.tool, .key) { height: 38px; }
+[data-compact=tall] .fx-row:has(.knob) { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); justify-items: center; gap: 16px 4px; }
+[data-compact=tall] .fx-row:has(.knob) > * { max-width: 100%; }
 [data-compact] .envelope-box { width: auto; }
 [data-compact=wide] .window .envelope { width: 100%; }
 [data-compact=tall] .window .envelope { width: 100%; }

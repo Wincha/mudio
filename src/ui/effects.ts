@@ -1,9 +1,9 @@
 import {
   EFFECT_IDS, EFFECTS, paramsOf, positionOf, positionsOf, SLOTS, valueAt,
-  type Effect, type EffectId, type ParamSpec, type Unit,
+  type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import type { Mixer } from '../core/mixer.ts';
-import { t, tag } from '../i18n/index.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
 import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
@@ -116,11 +116,16 @@ function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => v
   if (p.choices) {
     return labelled(label, createSelect(label, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), now, change));
   }
+  return specKnob(p, label, now, change, hint);
+}
+
+/** Mando de un parámetro descrito por su recorrido y su unidad. */
+export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string): Control {
   const last = positionsOf(p);
   return withValue({
     label, min: 0, max: last, reset: positionOf(p, p.reset), step: Math.max(1, Math.round(last / 200)), hint,
-    get: () => positionOf(p, now()), change: (v) => change(valueAt(p, v)), format: (v) => FORMAT[p.unit!](valueAt(p, v)),
-  });
+    get: () => positionOf(p, get()), change: (v) => change(valueAt(p, v)), format: (v) => FORMAT[p.unit!](valueAt(p, v)),
+  }, className);
 }
 
 export interface EffectList extends Control {

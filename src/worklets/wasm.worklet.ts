@@ -1,12 +1,17 @@
 import { LiveClock } from '../core/live-clock.ts';
 import { StepSequencer, type Hit } from '../core/step-sequencer.ts';
-import { MAX_VOICES, type LiveNote, type Note } from '../core/types.ts';
+import { MAX_VOICES, type LiveNote, type Note, type SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from './protocol.ts';
 
 interface Dsp {
   memory: WebAssembly.Memory;
   init(outRate: number, maxVoices: number): void;
   alloc_sample(frames: number, channels: number, sampleRate: number): number;
+  begin_sample(frames: number, channels: number, sampleRate: number): number;
+  chunk_ptr(): number;
+  chunk_size(): number;
+  push_chunk(count: number): void;
+  commit_sample(): void;
   note_on(...params: number[]): void;
   set_params(...params: number[]): void;
   note_off(id: number, when: number): void;
@@ -27,6 +32,8 @@ class WasmProcessor extends AudioWorkletProcessor {
   private stepNote?: LiveNote;
   private gate = false;
   private cut = false;
+  /** Sample que está llegando: canal y frame por los que va. `null` mientras espera sitio. */
+  private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
   private lastCut = -1;
   private readonly hit: Hit = (frame, stepSeconds, events, i) => {
     if (!this.stepNote) return;
@@ -60,6 +67,33 @@ class WasmProcessor extends AudioWorkletProcessor {
       live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0, pan);
   }
 
+  /** Copia un trozo del sample nuevo. Entero y de golpe, uno largo pararía el audio. */
+  private feed(): void {
+    const { dsp, incoming } = this;
+    if (!incoming) return;
+    const { channels, sampleRate: rate } = incoming.sample;
+    const frames = channels[0].length;
+    if (!incoming.at) {
+      if (!dsp.begin_sample(frames, channels.length, rate)) return;
+      incoming.at = { channel: 0, frame: 0 };
+    }
+    const { at } = incoming;
+    let space = dsp.chunk_size();
+    while (space > 0 && at.channel < channels.length) {
+      const part = channels[at.channel].subarray(at.frame, at.frame + space);
+      new Float32Array(dsp.memory.buffer, dsp.chunk_ptr(), part.length).set(part);
+      dsp.push_chunk(part.length);
+      space -= part.length;
+      at.frame += part.length;
+      if (at.frame < frames) continue;
+      at.channel++;
+      at.frame = 0;
+    }
+    if (at.channel < channels.length) return;
+    dsp.commit_sample();
+    this.incoming = undefined;
+  }
+
   private receive(msg: ToProcessor): void {
     if (msg.type === 'note') {
       this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
@@ -88,6 +122,10 @@ class WasmProcessor extends AudioWorkletProcessor {
       const ptr = this.dsp.alloc_sample(frames, channels.length, rate);
       const pcm = new Float32Array(this.dsp.memory.buffer, ptr, frames * channels.length);
       channels.forEach((c, i) => pcm.set(c, i * frames));
+    } else if (msg.type === 'swap') {
+      this.incoming = { sample: msg.sample, at: null };
+      // Uno corto queda puesto ya, antes de la próxima nota.
+      this.feed();
     } else if (msg.type === 'stop') {
       this.dsp.stop_all();
     } else if (msg.type === 'close') {
@@ -100,6 +138,7 @@ class WasmProcessor extends AudioWorkletProcessor {
 
   process(_in: Float32Array[][], [out]: Float32Array[][]): boolean {
     const frames = out[0].length;
+    this.feed();
     this.sequencer.process(currentFrame, frames, this.hit);
     this.dsp.process(currentFrame, frames);
     this.nextFrame = currentFrame + frames;

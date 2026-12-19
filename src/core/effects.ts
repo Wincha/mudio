@@ -5,7 +5,7 @@ const LONGEST = 4;
 
 export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps';
 
-interface Spec {
+export interface Spec {
   id: string;
   min: number;
   max: number;
@@ -70,6 +70,8 @@ type AnyParam = (typeof EFFECTS)[EffectId]['params'][number];
 export type ParamId = AnyParam['id'];
 export type ChoiceId = Extract<AnyParam, { choices: readonly string[] }>['choices'][number];
 export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: readonly ChoiceId[] };
+/** Lo que hace falta para pasar de la posición de un mando a su valor. */
+export type Range = Pick<Spec, 'min' | 'max' | 'reset' | 'step' | 'exp'>;
 export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
 
@@ -87,12 +89,12 @@ export const createEffect = (id: EffectId): Effect => ({
 });
 
 /** Última posición de su mando, contando desde 0. */
-export const positionsOf = (p: ParamSpec) => (p.step ? Math.round((p.max - p.min) / p.step) : 1000);
-export function positionOf(p: ParamSpec, value: number): number {
+export const positionsOf = (p: Range) => (p.step ? Math.round((p.max - p.min) / p.step) : 1000);
+export function positionOf(p: Range, value: number): number {
   const fraction = p.exp ? Math.log(value / p.min) / Math.log(p.max / p.min) : (value - p.min) / (p.max - p.min);
   return Math.round(fraction * positionsOf(p));
 }
-export function valueAt(p: ParamSpec, position: number): number {
+export function valueAt(p: Range, position: number): number {
   // El redondeo no debe impedir volver al valor de fábrica.
   if (position === positionOf(p, p.reset)) return p.reset;
   const fraction = position / positionsOf(p);

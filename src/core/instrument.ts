@@ -42,6 +42,8 @@ export interface Instrument {
    * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
    */
   setParams(changes: ParamChanges): void;
+  /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
+  setSample(sample: SampleData): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
@@ -101,6 +103,7 @@ export async function createInstrument(
       engine.setParams({ root: root(), end: params.end, envelope: envelope() });
       if (sequence.events.length > 0) sendSteps();
     },
+    setSample: (next) => engine.setSample(next),
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
       sequence = next;

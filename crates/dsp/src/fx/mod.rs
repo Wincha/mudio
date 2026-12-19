@@ -5,6 +5,7 @@ mod distortion;
 mod eq;
 mod filters;
 mod reverb;
+pub mod sample;
 
 /// Se suma a lo que entra en cada efecto. Evita los números denormales, que multiplican el gasto
 /// mientras se apaga una cola.

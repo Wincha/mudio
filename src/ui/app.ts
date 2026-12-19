@@ -177,7 +177,7 @@ export async function startApp(): Promise<void> {
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
         const end = Number.isFinite(params.end) ? params.end : null;
-        return { id, sample: library.idOf(channel.sample), ...settings, params: { ...params, end } };
+        return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, end } };
       }),
       patterns: song.patterns.map(({ id, name, color, notes }) => ({
         id, name, color,
@@ -200,9 +200,9 @@ export async function startApp(): Promise<void> {
     // Primero todo lo que tarda. El sample que ya tiene un canal sale de la biblioteca siendo el mismo.
     const samples = await Promise.all(state.channels.map((c) => library.get(c.sample)));
     const channels = await Promise.all(state.channels.map((c, i) =>
-      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master)));
+      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master, c.fx)));
     await Promise.all(channels.map((channel, i) =>
-      (channel.sample === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i]))));
+      (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 
     if (fresh && transport.playing) await togglePlay();
     for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
@@ -242,8 +242,8 @@ export async function startApp(): Promise<void> {
   const settings = createSettings(env, hint);
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
-    list: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.sample))).map((ref) => ({
-      ref, users: entries.filter(({ channel }) => library.idOf(channel.sample) === ref.id).map(({ channel }) => channel.name),
+    list: () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source))).map((ref) => ({
+      ref, users: entries.filter(({ channel }) => library.idOf(channel.source) === ref.id).map(({ channel }) => channel.name),
     })),
     async provide(ref, file) {
       await decoding(file, library.provide(ref.id, file));
@@ -255,7 +255,7 @@ export async function startApp(): Promise<void> {
   /** Señala los canales que no suenan porque les falta el sample. */
   function markMissing(): void {
     for (const { channel, row } of entries) {
-      row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.sample)]).length > 0);
+      row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.source)]).length > 0);
     }
   }
 

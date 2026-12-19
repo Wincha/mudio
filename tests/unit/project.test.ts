@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { History } from '../../src/core/history.ts';
 import { accept } from '../../src/core/agreement.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
-import { defaultProject, readProject } from '../../src/core/project-state.ts';
+import { defaultProject, PROJECT_VERSION, readProject } from '../../src/core/project-state.ts';
 import { openZip, zip } from '../../src/core/zip.ts';
 
 test('deshacer y rehacer recorren los cambios, y un cambio nuevo olvida lo deshecho', () => {
@@ -95,6 +95,6 @@ test('los valores de un archivo ajeno se corrigen o se rechazan', () => {
   expect(p.clips).toEqual([{ pattern: 1, track: 0, start: 16, length: 8 }]);
   expect(Object.keys(p.patterns[0].notes)).toEqual(['1']);
   expect(() => readProject({ ...bad, patterns: [] })).toThrow();
-  expect(() => readProject({ ...bad, version: 4 })).toThrow(/versión/);
+  expect(() => readProject({ ...bad, version: PROJECT_VERSION + 1 })).toThrow(/versión/);
   expect(() => readProject(null)).toThrow();
 });

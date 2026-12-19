@@ -54,6 +54,17 @@
 .box > .key, .box .line > .key { padding: 4px 12px; }
 .status { display: block; min-height: 20px; margin-top: 8px; color: var(--warning); font-size: 12px; }
 
+.sample-fx { display: flex; flex-direction: column; gap: 8px; contain: inline-size; }
+.fx-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.fx-row + .fx-row { margin-top: 16px; }
+.fx-row > .tool, .fx-row > .key { height: 28px; padding: 0 10px; font-size: 13px; }
+.fx-row > .key { margin-left: auto; }
+.fx-row .control { height: auto; width: 75px; gap: 9px; }
+.fx-row .control > span { text-align: center; white-space: normal; line-height: 1.15; }
+.fx-row .control + .tool { margin-top: 4px; }
+.fx-row .control:has(.select-box) { width: 92px; }
+.fx-row .select-box { width: 100%; height: 36px; padding: 0 10px; gap: 4px; }
+
 .wave { position: relative; height: 160px; background: var(--sunk); overflow: hidden; }
 .wave canvas { display: block; width: 100%; height: 100%; }
 .wave-info { position: absolute; right: 10px; bottom: 8px; padding: 0 4px; background: color-mix(in srgb, var(--sunk) 80%, #0000); pointer-events: none; }

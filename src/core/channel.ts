@@ -1,6 +1,8 @@
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
+import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
+import { renderSample } from './sample-renderer.ts';
 import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
@@ -19,8 +21,13 @@ export interface ChannelSettings {
   pitch: number;
   pitchRange: number;
   fineTune: number;
+  /** Efectos que se calculan sobre el sample. */
+  fx: SampleFx;
   params: SamplerParams;
 }
+
+/** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
+const SETTLE = 80;
 
 /** Un canal del rack: sample, pasos, volumen, panorama y mute. */
 export class Channel {
@@ -48,22 +55,37 @@ export class Channel {
   onLiveNote: () => void = () => {};
   private segment: Segment | null = null;
   private disposed = false;
+  /** Con qué se ha calculado `sample`. */
+  private made: { source: SampleData; fx: SampleFx };
+  private timer?: ReturnType<typeof setTimeout>;
+  private rendering?: Promise<void>;
   private instrument!: Instrument;
 
   private constructor(
-    private readonly ctx: BaseAudioContext, public name: string, public sample: SampleData, private readonly output: AudioNode,
-  ) {}
+    private readonly ctx: BaseAudioContext, public name: string,
+    /** El sample tal como se cargó. */
+    public source: SampleData,
+    /** El que suena: el cargado, con sus efectos. */
+    public sample: SampleData,
+    public fx: SampleFx, private readonly output: AudioNode,
+  ) {
+    this.made = { source, fx };
+  }
 
-  static async create(ctx: BaseAudioContext, name: string, sample: SampleData, output: AudioNode): Promise<Channel> {
-    const channel = new Channel(ctx, name, sample, output);
-    channel.instrument = await createInstrument(ctx, sample, channel.params, output);
+  static async create(
+    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode, fx = defaultSampleFx(),
+  ): Promise<Channel> {
+    const channel = new Channel(ctx, name, source, await renderSample(source, fx), fx, output);
+    channel.instrument = await createInstrument(ctx, channel.sample, channel.params, output);
     channel.instrument.route(channel.track);
     channel.sendGains();
     return channel;
   }
 
-  /** Cambia el sample y conserva pasos, mandos y envolvente; el recorte vuelve al sample entero. */
-  async load(name: string, sample: SampleData): Promise<void> {
+  /** Cambia el sample y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero. */
+  async load(name: string, source: SampleData, other?: SampleFx): Promise<void> {
+    const fx = other ?? this.fx;
+    const sample = await renderSample(source, fx);
     const next = await createInstrument(this.ctx, sample, {}, this.output);
     // Se ha podido eliminar el canal mientras cargaba.
     if (this.disposed) return next.dispose();
@@ -71,25 +93,69 @@ export class Channel {
     this.instrument = next;
     next.route(this.track);
     this.name = name;
+    this.source = source;
     this.sample = sample;
+    this.made = { source, fx };
+    if (other) this.fx = other;
     this.params = { ...this.params, start: 0, end: Infinity };
     next.setParams(this.params);
     this.sendGains();
     this.sendSteps();
     if (this.segment) next.follow(this.segment);
     this.changed();
+    // Los mandos han podido moverse mientras cargaba.
+    void this.render();
+  }
+
+  /** Cambia los efectos del sample. Se oyen en las notas siguientes, en cuanto están calculados. */
+  setFx(changes: Partial<SampleFx>): void {
+    this.fx = { ...this.fx, ...changes };
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.render(), SETTLE);
+    this.changed();
+  }
+
+  /** Espera a que suene con los efectos que tiene puestos. */
+  ready(): Promise<void> {
+    clearTimeout(this.timer);
+    return this.render();
+  }
+
+  /** Calcula el sample hasta que esté al día. De uno en uno: lo que cambie entre medias se recoge después. */
+  private render(): Promise<void> {
+    return this.rendering ??= this.renderAll().finally(() => { this.rendering = undefined; });
+  }
+
+  private async renderAll(): Promise<void> {
+    while (!this.disposed && !(this.made.source === this.source && sameSampleFx(this.made.fx, this.fx))) {
+      const { source, fx } = this;
+      let sample = this.sample;
+      try {
+        sample = await renderSample(source, fx);
+      } catch (e) {
+        // Sigue sonando como estaba, por ejemplo si no cabe en memoria.
+        console.error(e);
+      }
+      // Se ha podido cargar otro sample, que ya viene con sus efectos.
+      if (this.disposed || source !== this.source) continue;
+      this.made = { source, fx };
+      if (sample === this.sample) continue;
+      this.sample = sample;
+      this.instrument.setSample(sample);
+      this.changed();
+    }
   }
 
   /** Copia con todos los ajustes y sin pasos. */
   async clone(): Promise<Channel> {
-    const copy = await Channel.create(this.ctx, this.name, this.sample, this.output);
+    const copy = await Channel.create(this.ctx, this.name, this.source, this.output, this.fx);
     copy.restore(this.settings);
     return copy;
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, params } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, params };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -105,6 +171,8 @@ export class Channel {
     this.bend = to.pitch;
     this.range = to.pitchRange;
     this.cents = to.fineTune;
+    this.fx = to.fx;
+    void this.ready();
     const muted = this.silent !== to.muted;
     this.silent = to.muted;
     this.sendGains();
@@ -114,6 +182,7 @@ export class Channel {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.timer);
     this.listeners.clear();
     this.instrument.dispose();
   }

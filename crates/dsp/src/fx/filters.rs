@@ -30,8 +30,13 @@ impl Biquad {
     }
 
     pub fn low_pass(&mut self, freq: f64, rate: f64) {
+        self.resonant_low_pass(freq, FRAC_1_SQRT_2, rate);
+    }
+
+    /// `q`: cuánto realza la frecuencia de corte. Con 0,707 no la realza.
+    pub fn resonant_low_pass(&mut self, freq: f64, q: f64, rate: f64) {
         let (sin, cos) = Self::angle(freq, rate);
-        let alpha = sin * FRAC_1_SQRT_2;
+        let alpha = sin / (2.0 * q);
         self.put([(1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha]);
     }
 

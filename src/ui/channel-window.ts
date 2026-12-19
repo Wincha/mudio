@@ -6,6 +6,7 @@ import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, toKnob, toSeconds } from './envelope-graph.ts';
 import { trackName } from './names.ts';
+import { createSampleFx } from './sample-fx.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -117,7 +118,8 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, load }
         make('div', 'columns',
           panel(text('file'), make('div', 'line', name, picker), status),
           panel(text('playback'), make('div', 'line', start.el, end.el))),
-        wave.el);
+        wave.el,
+        use(createSampleFx(channel, hint)).el);
     },
     destroyGui: () => destroyWave(),
   };

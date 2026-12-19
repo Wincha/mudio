@@ -92,7 +92,7 @@ test('carga un sample, y las asas de la onda mueven inicio y fin', async ({ page
   };
   await drag('start', 0.25);
   await drag('end', 0.75);
-  const value = async (name: string) => Number(await loaded.getByRole('slider', { name }).getAttribute('aria-valuenow'));
+  const value = async (name: string) => Number(await loaded.getByRole('slider', { name, exact: true }).getAttribute('aria-valuenow'));
   expect(Math.abs(await value('Inicio') - 250)).toBeLessThan(15);
   expect(Math.abs(await value('Fin') - 750)).toBeLessThan(15);
 });

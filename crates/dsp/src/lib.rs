@@ -9,6 +9,7 @@ pub mod sampler;
 use limiter::Limiter;
 use mixer::Mixer;
 use sampler::{Note, Params, Sampler};
+use fx::sample::{self, PARAMS};
 use std::cell::UnsafeCell;
 
 const MAX_BLOCK: usize = 4096;
@@ -47,6 +48,33 @@ pub extern "C" fn init(out_rate: f64, max_voices: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc_sample(frames: usize, channels: usize, sample_rate: f64) -> *mut f32 {
     engine().sampler.alloc_sample(frames, channels, sample_rate).as_mut_ptr()
+}
+
+/// Empieza a cambiar de sample sin callar lo que suena. Si devuelve 0, hay que probar en otro bloque.
+#[unsafe(no_mangle)]
+pub extern "C" fn begin_sample(frames: usize, channels: usize, sample_rate: f64) -> u32 {
+    engine().sampler.begin_sample(frames, channels, sample_rate) as u32
+}
+
+/// Dónde escribir cada trozo. Cambia de sitio en cada `begin_sample`.
+#[unsafe(no_mangle)]
+pub extern "C" fn chunk_ptr() -> *mut f32 {
+    engine().sampler.chunk().as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn chunk_size() -> usize {
+    sampler::CHUNK
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn push_chunk(count: usize) {
+    engine().sampler.push_chunk(count);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn commit_sample() {
+    engine().sampler.commit_sample();
 }
 
 #[unsafe(no_mangle)]
@@ -159,4 +187,53 @@ pub extern "C" fn process(frame: f64, frames: usize) {
     l.fill(0.0);
     r.fill(0.0);
     e.sampler.process(l, r, frame);
+}
+
+/// Un sample al que aplicarle sus efectos. No necesita `init`: se usa en una instancia aparte,
+/// fuera del hilo de audio, que se tira al acabar.
+struct Render {
+    channels: Vec<Vec<f32>>,
+    rate: f64,
+    params: [f64; PARAMS],
+}
+
+struct Slot(UnsafeCell<Render>);
+// SAFETY: igual que `Global`: cada instancia vive en un único hilo.
+unsafe impl Sync for Slot {}
+
+static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS] }));
+
+fn rendering() -> &'static mut Render {
+    // SAFETY: igual que en `engine`.
+    unsafe { &mut *RENDER.0.get() }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn render_begin(frames: usize, channels: usize, rate: f64) {
+    rendering().channels = vec![vec![0.0; frames]; channels];
+    rendering().rate = rate;
+}
+
+/// Antes de `render_run`, dónde escribir el canal; después, dónde leerlo.
+#[unsafe(no_mangle)]
+pub extern "C" fn render_ptr(channel: usize) -> *mut f32 {
+    rendering().channels[channel].as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn render_param(param: usize, value: f64) {
+    rendering().params[param] = value;
+}
+
+/// Aplica los efectos y devuelve cuántos frames han quedado.
+#[unsafe(no_mangle)]
+pub extern "C" fn render_run() -> usize {
+    let r = rendering();
+    r.channels = sample::render(std::mem::take(&mut r.channels), r.rate, &r.params);
+    r.channels[0].len()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn render_channels() -> usize {
+    rendering().channels.len()
 }

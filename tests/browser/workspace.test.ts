@@ -21,6 +21,8 @@ async function moveTo(page: Page, el: Locator, x: number, y: number) {
 
 for (const which of ['rack', 'ventana']) {
   test(`se mueve y se pega a las esquinas del espacio de trabajo: ${which}`, async ({ page }) => {
+    // Con sitio para que la ventana más alta se pueda mover.
+    await page.setViewportSize({ width: 1280, height: 1000 });
     const a = await area(page);
     let el = page.locator('.rack');
     if (which === 'ventana') {

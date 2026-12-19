@@ -4,6 +4,8 @@ import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 /** `pressedAt`: hora de la pulsación, como `Date.now()`. Sustituye a `when`. */
 export type ToProcessor =
   | { type: 'sample'; sample: SampleData }
+  /** Cambia de sample sin callar lo que suena. El PCM se entrega, no se copia. */
+  | { type: 'swap'; sample: SampleData }
   | { type: 'note'; note: Note | LiveNote; pressedAt?: number }
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }

@@ -3,6 +3,8 @@
 
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
 const FADING_VOICES: usize = 32;
+/// Muestras que se copian de una vez al cambiar de sample. Es lo que cabe de sobra en un bloque de audio.
+pub const CHUNK: usize = 65536;
 /// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
 const DECLICK_IN: f64 = 0.001;
 /// Constante de tiempo, en segundos, con que volumen y panorama siguen al mando.
@@ -59,6 +61,8 @@ struct Voice {
     active: bool,
     /// Robada o parada: se está apagando y no cuenta en la polifonía.
     fading: bool,
+    /// Cuál de los dos samples lee.
+    bank: usize,
     id: f64,
     order: u64,
     /// Menos infinito cuando la voz ya ha empezado a sonar.
@@ -91,7 +95,7 @@ struct Voice {
 impl Voice {
     fn idle() -> Self {
         Voice {
-            active: false, fading: false, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
+            active: false, fading: false, bank: 0, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
             end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
@@ -223,6 +227,14 @@ impl Voice {
     }
 }
 
+/// PCM de un sample: canales seguidos, no entrelazados.
+#[derive(Default)]
+struct Bank {
+    data: Vec<f32>,
+    frames: usize,
+    sample_rate: f64,
+}
+
 pub struct Sampler {
     out_rate: f64,
     /// Ganancia actual y de destino, izquierda y derecha.
@@ -231,9 +243,11 @@ pub struct Sampler {
     gain_step: f32,
     max_voices: usize,
     voices: Vec<Voice>,
-    data: Vec<f32>,
-    frames: usize,
-    sample_rate: f64,
+    /// El sample de las notas nuevas y, al cambiarlo, el anterior, que acaban de leer las que ya sonaban.
+    banks: [Bank; 2],
+    current: usize,
+    chunk: Vec<f32>,
+    filling: bool,
     counter: u64,
     /// Primer frame del próximo bloque.
     now: f64,
@@ -248,9 +262,10 @@ impl Sampler {
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * out_rate)).exp()) as f32,
             max_voices,
             voices: vec![Voice::idle(); max_voices + FADING_VOICES],
-            data: Vec::new(),
-            frames: 0,
-            sample_rate: out_rate,
+            banks: Default::default(),
+            current: 0,
+            chunk: Vec::new(),
+            filling: false,
             counter: 0,
             now: 0.0,
         }
@@ -259,10 +274,45 @@ impl Sampler {
     /// Corta en seco todas las voces: el PCM que leían desaparece.
     pub fn alloc_sample(&mut self, frames: usize, channels: usize, sample_rate: f64) -> &mut [f32] {
         self.voices.iter_mut().for_each(|v| v.active = false);
-        self.data = vec![0.0; frames * channels];
-        self.frames = frames;
-        self.sample_rate = sample_rate;
-        &mut self.data
+        self.banks = [Bank { data: vec![0.0; frames * channels], frames, sample_rate }, Bank::default()];
+        self.current = 0;
+        &mut self.banks[0].data
+    }
+
+    /// Empieza a cambiar de sample sin callar lo que suena. Los canales llegan seguidos, en trozos.
+    /// Devuelve `false` si todavía suena algo del sample de antes del actual: lo apaga, y hay que volver a probar.
+    pub fn begin_sample(&mut self, frames: usize, channels: usize, sample_rate: f64) -> bool {
+        let next = 1 - self.current;
+        let mut busy = false;
+        for v in self.voices.iter_mut().filter(|v| v.active && v.bank == next) {
+            if !v.fading {
+                v.kill();
+            }
+            busy |= v.active;
+        }
+        if busy {
+            return false;
+        }
+        self.banks[next] = Bank { data: Vec::with_capacity(frames * channels), frames, sample_rate };
+        self.chunk.resize(CHUNK, 0.0);
+        self.filling = true;
+        true
+    }
+
+    /// Donde se escribe cada trozo, de `CHUNK` muestras como mucho.
+    pub fn chunk(&mut self) -> &mut [f32] {
+        &mut self.chunk
+    }
+
+    /// Añade al sample nuevo las primeras `count` muestras de `chunk`.
+    pub fn push_chunk(&mut self, count: usize) {
+        self.banks[1 - self.current].data.extend_from_slice(&self.chunk[..count]);
+    }
+
+    /// El sample nuevo está entero: las próximas notas son suyas.
+    pub fn commit_sample(&mut self) {
+        self.current = 1 - self.current;
+        self.filling = false;
     }
 
     /// Voces que cuentan en la polifonía: las que se apagan tras un robo o un stop, no.
@@ -314,10 +364,12 @@ impl Sampler {
 
     /// Aplica los parámetros a las notas vivas. Las que ya se están soltando solo cambian de tono y de fin.
     pub fn set_params(&mut self, p: &Params) {
-        let (out, frames) = (self.out_rate, self.frames as f64);
-        let end_pos = (p.end * self.sample_rate).round().min(frames);
+        let out = self.out_rate;
         for v in self.voices.iter_mut().filter(|v| v.active && !v.fading) {
-            let rate = playback_rate(v.note, p.root, self.sample_rate, out);
+            let Bank { frames, sample_rate, .. } = self.banks[v.bank];
+            let frames = frames as f64;
+            let end_pos = (p.end * sample_rate).round().min(frames);
+            let rate = playback_rate(v.note, p.root, sample_rate, out);
             v.set_params(p, rate, end_pos, end_pos < frames, out);
         }
     }
@@ -338,21 +390,23 @@ impl Sampler {
 
         let out = self.out_rate;
         let frames = |seconds: f64| (seconds * out).round();
-        let end_pos = (n.end * self.sample_rate).round().min(self.frames as f64);
+        let Bank { frames: length, sample_rate, .. } = self.banks[self.current];
+        let end_pos = (n.end * sample_rate).round().min(length as f64);
         let declick = frames(n.declick);
-        let pos = (n.start * self.sample_rate).round().max(0.0);
+        let pos = (n.start * sample_rate).round().max(0.0);
         let mid_wave = pos > 0.0 || n.delay > 0.0;
         let min_attack = if declick > 0.0 && mid_wave { frames(DECLICK_IN) } else { 0.0 };
         *v = Voice {
             active: true,
+            bank: self.current,
             id: n.id,
             order: self.counter,
             start_frame: frames(n.when),
             pos,
             end_pos,
-            trimmed: end_pos < self.frames as f64,
+            trimmed: end_pos < length as f64,
             note: n.note,
-            rate: playback_rate(n.note, n.root, self.sample_rate, out),
+            rate: playback_rate(n.note, n.root, sample_rate, out),
             gain: [n.velocity * (1.0 - n.pan).min(1.0), n.velocity * (1.0 + n.pan).min(1.0)].map(|g| g as f32),
             gate_left: frames(n.duration),
             min_attack,
@@ -371,12 +425,19 @@ impl Sampler {
     /// Suma las voces activas en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
-        let left = &self.data[..self.frames];
-        let right = (self.data.len() > self.frames).then(|| &self.data[self.frames..]);
+        let mut reading = [false; 2];
         for v in self.voices.iter_mut() {
             if v.active && v.start_frame < frame + len {
-                render_voice(v, left, right, l, r, frame);
+                let bank = &self.banks[v.bank];
+                let (left, right) = bank.data.split_at(bank.frames);
+                render_voice(v, left, (!right.is_empty()).then_some(right), l, r, frame);
             }
+            reading[v.bank] |= v.active;
+        }
+        // El sample anterior se suelta en cuanto nadie lo lee, salvo que su sitio sea ya del que llega.
+        let old = &mut self.banks[1 - self.current];
+        if !reading[1 - self.current] && old.frames > 0 && !self.filling {
+            *old = Bank::default();
         }
         self.now = frame + len;
         for (out, (gain, target)) in [l, r].into_iter().zip(self.gains.iter_mut().zip(self.target_gains)) {
@@ -813,6 +874,52 @@ mod tests {
             root: 60.0, end: f64::INFINITY, delay: 0.0, attack: 0.0, hold: 0.0, decay: 0.0,
             sustain: 1.0, release: 0.0,
         }
+    }
+
+    /// Cambia el sample por uno constante de ese valor.
+    fn swap(s: &mut Sampler, value: f32, frames: usize) {
+        assert!(s.begin_sample(frames, 1, SR));
+        for size in [frames / 3, frames - frames / 3] {
+            s.chunk()[..size].fill(value);
+            s.push_chunk(size);
+        }
+        s.commit_sample();
+    }
+
+    #[test]
+    fn changing_the_sample_lets_old_notes_finish_and_new_ones_use_it() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 128);
+        swap(&mut s, 0.25, 30000);
+        s.note_on(&held(2.0));
+        assert_eq!(run(&mut s, 128, 128)[127], 1.25);
+        // Cambiar un mando afecta a las dos, cada una con su sample.
+        s.set_params(&params());
+        assert_eq!(run(&mut s, 256, 29824)[29823], 1.25);
+        assert_eq!(run(&mut s, 30080, 1280)[1279], 1.0);
+        s.note_off(1.0, 0.0);
+        run(&mut s, 31360, 6400);
+        assert!(s.banks[0].data.is_empty(), "el anterior se libera");
+        s.note_on(&held(3.0));
+        assert_eq!(run(&mut s, 37760, 128)[0], 0.25);
+    }
+
+    #[test]
+    fn changing_twice_fades_what_still_reads_the_oldest() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 128);
+        swap(&mut s, 0.25, 48000);
+        s.note_on(&held(2.0));
+        run(&mut s, 128, 128);
+        assert!(!s.begin_sample(48000, 1, SR));
+        assert!(!s.begin_sample(48000, 1, SR), "no reinicia el fundido");
+        let l = run(&mut s, 256, 512);
+        assert!(max_step(&l) < STEP && l[511] == 0.25);
+        swap(&mut s, 0.5, 48000);
+        s.note_on(&held(3.0));
+        assert_eq!(run(&mut s, 768, 128)[127], 0.75);
     }
 
     const STEP: f32 = (1.5 / (DECLICK * SR) + 1e-3) as f32;
