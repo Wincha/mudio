@@ -37,6 +37,18 @@ pub struct Note {
     pub declick: f64,
 }
 
+/// Lo que se puede cambiar mientras una nota suena. Tiempos en segundos.
+pub struct Params {
+    pub root: f64,
+    pub end: f64,
+    pub delay: f64,
+    pub attack: f64,
+    pub hold: f64,
+    pub decay: f64,
+    pub sustain: f64,
+    pub release: f64,
+}
+
 /// Duraciones en frames de salida.
 #[derive(Clone)]
 struct Voice {
@@ -50,16 +62,19 @@ struct Voice {
     pos: f64,
     end_pos: f64,
     trimmed: bool,
+    note: f64,
     rate: f64,
     gain: f32,
     gate_left: f64,
     stage: Stage,
     stage_left: f64,
+    stage_len: f64,
     level: f64,
     inc: f64,
     /// Fundido en curva S: `level` baja de 1 a 0 y el nivel real sale de `amp`.
     smooth: bool,
     peak: f64,
+    min_attack: f64,
     attack: f64,
     hold: f64,
     decay: f64,
@@ -72,9 +87,9 @@ impl Voice {
     fn idle() -> Self {
         Voice {
             active: false, fading: false, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
-            end_pos: 0.0, trimmed: false, rate: 1.0, gain: 1.0, gate_left: 0.0,
-            stage: Stage::Delay, stage_left: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
-            attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
+            end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: 1.0, gate_left: 0.0,
+            stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
+            min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
         }
     }
 
@@ -91,13 +106,11 @@ impl Voice {
         self.stage = stage;
         self.level = from;
         self.stage_left = duration;
+        self.stage_len = duration;
         if duration == 0.0 {
             return self.next_stage();
         }
         self.inc = (to - from) / duration;
-        if stage == Stage::Sustain && self.sustain == 0.0 {
-            self.active = false;
-        }
     }
 
     fn next_stage(&mut self) {
@@ -106,7 +119,8 @@ impl Voice {
             Stage::Attack => self.enter(Stage::Hold, self.hold),
             Stage::Hold => self.enter(Stage::Decay, self.decay),
             Stage::Decay => self.enter(Stage::Sustain, f64::INFINITY),
-            Stage::Sustain => {}
+            // Acaba de deslizarse hasta un sustain nuevo.
+            Stage::Sustain => self.enter(Stage::Sustain, f64::INFINITY),
             Stage::Release => self.active = false,
         }
     }
@@ -144,6 +158,43 @@ impl Voice {
 
     fn amp(&self) -> f64 {
         if self.smooth { self.peak * smoothstep(self.level as f32) as f64 } else { self.level }
+    }
+
+    /// Cambia los parámetros de una nota viva sin saltos de nivel: el tramo en curso conserva
+    /// la proporción que le quedaba y va desde el nivel actual hasta su nuevo destino.
+    fn set_params(&mut self, p: &Params, rate: f64, end_pos: f64, trimmed: bool, out: f64) {
+        let frames = |seconds: f64| (seconds * out).round();
+        self.rate = rate;
+        // Si el fin queda por detrás de la posición, se deja sitio para el fundido.
+        let room = self.pos + self.declick * rate;
+        let late = trimmed && end_pos < room;
+        self.end_pos = if late { room.min(self.end_pos) } else { end_pos };
+        self.trimmed = trimmed;
+
+        let old = (self.attack, self.hold, self.decay, self.sustain);
+        self.attack = frames(p.attack).max(self.min_attack);
+        self.hold = frames(p.hold);
+        self.decay = frames(p.decay);
+        self.sustain = p.sustain;
+        self.release = frames(p.release);
+
+        if self.start_frame != f64::NEG_INFINITY {
+            return self.enter(Stage::Delay, frames(p.delay));
+        }
+        let (length, target, changed) = match self.stage {
+            Stage::Attack => (self.attack, 1.0, self.attack != old.0),
+            Stage::Hold => (self.hold, 1.0, self.hold != old.1),
+            Stage::Decay => (self.decay, self.sustain, (self.decay, self.sustain) != (old.2, old.3)),
+            Stage::Sustain => (0.0, self.sustain, self.sustain != old.3),
+            Stage::Delay | Stage::Release => return,
+        };
+        if changed {
+            let left = (self.stage_left / self.stage_len * length).round();
+            let left = if left.is_finite() { left } else { 0.0 };
+            self.stage_left = left.max(self.declick).max(1.0);
+            self.stage_len = length.max(self.stage_left);
+            self.inc = (target - self.level) / self.stage_left;
+        }
     }
 
     /// Suelta la tecla.
@@ -224,6 +275,16 @@ impl Sampler {
         }
     }
 
+    /// Aplica los parámetros a las notas vivas. Las que ya se están soltando solo cambian de tono y de fin.
+    pub fn set_params(&mut self, p: &Params) {
+        let (out, frames) = (self.out_rate, self.frames as f64);
+        let end_pos = (p.end * self.sample_rate).round().min(frames);
+        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading) {
+            let rate = playback_rate(v.note, p.root, self.sample_rate, out);
+            v.set_params(p, rate, end_pos, end_pos < frames, out);
+        }
+    }
+
     pub fn note_on(&mut self, n: &Note) {
         if self.active_voices() >= self.max_voices {
             let oldest = self.voices.iter_mut().filter(|v| v.active && !v.fading).min_by_key(|v| v.order);
@@ -253,9 +314,11 @@ impl Sampler {
             pos,
             end_pos,
             trimmed: end_pos < self.frames as f64,
-            rate: 2f64.powf((n.note - n.root) / 12.0) * self.sample_rate / out,
+            note: n.note,
+            rate: playback_rate(n.note, n.root, self.sample_rate, out),
             gain: n.velocity as f32,
             gate_left: frames(n.duration),
+            min_attack,
             attack: frames(n.attack).max(min_attack),
             hold: frames(n.hold),
             decay: frames(n.decay),
@@ -280,6 +343,10 @@ impl Sampler {
         }
         self.now = frame + len;
     }
+}
+
+fn playback_rate(note: f64, root: f64, sample_rate: f64, out_rate: f64) -> f64 {
+    2f64.powf((note - root) / 12.0) * sample_rate / out_rate
 }
 
 fn render_voice(
@@ -313,7 +380,8 @@ fn render_voice(
             }
         }
         let stop = i + count as usize;
-        if v.stage == Stage::Delay {
+        let silent = v.level == 0.0 && v.inc == 0.0;
+        if silent {
             v.pos += v.rate * count;
         } else {
             let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
@@ -608,8 +676,91 @@ mod tests {
     }
 
     #[test]
-    fn zero_sustain_frees_the_voice() {
-        let (_, active) = render(&[1.0; 48000], &[Note { decay: 0.01, sustain: 0.0, ..note() }], 1280, 8);
-        assert_eq!(active, 0);
+    fn zero_sustain_is_silent_until_released() {
+        let n = Note { decay: 0.01, sustain: 0.0, duration: 0.02, ..note() };
+        let (l, active) = render(&[1.0; 48000], &[n], 1280, 8);
+        assert_eq!((l[600], active), (0.0, 0));
+    }
+
+    fn params() -> Params {
+        Params {
+            root: 60.0, end: f64::INFINITY, delay: 0.0, attack: 0.0, hold: 0.0, decay: 0.0,
+            sustain: 1.0, release: 0.0,
+        }
+    }
+
+    const STEP: f32 = (1.5 / (DECLICK * SR) + 1e-3) as f32;
+
+    #[test]
+    fn sustain_changes_live_even_through_zero() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 1280);
+        let mut from = 1280;
+        for sustain in [0.5, 0.0, 0.8] {
+            s.set_params(&Params { sustain, ..params() });
+            let l = run(&mut s, from, 1280);
+            assert!(max_step(&l) < STEP && (l[1279] - sustain as f32).abs() < 1e-6, "{sustain}: {}", l[1279]);
+            from += 1280;
+        }
+    }
+
+    #[test]
+    fn dragging_sustain_does_not_stall_the_glide() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 128);
+        let mut l = vec![];
+        for i in 1..=50 {
+            s.set_params(&Params { decay: 2.0, sustain: 1.0 - i as f64 / 100.0, ..params() });
+            l = run(&mut s, i * 128, 128);
+        }
+        assert!((l[127] - 0.5).abs() < 0.05, "{}", l[127]);
+    }
+
+    #[test]
+    fn root_changes_the_pitch_live() {
+        let mut s = Sampler::new(SR, 8);
+        s.alloc_sample(48000, 1, SR).copy_from_slice(&ramp());
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 1280);
+        s.set_params(&Params { root: 48.0, ..params() });
+        let l = run(&mut s, 1280, 1280);
+        assert_eq!((l[0], l[100]), (1280.0, 1480.0));
+    }
+
+    #[test]
+    fn release_changes_live() {
+        let mut s = dc(8);
+        s.note_on(&Note { release: 0.0, ..held(1.0) });
+        run(&mut s, 0, 1280);
+        s.set_params(&Params { release: 0.1, ..params() });
+        s.note_off(1.0);
+        assert!((run(&mut s, 1280, 6400)[2400] - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn moving_the_end_behind_the_playhead_fades_out() {
+        let mut s = dc(8);
+        s.note_on(&held(1.0));
+        run(&mut s, 0, 2560);
+        s.set_params(&Params { end: 0.01, ..params() });
+        let l = run(&mut s, 2560, 1280);
+        assert!(l[0] > 0.99 && max_step(&l) < STEP && l[481] == 0.0);
+        assert_eq!(s.active_voices(), 0);
+    }
+
+    #[test]
+    fn attack_and_decay_rescale_what_is_left() {
+        let mut s = dc(8);
+        s.note_on(&Note { attack: 0.8, decay: 0.8, sustain: 0.0, ..held(1.0) });
+        run(&mut s, 0, 19200);
+        // A mitad del attack: la mitad que queda dura ahora 0,1 s.
+        s.set_params(&Params { attack: 0.2, decay: 0.8, sustain: 0.0, ..params() });
+        let l = run(&mut s, 19200, 4800 + 19200);
+        assert!((l[2400] - 0.75).abs() < 0.01 && (l[4800] - 1.0).abs() < 0.01 && max_step(&l) < STEP);
+        s.set_params(&Params { attack: 0.2, decay: 0.2, sustain: 0.0, ..params() });
+        let l = run(&mut s, 43200, 4800);
+        assert!((l[0] - 0.5).abs() < 0.01 && (l[2400] - 0.25).abs() < 0.01 && max_step(&l) < STEP);
     }
 }

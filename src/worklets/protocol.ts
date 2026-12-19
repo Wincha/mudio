@@ -1,9 +1,10 @@
-import type { LiveNote, Note, SampleData } from '../core/types.ts';
+import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 
 export type ToProcessor =
   | { type: 'sample'; sample: SampleData }
   | { type: 'note'; note: Note | LiveNote }
   | { type: 'off'; id: number }
+  | { type: 'params'; params: LiveParams }
   | { type: 'stop' }
   | { type: 'ping' }
   /** Apaga las voces y, cuando ya no suena nada, libera el procesador y contesta 'closed'. */

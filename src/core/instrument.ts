@@ -24,7 +24,10 @@ export interface Instrument {
   noteOn(note: number, options?: NoteOptions): void;
   /** Suelta la tecla. No afecta a las notas lanzadas con duración. */
   noteOff(note: number): void;
-  /** Afecta a las notas siguientes. No envía nada al hilo de audio: se puede llamar al arrastrar un control. */
+  /**
+   * Afecta también a las notas que suenan, salvo `start` y `delay`, que ya han pasado.
+   * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
+   */
   setParams(changes: ParamChanges): void;
   stopAll(): void;
   flush(): Promise<void>;
@@ -60,6 +63,7 @@ export async function createInstrument(
     noteOff: (note) => engine.noteOff(note),
     setParams(next) {
       params = merge(params, next);
+      engine.setParams({ root: params.root, end: params.end, envelope: params.envelope });
     },
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),

@@ -33,6 +33,13 @@ export interface Note {
   adsr: Adsr;
 }
 
+/** Lo que se puede cambiar mientras una nota suena. */
+export interface LiveParams {
+  root: number;
+  end: number;
+  envelope: Envelope;
+}
+
 /** Nota con lo que solo entiende el motor WASM. */
 export interface LiveNote extends Note {
   /** Identifica la nota para soltarla. */

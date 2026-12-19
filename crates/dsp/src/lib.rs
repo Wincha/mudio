@@ -3,7 +3,7 @@
 
 pub mod sampler;
 
-use sampler::{Note, Sampler};
+use sampler::{Note, Params, Sampler};
 use std::cell::UnsafeCell;
 
 const MAX_BLOCK: usize = 4096;
@@ -50,6 +50,14 @@ pub extern "C" fn note_on(
         id, when, duration, note, root, velocity, start, end,
         delay, attack, hold, decay, sustain, release, declick,
     });
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn set_params(
+    root: f64, end: f64, delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64,
+) {
+    engine().sampler.set_params(&Params { root, end, delay, attack, hold, decay, sustain, release });
 }
 
 #[unsafe(no_mangle)]

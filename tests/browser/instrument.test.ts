@@ -110,6 +110,26 @@ for (const action of ['mover el inicio', 'cerrar el instrumento'] as const) {
   });
 }
 
+test('los cambios se oyen en la nota que ya suena', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox no tiene OfflineAudioContext.suspend');
+  const r = await page.evaluate(async () => {
+    const { createInstrument, synthSample } = window.studio;
+    const ctx = new OfflineAudioContext(2, 48000, 48000);
+    const inst = await createInstrument(ctx, synthSample((i) => i / 48000, 2));
+    inst.noteOn(60);
+    await inst.flush();
+    void ctx.suspend(0.256).then(async () => {
+      inst.setParams({ root: 48, end: 1, envelope: { sustain: 0.5 } });
+      await inst.flush();
+      await ctx.resume();
+    });
+    const x = (await ctx.startRendering()).getChannelData(0);
+    return [12000, 24000, 32000].map((i) => x[i]);
+  });
+  // Desde el frame 12288, a doble velocidad, a medio volumen y con fin en 1 s.
+  [0.25, (12288 + 2 * 11712) / 48000 / 2, 0].forEach((want, i) => expect(r[i]).toBeCloseTo(want, 3));
+});
+
 test('mover inicio y fin no vuelve a enviar el PCM', async ({ page }) => {
   const types = await page.evaluate(async () => {
     const { createInstrument, synthSample } = window.studio;
@@ -124,7 +144,7 @@ test('mover inicio y fin no vuelve a enviar el PCM', async ({ page }) => {
     inst.noteOn(60);
     return sent;
   });
-  expect(types).toEqual(['note']);
+  expect(types).toEqual(['params', 'note']);
 });
 
 test('el botón copia el resultado', async ({ page }) => {

@@ -1,4 +1,4 @@
-import type { LiveNote, Note, SampleData } from '../core/types.ts';
+import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
 import samplerUrl from '../worklets/sampler.worklet.ts?worker&url';
 import wasmWorkletUrl from '../worklets/wasm.worklet.ts?worker&url';
@@ -8,6 +8,8 @@ import type { Engine } from './engine.ts';
 export interface WasmEngine extends Engine {
   noteOn(note: Note | LiveNote): void;
   noteOff(id: number): void;
+  /** Cambia las notas que están sonando. */
+  setParams(params: LiveParams): void;
 }
 
 export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<Engine> {
@@ -26,6 +28,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
   return {
     ...await fromNode(node, sample, output),
     noteOff: (id) => send({ type: 'off', id }),
+    setParams: (params) => send({ type: 'params', params }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.
       node.port.addEventListener('message', ({ data }) => { if (data === 'closed') node.disconnect(); });
