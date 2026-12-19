@@ -101,6 +101,30 @@ test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page
   expect(channels).toBe(2);
   expect(peak).toBeGreaterThan(0.3);
 
+  // Los dos FLAC se abren, y a 24 bits el audio es el mismo que el del WAV.
+  const save = async (format: string) => {
+    await win(page).getByRole('button', { name: 'Formato' }).click();
+    await page.getByRole('menu').getByText(format).click();
+    const next = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    const saved = await next;
+    return { name: saved.suggestedFilename(), bytes: [...await readFile(await saved.path())] };
+  };
+  const [wav, flac, small] = [await save('WAV de 24 bits'), await save('FLAC de 24 bits'), await save('FLAC de 16 bits')];
+  expect(flac.name).toBe('Sin título - Patrón 1.flac');
+  expect(flac.bytes.length).toBeLessThan(wav.bytes.length * 0.8);
+  // A 16 bits hasta el silencio lleva su ruido, que no se puede comprimir.
+  expect(small.bytes.length).toBeLessThan(wav.bytes.length * 0.5);
+  const [frames, worst, worst16] = await page.evaluate(async (files) => {
+    const [a, b, c] = await Promise.all(files.map((f) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)));
+    const [x, y, z] = [a, b, c].map((s) => s.getChannelData(1));
+    const apart = (one: Float32Array) => one.reduce((most, v, i) => Math.max(most, Math.abs(v - x[i])), 0);
+    return [[a.length, b.length, c.length], apart(y), apart(z)];
+  }, [wav.bytes, flac.bytes, small.bytes]);
+  expect(new Set(frames).size).toBe(1);
+  expect(worst).toBeLessThan(2 ** -22);
+  expect(worst16).toBeLessThan(2 ** -13);
+
   await win(page).getByRole('button', { name: 'Qué' }).click();
   await page.getByRole('menu').getByText('Canción').click();
   await expect(win(page).locator('.export-info')).toContainText('El playlist está vacío');

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/dsp", "crates/zstd"]
+members = ["crates/dsp", "crates/flac", "crates/zstd"]
 resolver = "3"
 
 [profile.release]

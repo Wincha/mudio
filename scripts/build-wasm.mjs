@@ -3,4 +3,4 @@ import { copyFileSync, mkdirSync } from 'node:fs';
 
 execFileSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown'], { stdio: 'inherit' });
 mkdirSync('src/wasm', { recursive: true });
-for (const name of ['dsp', 'zstd']) copyFileSync(`target/wasm32-unknown-unknown/release/${name}.wasm`, `src/wasm/${name}.wasm`);
+for (const name of ['dsp', 'flac', 'zstd']) copyFileSync(`target/wasm32-unknown-unknown/release/${name}.wasm`, `src/wasm/${name}.wasm`);

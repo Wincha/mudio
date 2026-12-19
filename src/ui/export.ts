@@ -1,5 +1,6 @@
 import { ENDINGS, lapSeconds, renderProject, type Ending } from '../core/export.ts';
 import type { ProjectState } from '../core/project-state.ts';
+import { encodeFlac } from '../core/flac.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
@@ -20,7 +21,12 @@ export interface ExportHost {
   sampleRate: number;
 }
 
-const KIND: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
+const WAV: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
+const FLAC: FileKind = { name: () => 'FLAC', extension: '.flac', type: 'audio/flac' };
+const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24'] as const;
+type Format = (typeof FORMATS)[number];
+/** Los bits de un FLAC; nada si es WAV. */
+const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
 type Source = 'song' | 'pattern';
 
 function div(className: string, ...children: (Node | string)[]): HTMLElement {
@@ -37,7 +43,7 @@ export function createExport(host: ExportHost) {
   // Se recuerda hasta que se recarga la página.
   let source: Source = 'song';
   let ending: Ending = 'tail';
-  let format: WavFormat = '24';
+  let format: Format = '24';
   let running: AbortController | undefined;
   let refresh = () => {};
 
@@ -69,7 +75,7 @@ export function createExport(host: ExportHost) {
       () => source, (v) => { source = v; refresh(); });
     const end = createSelect<Ending>('export.end', ENDINGS.map((value) => ({ value, label: `export.end.${value}` as const })),
       () => ending, (v) => { ending = v; refresh(); });
-    const quality = createSelect<WavFormat>('export.format', WAV_FORMATS.map((value) => ({ value, label: `export.format.${value}` as const })),
+    const quality = createSelect<Format>('export.format', FORMATS.map((value) => ({ value, label: `export.format.${value}` as const })),
       () => format, (v) => { format = v; refresh(); });
     const info = div('dim export-info');
     const bar = document.createElement('progress');
@@ -87,10 +93,12 @@ export function createExport(host: ExportHost) {
       const pattern = host.pattern();
       empty = source === 'song' && state.clips.length === 0;
       const seconds = lapSeconds(state, source === 'song' ? undefined : pattern.id);
-      const size = wavSize(seconds * host.sampleRate, 2, format) / 1e6;
+      const bits = flacBits(format);
+      const size = wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat) / 1e6;
       info.textContent = empty ? t('export.empty') : [
         ...(source === 'pattern' ? [pattern.name] : []), clock(seconds),
-        `${host.sampleRate / 1000} kHz`, `${size < 10 ? size.toFixed(1) : Math.round(size)} MB`,
+        // Lo que ocupe un FLAC depende de la música: solo se sabe que será menos.
+        `${host.sampleRate / 1000} kHz`, `${bits ? '< ' : ''}${size < 10 ? size.toFixed(1) : Math.round(size)} MB`,
       ].join(' · ');
       const busy = running !== undefined;
       go.hidden = busy;
@@ -109,21 +117,23 @@ export function createExport(host: ExportHost) {
       bar.removeAttribute('value');
       say('');
       refresh();
+      const bits = flacBits(format);
+      const kind = bits ? FLAC : WAV;
       let to: FileSystemFileHandle | undefined;
       let written = false;
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
-        if (canSave()) to = await pickDestination(KIND, name);
+        if (canSave()) to = await pickDestination(kind, name);
         const audio = await renderProject(state, host.sample, {
           pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, progress: (done) => { bar.value = done; },
         });
         bar.removeAttribute('value');
-        const file = await encodeWav(audio, format);
+        const file = await (bits ? encodeFlac(audio, bits) : encodeWav(audio, format as WavFormat));
         signal.throwIfAborted();
         if (to) await writeFile(to, file);
-        else download(file, name + KIND.extension);
+        else download(file, name + kind.extension);
         written = true;
-        say([t('export.done', { file: to?.name ?? name + KIND.extension }),
+        say([t('export.done', { file: to?.name ?? name + kind.extension }),
           ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : [])].join(' '));
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
@@ -140,7 +150,7 @@ export function createExport(host: ExportHost) {
     refresh();
     return div('export',
       row('export.what', what.el), row('export.end', end.el), row('export.format', quality.el),
-      info, div('line', go, bar, cancel), status);
+      tag(div('dim'), 'text', 'export.format.tip'), info, div('line', go, bar, cancel), status);
   }
 
   return { open, refresh: () => refresh() };
