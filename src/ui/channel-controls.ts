@@ -2,6 +2,7 @@ import { DEFAULT_VOLUME, type Channel } from '../core/channel.ts';
 import { MASTER, TRACKS } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { knob, lcd, type Control } from './drag-value.ts';
+import { movingLed } from './knobs.ts';
 import { trackName } from './names.ts';
 
 // Controles que aparecen tanto en la fila del rack como en la ventana del canal.
@@ -16,10 +17,7 @@ export function muteLed(channel: Channel): Control {
   el.type = 'button';
   el.className = 'led';
   tag(el, 'label', 'channel.on');
-  el.onclick = () => { channel.muted = !channel.muted; };
-  const refresh = () => el.setAttribute('aria-pressed', String(!channel.muted));
-  refresh();
-  return { el, refresh };
+  return movingLed(el, () => channel.muted, (v) => { channel.muted = v; }, () => channel.target('muted'));
 }
 
 export function panKnob(channel: Channel, hint: Hint, className?: string): Control {
@@ -27,7 +25,7 @@ export function panKnob(channel: Channel, hint: Hint, className?: string): Contr
     label: 'pan', min: -100, max: 100, reset: 0, hint,
     get: () => Math.round(channel.pan * 100),
     change: (v) => { channel.pan = v / 100; },
-    format: formatPan,
+    format: formatPan, target: () => channel.target('pan'),
   }, className);
 }
 
@@ -36,7 +34,7 @@ export function volumeKnob(channel: Channel, hint: Hint, className?: string): Co
     label: 'volume', min: 0, max: 100, reset: DEFAULT_VOLUME * 100, hint,
     get: () => Math.round(channel.volume * 100),
     change: (v) => { channel.volume = v / 100; },
-    format: (v) => `${v} %`,
+    format: (v) => `${v} %`, target: () => channel.target('volume'),
   }, className);
 }
 

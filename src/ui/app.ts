@@ -2,18 +2,22 @@ import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
 import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isSong } from '../core/folders.ts';
+import { audibleTime } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { Midi } from '../core/midi/midi.ts';
+import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
+import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import { readSynthParams } from '../core/synth.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
+import { packLanes, parseTarget, splitLanes } from '../core/automation.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
@@ -26,9 +30,11 @@ import { kindName, openAddMenu, openChannelMenu, type ChannelKind } from './chan
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
+import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
+import { connectKnobs } from './knobs.ts';
 import { createMissing } from './missing.ts';
-import { patternName } from './names.ts';
+import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showHint as hint } from './hint.ts';
@@ -46,6 +52,7 @@ import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
+import { synthParamName } from './synth.ts';
 import { onTheme, showTheme } from './theme.ts';
 import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
 
@@ -105,6 +112,34 @@ export async function startApp(): Promise<void> {
   let selected: Entry | undefined;
   let created = 0;
 
+  const channelOf = (id: number) => entries.find((e) => e.id === id)?.channel;
+  song.onAutomation = (lanes, length, offset) => {
+    const { channels, mixer: rest } = splitLanes(lanes);
+    for (const { id, channel } of entries) channel.setAutomation(channels.get(id) ?? new Map(), length, offset);
+    mixer.setAutomation(rest, length, offset);
+  };
+  mixer.onRename = (to) => song.renameLanes(to);
+  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf) });
+  connectKnobs(knobs);
+  /** El nombre completo de un mando, con lo que lleva delante. */
+  function describe(id: string): string {
+    const target = parseTarget(id);
+    if (!target) return id;
+    const { param } = target;
+    if ('channel' in target) {
+      const channel = channelOf(target.channel);
+      const own = param.startsWith('synth.') ? channel?.synth && synthParamName(channel.synth.id, param.slice(6))
+        : { volume: t('volume'), pan: t('pan'), pitch: t('pitch'), muted: t('on') }[param];
+      return `${channel?.name ?? '?'} · ${own ?? param}`;
+    }
+    const { track, slot } = target;
+    const name = trackName(track, mixer.tracks[track].name);
+    if (slot === undefined) return `${name} · ${{ volume: t('volume'), pan: t('pan'), separation: t('mixer.separation'), muted: t('on') }[param] ?? param}`;
+    const effect = mixer.tracks[track].effects[slot];
+    const own = param === 'mix' ? t('effect.mix') : effect && paramsOf(effect.id).some((p) => p.id === param) ? t(`param.${param as ParamId}`) : param;
+    return `${name} · ${effect ? t(`effect.${effect.id}`) : slot + 1} · ${own}`;
+  }
+
   let graph: GraphEditor | undefined;
   let browser: Browser | undefined;
   let roll: PianoRoll | undefined;
@@ -144,8 +179,10 @@ export async function startApp(): Promise<void> {
         hint,
       }),
     };
+    channel.id = id;
     channel.onChange(tint);
     channel.onPlay = (note, velocity, at) => recording?.play(channel, note, velocity, at);
+    channel.onWheel = (turned) => recording?.wheel(channel, turned);
     channel.onRelease = (note, at) => recording?.release(channel, note, at);
     channel.onChange(() => mixerView?.refresh());
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
@@ -166,6 +203,10 @@ export async function startApp(): Promise<void> {
     entries.splice(at, 1);
     entry.row.el.remove();
     song.removeChannel(entry.channel);
+    song.renameLanes((id) => {
+      const target = parseTarget(id);
+      return target && 'channel' in target && target.channel === entry.id ? undefined : id;
+    });
     entry.channel.dispose();
     tint();
     graph?.refresh();
@@ -205,8 +246,8 @@ export async function startApp(): Promise<void> {
         const end = Number.isFinite(params.end) ? params.end : null;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, end } };
       }),
-      patterns: song.patterns.map(({ id, name, color, notes }) => ({
-        id, name, color,
+      patterns: song.patterns.map(({ id, name, color, notes, lanes }) => ({
+        id, name, color, ...(lanes.size > 0 && { lanes: packLanes(lanes) }),
         notes: Object.fromEntries(entries.flatMap(({ id, channel }) => {
           const own = notes.get(channel);
           return own?.length ? [[id, own.map(packNote)]] : [];
@@ -215,6 +256,7 @@ export async function startApp(): Promise<void> {
       lastPattern: song.lastPattern,
       clips: song.clips.map(({ pattern, track, start, length }) => ({ pattern: pattern.id, track, start, length })),
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
+      lanes: packLanes(song.lanes),
       mixer: mixer.state,
     };
   }
@@ -517,6 +559,7 @@ export async function startApp(): Promise<void> {
   transport.onSegment = (segment) => {
     metronome.follow(segment);
     entries.forEach(({ channel }) => channel.follow(segment));
+    mixer.follow(segment);
   };
   function start(delay = 0): void {
     recording?.stop();
@@ -549,12 +592,14 @@ export async function startApp(): Promise<void> {
     for (const { channel, row } of entries) {
       // En modo canción, los pasos a la vista pueden no ser los que suenan.
       row.setNow(song.mode === 'pattern' ? index : -1);
-      if (channel.soundsIn(shown, heard)) row.flash();
+      if (channel.soundsIn(shown, heard) && (knobs.movingTo(channel.target('muted')) ?? 0) < 0.5) row.flash();
     }
     // El cabezal avanza sin saltar de paso en paso.
     const exact = index >= 0 ? song.indexAt(position) : undefined;
+    knobs.show(exact);
     playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
     roll?.setPosition(song.mode === 'pattern' ? exact : undefined);
+    events?.setPosition(exact);
     shown = heard;
     if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
@@ -675,6 +720,28 @@ export async function startApp(): Promise<void> {
   }
   $('open-mixer').onclick = toggleMixer;
 
+  let events: EventsView | undefined;
+  /** Los mandos que se mueven solos en el patrón o en la canción. */
+  function toggleEvents(open = false): void {
+    const opened = findWindow('events');
+    if (opened) {
+      if (!opened.rescue() && !open) opened.close();
+      return;
+    }
+    openWindow({
+      id: 'events', title: () => t('events'), subtitle: () => (song.mode === 'song' ? t('song') : patternName(song.current)),
+      tabs: [{
+        id: 'events', label: () => t('events'), icon: '',
+        createGui() {
+          events = createEvents({ song, knobs, describe, hint });
+          return events.el;
+        },
+        destroyGui: () => { events = undefined; },
+      }],
+    });
+  }
+  knobs.onMove = () => events?.refresh();
+
   $('open-playlist').onclick = () => {
     const opened = findWindow('playlist');
     if (opened) {
@@ -723,7 +790,7 @@ export async function startApp(): Promise<void> {
   }
 
   recording = createRecording({
-    ctx, transport, song, metronome, options: env.record, hint,
+    ctx, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
     play(delay) {
@@ -740,6 +807,8 @@ export async function startApp(): Promise<void> {
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
     modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));
     findWindow('playlist')?.refresh();
+    findWindow('events')?.refresh();
+    events?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
     exporter.refresh();

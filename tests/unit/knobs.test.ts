@@ -1,0 +1,126 @@
+import { expect, test } from 'vitest';
+import { channelTarget, effectTarget, trackTarget } from '../../src/core/automation.ts';
+import { handleOf, Knobs } from '../../src/core/knobs.ts';
+import { Mixer } from '../../src/core/mixer.ts';
+import type { Channel } from '../../src/core/channel.ts';
+import { Song, type Player } from '../../src/core/song.ts';
+import { createSynth } from '../../src/core/synth.ts';
+
+const createMixer = () => new Mixer({ port: { onmessage: null, postMessage() {} } } as unknown as AudioWorkletNode);
+
+test('cada mando se lee y se pone de 0 a 1, esté o no en pantalla', () => {
+  const mixer = createMixer();
+  const channel = {
+    volume: 0.5, pan: -1, pitch: 0, muted: false, synth: createSynth('trio'),
+    setSynth(changes: Record<string, number>) { this.synth = createSynth('trio', { ...this.synth.params, ...changes }); },
+  };
+  const of = (id: string) => handleOf(id, mixer, (n) => (n === 3 ? channel as unknown as Channel : undefined));
+  expect(['volume', 'pan', 'pitch', 'muted'].map((p) => of(channelTarget(3, p))!.get())).toEqual([0.5, 0, 0.5, 0]);
+  of(channelTarget(3, 'pan'))!.set(1);
+  of(channelTarget(3, 'muted'))!.set(1);
+  of(channelTarget(3, 'synth.cutoff'))!.set(0);
+  expect([channel.pan, channel.muted, channel.synth.params.cutoff]).toEqual([1, true, 20]);
+  expect(of(channelTarget(3, 'synth.cutoff'))!.get()).toBe(0);
+  expect([of(channelTarget(4, 'pan')), of(channelTarget(3, 'synth.nada')), of(channelTarget(3, 'nada')), of('x'), of(effectTarget(1, 0, 'mix'))])
+    .toEqual([undefined, undefined, undefined, undefined, undefined]);
+  mixer.setEffect(1, 0, 'delay');
+  of(effectTarget(1, 0, 'mix'))!.set(0.25);
+  of(effectTarget(1, 0, 'feedback'))!.set(1);
+  of(trackTarget(1, 'volume'))!.set(0.8);
+  expect(mixer.tracks[1].effects[0]).toMatchObject({ mix: 0.25, params: { feedback: 1 } });
+  expect([mixer.tracks[1].volume, of(trackTarget(1, 'separation'))!.get()]).toEqual([1, 0.5]);
+});
+
+const player = (): Player => ({ notes: [], length: 16, onNotesChange: () => {}, showNotes(n) { this.notes = n; }, setSequence() {} });
+
+function setup() {
+  const song = new Song();
+  song.addChannel(player());
+  const values: Record<string, number> = { a: 0.2, b: 0.6 };
+  let now = 0;
+  const knobs = new Knobs({
+    song, now: () => now,
+    handle(id) {
+      if (!(id in values)) return undefined;
+      const set = (v: number) => { values[id] = v; };
+      return { get: () => values[id], set, keep() { const was = values[id]; return () => set(was); } };
+    },
+  });
+  return { song, values, knobs, at(step: number) { now = step; knobs.tick(); } };
+}
+
+test('grabando, lo que se mueve queda en el patrón y el mando vuelve a como estaba', () => {
+  const { song, values, knobs, at } = setup();
+  knobs.move('a', 0.3);
+  knobs.release('a');
+  expect([values.a, song.current.lanes.size, knobs.last]).toEqual([0.3, 0, 'a']);
+  knobs.record(0);
+  at(4);
+  knobs.move('a', 0.8);
+  expect(values.a).toBe(0.8);
+  at(6);
+  knobs.move('a', 0.9);
+  at(8);
+  knobs.release('a');
+  expect(values.a).toBe(0.3);
+  expect(song.current.lanes.get('a')).toEqual([[0, 0.3], [4, 0.8], [6, 0.9]]);
+  // Uno que se aguanta cuando se deja de grabar también se suelta.
+  knobs.move('b', 1);
+  knobs.finish();
+  expect([values.b, song.current.lanes.get('b')]).toEqual([0.6, [[0, 0.6], [8, 1]]]);
+  knobs.move('b', 0.1);
+  expect(song.current.lanes.get('b')).toHaveLength(2);
+});
+
+test('en la cuenta atrás se apunta al principio, y en la canción, en la canción', () => {
+  const { song, knobs, at } = setup();
+  song.mode = 'song';
+  knobs.record(16);
+  at(10);
+  knobs.move('a', 1);
+  at(20);
+  knobs.finish();
+  expect([song.current.lanes.size, song.lanes.get('a')]).toEqual([0, [[0, 1]]]);
+});
+
+test('mientras suena, los mandos enseñan su movimiento; al cogerlos mandan ellos, y al parar vuelven', () => {
+  const { song, values, knobs } = setup();
+  const seen: string[][] = [];
+  knobs.onShown = (ids) => seen.push(ids);
+  song.current.lanes.set('a', [[0, 0.5], [8, 1]]);
+  song.edited();
+  expect([knobs.moves('a'), knobs.moves('b')]).toEqual([true, false]);
+  expect(knobs.valueOf('a')).toBe(0.2);
+  seen.splice(0);
+  knobs.show(3);
+  knobs.show(4);
+  expect([knobs.valueOf('a'), seen]).toEqual([0.5, [['a']]]);
+  knobs.show(9);
+  expect(knobs.valueOf('a')).toBe(1);
+  knobs.move('a', 0.4);
+  knobs.show(10);
+  expect([knobs.valueOf('a'), values.a]).toEqual([0.4, 0.4]);
+  knobs.release('a');
+  knobs.show(11);
+  expect(knobs.valueOf('a')).toBe(1);
+  seen.splice(0);
+  knobs.show(undefined);
+  expect([knobs.valueOf('a'), seen]).toEqual([0.4, [['a']]]);
+});
+
+test('lo que hay de antes es lo que se oía, no el valor fijo', () => {
+  const { song, values, knobs, at } = setup();
+  song.lanes.set('a', [[0, 0.9]]);
+  song.current.lanes.set('a', [[0, 0.5]]);
+  song.mode = 'song';
+  song.place(song.current, 0, 0);
+  song.lanes.clear();
+  song.edited();
+  knobs.show(2);
+  knobs.record(0);
+  at(4);
+  knobs.move('a', 0.7);
+  knobs.finish();
+  // Sonaba el del patrón.
+  expect([song.lanes.get('a'), values.a]).toEqual([[[0, 0.5], [4, 0.7]], 0.2]);
+});

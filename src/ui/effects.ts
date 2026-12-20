@@ -7,12 +7,13 @@ import { presetsOf } from '../core/effect-presets.ts';
 import { presetTarget, type PresetFile } from '../core/preset-file.ts';
 import type { Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { effectTarget } from '../core/automation.ts';
 import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts';
+import { moving, movingSelect, show as showTarget } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
-import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
 
 type Hint = (text: string) => void;
@@ -47,13 +48,13 @@ function div(className: string, ...children: Node[]): HTMLDivElement {
 }
 
 /** Encender, apagar y mezcla: lo común a todos, en la lista y en la ventana. `find` da el efecto o nada. */
-function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix?: number }) => void, hint: Hint, className = '') {
+function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix?: number }) => void, hint: Hint, target: () => string | undefined, className = '') {
   const led = button('led');
   tag(tag(led, 'label', 'effect.on'), 'title', 'effect.on');
   led.onclick = () => change({ on: !find()?.on });
   const mix: ValueOptions = {
     label: 'effect.mix', min: 0, max: 100, reset: 100, hint, format: (v) => `${v} %`,
-    get: () => Math.round((find()?.mix ?? 1) * 100), change: (v) => change({ mix: v / 100 }),
+    get: () => Math.round((find()?.mix ?? 1) * 100), change: (v) => change({ mix: v / 100 }), target,
   };
   const dial = knob(mix, className);
   return {
@@ -116,9 +117,10 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
     tabs: [{
       id, label: () => t(`effect.${effect.id}`), icon: '',
       createGui() {
-        const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint);
+        const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
+        const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
         const controls = [
-          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint)),
+          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id))),
           withValue(mix, 'big ring orange'),
         ];
         stop = mixer.onChange(() => {
@@ -136,33 +138,36 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
 }
 
 /** Mando grande con su valor siempre a la vista. */
-function withValue(o: ValueOptions, className = 'big ring blue'): Control {
+function withValue(options: ValueOptions, className = 'big ring blue'): Control {
+  const o = moving(options);
   const value = div('effect-value');
-  const { el, refresh } = labelled(o.label, knob(o, className));
+  const dial = knob(o, className);
+  const { el, refresh } = labelled(o.label, dial);
   el.append(value);
   const show = () => {
     refresh();
+    showTarget(dial.el, o, show);
     value.textContent = o.format(o.get());
   };
   show();
   return { el, refresh: show };
 }
 
-function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => void, hint: Hint): Control {
+function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => void, hint: Hint, target: () => string | undefined): Control {
   const now = () => effect.params[p.id] ?? p.reset;
   const label = `param.${p.id}` as const;
   if (p.choices) {
-    return labelled(label, createSelect(label, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), now, change));
+    return labelled(label, movingSelect(label, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), now, change, target));
   }
-  return specKnob(p, label, now, change, hint);
+  return specKnob(p, label, now, change, hint, undefined, target);
 }
 
 /** Mando de un parámetro descrito por su recorrido y su unidad. */
-export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string): Control {
+export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string, target?: () => string | undefined): Control {
   const last = positionsOf(p);
   return withValue({
     label, min: 0, max: last, reset: positionOf(p, p.reset), step: Math.max(1, Math.round(last / 200)), hint,
-    get: () => positionOf(p, get()), change: (v) => change(valueAt(p, v)), format: (v) => FORMAT[p.unit!](valueAt(p, v)),
+    get: () => positionOf(p, get()), change: (v) => change(valueAt(p, v)), format: (v) => FORMAT[p.unit!](valueAt(p, v)), target,
   }, className);
 }
 
@@ -209,7 +214,8 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
   };
   const rows = Array.from({ length: SLOTS }, (_, slot) => {
     const find = () => mixer.tracks[track].effects[slot];
-    const { led, dial, refresh: refreshCommon } = common(find, (to) => mixer.changeEffect(track, slot, to), hint);
+    const { led, dial, refresh: refreshCommon } = common(find, (to) => mixer.changeEffect(track, slot, to), hint,
+      () => (find() ? effectTarget(track, slot, 'mix') : undefined));
     const name = button('slot-name');
     const grip = button('slot-grip');
     tag(tag(grip, 'label', 'effect.move'), 'title', 'effect.move');

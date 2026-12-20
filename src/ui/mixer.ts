@@ -1,3 +1,4 @@
+import { trackTarget } from '../core/automation.ts';
 import type { Channel } from '../core/channel.ts';
 import type { Compression } from '../core/codecs.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
@@ -8,6 +9,7 @@ import { dragValue, knob, type Control } from './drag-value.ts';
 import { createEffectList } from './effects.ts';
 import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
+import { movingLed } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
 import { trackName } from './names.ts';
@@ -148,12 +150,12 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     const led = document.createElement('button');
     led.type = 'button';
     led.className = 'led';
-    led.onclick = () => mixer.change(i, { muted: !track.muted });
+    const on = movingLed(led, () => track.muted, (muted) => mixer.change(i, { muted }), () => trackTarget(i, 'muted'));
     if (i !== MASTER) onMenu(led, () => mixer.solo(i));
 
     const pan = knob({
       label: 'pan', min: -100, max: 100, reset: 0, hint, format: formatPan,
-      get: () => Math.round(track.pan * 100), change: (v) => mixer.change(i, { pan: v / 100 }),
+      get: () => Math.round(track.pan * 100), change: (v) => mixer.change(i, { pan: v / 100 }), target: () => trackTarget(i, 'pan'),
     });
 
     const fader = div('fader');
@@ -163,7 +165,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     const inDb = (v: number) => formatDb(20 * Math.log10(gainOf(v / 100)));
     const volume = dragValue(fader, {
       label: 'volume', min: 0, max: MAX_VOLUME * 100, reset: 100, hint, format: (v) => `${v} % (${inDb(v)} dB)`,
-      get: () => Math.round(track.volume * 100), change: (v) => mixer.change(i, { volume: v / 100 }),
+      get: () => Math.round(track.volume * 100), change: (v) => mixer.change(i, { volume: v / 100 }), target: () => trackTarget(i, 'volume'),
       // El mando va pegado al puntero.
       travel: () => fader.clientHeight - THUMB,
       paint(f, v, fraction) {
@@ -179,7 +181,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     const strip = div('strip', name, div('strip-row', led, pan.el), div('strip-body', fader, div('strip-meter', ...sides.map((s) => s.bar))), value);
     strip.setAttribute('role', 'group');
 
-    const controls: Control[] = [pan, volume];
+    const controls: Control[] = [on, pan, volume];
     const refresh = () => {
       const own = title();
       strip.setAttribute('aria-label', own);
@@ -189,7 +191,6 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
       name.title = label.textContent && label.textContent !== own ? `${own}: ${label.textContent}` : own;
       led.title = t(i === MASTER ? 'mixer.master' : 'mixer.track', { name: own });
       led.setAttribute('aria-label', led.title);
-      led.setAttribute('aria-pressed', String(!track.muted));
       strip.classList.toggle('off', track.muted);
       strip.classList.toggle('selected', i === current);
       strip.classList.toggle('target', mixer.tracks[current].sends.some((s) => s.track === i));

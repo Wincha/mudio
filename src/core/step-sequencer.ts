@@ -82,7 +82,12 @@ export class StepSequencer {
     this.hit(Math.max(at, this.frame), s.stepSeconds, this.sequence.events, index);
   };
 
-  constructor(private readonly sampleRate: number) {}
+  /** `late`: segundos a partir de los que algo que llega tarde se salta. */
+  constructor(private readonly sampleRate: number, private readonly late = LATE_SECONDS) {}
+
+  get playing(): boolean { return this.segments.length > 0; }
+  /** Paso del transporte hasta el que se ha tocado. */
+  get position(): number { return this.done; }
 
   addSegment(segment: Segment): void {
     if (this.segments.length === 0) this.done = segment.step;
@@ -102,7 +107,7 @@ export class StepSequencer {
       const upcoming = this.segments[1];
       const limit = upcoming ? Math.min(end, Math.round(upcoming.time * this.sampleRate)) : end;
       const to = this.stepAt(limit);
-      const from = Math.max(this.done, this.stepAt(frame - LATE_SECONDS * this.sampleRate));
+      const from = Math.max(this.done, this.stepAt(frame - this.late * this.sampleRate));
       if (to > from) {
         eventsIn(this.sequence, from, to, this.fire);
         this.done = to;

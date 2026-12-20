@@ -1,13 +1,14 @@
 import { createMaster } from '../engines/worklet.ts';
+import { atFraction, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
-import { EFFECTS, toDsp, type Effect } from './effects.ts';
+import { EFFECTS, paramsOf, toDsp, type Effect } from './effects.ts';
 import { MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type Player } from './song.ts';
-import { synthSeconds } from './synth.ts';
+import { SYNTHS, synthSeconds } from './synth.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
@@ -71,6 +72,33 @@ class Part implements Player {
   setSequence(sequence: Sequence): void { this.sequence = sequence; }
 }
 
+type Moves = ReadonlyMap<string, readonly Point[]>;
+const highest = (points: readonly Point[]) => points.reduce((m, [, value]) => Math.max(m, value), 0);
+
+/** Los ajustes de un canal con los que más dura lo que toca, contando lo que se muevan solos. */
+function longestSettings(settings: ChannelSettings, moves: Moves): ChannelSettings {
+  const { synth, params, pitch, pitchRange } = settings;
+  const bend = Math.min(0, ...(moves.get('pitch') ?? []).map(([, value]) => value * 2 - 1 - pitch)) * pitchRange;
+  const higher = synth && Object.fromEntries(SYNTHS[synth.id].params.flatMap((p) => {
+    const points = moves.get(`synth.${p.id}`);
+    return points ? [[p.id, Math.max(synth.params[p.id], atFraction(p, highest(points)))]] : [];
+  }));
+  return { ...settings, params: { ...params, tune: params.tune + bend }, ...(synth && { synth: { id: synth.id, params: { ...synth.params, ...higher } } }) };
+}
+
+/** El mezclador con los ajustes que más lo dejan sonar. */
+function longestMixer(state: Pick<ProjectState, 'mixer' | 'bpm'>, lanes: Lanes): Pick<ProjectState, 'mixer' | 'bpm'> {
+  const mixer = structuredClone(state.mixer);
+  for (const [id, points] of lanes) {
+    const target = parseTarget(id);
+    if (!target || !('track' in target)) continue;
+    const effect = mixer.find((x) => x.track === target.track)?.effects.find((e) => e.slot === target.slot);
+    const p = effect && paramsOf(effect.id).find((x) => x.id === target.param);
+    if (effect && p) effect.params[p.id] = Math.max(effect.params[p.id] ?? p.reset, atFraction(p, highest(points)));
+  }
+  return { ...state, mixer };
+}
+
 /** Segundos que puede durar la nota más larga. */
 function longestVoice({ events }: Sequence, { params: { root, tune }, synth }: ChannelSettings, sample: SampleData, step: number): number {
   if (synth) {
@@ -93,13 +121,15 @@ const stepSeconds = ({ bpm }: ProjectState) => 15 / bpm;
 
 function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {
   const song = new Song();
+  let moves: { lanes: Lanes; length: number } = { lanes: new Map(), length: STEPS };
+  song.onAutomation = (lanes, length) => { moves = { lanes, length }; };
   const parts = state.channels.map(() => new Part());
   for (const part of parts) song.addChannel(part);
   restoreSong(song, state, parts, pattern ?? state.patterns[0].id);
   song.mode = pattern === undefined ? 'song' : 'pattern';
   song.loops = loops;
   song.rewind();
-  return { song, parts };
+  return { song, parts, moves };
 }
 
 /**
@@ -109,21 +139,23 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
 export async function renderProject(
   state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal }: RenderOptions,
 ): Promise<SampleData> {
-  const { song, parts } = arrange(state, pattern, ending === 'loop');
+  const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
+  const split = splitLanes(moves.lanes);
   const lap = song.length * stepSeconds(state);
 
   // Los que no tocan nada no se montan. Los samples salen ya con sus efectos, para saber cuánto duran.
   const playing = await Promise.all(state.channels.flatMap((c, i) => {
     const { sequence } = parts[i];
-    if (c.muted || sequence.events.length === 0) return [];
-    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, sample: await renderSample(await sampleOf(c.sample), c.fx) });
+    const own: Moves = split.channels.get(c.id) ?? new Map();
+    if ((c.muted && !own.has('muted')) || sequence.events.length === 0) return [];
+    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, own, sample: await renderSample(await sampleOf(c.sample), c.fx) });
     return [load()];
   }));
   signal?.throwIfAborted();
 
   const tail = Math.min(LONGEST_TAIL, 0.1
-    + Math.max(0, ...playing.map(({ sequence, settings, sample }) => longestVoice(sequence, settings, sample, stepSeconds(state))))
-    + mixerTail(state));
+    + Math.max(0, ...playing.map(({ sequence, settings, own, sample }) => longestVoice(sequence, longestSettings(settings, own), sample, stepSeconds(state))))
+    + mixerTail(longestMixer(state, split.mixer)));
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
   const frame = (seconds: number) => Math.round(seconds * sampleRate);
@@ -135,11 +167,14 @@ export async function renderProject(
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
   mixer.restore(state.mixer);
+  mixer.setAutomation(split.mixer, moves.length, 0);
+  mixer.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
-  const channels = await Promise.all(playing.map(async ({ settings, sequence, sample }) => {
+  const channels = await Promise.all(playing.map(async ({ settings, sequence, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master);
     channel.restore(settings);
     channel.setSequence(sequence);
+    channel.setAutomation(own, moves.length, 0);
     channel.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
     await channel.flush();
     return channel;

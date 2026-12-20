@@ -55,6 +55,8 @@ export interface Instrument {
   setGains(left: number, right: number): void;
   /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
   setSteps(sequence: Sequence): void;
+  /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
+  setAutomation(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
   /** Pista del mezclador a la que va, si la salida es uno. */
@@ -136,6 +138,7 @@ export async function createInstrument(
       sequence = next;
       sendSteps();
     },
+    setAutomation: (next) => engine.setAutomation(next),
     follow: (segment) => engine.follow(segment),
     route: (track) => engine.route(track),
     stopAll: () => engine.stopAll(),

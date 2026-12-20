@@ -5,9 +5,9 @@ import { synthPresets } from '../core/synth-presets.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
+import { movingSelect } from './knobs.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
-import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import type { WindowTab } from './window.ts';
 
@@ -43,6 +43,25 @@ type Beat = Extract<SynthChoice, 'hertz' | `b${number}` | `b${number}_${string}`
 const nameOf = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
 
+/** Nombre completo de un parámetro, con el de su grupo si hay varios que se llaman igual. */
+export function synthParamName(synth: SynthId, id: string): string {
+  const p = SYNTHS[synth].params.find((x) => x.id === id);
+  if (!p) return id;
+  const own = t(nameOf(p.label));
+  const n = id.at(-1)!;
+  const numbered = /\d$/.test(id);
+  const stage = /(Attack|Decay|Sustain|Release)$/.test(id);
+  if (id.startsWith('macro')) return `M${n}`;
+  const group = stage && id.startsWith('amp') ? t('envelope.volume') : stage && id.startsWith('filter') ? t('synth.filterEnvelope')
+    : stage ? t('synth.envelopeN', { n: id[3] }) : id.startsWith('mod') ? `${t('synth.modulation')} ${/\d+$/.exec(id)![0]}`
+      : synth === 'kick' ? (numbered ? t('synth.stage', { n }) : '')
+        : id.startsWith('lfo') ? (numbered ? t('synth.lfoN', { n }) : t('synth.lfo'))
+          : id.startsWith('sub') ? t('synth.subOsc') : id.startsWith('noise') ? t('choice.noise')
+            : numbered && synth === 'wave' && /^(filter|cutoff|resonance|drive|mix|tracking)\d$/.test(id) ? t('synth.filterN', { n })
+              : numbered ? t('synth.oscillator', { n }) : '';
+  return group ? `${group} · ${own}` : own;
+}
+
 function div(className: string, ...content: Node[]): HTMLElement {
   const el = document.createElement('div');
   el.className = className;
@@ -63,9 +82,10 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     // Si el canal deja de ser un sintetizador, su ventana tarda un instante en cerrarse.
     const get = () => channel.synth?.params[id] ?? p.reset;
     const change = (value: number) => channel.setSynth({ [id]: value });
-    if (!p.choices) return specKnob(p, name, get, change, hint, `${small ? '' : 'big '}ring ${p.label === 'level' ? 'orange' : 'blue'}`);
+    const target = () => channel.target(`synth.${id}`);
+    if (!p.choices) return specKnob(p, name, get, change, hint, `${small ? '' : 'big '}ring ${p.label === 'level' ? 'orange' : 'blue'}`, target);
     const choice = (c: SynthChoice, value: number) => ({ value, label: `choice.${c as Exclude<SynthChoice, Beat>}` as const, name: BEAT_NAMES[c] });
-    return labelled(name, createSelect(name, p.choices.map(choice), get, change));
+    return labelled(name, movingSelect(name, p.choices.map(choice), get, change, target));
   };
   const control = (id: string) => use(make(id));
   /** Con nombre: hay mandos que se llaman igual en varios. */

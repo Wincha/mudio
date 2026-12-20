@@ -1,3 +1,4 @@
+import { trackTarget } from '../core/automation.ts';
 import { isPlainOutput, MASTER, TRACKS, type Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
@@ -39,7 +40,7 @@ export function createRouting(mixer: Mixer, { hint, describe, used }: RoutingHos
   const now = () => mixer.tracks[track];
   const separation = labelled('mixer.separation', knob({
     label: 'mixer.separation', min: -100, max: 100, reset: 0, hint, format: formatSeparation,
-    get: () => Math.round(now().separation * 100), change: (v) => mixer.change(track, { separation: v / 100 }),
+    get: () => Math.round(now().separation * 100), change: (v) => mixer.change(track, { separation: v / 100 }), target: () => trackTarget(track, 'separation'),
   }, 'big'));
   const check = (label: Key, key: 'swapped' | 'inverted'): Control => {
     const el = button('check');

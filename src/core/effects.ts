@@ -105,10 +105,8 @@ export function valueAt(p: Range, position: number): number {
 }
 
 /** Los parámetros como los quiere el motor: en orden y con los tiempos musicales en segundos. */
-export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p) => {
-  const value = e.params[p.id] ?? p.reset;
-  return p.unit === 'steps' ? Math.min(LONGEST, value * 15 / bpm) : value;
-});
+export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p) => paramToDsp(p, e.params[p.id] ?? p.reset, bpm));
+export const paramToDsp = (p: ParamSpec, value: number, bpm: number) => (p.unit === 'steps' ? Math.min(LONGEST, value * 15 / bpm) : value);
 export const followsTempo = (e: Effect) => paramsOf(e.id).some((p) => p.unit === 'steps');
 
 export const number = (x: unknown, min: number, max: number, otherwise: number) =>

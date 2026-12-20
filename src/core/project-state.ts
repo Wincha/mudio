@@ -1,5 +1,6 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
+import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
@@ -38,6 +39,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 11: el sintetizador de tablas de ondas, con sus tablas propias. Las versiones anteriores ven vacíos sus canales.
   (p) => p,
+  // 12: los movimientos de los mandos, de cada patrón y de la canción. Los proyectos que no los traen no tienen ninguno.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -63,6 +66,8 @@ export interface PatternState {
   color?: string;
   /** Por identificador de canal. Los canales sin notas no están. */
   notes: Record<string, PackedNote[]>;
+  /** Por identificador de mando. */
+  lanes?: PackedLanes;
 }
 
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
@@ -75,6 +80,8 @@ export interface ProjectState {
   lastPattern: number;
   clips: { pattern: number; track: number; start: number; length?: number }[];
   mutedTracks: number[];
+  /** Los movimientos de los mandos a lo largo de la canción. */
+  lanes: PackedLanes;
   /** Solo las pistas que se han tocado. */
   mixer: TrackState[];
 }
@@ -85,13 +92,13 @@ export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNot
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
-  const patterns = state.patterns.map(({ id, name, color, notes }): Pattern => ({
-    id, name, color,
+  const patterns = state.patterns.map(({ id, name, color, notes, lanes }): Pattern => ({
+    id, name, color, lanes: unpackLanes(lanes ?? {}),
     notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
   song.restore({
-    patterns, mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
+    patterns, lanes: unpackLanes(state.lanes), mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
     clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
@@ -111,7 +118,7 @@ export function defaultProject(): ProjectState {
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, end: null },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
-    lastPattern: 1, clips: [], mutedTracks: [], mixer: [],
+    lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [],
   };
 }
 
@@ -152,8 +159,10 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
   });
   const channelIds = new Set(channels.map((c) => String(c.id)));
   const patterns = list(p.patterns).map((raw): PatternState => {
-    const { id: key, name, color: tint, notes } = object(raw);
+    const { id: key, name, color: tint, notes, lanes } = object(raw);
+    const moves = readLanes(lanes);
     return {
+      ...(Object.keys(moves).length > 0 && { lanes: moves }),
       // Antes el nombre automático se guardaba escrito, en español.
       id: id(key), name: name === `Patrón ${String(key)}` ? '' : text(name), color: color(tint),
       notes: Object.fromEntries(Object.entries(object(notes)).filter(([channel]) => channelIds.has(channel))
@@ -176,6 +185,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
+    lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),
   };
 }

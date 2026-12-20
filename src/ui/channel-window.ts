@@ -71,7 +71,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
   const pitch = use(labelled('pitch', knob({
     label: 'pitch', min: -100, max: 100, reset: 0, hint,
     get: () => Math.round(channel.pitch * 100), change: (v) => { channel.pitch = v / 100; },
-    format: (v) => t('unit.semitones', { n: ((v / 100) * channel.pitchRange).toFixed(2) }),
+    format: (v) => t('unit.semitones', { n: ((v / 100) * channel.pitchRange).toFixed(2) }), target: () => channel.target('pitch'),
   })));
   const range = use(labelled('range', lcd({
     label: 'range.label', min: 1, max: 48, reset: 2, hint,

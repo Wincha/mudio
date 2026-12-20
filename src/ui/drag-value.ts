@@ -1,4 +1,5 @@
 import { t, tag, type Key } from '../i18n/index.ts';
+import { extend, moving, show, type Moving } from './knobs.ts';
 
 /** Un control en pantalla que sabe volver a leer su valor. */
 export interface Control {
@@ -6,7 +7,7 @@ export interface Control {
   refresh(): void;
 }
 
-export interface ValueOptions {
+export interface ValueOptions extends Moving {
   label: Key;
   min: number;
   max: number;
@@ -31,13 +32,26 @@ export interface PaintedOptions extends ValueOptions {
 
 // Si no se dice otro, recorrido del ratón, en píxeles, para ir de un extremo al otro.
 const TRAVEL = 160;
+/** Lo que se espera, en ms, para dar por acabado un giro con la rueda o con las flechas. */
+const SETTLED = 500;
 
 /** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
-export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
+export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
+  const o = moving(options);
   const range = o.max - o.min;
   let exact = 0;
   let last = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const release = () => {
+    clearTimeout(timer);
+    o.release();
+  };
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(release, SETTLED);
+  };
   const refresh = () => {
+    show(el, o, refresh);
     const value = o.get();
     el.setAttribute('aria-valuenow', String(value));
     el.setAttribute('aria-valuetext', o.format(value));
@@ -61,8 +75,12 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
   el.oncontextmenu = (e) => e.preventDefault();
   el.onpointerdown = (e) => {
     // Aquí y no en `contextmenu`, que en pantallas táctiles salta al mantener el dedo.
-    if (e.button === 2) set(o.reset);
+    if (e.button === 2) {
+      set(o.reset);
+      release();
+    }
     if (e.button !== 0) return;
+    clearTimeout(timer);
     el.setPointerCapture(e.pointerId);
     last = e.clientY;
     exact = o.get();
@@ -73,12 +91,17 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
     set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (e.ctrlKey ? 0.2 : 1));
     last = e.clientY;
   };
-  el.ondblclick = () => set(o.reset);
+  el.onlostpointercapture = release;
+  el.ondblclick = () => {
+    set(o.reset);
+    release();
+  };
   el.onpointerenter = help;
   el.onpointerleave = () => o.hint('');
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     set(o.get() - Math.sign(e.deltaY) * Math.max(1, Math.round(range / 50)));
+    later();
   }, { passive: false });
   el.onkeydown = (e) => {
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
@@ -86,6 +109,7 @@ export function dragValue(el: HTMLElement, o: PaintedOptions): Control {
     if (!move || e.ctrlKey) return;
     e.preventDefault();
     set(o.get() + move * (o.step ?? 1));
+    later();
   };
   refresh();
   return { el, refresh };
@@ -95,20 +119,19 @@ export function knob(o: ValueOptions, className = ''): Control {
   const el = document.createElement('div');
   el.className = `knob ${className}`;
   // 270 grados de giro, con el centro arriba.
-  return dragValue(el, {
-    ...o,
-    paint(k, _, fraction) {
+  return dragValue(el, extend(o, {
+    paint(k: HTMLElement, _: number, fraction: number) {
       k.style.setProperty('--angle', `${fraction * 270}deg`);
       k.style.setProperty('--at', String(fraction));
     },
-  });
+  }));
 }
 
 /** Número en una pantalla LCD. */
 export function lcd(o: ValueOptions & { short?(value: number): string }, className: string): Control {
   const el = document.createElement('div');
   el.className = className;
-  return dragValue(el, { ...o, paint: (t, value) => { t.textContent = o.short?.(value) ?? String(value); } });
+  return dragValue(el, extend(o, { paint: (t: HTMLElement, value: number) => { t.textContent = o.short?.(value) ?? String(value); } }));
 }
 
 /** Mando con su etiqueta debajo. */

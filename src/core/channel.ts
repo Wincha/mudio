@@ -1,3 +1,4 @@
+import { channelGains, channelTarget, compileChannel, type Point } from './automation.ts';
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
@@ -32,8 +33,13 @@ export interface ChannelSettings {
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
 const SETTLE = 80;
 
+const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.length === b.length
+  && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i]);
+
 /** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */
 export class Channel {
+  /** El suyo en el proyecto. Lo pone quien lo tenga. */
+  id = 0;
   params: SamplerParams = DEFAULTS;
   synth?: SynthState;
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
@@ -61,7 +67,12 @@ export class Channel {
   /** Lo que se toca, para grabarlo: la nota, su fuerza y la hora, como en `noteOn`. */
   onPlay: (note: number, velocity: number, at: number) => void = () => {};
   onRelease: (note: number, at: number) => void = () => {};
+  /** La rueda de tono de un teclado, para grabarla. */
+  onWheel: (turned: number) => void = () => {};
   private segment: Segment | null = null;
+  /** Los mandos que se mueven solos, y lo que de eso tiene ya el hilo de audio. */
+  private moves: { lanes: ReadonlyMap<string, readonly Point[]>; length: number; offset: number } = { lanes: new Map(), length: STEPS, offset: 0 };
+  private automated: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
   private disposed = false;
   /** Con qué se ha calculado `sample`. */
   private made: { source: SampleData; fx: SampleFx };
@@ -111,6 +122,7 @@ export class Channel {
     if (this.turned) next.setWheel(this.turned * this.range);
     this.sendGains();
     this.sendSteps();
+    if (this.automated.events.length > 0) next.setAutomation(this.automated);
     if (this.segment) next.follow(this.segment);
     this.changed();
     // Los mandos han podido moverse mientras cargaba.
@@ -207,6 +219,9 @@ export class Channel {
     this.changed();
   }
 
+  /** Identificador de uno de sus mandos. Ver `automation.ts`. */
+  target(param: string): string { return channelTarget(this.id, param); }
+
   /** Avisa de cualquier cambio, para que la fila y la ventana muestren lo mismo. Devuelve cómo darse de baja. */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -248,6 +263,7 @@ export class Channel {
   set wheel(v: number) {
     this.turned = v;
     this.instrument.setWheel(v * this.range);
+    this.onWheel(v);
   }
 
   get volume(): number { return this.level; }
@@ -294,12 +310,33 @@ export class Channel {
   }
 
   setSequence(next: Sequence): void {
-    const now = this.sequence;
-    const same = now && now.offset === next.offset && now.length === next.length
-      && now.events.length === next.events.length && now.events.every((n, i) => n === next.events[i]);
-    if (same) return;
+    if (this.sequence && sameSequence(this.sequence, next)) return;
     this.sequence = next;
     this.sendSteps();
+  }
+
+  /** Los mandos que se mueven solos mientras suena, por parámetro, en una vuelta como la de `setSequence`. */
+  setAutomation(lanes: ReadonlyMap<string, readonly Point[]>, length: number, offset: number): void {
+    const mute = this.moves.lanes.has('muted') !== lanes.has('muted');
+    this.moves = { lanes, length, offset };
+    this.automate();
+    if (mute) this.sendSteps();
+  }
+
+  private automate(): void {
+    const { lanes, length, offset } = this.moves;
+    if (lanes.size === 0 && this.automated.events.length === 0) return;
+    const next = { events: compileChannel(this.settings, lanes), length, offset };
+    if (sameSequence(this.automated, next)) return;
+    this.automated = next;
+    this.instrument.setAutomation(next);
+    // Lo que ya no se mueva solo vuelve a su sitio. Lo demás no lo nota.
+    this.sendBase();
+  }
+
+  private sendBase(): void {
+    this.sendGains();
+    if (this.synth) this.instrument.setSynth(this.synth);
   }
 
   /** Si alguna nota empieza en ese tramo del transporte. Silenciado, nunca. */
@@ -338,6 +375,7 @@ export class Channel {
   follow(segment: Segment | null): void {
     this.segment = segment;
     this.instrument.follow(segment);
+    if (!segment && this.automated.events.length > 0) this.sendBase();
   }
 
   noteOn(note: number, options?: NoteOptions): void {
@@ -362,19 +400,19 @@ export class Channel {
   }
 
   private changed(): void {
+    this.automate();
     for (const listener of this.listeners) listener();
   }
 
   private sendGains(): void {
-    // Balance: girar hacia un lado solo baja el otro. Subir el primero saturaría la salida.
-    const level = this.level ** 2;
-    this.instrument.setGains(level * Math.min(1, 1 - this.position), level * Math.min(1, 1 + this.position));
+    this.instrument.setGains(...channelGains(this.level, this.position));
   }
 
   private sendSteps(): void {
     const own = () => ({ events: pack(this.notes.map(noteEvent)), length: patternLength([this.notes]), offset: 0 });
     const sequence = this.sequence ?? own();
-    this.sent = this.silent ? { ...sequence, events: new Float64Array() } : sequence;
+    // Si se calla solo, lo decide el hilo de audio.
+    this.sent = this.silent && !this.moves.lanes.has('muted') ? { ...sequence, events: new Float64Array() } : sequence;
     this.instrument.setSteps(this.sent);
   }
 }

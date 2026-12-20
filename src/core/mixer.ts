@@ -2,6 +2,8 @@ import {
   createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
 } from './effects.ts';
 import { color, text } from './read.ts';
+import { compileMixer, effectTarget, parseTarget, type Lanes } from './automation.ts';
+import type { Segment, Sequence } from './step-sequencer.ts';
 
 /** Pistas, contando la general. Tiene que coincidir con `TRACKS` de `mixer.rs`. */
 export const TRACKS = 126;
@@ -43,6 +45,9 @@ export type ToMixer =
   /** Deja una ranura así. Con `kind` 0, vacía; si ya está ese efecto, sigue sonando. */
   | { type: 'effect'; track: number; slot: number; kind: number; wet: number; params: number[] }
   | { type: 'swap'; track: number; a: number; b: number }
+  /** Lo que se mueve solo. Ver `automation.ts`. */
+  | { type: 'automation'; sequence: Sequence }
+  | { type: 'transport'; segment: Segment | null }
   /** Contesta 'pong' cuando ha recibido todo lo anterior. */
   | { type: 'ping' }
   /** Mandar también el nivel de cada pista, y no solo el general. */
@@ -88,7 +93,7 @@ export function readTrack(raw: object): TrackState {
 }
 
 /** Cuánto va de cada lado a cada lado con los ajustes de una pista. */
-function gainsOf({ volume, pan, muted, separation, swapped, inverted }: MixerTrack): number[] {
+export function gainsOf({ volume, pan, muted, separation, swapped, inverted }: Omit<MixerTrack, 'sends' | 'effects'>): number[] {
   const level = muted ? 0 : gainOf(volume) * (inverted ? -1 : 1);
   // Lo común a los dos lados no cambia; lo que los distingue crece o desaparece.
   const own = 1 + separation / 2;
@@ -109,6 +114,10 @@ export class Mixer {
   /** Pista en solo y, para cuando se quite, cuáles estaban calladas. */
   private alone?: { track: number; muted: boolean[] };
   private tempo = 130;
+  private moves: { lanes: Lanes; length: number; offset: number } = { lanes: new Map(), length: 16, offset: 0 };
+  private automated: Float64Array = new Float64Array();
+  /** Avisa de que unos mandos han cambiado de identificador, por mover o quitar un efecto. */
+  onRename: (to: (id: string) => string | undefined) => void = () => {};
   private readonly pings: (() => void)[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly levels = new Set<(levels: Levels) => void>();
@@ -147,12 +156,53 @@ export class Mixer {
     if (bpm === this.tempo) return;
     this.tempo = bpm;
     this.tracks.forEach((t, i) => t.effects.forEach((e, slot) => { if (e && followsTempo(e)) this.sendEffect(i, slot); }));
+    this.automate();
+  }
+
+  /** Los mandos que se mueven solos mientras suena, en vueltas de esos pasos. */
+  setAutomation(lanes: Lanes, length: number, offset: number): void {
+    const before = this.moves;
+    this.moves = { lanes, length, offset };
+    if (before.length !== length || before.offset !== offset) this.automate(true);
+    else this.automate();
+    // Lo que ya no se mueve solo vuelve a su sitio.
+    this.sendBase([...before.lanes.keys()].filter((id) => !lanes.has(id)));
+  }
+
+  /** Sigue al transporte, o para con `null`. */
+  follow(segment: Segment | null): void {
+    this.post({ type: 'transport', segment });
+    if (!segment) this.sendBase(this.moves.lanes.keys());
+  }
+
+  private automate(moved = false): void {
+    const { lanes, length, offset } = this.moves;
+    if (lanes.size === 0 && this.automated.length === 0) return;
+    const events = compileMixer(this.tracks, this.tempo, lanes);
+    if (!moved && events.length === this.automated.length && events.every((n, i) => n === this.automated[i])) return;
+    this.automated = events;
+    this.post({ type: 'automation', sequence: { events, length, offset } });
+  }
+
+  private sendBase(ids: Iterable<string>): void {
+    const done = new Set<string>();
+    for (const id of ids) {
+      const target = parseTarget(id);
+      if (!target || !('track' in target)) continue;
+      const { track, slot } = target;
+      const place = `${track}.${slot}`;
+      if (done.has(place)) continue;
+      done.add(place);
+      if (slot === undefined) this.send(track);
+      else this.sendEffect(track, slot);
+    }
   }
 
   /** Pone un efecto en una ranura, con sus ajustes de fábrica, o la vacía. */
   setEffect(track: number, slot: number, id: EffectId | undefined): void {
     this.tracks[track].effects[slot] = id && createEffect(id);
     this.sendEffect(track, slot);
+    this.forget(track, slot);
     this.changed();
   }
 
@@ -174,8 +224,19 @@ export class Mixer {
       const b = a + by;
       [effects[a], effects[b]] = [effects[b], effects[a]];
       this.post({ type: 'swap', track, a, b });
+      this.onRename((id) => {
+        const target = parseTarget(id);
+        if (!target || !('track' in target) || target.track !== track || (target.slot !== a && target.slot !== b)) return id;
+        return effectTarget(track, target.slot === a ? b : a, target.param);
+      });
     }
     this.changed();
+  }
+
+  /** Los movimientos de lo que había en esa ranura ya no son de nadie. */
+  private forget(track: number, slot: number): void {
+    const prefix = effectTarget(track, slot, '');
+    this.onRename((id) => (id.startsWith(prefix) ? undefined : id));
   }
 
   /** Si esa pista puede ir a la otra sin que el sonido vuelva a ella. */
@@ -256,9 +317,11 @@ export class Mixer {
    */
   loadTrack(track: number, from: TrackState): void {
     const { muted, sends } = this.tracks[track];
+    const before = this.tracks[track].effects.map((e) => e?.id);
     const { alone } = this;
     this.restore([...this.state.filter((t) => t.track !== track), { ...from, track, muted, sends }]);
     this.alone = alone;
+    this.tracks[track].effects.forEach((e, slot) => { if (before[slot] && before[slot] !== e?.id) this.forget(track, slot); });
   }
 
   restore(state: readonly TrackState[]): void {
@@ -311,5 +374,8 @@ export class Mixer {
   }
 
   private post(message: ToMixer): void { this.node.port.postMessage(message); }
-  private changed(): void { for (const listener of this.listeners) listener(); }
+  private changed(): void {
+    this.automate();
+    for (const listener of this.listeners) listener();
+  }
 }

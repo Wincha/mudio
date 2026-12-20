@@ -44,9 +44,12 @@ export const RECORD_SNAPS = [0, 0.25, 0.5, 1, 2, 4] as const;
 export const RECORD_BARS = [0, 1, 2, 4, 8, 16] as const;
 /** Qué suena al grabar en el piano roll: solo el metrónomo, el patrón, o los dos. */
 export const BACKS = ['both', 'click', 'loop'] as const;
+/** Qué se graba: las notas que se tocan, los mandos que se mueven, o las dos cosas. */
+export const RECORD_WHAT = ['all', 'notes', 'knobs'] as const;
 
 /** Cómo se graba. */
 export interface RecordOptions {
+  what: (typeof RECORD_WHAT)[number];
   metronome: boolean;
   /** Un compás de cuenta atrás. */
   countIn: boolean;
@@ -163,8 +166,9 @@ function readAudio(raw: unknown): AudioOptions {
 const readMidi = (raw: unknown): MidiOptions => ({ cable: (raw as Partial<MidiOptions> | null | undefined)?.cable === true });
 
 function readRecord(raw: unknown): RecordOptions {
-  const { metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { what, metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
+    what: RECORD_WHAT.find((v) => v === what) ?? 'all',
     metronome: metronome === true, countIn: countIn !== false,
     snap: RECORD_SNAPS.find((v) => v === snap) ?? 0, bars: RECORD_BARS.find((v) => v === bars) ?? 0,
     back: BACKS.find((v) => v === back) ?? 'both',

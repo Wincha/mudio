@@ -17,6 +17,8 @@ export type ToProcessor =
   | { type: 'route'; track: number }
   | { type: 'gains'; left: number; right: number }
   | { type: 'steps'; sequence: Sequence; note: LiveNote; cut: boolean }
+  /** Lo que se mueve solo. Ver `core/automation.ts`. */
+  | { type: 'automation'; sequence: Sequence }
   | { type: 'transport'; segment: Segment | null }
   | { type: 'stop' }
   | { type: 'ping' }

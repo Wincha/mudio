@@ -165,7 +165,7 @@ export function createWaveTabs({ channel, hint, control, nameOf, use, page }: Sy
       openMenu(left, bottom, t('synth.target'), [[all.slice(0, 1), all.slice(1, 10), all.slice(10, second)], [all.slice(second)]]);
     };
     const p = SYNTHS.wave.params.find((x) => x.id === `modAmount${i}`)!;
-    const amount = specKnob(p, 'synth.modAmount', () => get(p.id), (value) => set(p.id, value), hint, 'orange');
+    const amount = specKnob(p, 'synth.modAmount', () => get(p.id), (value) => set(p.id, value), hint, 'orange', () => channel.target(`synth.${p.id}`));
     const both = document.createElement('button');
     both.type = 'button';
     both.className = 'key mod-both';

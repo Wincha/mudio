@@ -1,3 +1,4 @@
+import type { Lanes, Point } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
@@ -13,6 +14,8 @@ export interface Pattern {
   /** Como `#rrggbb`. */
   color?: string;
   readonly notes: Map<Player, PatternNote[]>;
+  /** Los movimientos de los mandos. Tras cambiarlos hay que llamar a `edited`. */
+  readonly lanes: Lanes;
 }
 
 /** Un patrón colocado en el playlist. Posición y duración, en pasos. */
@@ -29,6 +32,7 @@ export interface SongContent {
   /** Al menos uno. */
   patterns: Pattern[];
   clips: Clip[];
+  lanes: Lanes;
   mutedTracks: Iterable<number>;
   lastPattern: number;
   current: Pattern;
@@ -46,6 +50,8 @@ const mod = (a: number, b: number) => ((a % b) + b) % b;
 export class Song {
   readonly patterns: Pattern[] = [];
   readonly clips: Clip[] = [];
+  /** Los movimientos de los mandos a lo largo de la canción. Mandan sobre los de los patrones. */
+  readonly lanes: Lanes = new Map();
   readonly mutedTracks = new Set<number>();
   current: Pattern;
   /** Paso desde el que se reproduce la canción. */
@@ -55,6 +61,8 @@ export class Song {
   /** Si vuelve a empezar al acabar. Para exportar, no. Hay que llamar a `rewind` tras cambiarlo. */
   loops = true;
   onChange: () => void = () => {};
+  /** Los movimientos que tocan ahora, los pasos que dura la vuelta y el del transporte en el que empieza. */
+  onAutomation: (lanes: Lanes, length: number, offset: number) => void = () => {};
   /** Paso por el que va el transporte, contado desde que se pulsó play; `null` si está parado. */
   position: () => number | null = () => null;
   private offset = 0;
@@ -62,6 +70,8 @@ export class Song {
   private only?: Player;
   private playing: 'pattern' | 'song' = 'pattern';
   private created = 0;
+  /** Los mandos que se están tocando: mientras, no los mueve nadie más. */
+  private readonly suspended = new Set<string>();
   private readonly channels = new Set<Player>();
 
   constructor() {
@@ -122,6 +132,7 @@ export class Song {
     const pattern = this.newPattern();
     pattern.color = from.color;
     for (const [channel, notes] of from.notes) pattern.notes.set(channel, notes.map((n) => ({ ...n })));
+    for (const [id, points] of from.lanes) pattern.lanes.set(id, [...points]);
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, pattern);
     this.update();
     return pattern;
@@ -151,9 +162,11 @@ export class Song {
   }
 
   /** Cambia todo el contenido. Si está sonando, sigue por donde iba. */
-  restore({ patterns, clips, mutedTracks, lastPattern, current }: SongContent): void {
+  restore({ patterns, clips, lanes, mutedTracks, lastPattern, current }: SongContent): void {
     this.patterns.splice(0, Infinity, ...patterns);
     this.clips.splice(0, Infinity, ...clips);
+    this.lanes.clear();
+    for (const [id, points] of lanes) this.lanes.set(id, points);
     this.mutedTracks.clear();
     for (const t of mutedTracks) this.mutedTracks.add(t);
     this.created = lastPattern;
@@ -202,7 +215,33 @@ export class Song {
     this.update();
   }
 
-  /** Hay que llamarlo tras cambiar `clips` directamente. */
+  /** Los mandos que se mueven solos en lo que se edita: el patrón o la canción. */
+  get editedLanes(): Lanes { return this.mode === 'song' ? this.lanes : this.current.lanes; }
+
+  /** Deja un mando en la mano del usuario, o lo devuelve. */
+  suspend(id: string, on: boolean): void {
+    if (this.suspended.has(id) === on) return;
+    if (on) this.suspended.add(id);
+    else this.suspended.delete(id);
+    this.compile();
+  }
+
+  /** Cambia el identificador de los mandos, por ejemplo al mover un efecto. Sin uno nuevo, lo suyo se borra. */
+  renameLanes(to: (id: string) => string | undefined): void {
+    let any = false;
+    for (const lanes of [this.lanes, ...this.patterns.map((p) => p.lanes)]) {
+      const all = [...lanes];
+      lanes.clear();
+      for (const [id, points] of all) {
+        const next = to(id);
+        any ||= next !== id;
+        if (next !== undefined) lanes.set(next, points);
+      }
+    }
+    if (any) this.update();
+  }
+
+  /** Hay que llamarlo tras cambiar directamente `clips` o los movimientos de los mandos. */
   edited(): void { this.update(); }
 
   toggleTrack(track: number): void {
@@ -210,7 +249,11 @@ export class Song {
     this.update();
   }
 
-  patternLength(pattern: Pattern): number { return patternLength(pattern.notes.values()); }
+  patternLength(pattern: Pattern): number {
+    let last = 0;
+    for (const points of pattern.lanes.values()) last = Math.max(last, points.at(-1)?.[0] ?? 0);
+    return Math.max(patternLength(pattern.notes.values()), (Math.floor(last / STEPS) + 1) * STEPS);
+  }
   clipLength(clip: Clip): number { return clip.length ?? this.patternLength(clip.pattern); }
 
   /** Lugar dentro de la vuelta de un paso contado desde que se pulsó play. */
@@ -223,7 +266,7 @@ export class Song {
   }
 
   private newPattern(): Pattern {
-    return { id: ++this.created, name: '', notes: new Map() };
+    return { id: ++this.created, name: '', notes: new Map(), lanes: new Map() };
   }
 
   private notesOf(pattern: Pattern, channel: Player): PatternNote[] {
@@ -252,6 +295,23 @@ export class Song {
     this.onChange();
   }
 
+  /** Los movimientos de lo que suena, ya colocados en la vuelta. */
+  private movesOf(clips: Required<Clip>[]): Lanes {
+    const moves: Lanes = new Map();
+    const add = (id: string, points: readonly Point[], start: number, length: number) => {
+      if (this.suspended.has(id)) return;
+      const inside = points.filter(([step]) => step < length && step + start < this.length).map(([step, value]): Point => [step + start, value]);
+      if (inside.length > 0) moves.set(id, [...moves.get(id) ?? [], ...inside].sort((a, b) => a[0] - b[0]));
+    };
+    if (this.mode === 'pattern') {
+      for (const [id, points] of this.current.lanes) add(id, points, 0, Infinity);
+    } else {
+      for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!this.lanes.has(id)) add(id, points, c.start, c.length);
+      for (const [id, points] of this.lanes) add(id, points, 0, Infinity);
+    }
+    return moves;
+  }
+
   private compile(): void {
     const { offset } = this;
     const patternSteps = this.patternLength(this.current);
@@ -276,5 +336,6 @@ export class Song {
       }
       channel.setSequence({ events: pack(events), length: this.loops ? this.length : ENDLESS, offset });
     }
+    this.onAutomation(this.movesOf(clips), this.loops ? this.length : ENDLESS, offset);
   }
 }

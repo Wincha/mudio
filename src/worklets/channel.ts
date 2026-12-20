@@ -1,6 +1,8 @@
+import { AutomationPlayer } from '../core/automation-player.ts';
+import { OPS } from '../core/automation.ts';
 import { LiveClock } from '../core/live-clock.ts';
 import { StepSequencer, type Hit } from '../core/step-sequencer.ts';
-import { MAX_VOICES, type LiveNote, type Note, type SampleData } from '../core/types.ts';
+import { MAX_VOICES, type LiveNote, type LiveParams, type Note, type SampleData } from '../core/types.ts';
 import type { Engine } from './dsp.ts';
 import { FRAME } from '../core/wave-tables.ts';
 import type { ToProcessor } from './protocol.ts';
@@ -29,11 +31,28 @@ export class ChannelProcessor {
   /** Lo que dura un paso. Parado, lo último que se supo. */
   private stepSeconds = 15 / 130;
   private cut = false;
+  private params?: LiveParams;
+  /** Los mandos que se mueven solos, y lo que han dejado que no es un ajuste del motor. */
+  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b) => {
+    if (op === OPS.gains) {
+      this.gains = [a, b];
+      this.dsp.set_gains(a, b);
+    } else if (op === OPS.synth) {
+      this.dsp.synth_param(a, b);
+    } else if (op === OPS.mute) {
+      this.muted = a !== 0;
+    } else if (op === OPS.bend && a !== this.bend) {
+      this.bend = a;
+      this.tune();
+    }
+  });
+  private bend = 0;
+  private muted = false;
   /** Sample que está llegando: canal y frame por los que va. `null` mientras espera sitio. */
   private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
   private lastCut = -1;
   private readonly hit: Hit = (frame, stepSeconds, events, i) => {
-    if (!this.stepNote) return;
+    if (!this.stepNote || this.muted) return;
     const length = events[i + 1];
     // Solo cortan los pasos del rack, y una vez por golpe: lo que suena a la vez no se corta entre sí.
     if (this.cut && length === 0 && frame !== this.lastCut) {
@@ -64,8 +83,24 @@ export class ChannelProcessor {
     const live = 'id' in n ? n : undefined;
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
     const { attack, decay, sustain, release } = n.adsr;
-    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root, velocity, n.start, n.end,
+    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
       live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
+  }
+
+  /** Pone la nota base, con lo que la desvíen. También cambia lo que está sonando. */
+  private tune(): void {
+    this.dsp.synth_tune(SYNTH_ROOT - this.root + this.bend);
+    if (!this.params) return;
+    const { end, gated, envelope: e } = this.params;
+    this.dsp.set_params(this.root - this.bend, end, e.delay, e.attack, e.hold, e.decay, e.sustain, e.release, Number(gated));
+  }
+
+  /** Deja lo que no es un ajuste como si nada se moviera solo. Lo demás lo vuelve a mandar la interfaz. */
+  private settle(): void {
+    this.muted = false;
+    if (this.bend === 0) return;
+    this.bend = 0;
+    this.tune();
   }
 
   /** Copia un trozo del sample nuevo. Entero y de golpe, uno largo pararía el audio. */
@@ -101,11 +136,16 @@ export class ChannelProcessor {
     } else if (msg.type === 'gains') {
       this.gains = [msg.left, msg.right];
       this.dsp.set_gains(msg.left, msg.right);
+      this.automation.again();
+    } else if (msg.type === 'automation') {
+      this.settle();
+      this.automation.set(msg.sequence);
     } else if (msg.type === 'steps') {
       this.sequencer.sequence = msg.sequence;
       this.stepNote = msg.note;
       this.cut = msg.cut;
     } else if (msg.type === 'transport') {
+      this.automation.follow(msg.segment);
       if (msg.segment) {
         this.sequencer.addSegment(msg.segment);
         this.stepSeconds = msg.segment.stepSeconds;
@@ -113,23 +153,24 @@ export class ChannelProcessor {
       } else {
         this.sequencer.stop();
         this.dsp.stop_all();
+        this.settle();
       }
     } else if (msg.type === 'params') {
-      const { root, end, gated, envelope: e } = msg.params;
-      this.root = root;
-      this.dsp.synth_tune(SYNTH_ROOT - root);
-      this.dsp.set_params(root, end, e.delay, e.attack, e.hold, e.decay, e.sustain, e.release, Number(gated));
+      this.params = msg.params;
+      this.root = msg.params.root;
+      this.tune();
     } else if (msg.type === 'synth') {
       const kind = msg.synth?.kind;
       if (kind !== this.synth) this.dsp.stop_all();
       if (kind !== undefined && kind !== this.synth) {
         this.dsp.synth_init(kind);
         this.dsp.set_gains(...this.gains);
-        this.dsp.synth_tune(SYNTH_ROOT - this.root);
+        this.dsp.synth_tune(SYNTH_ROOT - this.root + this.bend);
         this.dsp.synth_tempo(this.stepSeconds);
       }
       this.synth = kind;
       msg.synth?.params.forEach((value, i) => this.dsp.synth_param(i, value));
+      this.automation.again();
     } else if (msg.type === 'table') {
       const { oscillator, table } = msg;
       const ptr = this.dsp.synth_table(oscillator, table.length / FRAME);
@@ -162,6 +203,7 @@ export class ChannelProcessor {
   process(frames: number): boolean {
     this.dsp.select_channel(this.index);
     this.feed();
+    this.automation.process(currentFrame, frames);
     this.sequencer.process(currentFrame, frames, this.hit);
     const sounds = this.dsp.process(currentFrame, frames) !== 0;
     this.nextFrame = currentFrame + frames;

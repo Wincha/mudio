@@ -1,0 +1,163 @@
+import { atFraction, fractionOf, KnobRecorder, parseTarget, valueAt, type Lanes } from './automation.ts';
+import type { Channel } from './channel.ts';
+import { paramsOf } from './effects.ts';
+import { MAX_VOLUME, type Mixer } from './mixer.ts';
+import type { Song } from './song.ts';
+import { SYNTHS } from './synth.ts';
+
+/** Un mando, por dentro: su valor va de 0 a 1, de un extremo a otro de su recorrido. */
+export interface Handle {
+  get(): number;
+  set(value: number): void;
+  /** Cómo dejarlo exactamente como está ahora. */
+  keep(): () => void;
+}
+
+const handle = <T>(read: () => T, write: (value: T) => void, to: (value: T) => number, from: (fraction: number) => T): Handle => ({
+  get: () => to(read()),
+  set: (v) => write(from(v)),
+  keep() {
+    const now = read();
+    return () => write(now);
+  },
+});
+const same = (v: number) => v;
+/** De -1 a 1. */
+const [fromSides, toSides] = [(v: number) => (v + 1) / 2, (v: number) => v * 2 - 1];
+const isOn = (v: number) => v >= 0.5;
+
+/** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. */
+export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined): Handle | undefined {
+  const target = parseTarget(id);
+  if (!target) return undefined;
+  const { param } = target;
+  if ('channel' in target) {
+    const c = channelOf(target.channel);
+    if (!c) return undefined;
+    if (param === 'volume') return handle(() => c.volume, (v) => { c.volume = v; }, same, same);
+    if (param === 'pan' || param === 'pitch') return handle(() => c[param], (v) => { c[param] = v; }, fromSides, toSides);
+    if (param === 'muted') return handle(() => c.muted, (v) => { c.muted = v; }, Number, isOn);
+    const p = c.synth && param.startsWith('synth.') && SYNTHS[c.synth.id].params.find((x) => `synth.${x.id}` === param);
+    if (!p) return undefined;
+    return handle(() => c.synth?.params[p.id] ?? p.reset, (v) => c.setSynth({ [p.id]: v }), (v) => fractionOf(p, v), (v) => atFraction(p, v));
+  }
+  const { track, slot } = target;
+  const t = mixer.tracks[track];
+  if (slot === undefined) {
+    if (param === 'volume') return handle(() => t.volume, (volume) => mixer.change(track, { volume }), (v) => v / MAX_VOLUME, (v) => v * MAX_VOLUME);
+    if (param === 'muted') return handle(() => t.muted, (muted) => mixer.change(track, { muted }), Number, isOn);
+    if (param !== 'pan' && param !== 'separation') return undefined;
+    return handle(() => t[param], (v) => mixer.change(track, { [param]: v }), fromSides, toSides);
+  }
+  const effect = t.effects[slot];
+  if (!effect) return undefined;
+  if (param === 'mix') return handle(() => effect.mix, (mix) => mixer.changeEffect(track, slot, { mix }), same, same);
+  const p = paramsOf(effect.id).find((x) => x.id === param);
+  return p && handle(() => effect.params[p.id] ?? p.reset, (v) => mixer.changeEffect(track, slot, { params: { [p.id]: v } }),
+    (v) => fractionOf(p, v), (v) => atFraction(p, v));
+}
+
+export interface KnobsHost {
+  song: Song;
+  /** Paso del transporte que se oye ahora. */
+  now(): number;
+  handle(id: string): Handle | undefined;
+}
+
+/** Los mandos que se tocan y los que se mueven solos. */
+export class Knobs {
+  /** El último que se ha tocado. */
+  last?: string;
+  /** Los que tienen que volver a pintarse. */
+  onShown: (ids: string[]) => void = () => {};
+  /** Alguno se ha tocado. */
+  onMove: (id: string) => void = () => {};
+  private lanes: Lanes = new Map();
+  private values = new Map<string, number>();
+  /** Los que están en la mano: lo que se oía antes de cogerlos, y cómo dejarlos como estaban. */
+  private readonly held = new Map<string, { heard: number; restore?: () => void }>();
+  private recorder?: KnobRecorder;
+  private from = 0;
+
+  constructor(private readonly host: KnobsHost) {
+    const { song } = host;
+    const before = song.onAutomation;
+    song.onAutomation = (lanes, length, offset) => {
+      before(lanes, length, offset);
+      const ids = [...new Set([...this.lanes.keys(), ...lanes.keys()])].filter((id) => this.lanes.has(id) !== lanes.has(id));
+      this.lanes = lanes;
+      if (ids.length > 0) this.onShown(ids);
+    };
+  }
+
+  get recording(): boolean { return this.recorder !== undefined; }
+
+  /** Si se mueve solo en lo que suena. */
+  moves(id: string): boolean { return this.lanes.has(id) || this.held.has(id); }
+
+  /** Lo que enseña: su movimiento mientras suena, y si no, su valor. */
+  valueOf(id: string): number | undefined { return this.values.get(id) ?? this.fixedOf(id); }
+  /** El que tiene puesto, sin contar lo que se mueva solo. */
+  fixedOf(id: string): number | undefined { return this.host.handle(id)?.get(); }
+  /** Solo el movimiento, si ahora lo lleva él. */
+  movingTo(id: string): number | undefined { return this.values.get(id); }
+
+  /** Lo mueve el usuario. `set` lo pone; sin él, se busca. Hay que acabar con `release`. */
+  move(id: string, value: number, set = () => this.host.handle(id)?.set(value)): void {
+    const { song, now } = this.host;
+    let hand = this.held.get(id);
+    if (!hand) {
+      const own = this.host.handle(id);
+      hand = { heard: this.values.get(id) ?? own?.get() ?? value, restore: own?.keep() };
+      this.held.set(id, hand);
+      this.last = id;
+      if (this.recorder || this.lanes.has(id)) song.suspend(id, true);
+      this.values.delete(id);
+      this.onMove(id);
+    }
+    set();
+    this.recorder?.write(id, value, Math.max(this.from, now()), hand.heard);
+  }
+
+  release(id: string): void {
+    const hand = this.held.get(id);
+    if (!hand) return;
+    this.held.delete(id);
+    this.recorder?.release(id, Math.max(this.from, this.host.now()));
+    this.host.song.suspend(id, false);
+    // Lo que se ha movido ya está en los eventos: el valor fijo no cambia.
+    if (this.recorder) hand.restore?.();
+    this.onShown([id]);
+  }
+
+  /** Empieza a apuntar lo que se mueva, desde ese paso del transporte. */
+  record(from: number): void {
+    const { song } = this.host;
+    this.from = from;
+    this.recorder = new KnobRecorder({ get lanes() { return song.editedLanes; }, index: (step) => song.indexAt(step), length: () => song.length });
+  }
+
+  /** Una vez por fotograma mientras se graba. */
+  tick(): void { this.recorder?.tick(Math.max(this.from, this.host.now())); }
+
+  finish(): void {
+    if (!this.recorder) return;
+    for (const id of [...this.held.keys()]) this.release(id);
+    this.recorder = undefined;
+    this.host.song.edited();
+  }
+
+  /** Pone los mandos donde les toca en ese paso de la vuelta, o en su sitio si no suena nada. */
+  show(at: number | undefined): void {
+    const next = new Map<string, number>();
+    if (at !== undefined) {
+      for (const [id, points] of this.lanes) {
+        const value = valueAt(points, at);
+        if (value !== undefined) next.set(id, value);
+      }
+    }
+    const changed = [...new Set([...this.values.keys(), ...next.keys()])].filter((id) => this.values.get(id) !== next.get(id));
+    this.values = next;
+    if (changed.length > 0) this.onShown(changed);
+  }
+}

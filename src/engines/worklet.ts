@@ -24,6 +24,8 @@ export interface WasmEngine extends Engine {
   setSteps(sequence: Sequence, note: LiveNote, cut: boolean): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
+  /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
+  setAutomation(sequence: Sequence): void;
   follow(segment: Segment | null): void;
   /** Pista del mezclador a la que va, si está en uno. */
   route(track: number): void;
@@ -85,6 +87,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
       const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };
       port.postMessage(msg, copy.map((c) => c.buffer));
     },
+    setAutomation: (sequence) => send({ type: 'automation', sequence }),
     follow: (segment) => send({ type: 'transport', segment }),
     route: (track) => send({ type: 'route', track }),
     dispose() {

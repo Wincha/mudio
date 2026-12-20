@@ -1,3 +1,6 @@
+import { AutomationPlayer } from '../core/automation-player.ts';
+import { OPS } from '../core/automation.ts';
+import { SLOTS } from '../core/effects.ts';
 import { TRACKS, type Levels, type ToMixer } from '../core/mixer.ts';
 import { ChannelProcessor } from './channel.ts';
 import { Engine } from './dsp.ts';
@@ -17,6 +20,16 @@ class MasterProcessor extends AudioWorkletProcessor {
   private channels: ChannelProcessor[] = [];
   private reported = 0;
   private watched = false;
+  /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
+  private left: [number, number] = [1, 0];
+  /** Los mandos del mezclador que se mueven solos. */
+  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b, c) => {
+    const { dsp } = this.engine;
+    if (op === OPS.trackLeft) this.left = [b, c];
+    else if (op === OPS.trackRight) dsp.set_track(a, ...this.left, b, c);
+    else if (op === OPS.effect) dsp.set_effect_param(Math.floor(a / SLOTS), a % SLOTS, b, c);
+    else if (op === OPS.wet) dsp.set_effect_wet(Math.floor(a / SLOTS), a % SLOTS, b);
+  });
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
@@ -31,6 +44,11 @@ class MasterProcessor extends AudioWorkletProcessor {
     } else if (data.type === 'track') {
       const [ll, lr, rl, rr] = data.gains;
       dsp.set_track(data.track, ll, lr, rl, rr);
+      this.automation.again();
+    } else if (data.type === 'automation') {
+      this.automation.set(data.sequence);
+    } else if (data.type === 'transport') {
+      this.automation.follow(data.segment);
     } else if (data.type === 'sends') {
       dsp.clear_sends(data.track);
       for (const { track, gain } of data.sends) dsp.set_send(data.track, track, gain);
@@ -39,6 +57,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       dsp.set_effect(track, slot, kind);
       for (let i = 0; i < params.length; i++) dsp.set_effect_param(track, slot, i, params[i]);
       dsp.set_effect_wet(track, slot, wet);
+      this.automation.again();
     } else if (data.type === 'swap') {
       dsp.swap_effects(data.track, data.a, data.b);
     } else if (data.type === 'ping') {
@@ -51,6 +70,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   process([input]: Float32Array[][], [out]: Float32Array[][]): boolean {
     const { engine } = this;
     const frames = out[0].length;
+    this.automation.process(currentFrame, frames);
     for (const channel of this.channels) {
       if (channel.process(frames)) engine.dsp.mix_track(channel.track, frames);
     }
