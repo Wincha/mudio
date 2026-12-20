@@ -1,6 +1,7 @@
 import { number } from './effects.ts';
+import { ownTable } from './own-tables.ts';
 import { KICK_PARAMS } from './kick.ts';
-import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, SYNTH_SHAPES, type SynthSpec } from './synth-spec.ts';
+import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
 
@@ -72,11 +73,14 @@ export function readSynth(raw: unknown): SynthState | undefined {
   return { id: id as SynthId, params: readSynthParams(id as SynthId, (params ?? {}) as Record<string, unknown>) };
 }
 
-export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.map((p) => params[p.id]) });
+export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.filter((p) => p.label !== 'own').map((p) => params[p.id]) });
 
 /** Las tablas de ondas que usa cada oscilador, si usa. Mientras sean las mismas, es el mismo objeto. */
 export const tablesOf = ({ id, params }: SynthState): Float32Array[] =>
-  (id === 'wave' ? OSCILLATORS.map((n) => factoryTable(params[`table${n}`])) : []);
+  (id === 'wave' ? OSCILLATORS.map((n) => {
+    const own = TABLES[params[`table${n}`]] === 'own' ? ownTable(params[`own${n}`]) : undefined;
+    return own?.data ?? factoryTable(params[`table${n}`]);
+  }) : []);
 
 /** Segundos que puede sonar una nota cuya tecla dura `key`. */
 export function synthSeconds({ id, params: p }: SynthState, key: number): number {

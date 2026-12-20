@@ -99,6 +99,8 @@ export const WAVE_PARAMS: readonly SynthSpec[] = [
     { id: `modBoth${i}`, label: 'points', min: 0, max: 1, step: 1, unit: 'count', reset: 0 },
   ]).flat(),
   ...LFOS.flatMap(points),
+  // Qué tabla propia usa cada oscilador: ver `own-tables.ts`. Siempre los últimos, que el motor no los tiene.
+  ...OSCILLATORS.map((n): SynthSpec => ({ id: `own${n}`, label: 'own', min: 0, max: Number.MAX_SAFE_INTEGER, step: 1, unit: 'count', reset: 0 })),
 ];
 
 /** Una fila de la matriz, para escribir presets. `to` es el mando; `both`, si va a los dos lados. */

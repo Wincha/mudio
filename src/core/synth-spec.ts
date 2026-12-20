@@ -21,7 +21,7 @@ export const DRIVES = ['soft', 'hard', 'tube', 'fold'] as const;
 export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width' | 'voices' | 'detune' | 'spread' | 'random'
   | 'mode' | 'glide' | 'type' | 'cutoff' | 'resonance' | 'amount' | 'tracking' | 'attack' | 'decay' | 'sustain' | 'release'
   | 'rate' | 'fade' | 'pitch' | 'freq' | 'sweep' | 'time' | 'curve' | 'hold' | 'tail' | 'length' | 'boost' | 'boostFreq'
-  | 'table' | 'position' | 'warp' | 'warpAmount' | 'blend' | 'phase' | 'route' | 'mix' | 'series' | 'beat' | 'points' | 'macro' | 'modAmount'
+  | 'table' | 'position' | 'warp' | 'warpAmount' | 'blend' | 'phase' | 'route' | 'mix' | 'series' | 'beat' | 'points' | 'macro' | 'modAmount' | 'own'
   | 'drive' | 'sub' | 'lowCut' | 'tone' | 'toneTail' | 'slide' | 'bias' | 'clip' | 'delay' | 'output';
 export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILTERS | typeof MODES | typeof KICK_SHAPES
   | typeof KICK_MODES | typeof DRIVES | typeof TABLES | typeof WARPS | typeof FILTER_ROUTES | typeof WAVE_FILTERS | typeof SERIES

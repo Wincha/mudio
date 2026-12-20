@@ -2,6 +2,7 @@ import type { Compression } from './codecs.ts';
 import { openContainer, pack, readJson, type Format } from './container.ts';
 import { EFFECT_IDS, number, type EffectId } from './effects.ts';
 import { DEFAULTS } from './instrument.ts';
+import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPreset } from './presets.ts';
 import type { StoredSample } from './project-file.ts';
 import { SAMPLER } from './sampler-preset.ts';
@@ -32,8 +33,8 @@ export const PRESET_EXTENSION = '.mdpreset';
 export const PRESET_TYPE = 'application/x-mudio-preset';
 export const isPreset = (name: string) => name.toLowerCase().endsWith(PRESET_EXTENSION);
 const DOCUMENT = 'preset.json';
-/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. */
-const FORMAT: Format = { name: 'mudio-preset', version: 1, compatible: 1 };
+/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias. */
+const FORMAT: Format = { name: 'mudio-preset', version: 2, compatible: 1 };
 
 export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } | { type: 'effect'; id: EffectId };
 
@@ -51,7 +52,8 @@ export function encodePreset({ sample, ...preset }: PresetFile, compression: Com
   const { bytes, ...ref } = sample ?? {};
   // Hay caracteres que Windows no admite en un nombre.
   const path = bytes && `samples/${sample!.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`;
-  const document = { ...preset, ...(sample && { sample: { ...ref, path } }) };
+  const tables = packTables(idsIn([preset.values]));
+  const document = { ...preset, ...(Object.keys(tables).length > 0 && { tables }), ...(sample && { sample: { ...ref, path } }) };
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) },
     ...(path ? [{ name: path, bytes: new Uint8Array(bytes!) }] : []),
@@ -61,9 +63,10 @@ export function encodePreset({ sample, ...preset }: PresetFile, compression: Com
 /** Lee un archivo de preset. Lanza si no lo es. Que los valores quepan es cosa de quien los use. */
 export async function decodePreset(file: ArrayBuffer): Promise<{ preset: PresetFile; app?: string; newer: boolean }> {
   const { manifest, files, newer } = await openContainer(file, FORMAT);
-  const { kind, name, values, sample: raw } = await readJson(files, DOCUMENT);
+  const { kind, name, values, tables, sample: raw } = await readJson(files, DOCUMENT);
   const read = typeof kind === 'string' ? readPresets({ [kind]: [{ name, values }] })[kind]?.[0] : undefined;
   if (typeof kind !== 'string' || !read) throw new Error('El preset está dañado');
+  keepTables(tables);
   const preset: PresetFile = { kind, ...read };
   if (typeof raw === 'object' && raw !== null) {
     const s = raw as Record<string, unknown>;

@@ -3,6 +3,7 @@ import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
+import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPresets } from './presets.ts';
 import { connect, done } from './storage.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
@@ -75,15 +76,20 @@ const STEPS: Step[] = [
   (p) => p,
   // 5: presets del usuario.
   (p) => p,
+  // 6: las tablas de ondas propias que usan.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
+
+/** Las tablas de ondas propias de los presets. */
+const tablesIn = (presets: UserPresets) => packTables(idsIn(Object.values(presets).flat().map((p) => p.values)));
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
 export function encodeEnvironment({ agreement, folders, songFolders, themes, audio, ...rest }: Environment): Promise<Blob> {
   const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
   const document = {
     ...rest, folders: folders.map(({ name }) => ({ name })), songFolders: songFolders.map(({ name }) => ({ name })),
-    audio: { ...audio, output: undefined }, themes: packed.map((x) => x.document),
+    audio: { ...audio, output: undefined }, themes: packed.map((x) => x.document), tables: tablesIn(rest.presets),
   };
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }, ...packed.flatMap((x) => x.files)],
@@ -131,6 +137,7 @@ function readAudio(raw: unknown): AudioOptions {
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
   const themes = Array.isArray(raw.themes) ? raw.themes.map(readTheme) : [];
+  keepTables(raw.tables);
   const theme = typeof raw.theme === 'string' ? raw.theme : '';
   return {
     language: typeof raw.language === 'string' && isLanguage(raw.language) ? raw.language : undefined,
@@ -152,6 +159,7 @@ function readEnvironment(from: object, version: number): Environment {
 interface StoredEnvironment extends Environment {
   /** Falta en lo guardado antes de que hubiera versiones. */
   version?: number;
+  tables?: ReturnType<typeof tablesIn>;
 }
 
 export async function loadEnvironment(): Promise<Environment> {
@@ -186,7 +194,7 @@ async function store({ folders, songFolders, ...rest }: Environment): Promise<vo
     const transaction = db.transaction('environment', 'readwrite');
     // Los archivos de una carpeta sin permiso duradero no se guardan: podrían ser gigas.
     const keep = (all: UserFolder[]) => all.map(({ name, handle }) => ({ name, handle }));
-    const stored: StoredEnvironment = { ...rest, version: FORMAT.version, folders: keep(folders), songFolders: keep(songFolders) };
+    const stored: StoredEnvironment = { ...rest, tables: tablesIn(rest.presets), version: FORMAT.version, folders: keep(folders), songFolders: keep(songFolders) };
     await done(transaction.objectStore('environment').put(stored, 'current'));
   } finally {
     db.close();

@@ -244,6 +244,11 @@ html { touch-action: manipulation; }
 [data-compact=tall] .mod-row > :nth-child(1) { grid-area: 1 / 1; }
 [data-compact=tall] .mod-row > :nth-child(2) { grid-area: 2 / 1; }
 [data-compact=tall] .mod-row > :nth-child(n + 3) { grid-row: 1 / 3; }
+[data-compact] .table-editor .key { min-height: 36px; }
+[data-compact] .table-canvas { height: 170px; }
+[data-compact=short] .table-canvas { height: 130px; }
+[data-compact=tall] .table-head, [data-compact=tall] .table-tools { flex-wrap: wrap; }
+[data-compact=tall] .table-name { order: 1; flex-basis: 100%; }
 [data-compact] .lfo-head { flex-wrap: wrap; }
 [data-compact] .lfo-head .key { min-height: 36px; padding: 4px 8px; }
 @media (pointer: coarse) {

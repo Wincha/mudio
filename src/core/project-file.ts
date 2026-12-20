@@ -1,5 +1,6 @@
 import type { Agreement } from './agreement.ts';
 import { openContainer, pack, readJson, type Format, type PackOptions } from './container.ts';
+import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { PROJECT_COMPATIBLE, PROJECT_VERSION, readProject, type ProjectState } from './project-state.ts';
 
 /** Lo que hace falta para volver a encontrar un sample. */
@@ -47,7 +48,7 @@ export function encodeProject(
   // El número evita que dos se llamen igual; hay caracteres que Windows no admite en un nombre.
   const paths = samples.map(({ name }, i) => `samples/${i + 1} ${name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`);
   const document = {
-    project, external,
+    project, external, tables: tablesIn(project),
     samples: samples.map(({ id, name, bytes }, i) => ({ id, name, size: bytes.byteLength, path: paths[i] })),
   };
   return pack(FORMAT, [
@@ -56,14 +57,18 @@ export function encodeProject(
   ], options, FILE_TYPE);
 }
 
+/** Las tablas de ondas propias que suenan en un proyecto. */
+export const tablesIn = ({ channels }: ProjectState) => packTables(idsIn(channels.flatMap((c) => (c.synth ? [c.synth.params] : []))));
+
 const readRef = ({ id, name, size }: Record<keyof SampleRef, unknown>): SampleRef =>
   ({ id: String(id), name: String(name), size: Number(size) });
 
 export async function decodeProject(file: ArrayBuffer): Promise<ProjectFile> {
   if (new TextDecoder().decode(file.slice(0, OLD_MAGIC.length)) === OLD_MAGIC) return decodeOld(file);
   const { manifest, files, newer } = await openContainer(file, FORMAT);
-  const { project, samples, external } = await readJson(files, DOCUMENT);
+  const { project, samples, external, tables } = await readJson(files, DOCUMENT);
   if (!Array.isArray(samples) || !Array.isArray(external)) throw new Error('El proyecto está dañado');
+  keepTables(tables);
   const inside = await Promise.all(samples.map(async (raw) => ({ ref: readRef(raw), bytes: await files.get(String(raw.path))?.() })));
   return {
     project: readProject(project, Math.min(manifest.version, PROJECT_VERSION)),

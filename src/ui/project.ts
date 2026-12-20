@@ -1,6 +1,7 @@
 import { History } from '../core/history.ts';
+import { keepTables } from '../core/own-tables.ts';
 import { isCurrent } from '../core/agreement.ts';
-import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION } from '../core/project-file.ts';
+import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn } from '../core/project-file.ts';
 import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
@@ -84,7 +85,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     const { state } = history;
     const mine = ++lastStore;
     delete document.documentElement.dataset.session;
-    const session = { state, name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
+    const session = { state, tables: tablesIn(JSON.parse(state) as ProjectState), name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
     storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
       // Si hay otro guardado en cola, todavía falta lo último.
       if (!dirty && mine === lastStore) document.documentElement.dataset.session = 'guardada';
@@ -324,7 +325,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       try {
         const last = await loadSession();
         if (last) {
-          const { state, ...from } = last.session;
+          const { state, tables, ...from } = last.session;
+          keepTables(tables);
           library.store(last.samples, last.session.missing);
           return await replace(readProject(JSON.parse(state)), from);
         }

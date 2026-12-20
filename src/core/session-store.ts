@@ -1,3 +1,4 @@
+import type { PackedTable } from './own-tables.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
 import { connect, done } from './storage.ts';
 
@@ -5,6 +6,8 @@ import { connect, done } from './storage.ts';
 export interface Session {
   /** Proyecto en JSON. */
   state: string;
+  /** Las tablas de ondas propias que usa. Falta en lo guardado antes de que las hubiera. */
+  tables?: Record<string, PackedTable>;
   name: string;
   /** Si tiene cambios que no están en ningún archivo. */
   unsaved: boolean;

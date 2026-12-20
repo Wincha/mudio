@@ -145,10 +145,10 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 740, height: 360 }
     const context = await browser.newContext({ viewport, hasTouch: true, storageState: 'tests/fixtures/accepted.json', locale: 'es-ES' });
     const page = await context.newPage();
     await open(page);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await tab(page, i);
       const outside = await win(page).locator('.window-page:not([hidden])').evaluate((el) => [...el.querySelectorAll('button, [role=slider], canvas, .lfo-editor')]
-        .filter((x) => !x.closest('[class*=piano]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > innerWidth + 1).map((x) => x.className));
+        .filter((x) => !x.closest('[class*=piano], .table-frames') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > innerWidth + 1).map((x) => x.className));
       expect(outside).toEqual([]);
     }
     await tab(page, 0);
@@ -171,3 +171,99 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 740, height: 360 }
     await context.close();
   });
 }
+
+/** Un wav de coma flotante con esas muestras. */
+function wav(data: Float32Array): Buffer {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + data.byteLength, 4);
+  head.write('WAVEfmt ', 8);
+  for (const [at, x] of [[16, 16], [24, 44100], [28, 176400], [40, data.byteLength]]) head.writeUInt32LE(x, at);
+  for (const [at, x] of [[20, 3], [22, 1], [32, 4], [34, 32]]) head.writeUInt16LE(x, at);
+  head.write('data', 36);
+  return Buffer.concat([head, Buffer.from(data.buffer)]);
+}
+
+test('la tabla se dibuja, se le añaden ondas, se deshace y vuelve al recargar', async ({ page }) => {
+  await open(page);
+  await win(page).getByRole('button', { name: 'Dibujar la tabla' }).nth(1).click();
+  const editor = group(page, 'Tablas de ondas');
+  const name = editor.locator('.table-name');
+  const frames = editor.locator('.table-frame');
+  await expect(editor.getByRole('button', { name: 'Oscilador 2' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(name).toHaveText('Básica · 11/16');
+  await expect(frames).toHaveCount(16);
+  await frames.nth(2).click();
+  await expect(name).toHaveText('Básica · 3/16');
+  await saved(page);
+  const canvas = editor.getByRole('img');
+  const { x, y, width, height } = (await canvas.boundingBox())!;
+  const look = () => canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const before = await look();
+  await drag(page, [x + 40, y + 30], [x + width / 2, y + height - 30]);
+  await expect(name).toHaveText('Dibujada · 3/16');
+  expect(await look()).not.toBe(before);
+  await saved(page);
+  await page.keyboard.press('Control+z');
+  await expect(name).toHaveText('Básica · 3/16');
+  await page.keyboard.press('Control+y');
+  await expect(name).toHaveText('Dibujada · 3/16');
+  await editor.getByRole('button', { name: 'Añadir una onda' }).click();
+  await expect(name).toHaveText('Dibujada · 4/17');
+  await editor.getByRole('button', { name: 'Quitar esta onda' }).click();
+  await editor.getByRole('button', { name: 'Forma' }).click();
+  await page.getByRole('menu').getByText('Cuadrada', { exact: true }).click();
+  await editor.getByRole('button', { name: 'Suavizar' }).click();
+  await expect(name).toHaveText('Dibujada · 4/16');
+  const drawn = await look();
+  await saved(page);
+  await page.reload();
+  await page.locator('.channel .name').nth(4).click();
+  await win(page).getByRole('button', { name: 'Dibujar la tabla' }).nth(1).click();
+  await expect(name).toHaveText('Dibujada · 4/16');
+  await expect.poll(look).toBe(drawn);
+  await tab(page, 0);
+  await expect(group(page, 'Oscilador 2').getByRole('button', { name: 'Tabla', exact: true })).toHaveText('Propia');
+});
+
+test('una tabla se saca de un wav, va en el preset y suena', async ({ page }) => {
+  await open(page);
+  await tab(page, 4);
+  const editor = group(page, 'Tablas de ondas');
+  const chosen = page.waitForEvent('filechooser');
+  await editor.getByRole('button', { name: 'Cargar audio…' }).click();
+  const data = Float32Array.from({ length: 4 * 2048 }, (_, i) => Math.sin((2 * Math.PI * (1 + Math.floor(i / 2048)) * i) / 2048));
+  await (await chosen).setFiles({ name: 'Cuatro.wav', mimeType: 'audio/wav', buffer: wav(data) });
+  await expect(editor.locator('.table-name')).toHaveText('Cuatro · 1/4');
+
+  // Guardado como preset del usuario, vuelve con su tabla.
+  await win(page).locator('.preset-name').click();
+  await page.getByRole('menu').getByText('Guardar como preset', { exact: false }).click();
+  await page.keyboard.type('Con tabla');
+  await page.keyboard.press('Enter');
+  await win(page).locator('.preset-name').click();
+  await page.getByRole('menu').getByText('Gruñido', { exact: true }).click();
+  await expect(editor.locator('.table-name')).not.toContainText('Cuatro');
+  await saved(page);
+  await page.reload();
+  await page.locator('.channel .name').nth(4).click();
+  await win(page).locator('.preset-name').click();
+  await page.getByRole('menu').getByText('Con tabla', { exact: true }).click();
+  await tab(page, 4);
+  await expect(editor.locator('.table-name')).toHaveText('Cuatro · 1/4');
+
+  await page.goto('/bench.html');
+  const turns = await page.evaluate(async () => {
+    const { createInstrument, synthSample, createSynth, keepTable } = window.studio;
+    const table = Float32Array.from({ length: 2048 }, (_, i) => 0.8 * Math.sin((2 * Math.PI * 3 * i) / 2048));
+    const ctx = new OfflineAudioContext(2, 48000, 48000);
+    const inst = await createInstrument(ctx, synthSample(() => 0, 1));
+    inst.setSynth(createSynth('wave', { table1: 0, own1: keepTable('x', table), level1: 1, ampSustain: 1, filter1: 0 }));
+    inst.noteOn(69);
+    await inst.flush();
+    const x = (await ctx.startRendering()).getChannelData(0);
+    return x.reduce((n, v, i) => n + Number(i > 0 && v >= 0 && x[i - 1] < 0), 0);
+  });
+  // Un La de 440 Hz, con tres vueltas por ciclo.
+  expect(Math.abs(turns - 1320)).toBeLessThanOrEqual(2);
+});

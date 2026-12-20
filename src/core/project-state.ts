@@ -36,7 +36,7 @@ const STEPS: Step[] = [
   (p) => p,
   // 10: en el de bombos, el tono que aguanta arriba y la voz de la cola.
   (p) => p,
-  // 11: el sintetizador de tablas de ondas. Las versiones anteriores ven vacíos sus canales.
+  // 11: el sintetizador de tablas de ondas, con sus tablas propias. Las versiones anteriores ven vacíos sus canales.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;

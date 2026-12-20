@@ -8,6 +8,7 @@ import { specKnob } from './effects.ts';
 import { createLfoEditor } from './lfo-editor.ts';
 import { createModulation, sourceName } from './modulation.ts';
 import { openMenu } from './popup.ts';
+import { createTableEditor } from './table-editor.ts';
 import { createSelect } from './select.ts';
 import type { WindowTab } from './window.ts';
 
@@ -28,6 +29,7 @@ const ICONS = {
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
   filters: '<svg viewBox="0 0 24 24"><path d="M2 8h8c4 0 4 12 8 12h4"/><path d="M2 20l5-5"/><circle cx="11" cy="8" r="2"/></svg>',
   lfos: '<svg viewBox="0 0 24 24"><path d="M2 18L8 6l5 10 4-7 5 5"/><circle cx="8" cy="6" r="1.6"/><circle cx="13" cy="16" r="1.6"/></svg>',
+  tables: '<svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>',
   matrix: '<svg viewBox="0 0 24 24"><path d="M3 6h7M14 6h7M3 12h7M14 12h7M3 18h7M14 18h7"/><path d="M10 6l4 6M10 12l4 6M10 18l4-12"/></svg>',
 };
 
@@ -50,7 +52,7 @@ function createTableView(channel: Channel, n: number): Control {
     if (synth?.id !== 'wave' || w === 0) return;
     const table = tablesOf(synth)[n - 1];
     const style = getComputedStyle(canvas);
-    const key = [synth.params[`table${n}`], synth.params[`position${n}`], w, h, style.color, style.accentColor].join();
+    const key = [synth.params[`table${n}`], synth.params[`own${n}`], synth.params[`position${n}`], w, h, style.color, style.accentColor].join();
     if (key === drawn) return;
     drawn = key;
     const scale = devicePixelRatio;
@@ -90,6 +92,23 @@ function createTableView(channel: Channel, n: number): Control {
 
 /** Las pestañas del sintetizador de tablas de ondas. */
 export function createWaveTabs({ channel, hint, control, nameOf, use, page }: SynthParts): WindowTab[] {
+  /** El oscilador que enseña el editor de tablas. */
+  const shown = { osc: 1 };
+  /** La tabla de un oscilador, que se pulsa para editarla. */
+  function tableView(n: number): HTMLElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'wave-open';
+    tag(tag(b, 'label', 'synth.editTable'), 'title', 'synth.editTable');
+    b.innerHTML = ICONS.tables;
+    b.prepend(use(createTableView(channel, n)));
+    b.onclick = () => {
+      shown.osc = n;
+      b.closest('.window')?.querySelector<HTMLElement>('.window-tab:last-child')?.click();
+      channel.setSynth({});
+    };
+    return b;
+  }
   const modulation = createModulation(channel, hint);
   const params = () => channel.synth?.params ?? {};
   const get = (id: string) => params()[id] ?? 0;
@@ -113,7 +132,7 @@ export function createWaveTabs({ channel, hint, control, nameOf, use, page }: Sy
   };
 
   const oscillator = (n: number) => box('synth.oscillator', { n },
-    div('wave-head', use(createTableView(channel, n)), div('wave-lists', ...['table', 'warp', 'route'].map((id) => knob(id + n)))),
+    div('wave-head', tableView(n), div('wave-lists', ...['table', 'warp', 'route'].map((id) => knob(id + n)))),
     knobs(...['level', 'position', 'warpAmount', 'coarse', 'fine', 'pan', 'voices', 'detune', 'spread', 'blend', 'phase', 'random'].map((id) => id + n)));
 
   /** A quién llega una modulación: con el nombre de su grupo, que hay varios mandos que se llaman igual. */
@@ -252,5 +271,12 @@ export function createWaveTabs({ channel, hint, control, nameOf, use, page }: Sy
       group('synth.notes', ['mono', 'glide', 'pitch', 'output']))),
   }, {
     id: 'matrix', label: () => t('synth.matrix'), icon: ICONS.matrix, createGui: matrix,
+  }, {
+    id: 'tables', label: () => t('synth.tables'), icon: ICONS.tables,
+    createGui: () => {
+      const el = page(use(createTableEditor(channel, shown, hint)));
+      el.classList.add('wave-page');
+      return el;
+    },
   }];
 }
