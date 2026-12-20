@@ -394,6 +394,7 @@ export const messages: Messages = {
   'synth.driving': 'Drive and output',
   'synth.stage': 'Drive {n}',
   'synth.click': 'Click',
+  'synth.voice': 'Tail voice',
   'synth.freq': 'Frequency',
   'synth.sweep': 'Sweep',
   'synth.curve': 'Curve',

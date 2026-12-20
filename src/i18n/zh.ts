@@ -394,6 +394,7 @@ export const messages: Messages = {
   'synth.driving': '过载与输出',
   'synth.stage': '过载 {n}',
   'synth.click': '咔嗒',
+  'synth.voice': '尾音声部',
   'synth.freq': '频率',
   'synth.sweep': '扫频',
   'synth.curve': '曲线',

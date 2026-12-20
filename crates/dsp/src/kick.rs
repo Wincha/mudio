@@ -1,4 +1,4 @@
-//! Sintetizador de bombos: un cuerpo cuyo tono cae, un clic y algo de ruido, que pasan por dos
+//! Sintetizador de bombos: un cuerpo cuyo tono cae, un clic, algo de ruido y otra voz para la cola, que pasan por dos
 //! etapas de saturación con un realce delante de cada una, y un recorte final. La cola se cierra aparte
 //! de la pegada. Solo suena un golpe a la vez.
 
@@ -42,7 +42,14 @@ const BIAS: usize = 32;
 const BODY: usize = 33;
 const BODY_FREQ: usize = 34;
 const CLIP: usize = 35;
-pub const PARAMS: usize = 36;
+/// Segundos que el tono aguanta arriba antes de caer.
+const SWEEP_HOLD: usize = 36;
+/// Voz de la cola: otro tono, que entra más tarde y pasa por la misma saturación.
+const VOICE: usize = 37;
+const VOICE_FREQ: usize = 38;
+const VOICE_DELAY: usize = 39;
+const VOICE_RISE: usize = 40;
+pub const PARAMS: usize = 41;
 
 /// Los que sonarían a clic si cambiaran de golpe. Los tiempos solo mueven la envolvente, que ya va suavizada.
 const fn is_smooth(param: usize) -> bool {
@@ -79,9 +86,10 @@ struct Voice {
     body: f64,
     step: f64,
     click: f64,
+    voice: f64,
     seed: u32,
-    /// Niveles al final del trozo anterior: cuerpo, clic, ruido y salida.
-    levels: [f64; 4],
+    /// Niveles al final del trozo anterior: cuerpo, clic, ruido, salida y voz de la cola.
+    levels: [f64; 5],
     noise: Svf,
     /// Los de cada etapa y, detrás, el realce y el recorte de salida.
     peaks: [Biquad; 3],
@@ -94,8 +102,8 @@ impl Voice {
     fn idle() -> Self {
         Voice {
             active: false, started: false, id: 0.0, order: 0, start_frame: 0.0, key_left: 0.0, cut_left: f64::INFINITY, fade: None,
-            released: f64::INFINITY, note: ROOT, gain: [1.0; 2], age: 0.0, body: 0.0, step: 0.0, click: 0.0, seed: 0x9e37_79b9,
-            levels: [0.0; 4], noise: Svf::default(), peaks: std::array::from_fn(|_| Biquad::new()), shapers: Default::default(),
+            released: f64::INFINITY, note: ROOT, gain: [1.0; 2], age: 0.0, body: 0.0, step: 0.0, click: 0.0, voice: 0.0, seed: 0x9e37_79b9,
+            levels: [0.0; 5], noise: Svf::default(), peaks: std::array::from_fn(|_| Biquad::new()), shapers: Default::default(),
             halves: Default::default(), ends: Default::default(),
         }
     }
@@ -137,7 +145,7 @@ fn from_db(db: f64) -> f64 {
 /// Frecuencia del cuerpo a esa edad.
 fn pitch(p: &[f64; PARAMS], note: f64, age: f64) -> f64 {
     // De recta a muy rápida al principio.
-    let fall = left(age, p[DROP]).powf(1.0 + 11.0 * p[CURVE]);
+    let fall = left(age - p[SWEEP_HOLD], p[DROP]).powf(1.0 + 11.0 * p[CURVE]);
     (p[FREQ] * 2f64.powf((note - ROOT + p[SWEEP] * fall + p[SLIDE] * left(age, p[LENGTH])) / 12.0)).min(18000.0)
 }
 
@@ -147,15 +155,16 @@ fn tone(p: &[f64; PARAMS], age: f64) -> f64 {
     tail * (p[TONE] / tail).powf(left(age, p[TONE_TIME]).powi(2))
 }
 
-/// Niveles del cuerpo, el clic, el ruido y la salida a esa edad.
-fn levels(p: &[f64; PARAMS], age: f64, released: f64) -> [f64; 4] {
+/// Niveles del cuerpo, el clic, el ruido, la salida y la voz de la cola a esa edad.
+fn levels(p: &[f64; PARAMS], age: f64, released: f64) -> [f64; 5] {
     let body = p[TAIL] + (1.0 - p[TAIL]) * left(age - p[HOLD], p[DECAY]).powi(3);
     // Sin cola, no hay que esperar al final.
-    let silent = if p[TAIL] > 0.0 { f64::INFINITY } else { (p[HOLD] + p[DECAY]).max(p[CLICK_TIME]).max(p[NOISE_TIME]) };
+    let silent = if p[TAIL] > 0.0 || p[VOICE] > 0.0 { f64::INFINITY } else { (p[HOLD] + p[DECAY]).max(p[CLICK_TIME]).max(p[NOISE_TIME]) };
     let end = p[LENGTH].min(silent).min(released);
     let out = left(age - end, p[RELEASE]);
     let out = if out < 1e-4 { 0.0 } else { out };
-    [body, p[CLICK] * left(age, p[CLICK_TIME]).powi(3), p[NOISE] * left(age, p[NOISE_TIME]).powi(3), out * out]
+    [body, p[CLICK] * left(age, p[CLICK_TIME]).powi(3), p[NOISE] * left(age, p[NOISE_TIME]).powi(3), out * out,
+        p[VOICE] * (1.0 - left(age - p[VOICE_DELAY], p[VOICE_RISE]))]
 }
 
 /// Con el empuje a cero no toca nada, y entra poco a poco.
@@ -207,8 +216,9 @@ impl Kick {
             to[3] *= *left * *left * (3.0 - 2.0 * *left);
         }
         let each = 1.0 / (n * OVER) as f64;
-        let [mut body, mut click, mut noise, _] = v.levels;
-        let [body_step, click_step, noise_step] = std::array::from_fn(|i| (to[i] - v.levels[i]) * each);
+        let [mut body, mut click, mut noise, _, mut voice] = v.levels;
+        let [body_step, click_step, noise_step, _, voice_step]: [f64; 5] = std::array::from_fn(|i| (to[i] - v.levels[i]) * each);
+        let voice_turn = p[VOICE_FREQ] * 2f64.powf((note - ROOT) / 12.0) / fast;
         let turn = (pitch(p, note, v.age) / fast - v.step) * each;
 
         let mut hiss = [0.0f32; CHUNK * OVER];
@@ -233,12 +243,15 @@ impl Kick {
             };
             clean[i] = (sine * body) as f32;
             let tick = if click > 0.0 { (v.click * TAU).cos() * click } else { 0.0 };
+            let lead = if voice > 0.0 { (v.voice * TAU).sin() * voice } else { 0.0 };
             // El resto diminuto evita los números denormales cuando ya no queda nada.
             // La asimetría sigue al cuerpo, para no dejar un escalón donde ya no suena.
-            *x = ((raw + p[BIAS]) * body + tick) as f32 + 1e-18 + *hiss * (noise * 4.0) as f32;
+            *x = ((raw + p[BIAS]) * body + tick + lead) as f32 + 1e-18 + *hiss * (noise * 4.0) as f32;
             v.step += turn;
             v.body = (v.body + v.step).fract();
             v.click = (v.click + p[CLICK_FREQ] / fast).fract();
+            v.voice = (v.voice + voice_turn).fract();
+            voice += voice_step;
             body += body_step;
             click += click_step;
             noise += noise_step;
@@ -394,7 +407,7 @@ mod tests {
         let base = [(FREQ, 50.0), (DROP, 0.05), (CURVE, 0.3), (DECAY, 0.3), (LENGTH, 1.0), (RELEASE, 0.02), (CLICK_FREQ, 3000.0),
             (CLICK_TIME, 0.005), (NOISE_FREQ, 5000.0), (NOISE_TIME, 0.02), (STAGE + 1, 200.0), (STAGE + 5, 1000.0),
             (LOW_CUT, 5.0), (TONE, 20000.0),
-            (TONE_TAIL, 20000.0), (TONE_TIME, 0.05), (BODY_FREQ, 300.0)];
+            (TONE_TAIL, 20000.0), (TONE_TIME, 0.05), (BODY_FREQ, 300.0), (VOICE_FREQ, 400.0), (VOICE_RISE, 0.05)];
         for &(i, x) in base.iter().chain(changes) {
             k.set_param(i, x);
         }
@@ -563,6 +576,29 @@ mod tests {
     }
 
     #[test]
+    fn the_pitch_can_wait_up_and_then_drop() {
+        let x = one(&[(TAIL, 1.0), (SWEEP, 36.0), (SWEEP_HOLD, 0.08), (DROP, 0.005)], 24000);
+        assert!((freq(&x[..3800]) - 400.0).abs() < 4.0, "{}", freq(&x[..3800]));
+        assert!((freq(&x[4400..]) - 50.0).abs() < 0.5, "{}", freq(&x[4400..]));
+    }
+
+    #[test]
+    fn the_voice_comes_in_later_follows_the_note_and_is_driven_with_the_body() {
+        let voice = [(TAIL, 0.5), (VOICE, 0.5), (VOICE_DELAY, 0.3), (VOICE_RISE, 0.1)];
+        let x = one(&voice, 48000);
+        assert!(tone(&x[..14000], 400.0) < 1e-3 && (tone(&x[19600..46000], 400.0) - 0.5).abs() < 0.01);
+        // Aunque el cuerpo ya haya callado, dura lo que el golpe.
+        let x = one(&[(TAIL, 0.0), (DECAY, 0.05), voice[1], voice[2], voice[3]], 48000);
+        assert!(tone(&x[19600..46000], 400.0) > 0.45);
+        let mut k = kick(&voice);
+        k.note_on(&SynthNote { note: 72.0, ..hit(0.0) });
+        assert!(tone(&run(&mut k, 0, 48000)[19600..46000], 800.0) > 0.45);
+        // Juntos en la saturación, se mezclan: salen sumas y diferencias.
+        let x = one(&[voice[0], voice[1], voice[2], voice[3], (DRIVE, 24.0)], 48000);
+        assert!(tone(&x[19200..46800], 500.0) > 0.05, "{}", tone(&x[19200..46800], 500.0));
+    }
+
+    #[test]
     fn bias_body_and_clip_change_what_they_say() {
         let part = |changes: &[(usize, f64)], freq: f64| tone(&one(&[&[(TAIL, 1.0)], changes].concat(), 48000)[12000..44000], freq);
         // Sin asimetría solo hay armónicos impares.
@@ -610,10 +646,10 @@ mod tests {
     fn extremes_stay_finite() {
         let low = [20.0, 0.0, 0.005, 0.0, 0.0, 0.0, 0.02, 0.0, 0.05, 0.005, 0.0, 0.0, 200.0, 0.001, 0.0, 200.0, 0.005,
             -18.0, 40.0, 0.0, 0.0, -18.0, 40.0, 0.0, 0.0, 0.0, 10.0, 200.0, -24.0,
-            100.0, 0.005, 0.0, 0.0, -18.0, 40.0, 0.0];
+            100.0, 0.005, 0.0, 0.0, -18.0, 40.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.005];
         let high = [200.0, 96.0, 2.0, 1.0, 2.0, 0.5, 3.0, 1.0, 4.0, 2.0, 1.0, 1.0, 10000.0, 0.5, 1.0, 15000.0, 1.0,
             24.0, 5000.0, 48.0, 3.0, 24.0, 8000.0, 48.0, 3.0, 1.0, 500.0, 20000.0, 12.0,
-            20000.0, 1.0, 24.0, 1.0, 18.0, 5000.0, 18.0];
+            20000.0, 1.0, 24.0, 1.0, 18.0, 5000.0, 18.0, 0.3, 1.0, 5000.0, 1.0, 1.0];
         let mut seed = 7;
         for round in 0..60 {
             let mut k = Kick::new(SR);

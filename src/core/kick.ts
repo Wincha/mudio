@@ -41,4 +41,9 @@ export const KICK_PARAMS: readonly SynthSpec[] = [
   { id: 'body', label: 'boost', min: -18, max: 18, step: 0.1, unit: 'decibels', reset: 0 },
   { id: 'bodyFreq', label: 'boostFreq', ...hertz(40, 5000), reset: 300 },
   { id: 'clip', label: 'clip', min: 0, max: 18, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'sweepHold', label: 'hold', min: 0, max: 0.3, step: 0.001, unit: 'seconds', reset: 0 },
+  { id: 'voice', label: 'level', ...percent, reset: 0 },
+  { id: 'voiceFreq', label: 'freq', ...hertz(100, 5000), reset: 400 },
+  { id: 'voiceDelay', label: 'delay', min: 0, max: 1, step: 0.001, unit: 'seconds', reset: 0.1 },
+  { id: 'voiceRise', label: 'attack', ...seconds(0.005, 1), reset: 0.1 },
 ];

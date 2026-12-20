@@ -394,6 +394,7 @@ export const messages: Messages = {
   'synth.driving': 'Saturació i sortida',
   'synth.stage': 'Saturació {n}',
   'synth.click': 'Clic',
+  'synth.voice': 'Veu de la cua',
   'synth.freq': 'Freqüència',
   'synth.sweep': 'Escombrada',
   'synth.curve': 'Corba',

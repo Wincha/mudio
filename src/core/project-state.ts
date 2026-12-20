@@ -34,6 +34,8 @@ const STEPS: Step[] = [
   },
   // 9: más mandos en el de bombos. Los que no los traen suenan como estaban.
   (p) => p,
+  // 10: en el de bombos, el tono que aguanta arriba y la voz de la cola.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

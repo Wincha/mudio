@@ -29,7 +29,7 @@ const factory = (id: SynthId): PresetGroup[] => [
 
 const NAMES = { level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
   sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
-  time: 'param.time', hold: 'hold', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
+  time: 'param.time', hold: 'hold', delay: 'delay', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
   output: 'param.output' } as const;
 const nameOf = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
@@ -94,9 +94,10 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
   const kick = (): WindowTab[] => [{
     id: 'body', label: () => t('synth.body'), icon: ICONS.body,
     createGui: () => page(
-      div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'drop', 'curve', 'slide']),
+      div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'sweepHold', 'drop', 'curve', 'slide']),
         group('envelope.volume', ['hold', 'decay', 'tail', 'length', 'release', 'mode'])),
-      div('synth-row', group('synth.click', ['click', 'clickFreq', 'clickTime']), group('choice.noise', ['noise', 'noiseFreq', 'noiseTime']))),
+      div('synth-row', group('synth.click', ['click', 'clickFreq', 'clickTime']), group('choice.noise', ['noise', 'noiseFreq', 'noiseTime']),
+        group('synth.voice', ['voice', 'voiceFreq', 'voiceDelay', 'voiceRise']))),
   }, {
     id: 'drive', label: () => t('synth.driving'), icon: ICONS.drive,
     createGui: () => page(

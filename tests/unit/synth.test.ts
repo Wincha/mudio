@@ -22,6 +22,7 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       NOISE: 'noise', NOISE_FREQ: 'noiseFreq', NOISE_TIME: 'noiseTime', STAGE: 'boost1', SUB: 'sub', LOW_CUT: 'lowCut',
       TONE: 'tone', OUTPUT: 'output', TONE_TAIL: 'toneTail', TONE_TIME: 'toneTime', SLIDE: 'slide', BIAS: 'bias',
       BODY: 'body', BODY_FREQ: 'bodyFreq', CLIP: 'clip',
+      SWEEP_HOLD: 'sweepHold', VOICE: 'voice', VOICE_FREQ: 'voiceFreq', VOICE_DELAY: 'voiceDelay', VOICE_RISE: 'voiceRise',
     },
   },
 };

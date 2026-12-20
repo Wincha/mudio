@@ -397,6 +397,7 @@ export const es = {
   'synth.driving': 'Saturación y salida',
   'synth.stage': 'Saturación {n}',
   'synth.click': 'Clic',
+  'synth.voice': 'Voz de la cola',
   'synth.freq': 'Frecuencia',
   'synth.sweep': 'Barrido',
   'synth.curve': 'Curva',

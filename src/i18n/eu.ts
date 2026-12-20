@@ -394,6 +394,7 @@ export const messages: Messages = {
   'synth.driving': 'Saturazioa eta irteera',
   'synth.stage': 'Saturazioa {n}',
   'synth.click': 'Klika',
+  'synth.voice': 'Isatsaren ahotsa',
   'synth.freq': 'Maiztasuna',
   'synth.sweep': 'Ekorketa',
   'synth.curve': 'Kurba',
