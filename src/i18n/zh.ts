@@ -497,6 +497,8 @@ export const messages: Messages = {
   'preset.kick.makinaHard': '硬派 Makina',
   'preset.kick.makinaDry': 'Makina 干声',
   'preset.kick.newstyle': 'Newstyle',
+  'preset.kick.hardcore': 'Hardcore',
+  'preset.kick.mainstream': 'Mainstream',
   'preset.kick.oldschool': 'Old school',
   'preset.kick.gabber': 'Gabber',
   'preset.kick.rotterdam': 'Rotterdam',

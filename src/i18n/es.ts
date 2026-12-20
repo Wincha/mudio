@@ -500,6 +500,8 @@ export const es = {
   'preset.kick.makinaHard': 'Makina dura',
   'preset.kick.makinaDry': 'Makina seca',
   'preset.kick.newstyle': 'Newstyle',
+  'preset.kick.hardcore': 'Hardcore',
+  'preset.kick.mainstream': 'Mainstream',
   'preset.kick.oldschool': 'Old school',
   'preset.kick.gabber': 'Gabber',
   'preset.kick.rotterdam': 'Rotterdam',

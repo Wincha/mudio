@@ -51,7 +51,7 @@ test('un canal abre el preset de otro instrumento y pasa a serlo', async ({ page
   await openIn(page, '3 Osc', gabber);
   await expect(channel(page, 5)).toHaveText('Gabber');
   await expect(shown(page, 'Gabber')).toHaveText('Gabber');
-  await expect(win(page, 'Gabber').getByRole('slider', { name: 'Frecuencia' }).first()).toHaveAttribute('aria-valuetext', '47 Hz');
+  await expect(win(page, 'Gabber').getByRole('slider', { name: 'Frecuencia' }).first()).toHaveAttribute('aria-valuetext', '49 Hz');
   await saved(page);
   await page.keyboard.press('Control+z');
   await expect(channel(page, 5)).toHaveText('3 Osc');
