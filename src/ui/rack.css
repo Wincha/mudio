@@ -54,6 +54,15 @@ button, input { font: inherit; color: inherit; }
   clip-path: polygon(0 0, 100% 50%, 0 100%); }
 #play[aria-pressed=true] { box-shadow: inset 0 2px 4px #00000059, 0 0 10px color-mix(in srgb, var(--accent) 60%, #0000); }
 #play[aria-pressed=true]::before { width: 11px; height: 11px; clip-path: none; }
+#record { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
+#record::before, .record-tool::before, .record-panel .primary::before { content: ''; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--record); }
+:is(#record, .record-tool)[aria-pressed=true] { background: var(--sunk); box-shadow: inset 0 0 0 2px var(--record); }
+:is(#record, .record-tool)[aria-pressed=true]::before { border-radius: 2px; }
+#metronome[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.record-panel { display: grid; gap: 10px; padding: 12px 14px 14px; font-size: 13px; user-select: none; }
+.record-panel .primary { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; font-weight: 600; }
+.record-row { display: grid; gap: 4px; color: var(--dim); font-size: 12px; }
+.record-row .capsule button { flex: 1 1 auto; min-width: 34px; }
 .tempo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
 .tempo input, .track { border: 0; border-radius: var(--control-radius); background: var(--sunk); color: var(--ink);
   box-shadow: var(--well); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
@@ -204,12 +213,17 @@ pre { white-space: pre-wrap; }
 
 #settings { margin-left: auto; }
 /* Cede sitio al panel de ayuda. */
-@media (max-width: 1400px) { .meter-scale { width: 130px; } }
+@media (max-width: 1400px) { .meter-scale { width: 74px; } }
 /* Una tablet apaisada: la versión está también en la configuración. */
 @media (max-width: 1265px) {
   .console .hint { min-width: 70px; }
   .author, .meter-max, .meter-tick { display: none; }
   .meter-scale { width: 76px; padding: 0; }
+}
+/* El metrónomo está también en el panel de grabar. */
+@media (max-width: 1040px) {
+  #metronome { display: none; }
+  .console .tempo { font-size: 0; gap: 0; }
 }
 #tabs { display: none; }
 

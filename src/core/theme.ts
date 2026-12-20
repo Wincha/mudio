@@ -29,7 +29,7 @@ export interface ThemeImage {
 }
 
 const COLORS = ['background', 'bar', 'panel', 'title', 'sunk', 'line', 'edge', 'ink', 'dim', 'accent', 'onAccent', 'hot',
-  'warning', 'lane', 'laneAlt', 'knob', 'knobInk'] as const;
+  'warning', 'record', 'lane', 'laneAlt', 'knob', 'knobInk'] as const;
 export type ColorName = typeof COLORS[number];
 const STEP_SHAPES = ['pills', 'dots', 'bars'] as const;
 export type StepShape = typeof STEP_SHAPES[number];
@@ -54,7 +54,7 @@ export const BUILTIN = {
     name: 'Ciruela', scheme: 'dark', steps: 'pills', radius: 14, controlRadius: 14, font: 'outfit', images: {},
     colors: {
       background: '#251a30', bar: '#35263f', panel: '#3b2b47', title: '#3b2b47', sunk: '#2a1d35', line: '#4f3c5d', edge: '#1c1225',
-      ink: '#f8eef6', dim: '#c9b4cf', accent: '#ff8f70', onAccent: '#2a1424', hot: '#ffd166', warning: '#ffb4a3',
+      ink: '#f8eef6', dim: '#c9b4cf', accent: '#ff8f70', onAccent: '#2a1424', hot: '#ffd166', warning: '#ffb4a3', record: '#ff4d63',
       lane: '#33243e', laneAlt: '#2d1f38', knob: '#fbf3f9', knobInk: '#2a1d35',
     },
     channels: ['#ff8f70', '#ffc857', '#7fdcb5', '#8fbcff', '#e79bf0'],
@@ -64,7 +64,7 @@ export const BUILTIN = {
     name: 'Imprenta', scheme: 'light', steps: 'dots', radius: 4, controlRadius: 4, font: 'archivo', images: {},
     colors: {
       background: '#d9dee6', bar: '#ffffff', panel: '#ffffff', title: '#ffffff', sunk: '#eef1f5', line: '#c3cad5', edge: '#141a26',
-      ink: '#141a26', dim: '#566074', accent: '#1f46d8', onAccent: '#ffffff', hot: '#e8432a', warning: '#b3261e',
+      ink: '#141a26', dim: '#566074', accent: '#1f46d8', onAccent: '#ffffff', hot: '#e8432a', warning: '#b3261e', record: '#d3172b',
       lane: '#f6f8fa', laneAlt: '#e9edf2', knob: '#ffffff', knobInk: '#141a26',
     },
     channels: Array<string>(TINTS).fill('#1f46d8'),
@@ -74,7 +74,7 @@ export const BUILTIN = {
     name: 'Petróleo', scheme: 'dark', steps: 'bars', radius: 3, controlRadius: 2, font: 'barlow', images: {},
     colors: {
       background: '#082a2e', bar: '#0d383d', panel: '#114349', title: '#0d383d', sunk: '#082a2e', line: '#23616a', edge: '#041a1d',
-      ink: '#eef7f4', dim: '#a3c6c5', accent: '#ff9db0', onAccent: '#33101a', hot: '#f4e285', warning: '#ffc2a8',
+      ink: '#eef7f4', dim: '#a3c6c5', accent: '#ff9db0', onAccent: '#33101a', hot: '#f4e285', warning: '#ffc2a8', record: '#ff5548',
       lane: '#0f3d43', laneAlt: '#0b343a', knob: '#eef7f4', knobInk: '#082a2e',
     },
     channels: Array<string>(TINTS).fill('#ff9db0'),
@@ -96,7 +96,10 @@ export const THEME_TYPE = 'application/x-mudio-theme';
 const DOCUMENT = 'theme.json';
 
 /** Versiones del tema, con las mismas reglas que las del proyecto: ver `project-state.ts`. */
-const STEPS: Step[] = [];
+const STEPS: Step[] = [
+  // 2: el color de grabar. Los temas que no lo traen usan el de fábrica.
+  (p) => p,
+];
 const FORMAT: Format = { name: 'mudio-theme', version: STEPS.length + 1, compatible: 1 };
 
 /** La imagen que pide un tema falta, es demasiado grande o no es de las que enseña un navegador. */

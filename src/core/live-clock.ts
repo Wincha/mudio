@@ -45,3 +45,20 @@ export class LiveClock {
     return (ms / 1000) * this.sampleRate;
   }
 }
+
+/** Lo que hace falta de un `AudioContext`. */
+export interface OutputClock {
+  readonly currentTime: number;
+  readonly outputLatency?: number;
+  getOutputTimestamp?(): AudioTimestamp;
+}
+
+/** Instante del audio, en segundos, que se estaba oyendo a esa hora. Las horas, como `performance.now()`. */
+export function audibleTime(ctx: OutputClock, wallMs: number, now = performance.now()): number {
+  const heard = ctx.currentTime - (ctx.outputLatency || 0);
+  const { contextTime = 0, performanceTime = 0 } = ctx.getOutputTimestamp?.() ?? {};
+  // Es más fino que `currentTime`, que va a saltos, pero hay navegadores que al principio no lo saben.
+  const exact = contextTime + (now - performanceTime) / 1000;
+  const base = performanceTime > 0 && Math.abs(exact - heard) < 0.25 ? exact : heard;
+  return base + (wallMs - now) / 1000;
+}

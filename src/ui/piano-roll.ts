@@ -29,7 +29,7 @@ const isBlack = (note: number) => noteName(note).includes('#');
 const shownLength = (n: PatternNote) => n.length || 1;
 
 /** Piano roll, sobre las notas del canal en el patrón elegido. */
-export function createPianoRoll(start: Channel, hint: (text: string) => void): PianoRoll {
+export function createPianoRoll(start: Channel, hint: (text: string) => void, extra: HTMLElement): PianoRoll {
   const el = document.createElement('div');
   el.className = 'roll';
   const values = document.createElement('div');
@@ -95,9 +95,10 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
       last.pan = n.pan;
       if (n.length > 0) last.length = n.length;
     },
-    moving: (n, e) => sound(e, n.note),
+    moving: (n, e) => sound(e, n.note, true),
     released: (time) => silence(time),
   });
+  tools.append(extra);
   el.append(tools, scroll, values, bar);
   el.onkeydown = onkeydown;
 
@@ -116,10 +117,10 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void): P
     channel.noteOff(sounding, time);
     sounding = undefined;
   };
-  const sound = (e: PointerEvent, note: number) => {
+  const sound = (e: PointerEvent, note: number, preview = false) => {
     if (sounding === note) return;
     silence(e.timeStamp);
-    channel.noteOn(note, { pressedAt: e.timeStamp });
+    channel.noteOn(note, { pressedAt: e.timeStamp, preview });
     sounding = note;
   };
   for (let note = ROWS - 1; note >= 0; note--) {

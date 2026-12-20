@@ -1,0 +1,211 @@
+import type { Channel } from '../core/channel.ts';
+import { BACKS, RECORD_BARS, RECORD_SNAPS, type RecordOptions } from '../core/environment.ts';
+import { audibleTime } from '../core/live-clock.ts';
+import type { Metronome } from '../core/metronome.ts';
+import { DEFAULT_VELOCITY, MAX_STEPS, STEPS } from '../core/notes.ts';
+import { NoteRecorder } from '../core/recorder.ts';
+import type { Song } from '../core/song.ts';
+import type { Transport } from '../core/transport.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
+import { openPopup } from './popup.ts';
+import { createSelect } from './select.ts';
+
+export interface RecordingHost {
+  ctx: AudioContext;
+  transport: Transport;
+  song: Song;
+  metronome: Metronome;
+  /** Cómo se graba. Se cambia el objeto y se avisa con `saved`. */
+  options: RecordOptions;
+  saved(): void;
+  selected(): Channel | undefined;
+  /** Empieza a reproducir, tras esos segundos. */
+  play(delay: number): void;
+  patternMode(): void;
+  /** Todo lo que cambie mientras tanto se deshace de una vez. */
+  hold(on: boolean): void;
+  hint(text: string): void;
+}
+
+export type Recording = ReturnType<typeof createRecording>;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+function make<K extends keyof HTMLElementTagNameMap>(name: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(name);
+  el.className = className;
+  el.append(...children);
+  return el;
+}
+
+/** Botones seguidos de los que siempre hay uno elegido. */
+function choices<T>(label: Key, all: readonly T[], name: (value: T) => string, get: () => T, set: (value: T) => void): HTMLElement {
+  const row = make('div', 'capsule');
+  row.setAttribute('role', 'group');
+  tag(row, 'label', label);
+  const refresh = () => [...row.children].forEach((b, i) => b.setAttribute('aria-pressed', String(all[i] === get())));
+  for (const value of all) {
+    const b = row.appendChild(document.createElement('button'));
+    b.type = 'button';
+    b.textContent = name(value);
+    b.onclick = () => {
+      set(value);
+      refresh();
+    };
+  }
+  refresh();
+  return make('div', 'record-row', tag(document.createElement('span'), 'text', label), row);
+}
+
+/** Grabar lo que se toca, con el botón de la consola o desde el piano roll, y el metrónomo. */
+export function createRecording(host: RecordingHost) {
+  const { ctx, transport, song, metronome, options } = host;
+  const button = $<HTMLButtonElement>('record');
+  const click = $<HTMLButtonElement>('metronome');
+  let notes: NoteRecorder<Channel> | undefined;
+  /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
+  let solo = false;
+  const rollButtons = new Set<HTMLButtonElement>();
+
+  const now = (wall = performance.now()) => transport.positionAt(audibleTime(ctx, wall));
+
+  function refresh(): void {
+    const on = notes !== undefined;
+    button.setAttribute('aria-pressed', String(on));
+    document.documentElement.toggleAttribute('data-recording', on);
+    for (const b of rollButtons) {
+      if (!b.isConnected) rollButtons.delete(b);
+      b.setAttribute('aria-pressed', String(on && solo));
+    }
+    click.setAttribute('aria-pressed', String(options.metronome));
+    metronome.on = on && solo ? options.back !== 'loop' : options.metronome;
+    song.alone = on && solo && options.back === 'click' ? host.selected() : undefined;
+  }
+
+  async function start(inRoll: boolean): Promise<void> {
+    const channel = host.selected();
+    if (!channel || notes) return;
+    await ctx.resume();
+    if (inRoll) host.patternMode();
+    solo = inRoll;
+    host.hold(true);
+    // Una canción sin nada duraría un compás: se deja sitio para tocar.
+    const empty = song.mode === 'song' && song.clips.length === 0;
+    song.least = options.bars * STEPS || (empty ? MAX_STEPS : 0);
+    const playing = transport.playing;
+    if (!playing) {
+      const stepSeconds = 15 / transport.bpm;
+      const count = options.countIn ? STEPS * stepSeconds : 0;
+      host.play(count);
+      if (count > 0) metronome.count(transport.segment!.time, stepSeconds);
+    }
+    const inSong = song.mode === 'song' ? song.recordClips() : undefined;
+    notes = new NoteRecorder<Channel>({
+      from: playing ? now() : transport.segment!.step, snap: options.snap,
+      index: (step) => song.indexAt(step), length: () => song.length,
+      add(to, note) {
+        if (inSong) return inSong(to, note);
+        to.notes.push(note);
+        to.edited();
+      },
+    });
+    refresh();
+    host.hint(t('record.now', { channel: channel.name }));
+  }
+
+  /** Deja de grabar, sin parar la música. Hay que llamarlo antes de parar el transporte. */
+  function stop(): void {
+    if (!notes) return;
+    notes.finish(now());
+    notes = undefined;
+    solo = false;
+    metronome.silence();
+    song.least = 0;
+    refresh();
+    host.hold(false);
+  }
+
+  const toggle = (inRoll = false) => (notes ? stop() : void start(inRoll));
+
+  function check(label: Key, key: 'metronome' | 'countIn'): HTMLElement {
+    const input = make('input', '');
+    input.type = 'checkbox';
+    input.checked = options[key];
+    input.onchange = () => {
+      options[key] = input.checked;
+      host.saved();
+      refresh();
+    };
+    return make('label', 'check', input, tag(document.createElement('span'), 'text', label));
+  }
+
+  /** Cómo grabar, y empezar. */
+  function openPanel(): void {
+    const begin = make('button', 'key primary');
+    begin.type = 'button';
+    tag(begin, 'text', 'record.start');
+    const set = <K extends 'snap' | 'bars'>(key: K) => (value: RecordOptions[K]) => {
+      options[key] = value;
+      host.saved();
+    };
+    const fraction = (v: number) => (v === 0 ? t('snap.free') : { 0.25: '¼', 0.5: '½' }[v] ?? String(v));
+    const panel = make('div', 'record-panel', tag(document.createElement('strong'), 'text', 'record'), begin,
+      check('metronome', 'metronome'), check('record.countIn', 'countIn'),
+      choices('record.snap', RECORD_SNAPS, fraction, () => options.snap, set('snap')),
+      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')));
+    panel.setAttribute('role', 'dialog');
+    tag(panel, 'label', 'record');
+    const { left, bottom } = button.getBoundingClientRect();
+    const close = openPopup(panel, left, bottom + 4);
+    begin.onclick = () => {
+      close();
+      void start(false);
+    };
+    begin.focus({ preventScroll: true });
+  }
+
+  button.onclick = () => {
+    if (notes) stop();
+    else openPanel();
+    button.blur();
+  };
+  function toggleMetronome(): void {
+    options.metronome = !options.metronome;
+    host.saved();
+    refresh();
+  }
+  click.onclick = () => {
+    toggleMetronome();
+    click.blur();
+  };
+  metronome.sync(song.lapStart);
+  refresh();
+
+  return {
+    get on() { return notes !== undefined; },
+    toggle, stop, refresh, toggleMetronome,
+    /** Lo que se toca en un canal. La fuerza, como en `Channel.noteOn`. */
+    play: (channel: Channel, note: number, velocity: number, at: number) => notes?.on(channel, note, velocity * DEFAULT_VELOCITY, now(at)),
+    release: (channel: Channel, note: number, at: number) => notes?.off(channel, note, now(at)),
+    /** Una vez por fotograma mientras suena. */
+    tick: () => notes?.tick(transport.positionAt(ctx.currentTime)),
+    /** Los botones del piano roll. */
+    rollTools(): HTMLElement {
+      const record = make('button', 'tool record-tool');
+      record.type = 'button';
+      record.onclick = () => {
+        toggle(true);
+        record.blur();
+      };
+      tag(tag(record, 'label', 'record.roll'), 'title', 'record.roll');
+      rollButtons.add(record);
+      const back = createSelect('record.back', BACKS.map((value) => ({ value, label: `record.back.${value}` as const })), () => options.back, (value) => {
+        options.back = value;
+        host.saved();
+        refresh();
+      });
+      record.setAttribute('aria-pressed', String(notes !== undefined && solo));
+      return make('div', 'record-tools', record, tag(document.createElement('span'), 'text', 'record.back'), back.el);
+    },
+  };
+}

@@ -163,7 +163,7 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
     };
     handle.onpointerup = () => hint('');
   }
-  canvas.onpointerdown = (e) => { if (e.button === 0) channel.noteOn(60, { pressedAt: e.timeStamp }); };
+  canvas.onpointerdown = (e) => { if (e.button === 0) channel.noteOn(60, { pressedAt: e.timeStamp, preview: true }); };
   el.onpointerenter = () => hint(t('wave.tip'));
   el.onpointerleave = () => hint('');
   el.addEventListener('wheel', (e) => {

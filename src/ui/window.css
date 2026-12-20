@@ -164,6 +164,8 @@ button.preset-name { cursor: pointer; }
 .tool { min-width: 26px; height: 24px; padding: 0 6px; font-size: 13px; line-height: 1; }
 .tool svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tool[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.timeline-tools > .record-tools { margin: 0 0 0 auto; }
+.record-tool { display: grid; place-items: center; }
 .item-bar:not([hidden]) { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--title); font-size: 12px; }
 .item-bar span { margin-right: auto; color: var(--dim); }
 .item-bar .tool { display: grid; place-items: center; min-width: 40px; height: 40px; font-size: 17px; }

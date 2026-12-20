@@ -5,6 +5,7 @@ import { isSong } from '../core/folders.ts';
 import { createKit } from '../core/kit.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { Midi } from '../core/midi/midi.ts';
+import { Metronome } from '../core/metronome.ts';
 import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
@@ -41,6 +42,7 @@ import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
+import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
@@ -89,6 +91,8 @@ export async function startApp(): Promise<void> {
 
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
+  const metronome = await Metronome.create(ctx, master);
+  let recording: Recording | undefined;
   let mixerView: MixerView | undefined;
   $('meter').append(createMeter(ctx, mixer, hint));
   const library = new SampleLibrary(ctx);
@@ -141,6 +145,8 @@ export async function startApp(): Promise<void> {
       }),
     };
     channel.onChange(tint);
+    channel.onPlay = (note, velocity, at) => recording?.play(channel, note, velocity, at);
+    channel.onRelease = (note, at) => recording?.release(channel, note, at);
     channel.onChange(() => mixerView?.refresh());
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
@@ -179,6 +185,7 @@ export async function startApp(): Promise<void> {
     for (const e of entries) e.row.setSelected(e === entry);
     tint();
     mixerView?.refresh();
+    recording?.refresh();
     if (entry) {
       graph?.show(entry.channel, entry.row.el);
       roll?.show(entry.channel);
@@ -215,6 +222,7 @@ export async function startApp(): Promise<void> {
   /** Los canales que ya están se aprovechan, para no cortar lo que suena ni cerrar sus ventanas. */
   async function apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void> {
     wake();
+    recording?.stop();
     const known = new Map(fresh ? [] : entries.map((e) => [e.id, e.channel]));
     // Primero todo lo que tarda. El sample que ya tiene un canal sale de la biblioteca siendo el mismo.
     const samples = await Promise.all(state.channels.map((c) => library.get(c.sample)));
@@ -248,7 +256,7 @@ export async function startApp(): Promise<void> {
   }
   const missingNow = () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source)));
   const project = createProject({
-    capture, apply, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
   }, library, env);
   mixer.onChange(project.touch);
@@ -506,17 +514,22 @@ export async function startApp(): Promise<void> {
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
   let frame = 0;
-  transport.onSegment = (segment) => entries.forEach(({ channel }) => channel.follow(segment));
-  function start(): void {
+  transport.onSegment = (segment) => {
+    metronome.follow(segment);
+    entries.forEach(({ channel }) => channel.follow(segment));
+  };
+  function start(delay = 0): void {
+    recording?.stop();
     const from = song.mode === 'song' && song.start < song.length ? song.start : 0;
     if (transport.playing) transport.stop();
     song.rewind();
-    transport.play(from);
+    transport.play(from, delay);
     shown = from;
     frame ||= requestAnimationFrame(showPosition);
   }
   async function togglePlay(): Promise<void> {
     if (transport.playing) {
+      recording?.stop();
       transport.stop();
     } else {
       await ctx.resume();
@@ -526,6 +539,7 @@ export async function startApp(): Promise<void> {
   }
   function showPosition(): void {
     frame = 0;
+    recording?.tick();
     // Lo que se oye ahora salió del grafo hace `outputLatency`.
     const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
     const last = transport.playing ? Math.floor(position) : -1;
@@ -550,6 +564,7 @@ export async function startApp(): Promise<void> {
   function setMode(mode: 'pattern' | 'song'): void {
     if (mode === song.mode) return;
     const playing = transport.playing;
+    recording?.stop();
     // Parado antes de cambiar: un modo no sigue por donde iba el otro.
     if (playing) transport.stop();
     song.mode = mode;
@@ -624,7 +639,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'piano-roll', label: () => t('roll'), icon: '',
         createGui() {
-          roll = createPianoRoll(selected!.channel, hint);
+          roll = createPianoRoll(selected!.channel, hint, recording!.rollTools());
           roll.setPosition(undefined);
           return roll.el;
         },
@@ -707,7 +722,20 @@ export async function startApp(): Promise<void> {
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
+  recording = createRecording({
+    ctx, transport, song, metronome, options: env.record, hint,
+    saved: () => report(saveEnvironment(env)),
+    selected: () => selected?.channel,
+    play(delay) {
+      start(delay);
+      play.setAttribute('aria-pressed', 'true');
+    },
+    patternMode: () => setMode('pattern'),
+    hold: project.hold,
+  });
+
   song.onChange = () => {
+    metronome.sync(song.lapStart);
     current.textContent = patternName(song.current);
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
     modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));
@@ -761,6 +789,16 @@ export async function startApp(): Promise<void> {
     if (e.ctrlKey && e.code === 'KeyK' && !isTyping(e)) {
       e.preventDefault();
       return toggleGraph();
+    }
+    if (e.altKey && e.code === 'KeyR' && !e.ctrlKey && !isTyping(e)) {
+      e.preventDefault();
+      if (!e.repeat) recording?.toggle();
+      return;
+    }
+    if (e.ctrlKey && e.code === 'KeyM' && !e.shiftKey && !isTyping(e)) {
+      e.preventDefault();
+      if (!e.repeat) recording?.toggleMetronome();
+      return;
     }
     if (e.altKey && e.code === 'F8' && !e.repeat) {
       e.preventDefault();

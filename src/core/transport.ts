@@ -28,10 +28,10 @@ export class Transport {
     this.start(time, this.positionAt(time));
   }
 
-  /** Arranca en ese paso. */
-  play(step = 0): void {
+  /** Arranca en ese paso. Con `delay`, tras esos segundos. */
+  play(step = 0, delay = 0): void {
     if (this.playing) this.stop();
-    this.start(this.clock.currentTime + LEAD, step);
+    this.start(this.clock.currentTime + LEAD + delay, step);
   }
 
   stop(): void {

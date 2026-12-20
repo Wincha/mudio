@@ -1,5 +1,5 @@
 import type { Channel } from './channel.ts';
-import { noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
+import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
 
 /** Lo que la canción necesita de un canal. */
@@ -58,6 +58,8 @@ export class Song {
   /** Paso por el que va el transporte, contado desde que se pulsó play; `null` si está parado. */
   position: () => number | null = () => null;
   private offset = 0;
+  private shortest = 0;
+  private only?: Player;
   private playing: 'pattern' | 'song' = 'pattern';
   private created = 0;
   private readonly channels = new Set<Player>();
@@ -75,6 +77,25 @@ export class Song {
     this.playing = v;
     this.update();
   }
+
+  /** Pasos que dura como poco la vuelta, mientras se graba. */
+  get least(): number { return this.shortest; }
+  set least(v: number) {
+    if (v === this.shortest) return;
+    this.shortest = v;
+    this.update();
+  }
+
+  /** Si está, solo suena ese canal. */
+  get alone(): Player | undefined { return this.only; }
+  set alone(v: Player | undefined) {
+    if (v === this.only) return;
+    this.only = v;
+    this.compile();
+  }
+
+  /** Paso del transporte en el que empieza una vuelta. */
+  get lapStart(): number { return this.offset; }
 
   addChannel(channel: Player): void {
     this.channels.add(channel);
@@ -146,6 +167,29 @@ export class Song {
     return clip;
   }
 
+  /**
+   * Para grabar en la canción: devuelve cómo apuntar una nota, con su inicio en pasos de la canción. Va a un
+   * patrón nuevo, colocado en el compás de la primera. Hacen falta más si no caben todas en uno.
+   */
+  recordClips(): (channel: Player, note: PatternNote) => void {
+    const taken: Clip[] = [];
+    return (channel, note) => {
+      let clip = taken.find((c) => note.start >= c.start && note.start < c.start + MAX_STEPS);
+      if (!clip) {
+        const start = Math.floor(note.start / STEPS) * STEPS;
+        const busy = new Set(this.clips.filter((c) => c.start + this.clipLength(c) > start && c.start < start + MAX_STEPS).map((c) => c.track));
+        let track = 0;
+        while (busy.has(track)) track++;
+        const pattern = this.newPattern();
+        this.patterns.push(pattern);
+        taken.push(clip = { pattern, track, start });
+        this.clips.push(clip);
+      }
+      this.notesOf(clip.pattern, channel).push({ ...note, start: note.start - clip.start });
+      this.update();
+    };
+  }
+
   change(clip: Clip, to: Partial<Omit<Clip, 'pattern'>>): void {
     Object.assign(clip, to);
     this.update();
@@ -194,6 +238,7 @@ export class Song {
       const end = this.clips.reduce((m, c) => Math.max(m, c.start + this.clipLength(c)), 1);
       length = Math.ceil(end / STEPS) * STEPS;
     }
+    length = Math.max(length, this.shortest);
     const at = this.position();
     if (at === null) {
       this.offset = 0;
@@ -216,7 +261,9 @@ export class Song {
     for (const channel of this.channels) {
       channel.length = patternSteps;
       const events: NoteEvent[] = [];
-      if (this.mode === 'pattern') {
+      if (this.only && channel !== this.only) {
+        // Callado mientras se graba otro.
+      } else if (this.mode === 'pattern') {
         events.push(...channel.notes.map(noteEvent));
       } else {
         for (const c of clips) {

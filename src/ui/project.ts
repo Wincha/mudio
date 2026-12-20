@@ -35,6 +35,8 @@ export interface ProjectHost {
   apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void>;
   /** Identificador del patrón elegido. */
   pattern(): number;
+  /** Deja de grabar, si se estaba grabando. */
+  settle(): void;
   /** Se ha abierto un proyecto de un archivo. */
   opened(): void;
   /** Cuántos samples faltan en lo que hay abierto. */
@@ -65,6 +67,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let pointerDown = false;
   /** Mientras se aplica un estado, sus avisos de cambio no son cambios del usuario. */
   let applying = false;
+  /** Mientras se graba, todo es el mismo paso. */
+  let held = false;
   let queue = Promise.resolve();
   let storing = Promise.resolve();
   let lastStore = 0;
@@ -109,7 +113,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Cierra el paso en curso: lo que cambie después se deshará aparte. */
   function flush(): void {
     clearTimeout(timer);
-    if (!dirty || applying) return;
+    if (!dirty || applying || held) return;
     // Un arrastre es un solo paso, aunque el ratón se pare a medias.
     if (pointerDown) {
       timer = window.setTimeout(flush, REST);
@@ -141,6 +145,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   }
 
   const travel = (way: 'undo' | 'redo') => enqueue(async () => {
+    host.settle();
     if (pointerDown) return;
     flush();
     const entry = history[way]();
@@ -171,6 +176,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   /** Hace `work`, preguntando antes si se perdería algo. */
   function discard(work: () => Promise<void>): void {
+    host.settle();
     flush();
     if (!unsaved()) return enqueue(work);
     openConfirm(t('file.unsaved'), t('file.discard'), ...place(), () => enqueue(work));
@@ -226,6 +232,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   /** Guarda. Con `as`, siempre pregunta dónde. */
   function save(as = false): void {
+    host.settle();
     flush();
     const { state } = history;
     const proposed = name || t('file.untitled');
@@ -303,12 +310,19 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   return {
     touch, files,
+    /** Con `true`, lo que cambie desde ahora es un solo paso del historial, hasta que se llame con `false`. */
+    hold(on: boolean): void {
+      if (on) flush();
+      held = on;
+      if (!on) flush();
+    },
     /** Abre ese archivo. Con `from`, se podrá guardar encima. */
     openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */
     get name() { return name; },
     /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */
     async settle(): Promise<void> {
+      host.settle();
       flush();
       await storing;
     },

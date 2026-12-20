@@ -38,6 +38,23 @@ export interface MidiOptions {
   cable: boolean;
 }
 
+/** Ajuste de lo que se graba, en pasos. 0, libre. */
+export const RECORD_SNAPS = [0, 0.25, 0.5, 1, 2, 4] as const;
+/** Compases de la vuelta mientras se graba. 0, los que tenga. */
+export const RECORD_BARS = [0, 1, 2, 4, 8, 16] as const;
+/** Qué suena al grabar en el piano roll: solo el metrónomo, el patrón, o los dos. */
+export const BACKS = ['both', 'click', 'loop'] as const;
+
+/** Cómo se graba. */
+export interface RecordOptions {
+  metronome: boolean;
+  /** Un compás de cuenta atrás. */
+  countIn: boolean;
+  snap: (typeof RECORD_SNAPS)[number];
+  bars: (typeof RECORD_BARS)[number];
+  back: (typeof BACKS)[number];
+}
+
 /** Las listas de carpetas del entorno. */
 export type FolderKind = 'folders' | 'songFolders';
 
@@ -56,6 +73,7 @@ export interface Environment {
   browser: boolean;
   audio: AudioOptions;
   midi: MidiOptions;
+  record: RecordOptions;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -85,7 +103,7 @@ const STEPS: Step[] = [
   (p) => p,
   // 6: las tablas de ondas propias que usan.
   (p) => p,
-  // 7: equipos MIDI.
+  // 7: equipos MIDI y cómo se graba.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -144,6 +162,15 @@ function readAudio(raw: unknown): AudioOptions {
 
 const readMidi = (raw: unknown): MidiOptions => ({ cable: (raw as Partial<MidiOptions> | null | undefined)?.cable === true });
 
+function readRecord(raw: unknown): RecordOptions {
+  const { metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    metronome: metronome === true, countIn: countIn !== false,
+    snap: RECORD_SNAPS.find((v) => v === snap) ?? 0, bars: RECORD_BARS.find((v) => v === bars) ?? 0,
+    back: BACKS.find((v) => v === back) ?? 'both',
+  };
+}
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
@@ -159,6 +186,7 @@ function readEnvironment(from: object, version: number): Environment {
     browser: raw.browser !== false,
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),
+    record: readRecord(raw.record),
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',

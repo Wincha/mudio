@@ -32,6 +32,8 @@ export interface NoteOptions {
   pressedAt?: number;
   /** Sin duración, la nota dura hasta `noteOff`. */
   duration?: number;
+  /** Solo para oírla mientras se edita: no se graba. */
+  preview?: boolean;
 }
 
 export interface Instrument {

@@ -24,7 +24,7 @@ html { touch-action: manipulation; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
-[data-compact] :is(#open-browser, #open-playlist, #open-roll, #open-mixer, #settings, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-roll, #open-mixer, #settings, .author, .meter-max, .meter-tick) { display: none; }
 [data-compact] .console .key { width: 44px; height: 38px; }
 [data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-compact] .capsule.history button { width: 38px; padding: 9px; }
@@ -42,10 +42,11 @@ html { touch-action: manipulation; }
 [data-compact] .meter { position: absolute; left: 0; right: 0; bottom: 0; }
 [data-compact] .meter-scale { flex: 1; width: auto; padding: 0; }
 [data-compact] .meter-bar { height: 2px; margin: 0; border-radius: 0; }
-[data-compact=tall] .console { display: grid; grid-template: "mode mode mode bpm play" "undo undo pattern pattern pattern" / 44px 38px minmax(0, 1fr) auto auto; }
+[data-compact=tall] .console { display: grid; grid-template: "mode mode mode bpm rec play" "undo undo pattern pattern pattern pattern" / 44px 38px minmax(0, 1fr) auto auto auto; }
 [data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
 [data-compact=tall] .tempo { grid-area: bpm; }
 [data-compact=tall] #play { grid-area: play; }
+[data-compact=tall] #record { grid-area: rec; }
 [data-compact=tall] .history { grid-area: undo; }
 [data-compact=tall] .pattern-box { grid-area: pattern; }
 [data-compact=tall] .capsule.history button { width: auto; }
@@ -171,6 +172,13 @@ html { touch-action: manipulation; }
 [data-compact] :is(.roll, .playlist, .mixer) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
 [data-compact] .roll { --heads: 52px; }
 [data-compact=tall] .timeline-tools > div > span { display: none; }
+[data-compact=tall] .timeline-tools:has(.record-tools) { flex-wrap: wrap; }
+[data-compact] .record-tools { min-width: 0; }
+[data-compact] .record-tools > span { display: none; }
+[data-compact] .record-tools .select-box { min-width: 0; }
+[data-compact] .record-panel { gap: 8px; max-width: min(340px, 100vw); box-sizing: border-box; }
+[data-compact] .record-panel .capsule button { flex: 1 1 auto !important; width: auto; min-width: 30px; padding: 0 7px; }
+[data-compact] .record-panel :is(.primary, .capsule button) { min-height: 40px; }
 [data-compact] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
 [data-compact] .timeline-tools .select-box { height: 36px; }
 [data-compact] .values .select-box { padding: 0 4px; font-size: 10px; }

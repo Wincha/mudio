@@ -58,6 +58,9 @@ export class Channel {
   private readonly listeners = new Set<() => void>();
   /** Avisa de cada nota tocada en vivo. Las de los pasos salen del hilo de audio y no pasan por aquí. */
   onLiveNote: () => void = () => {};
+  /** Lo que se toca, para grabarlo: la nota, su fuerza y la hora, como en `noteOn`. */
+  onPlay: (note: number, velocity: number, at: number) => void = () => {};
+  onRelease: (note: number, at: number) => void = () => {};
   private segment: Segment | null = null;
   private disposed = false;
   /** Con qué se ha calculado `sample`. */
@@ -340,8 +343,12 @@ export class Channel {
   noteOn(note: number, options?: NoteOptions): void {
     this.instrument.noteOn(note, options);
     this.onLiveNote();
+    if (!options?.preview) this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
   }
-  noteOff(note: number, releasedAt?: number): void { this.instrument.noteOff(note, releasedAt); }
+  noteOff(note: number, releasedAt?: number): void {
+    this.instrument.noteOff(note, releasedAt);
+    this.onRelease(note, releasedAt ?? performance.now());
+  }
   /** Corta todo lo que suene en el canal. */
   silence(): void { this.instrument.stopAll(); }
   flush(): Promise<void> { return this.instrument.flush(); }
