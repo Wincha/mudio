@@ -104,7 +104,7 @@ export function createWaveTabs({ channel, hint, control, nameOf, use, page }: Sy
     b.prepend(use(createTableView(channel, n)));
     b.onclick = () => {
       shown.osc = n;
-      b.closest('.window')?.querySelector<HTMLElement>('.window-tab:last-child')?.click();
+      b.closest('.window')?.querySelector<HTMLElement>('.window-tab[data-tab=tables]')?.click();
       channel.setSynth({});
     };
     return b;

@@ -142,6 +142,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   const tabs = spec.tabs.map((tab) => {
     const b = button('window-tab', undefined, tab.icon);
+    b.dataset.tab = tab.id;
     b.setAttribute('role', 'tab');
     const page = div('window-page');
     page.setAttribute('role', 'tabpanel');
