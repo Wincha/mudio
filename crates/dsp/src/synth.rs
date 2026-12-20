@@ -425,6 +425,16 @@ impl Instrument for Synth {
     }
 }
 
+/// De -1 a 1, a lo largo de una vuelta.
+pub(crate) fn lfo(shape: usize, turns: f64) -> f64 {
+    match shape {
+        0 => sine(turns),
+        1 => 1.0 - 4.0 * ((turns + 0.25).fract() - 0.5).abs(),
+        2 => 1.0 - 2.0 * turns,
+        _ => if turns < 0.5 { 1.0 } else { -1.0 },
+    }
+}
+
 /// Un trozo de una voz: de 1 a `CHUNK` muestras.
 fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     let n = l.len();
@@ -451,10 +461,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
 
     let wave = match p[LFO_SHAPE] as usize {
         _ if p[LFO_PITCH] == 0.0 && p[LFO_CUTOFF] == 0.0 && p[LFO_LEVEL] == 0.0 => 0.0,
-        0 => sine(v.lfo),
-        1 => 1.0 - 4.0 * ((v.lfo + 0.25).fract() - 0.5).abs(),
-        2 => 1.0 - 2.0 * v.lfo,
-        _ => if v.lfo < 0.5 { 1.0 } else { -1.0 },
+        shape => lfo(shape, v.lfo),
     };
     let entered = if p[LFO_FADE] > 0.0 { (v.age / p[LFO_FADE]).min(1.0) } else { 1.0 };
     let wobble = wave * entered;

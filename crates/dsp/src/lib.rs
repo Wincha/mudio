@@ -7,6 +7,7 @@ pub mod kick;
 pub mod limiter;
 pub mod mixer;
 pub mod sampler;
+pub mod shape;
 pub mod synth;
 pub mod wave;
 pub mod wavetable;
@@ -210,9 +211,16 @@ pub extern "C" fn synth_param(param: usize, value: f64) {
     }
 }
 
+/// Un mando del filtro, las envolventes o los LFO del sampler, en el orden de `shape.rs`.
+#[unsafe(no_mangle)]
+pub extern "C" fn sampler_param(param: usize, value: f64) {
+    channel().sampler.set_shape(param, value);
+}
+
 /// Lo que dura un paso, para lo que va al compás.
 #[unsafe(no_mangle)]
 pub extern "C" fn synth_tempo(step_seconds: f64) {
+    channel().sampler.set_tempo(step_seconds);
     if let Some((_, s)) = &mut channel().synth {
         s.set_tempo(step_seconds);
     }

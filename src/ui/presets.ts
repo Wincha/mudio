@@ -24,6 +24,8 @@ export interface PresetHost {
   listed: boolean;
   get(): Values;
   set(values: Values): void;
+  /** Completa los de un preset guardado antes de que tuviera más ajustes. */
+  complete?(values: Values): Values;
   /** Cómo se llama en un archivo mientras sea el de fábrica. */
   title(): string;
   /** El sonido que va dentro del archivo, si lo hay. */
@@ -99,7 +101,8 @@ export function createPresetBar(host: PresetHost): PresetBar {
   const factory = host.factory.map(({ category, presets }) => ({
     category, presets: presets.map(({ name, values }): Preset => ({ id: name, label: () => t(name), values, own: false })),
   }));
-  const own = () => (store.presets[kind] ?? []).map(({ name, values }): Preset => ({ id: `own:${name}`, label: () => name, values, own: true }));
+  const own = () => (store.presets[kind] ?? []).map(({ name, values }): Preset =>
+    ({ id: `own:${name}`, label: () => name, values: host.complete?.(values) ?? values, own: true }));
   const all = () => [...factory.flatMap((g) => g.presets), ...own()];
 
   /** El puesto, y si desde entonces se ha movido algo. */

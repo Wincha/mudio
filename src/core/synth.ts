@@ -1,7 +1,6 @@
-import { number } from './effects.ts';
 import { ownTable } from './own-tables.ts';
 import { KICK_PARAMS } from './kick.ts';
-import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
+import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
 
@@ -59,10 +58,7 @@ export interface SynthState { readonly id: SynthId; readonly params: SynthParams
 
 /** Todos los parámetros, con los que falten o no valgan como de fábrica. */
 export const readSynthParams = (id: SynthId, raw: Readonly<Record<string, unknown>> = {}): SynthParams =>
-  Object.fromEntries(SYNTHS[id].params.map((p) => {
-    const value = number(raw[p.id], p.min, p.max, p.reset);
-    return [p.id, p.choices || p.unit === 'count' ? Math.round(value) : value];
-  }));
+  readSpecs(SYNTHS[id].params, raw);
 export const createSynth = (id: SynthId, changes?: SynthParams): SynthState => ({ id, params: readSynthParams(id, changes) });
 
 /** El instrumento de un canal guardado. Nada si el canal no tiene, o si es uno que aquí no se conoce. */

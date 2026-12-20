@@ -1,4 +1,6 @@
 import { paramsOf, paramToDsp, positionOf, positionsOf, SLOTS, valueAt as valueOf, type Effect, type Range } from './effects.ts';
+import { SHAPE_PARAMS, type SamplerShape } from './sampler-shape.ts';
+import type { SynthSpec } from './synth-spec.ts';
 import type { SynthState } from './synth.ts';
 import { SYNTHS } from './synth.ts';
 import { gainsOf, MAX_VOLUME, TRACKS, type MixerTrack } from './mixer.ts';
@@ -17,7 +19,7 @@ export type Lanes = Map<string, Point[]>;
 export type PackedLanes = Record<string, number[]>;
 
 export type Target = { channel: number; param: string } | { track: number; slot?: number; param: string };
-/** `param`: `volume`, `pan`, `pitch`, `muted` o `synth.` y el parámetro. */
+/** `param`: `volume`, `pan`, `pitch`, `muted`, o `synth.` o `sampler.` y el parámetro. */
 export const channelTarget = (channel: number, param: string) => `c${channel}.${param}`;
 /** `param`: `volume`, `pan`, `separation` o `muted`. */
 export const trackTarget = (track: number, param: string) => `t${track}.${param}`;
@@ -101,6 +103,8 @@ export const OPS = {
   effect: 6,
   /** Pista y ranura, y mezcla. */
   wet: 7,
+  /** Parámetro del sampler y valor. */
+  shape: 8,
 } as const;
 
 type Command = [step: number, op: number, a: number, b: number, c: number];
@@ -119,7 +123,7 @@ function together<K extends string>(lanes: ReadonlyMap<string, readonly Point[]>
   }
 }
 
-export interface ChannelBase { volume: number; pan: number; pitch: number; pitchRange: number; muted: boolean; synth?: SynthState }
+export interface ChannelBase { volume: number; pan: number; pitch: number; pitchRange: number; muted: boolean; synth?: SynthState; params?: { shape: SamplerShape } }
 
 /** Ganancias de cada lado de un canal. Balance: girar hacia un lado solo baja el otro. */
 export function channelGains(volume: number, pan: number): [number, number] {
@@ -136,12 +140,12 @@ export function compileChannel(base: ChannelBase, lanes: ReadonlyMap<string, rea
   together(lanes, { pitch: (base.pitch + 1) / 2 }, (step, { pitch }) => out.push([step, OPS.bend, (pitch * 2 - 1 - base.pitch) * base.pitchRange, 0, 0]));
   together(lanes, { muted: Number(base.muted) }, (step, { muted }) => out.push([step, OPS.mute, Number(muted >= 0.5), 0, 0]));
   const { synth } = base;
-  if (synth) {
-    SYNTHS[synth.id].params.filter((p) => p.label !== 'own').forEach((p, index) => {
-      together(lanes, { [`synth.${p.id}`]: fractionOf(p, synth.params[p.id]) }, (step, now) =>
-        out.push([step, OPS.synth, index, atFraction(p, now[`synth.${p.id}`]), 0]));
-    });
-  }
+  const each = (prefix: string, op: number, specs: readonly SynthSpec[], values: Readonly<Record<string, number>>) => specs.forEach((p, index) => {
+    const id = `${prefix}.${p.id}`;
+    together(lanes, { [id]: fractionOf(p, values[p.id]) }, (step, now) => out.push([step, op, index, atFraction(p, now[id]), 0]));
+  });
+  if (synth) each('synth', OPS.synth, SYNTHS[synth.id].params.filter((p) => p.label !== 'own'), synth.params);
+  else if (base.params) each('sampler', OPS.shape, SHAPE_PARAMS, base.params.shape);
   return pack(out);
 }
 

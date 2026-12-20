@@ -351,6 +351,7 @@ export class Channel {
   private sendBase(): void {
     this.sendGains();
     if (this.synth) this.instrument.setSynth(this.synth);
+    else this.instrument.setParams({ shape: this.params.shape });
   }
 
   /** Si alguna nota empieza en ese tramo del transporte. Silenciado, nunca. */

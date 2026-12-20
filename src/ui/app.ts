@@ -56,6 +56,7 @@ import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
+import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
 import { onTheme, showTheme } from './theme.ts';
 import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
@@ -139,6 +140,7 @@ export async function startApp(): Promise<void> {
     if ('channel' in target) {
       const channel = channelOf(target.channel);
       const own = param.startsWith('synth.') ? channel?.synth && synthParamName(channel.synth.id, param.slice(6))
+        : param.startsWith('sampler.') ? shapeParamName(param.slice(8))
         : { volume: t('volume'), pan: t('pan'), pitch: t('pitch'), muted: t('on') }[param];
       return `${channel?.name ?? '?'} · ${own ?? param}`;
     }

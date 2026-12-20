@@ -110,6 +110,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 7: equipos MIDI y cómo se graba.
   (p) => p,
+  // 8: el filtro y los LFO, en los presets de un sample.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 

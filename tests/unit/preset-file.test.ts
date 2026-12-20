@@ -61,8 +61,8 @@ test('los ajustes de un sample pasan a números y vuelven', () => {
   const params = { ...DEFAULTS, envelopeOn: true, envelope: { ...DEFAULTS.envelope, attack: 0.5 } };
   const values = samplerValues(fx, params);
   expect(Object.values(values).every((v) => typeof v === 'number')).toBe(true);
-  expect(readSamplerValues(values)).toEqual({ fx, params: { envelopeOn: true, envelope: params.envelope } });
+  expect(readSamplerValues(values)).toEqual({ fx, params: { envelopeOn: true, envelope: params.envelope, shape: params.shape } });
   expect(readSamplerValues({ 'envelope.attack': -3, 'fx.pogo': 40 })).toEqual({
-    fx: { ...defaultSampleFx(), pogo: 1 }, params: { envelopeOn: false, envelope: { ...DEFAULTS.envelope, attack: 0 } },
+    fx: { ...defaultSampleFx(), pogo: 1 }, params: { shape: DEFAULTS.shape, envelopeOn: false, envelope: { ...DEFAULTS.envelope, attack: 0 } },
   });
 });

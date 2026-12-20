@@ -9,6 +9,8 @@ export type ToProcessor =
   | { type: 'note'; note: Note | LiveNote; pressedAt?: number }
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
+  /** Filtro, envolventes y LFO del sampler, en su orden. */
+  | { type: 'shape'; values: number[] }
   /** Instrumento y sus ajustes, en su orden: desde aquí el canal lo es. Con `null` vuelve a tocar su sample. */
   | { type: 'synth'; synth: SynthMessage | null }
   /** Las ondas de un oscilador del instrumento, seguidas. */

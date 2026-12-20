@@ -2,6 +2,7 @@ import { atFraction, fractionOf, KnobRecorder, parseTarget, valueAt, type Lanes 
 import type { Channel } from './channel.ts';
 import { paramsOf } from './effects.ts';
 import { MAX_VOLUME, type Mixer } from './mixer.ts';
+import { SHAPE_PARAMS } from './sampler-shape.ts';
 import type { Song } from './song.ts';
 import { SYNTHS } from './synth.ts';
 
@@ -37,6 +38,8 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
     if (param === 'volume') return handle(() => c.volume, (v) => { c.volume = v; }, same, same);
     if (param === 'pan' || param === 'pitch') return handle(() => c[param], (v) => { c[param] = v; }, fromSides, toSides);
     if (param === 'muted') return handle(() => c.muted, (v) => { c.muted = v; }, Number, isOn);
+    const s = c.synth ? undefined : SHAPE_PARAMS.find((x) => `sampler.${x.id}` === param);
+    if (s) return handle(() => c.params.shape[s.id], (v) => c.setParams({ shape: { [s.id]: v } }), (v) => fractionOf(s, v), (v) => atFraction(s, v));
     const p = c.synth && param.startsWith('synth.') && SYNTHS[c.synth.id].params.find((x) => `synth.${x.id}` === param);
     if (!p) return undefined;
     return handle(() => c.synth?.params[p.id] ?? p.reset, (v) => c.setSynth({ [p.id]: v }), (v) => fractionOf(p, v), (v) => atFraction(p, v));

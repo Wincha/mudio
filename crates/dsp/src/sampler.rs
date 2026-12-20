@@ -1,6 +1,8 @@
 //! Sampler polifónico. `process`, `note_on` y `note_off` no asignan memoria.
 //! Partió de `src/core/sampler.ts`, que queda congelado como referencia del banco.
 
+use crate::shape::{Motion, Shape, CHUNK as SHAPED, TAIL};
+
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
 const FADING_VOICES: usize = 32;
 /// Muestras que se copian de una vez al cambiar de sample. Es lo que cabe de sobra en un bloque de audio.
@@ -98,6 +100,9 @@ struct Voice {
     sustain: f64,
     release: f64,
     declick: f64,
+    /// Lo que se deja sonar el filtro al acabarse el sample, y si ya está en ello.
+    tail: f64,
+    ring: bool,
 }
 
 impl Voice {
@@ -106,7 +111,7 @@ impl Voice {
             active: false, fading: false, bank: 0, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
             end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0, key_left: 0.0, gated: true,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
-            min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0,
+            min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, tail: 0.0, ring: false,
         }
     }
 
@@ -266,6 +271,11 @@ pub struct Sampler {
     counter: u64,
     /// Primer frame del próximo bloque.
     now: f64,
+    shape: Shape,
+    /// Por dónde va cada voz. Se reserva la primera vez que hace falta: casi ningún canal lo usa.
+    motions: Vec<Motion>,
+    /// Las voces que suenan en el bloque.
+    sounding: Vec<u16>,
 }
 
 impl Sampler {
@@ -284,6 +294,9 @@ impl Sampler {
             filling: false,
             counter: 0,
             now: 0.0,
+            shape: Shape::new(out_rate),
+            motions: Vec::new(),
+            sounding: Vec::new(),
         }
     }
 
@@ -359,6 +372,21 @@ impl Sampler {
         }
     }
 
+    /// Un mando del filtro, las envolventes o los LFO. Ver `shape.rs`.
+    pub fn set_shape(&mut self, param: usize, value: f64) {
+        let silent = self.voices.iter().all(|v| !v.active);
+        self.shape.set(param, value, silent);
+        if self.motions.is_empty() && self.shape.used() {
+            self.motions = vec![Motion::new(); self.voices.len()];
+            self.sounding = Vec::with_capacity(self.voices.len());
+        }
+    }
+
+    /// Lo que dura un paso, para los LFO que van al compás.
+    pub fn set_tempo(&mut self, step_seconds: f64) {
+        self.shape.set_tempo(step_seconds);
+    }
+
     /// Apaga las notas que suenan y descarta las que no han empezado.
     pub fn stop_all(&mut self) {
         self.voices.iter_mut().filter(|v| v.active).for_each(Voice::kill);
@@ -413,9 +441,13 @@ impl Sampler {
         let slot = self
             .voices
             .iter_mut()
-            .filter(|v| !v.active || v.fading)
-            .min_by_key(|v| if v.active { v.order + 1 } else { 0 });
-        let Some(v) = slot else { return };
+            .enumerate()
+            .filter(|(_, v)| !v.active || v.fading)
+            .min_by_key(|(_, v)| if v.active { v.order + 1 } else { 0 });
+        let Some((index, v)) = slot else { return };
+        if let Some(motion) = self.motions.get_mut(index) {
+            *motion = Motion::new();
+        }
 
         let out = self.out_rate;
         let frames = |seconds: f64| (seconds * out).round();
@@ -457,11 +489,15 @@ impl Sampler {
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
         let mut reading = [false; 2];
+        let shaped = self.shape.used();
+        if shaped {
+            self.process_shaped(l, r, frame);
+        }
         for v in self.voices.iter_mut() {
-            if v.active && v.start_frame < frame + len {
+            if !shaped && v.active && v.start_frame < frame + len {
                 let bank = &self.banks[v.bank];
                 let (left, right) = bank.data.split_at(bank.frames);
-                render_voice(v, left, (!right.is_empty()).then_some(right), l, r, frame);
+                render_voice(v, left, (!right.is_empty()).then_some(right), l, r, frame, None);
             }
             reading[v.bank] |= v.active;
         }
@@ -473,6 +509,42 @@ impl Sampler {
         self.now = frame + len;
         for (out, (gain, target)) in [l, r].into_iter().zip(self.gains.iter_mut().zip(self.target_gains)) {
             apply_gain(out, gain, target, self.gain_step);
+        }
+    }
+}
+
+/// El camino largo: cada nota con su filtro, sus envolventes y sus LFO.
+impl Sampler {
+    fn process_shaped(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
+        let end = frame + l.len() as f64;
+        self.sounding.clear();
+        self.sounding.extend(self.voices.iter().enumerate().filter(|(_, v)| v.active && v.start_frame < end).map(|(i, _)| i as u16));
+        let mut at = frame;
+        for (l, r) in l.chunks_mut(SHAPED).zip(r.chunks_mut(SHAPED)) {
+            let shared = self.shape.next();
+            let end = at + l.len() as f64;
+            for &i in &self.sounding {
+                let (v, motion) = (&mut self.voices[i as usize], &mut self.motions[i as usize]);
+                if !v.active || v.start_frame >= end {
+                    continue;
+                }
+                let from = (v.start_frame - at).max(0.0);
+                let (l, r) = (&mut l[from as usize..], &mut r[from as usize..]);
+                let n = l.len();
+                let released = v.stage == Stage::Release || v.gate_left.min(v.key_left) <= 0.0;
+                let now = motion.advance(&shared, at + from, n, released, v.gain);
+                v.tail = if shared.filters { TAIL * self.out_rate } else { 0.0 };
+                let (mut raw, mut envelope) = ([[0.0; SHAPED]; 2], [0.0; SHAPED]);
+                let [a, b] = &mut raw;
+                let bank = &self.banks[v.bank];
+                let (left, right) = bank.data.split_at(bank.frames);
+                let rate = v.rate;
+                v.rate *= now.ratio;
+                render_voice(v, left, (!right.is_empty()).then_some(right), &mut a[..n], &mut b[..n], at + from, Some(&mut envelope));
+                v.rate = rate;
+                motion.mix(&shared, &now, &mut raw, &envelope, l, r);
+            }
+            at = end;
         }
     }
 }
@@ -497,8 +569,9 @@ fn playback_rate(note: f64, root: f64, sample_rate: f64, out_rate: f64) -> f64 {
     2f64.powf((note - root) / 12.0) * sample_rate / out_rate
 }
 
+/// Con `envelope`, deja ahí el nivel de la nota, y el sample tal cual en `l` y `r`.
 fn render_voice(
-    v: &mut Voice, left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], frame: f64,
+    v: &mut Voice, left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], frame: f64, mut envelope: Option<&mut [f32]>,
 ) {
     let mut i = (v.start_frame - frame).max(0.0) as usize;
     v.start_frame = f64::NEG_INFINITY;
@@ -508,8 +581,13 @@ fn render_voice(
             v.release();
             continue;
         }
-        let sample_left = ((v.end_pos - v.pos) / v.rate).ceil();
+        let sample_left = if v.ring { f64::INFINITY } else { ((v.end_pos - v.pos) / v.rate).ceil() };
         if sample_left <= 0.0 {
+            if v.tail > 0.0 {
+                v.ring = true;
+                v.fade_smooth(v.tail);
+                continue;
+            }
             v.active = false;
             break;
         }
@@ -517,7 +595,7 @@ fn render_voice(
         if v.stage != Stage::Release {
             count = count.min(v.held());
         }
-        if v.trimmed && v.declick > 0.0 {
+        if v.trimmed && v.declick > 0.0 && !v.ring {
             let before_fade = sample_left - v.declick;
             if before_fade > 0.0 {
                 count = count.min(before_fade);
@@ -531,6 +609,18 @@ fn render_voice(
         let silent = v.level == 0.0 && v.inc == 0.0;
         if silent {
             v.pos += v.rate * count;
+        } else if v.ring {
+            // Del sample ya no queda nada: solo lo que el filtro tenga dentro.
+            for i in i..stop {
+                if let Some(envelope) = &mut envelope {
+                    envelope[i] = v.amp() as f32;
+                }
+                v.level += v.inc;
+            }
+        } else if let Some(envelope) = &mut envelope {
+            let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: [1.0; 2] };
+            let peak = if v.smooth { v.peak as f32 } else { 1.0 };
+            (v.pos, v.level) = split(left, right, &mut l[i..stop], &mut r[i..stop], &mut envelope[i..stop], v.smooth, peak, ramp);
         } else {
             let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
             let (l, r) = (&mut l[i..stop], &mut r[i..stop]);
@@ -591,6 +681,26 @@ fn mix<const SMOOTH: bool>(
             pos += rate;
             level += inc;
         }
+    }
+    (pos, level)
+}
+
+/// Como `mix`, con el nivel aparte: el filtro va entre los dos.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn split(
+    left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], envelope: &mut [f32], smooth: bool, peak: f32, ramp: Ramp,
+) -> (f64, f64) {
+    let Ramp { mut pos, rate, mut level, inc, .. } = ramp;
+    for ((l, r), envelope) in l.iter_mut().zip(r).zip(envelope) {
+        let k = pos as usize;
+        let t = (pos - k as f64) as f32;
+        let x = level as f32;
+        *envelope = if smooth { smoothstep(x) * peak } else { x };
+        *l = hermite(left, k, t);
+        *r = right.map_or(*l, |right| hermite(right, k, t));
+        pos += rate;
+        level += inc;
     }
     (pos, level)
 }
@@ -1096,5 +1206,155 @@ mod tests {
         s.set_polyphony(0);
         (0..10).for_each(|i| s.note_on(&Note { velocity: 0.1, ..held(i as f64) }));
         assert_eq!(s.active_voices(), 8);
+    }
+
+    use crate::shape::{CUT, CUTOFF, ENVELOPE, FILTER, LFO, PAN, PER_ENVELOPE, PER_LFO, PITCH, RES, RESONANCE, VOLUME};
+
+    /// Un tono de `hz`, con sus ajustes. Lo que no se diga queda como de fábrica: sin mover nada.
+    fn shaped(hz: f64, seconds: f64, changes: &[(usize, f64)]) -> Sampler {
+        let mut s = Sampler::new(SR, 64);
+        let frames = (SR * seconds) as usize;
+        for (i, x) in s.alloc_sample(frames, 1, SR).iter_mut().enumerate() {
+            *x = if hz == 0.0 { 1.0 } else { (i as f64 * hz / SR * std::f64::consts::TAU).sin() as f32 };
+        }
+        for &(param, value) in changes {
+            s.set_shape(param, value);
+        }
+        s
+    }
+    const fn lfo(target: usize, param: usize) -> usize {
+        LFO + target * PER_LFO + param
+    }
+    const fn env(target: usize, param: usize) -> usize {
+        ENVELOPE + (target - 1) * PER_ENVELOPE + param
+    }
+    fn both(s: &mut Sampler, frames: usize) -> [Vec<f32>; 2] {
+        let (mut l, mut r) = (vec![0.0; frames], vec![0.0; frames]);
+        for (b, (l, r)) in l.chunks_mut(128).zip(r.chunks_mut(128)).enumerate() {
+            s.process(l, r, (b * 128) as f64);
+        }
+        [l, r]
+    }
+    fn level(x: &[f32]) -> f64 {
+        (x.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / x.len() as f64 * 2.0).sqrt()
+    }
+    /// Frecuencia, contando los pasos por cero hacia arriba.
+    fn pitch(x: &[f32]) -> f64 {
+        x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64 * SR / x.len() as f64
+    }
+
+    #[test]
+    fn the_long_way_sounds_the_same_when_nothing_moves() {
+        let go = |changes: &[(usize, f64)]| {
+            let mut s = shaped(441.0, 0.1, changes);
+            for (i, when) in [0.0, 0.0101, 0.02].into_iter().enumerate() {
+                s.note_on(&Note { when, note: 60.0 + i as f64 * 5.0, pan: 0.3, velocity: 0.5, attack: 0.003, decay: 0.01, sustain: 0.6, release: 0.005,
+                    duration: 0.05, end: 0.06, ..held(i as f64) });
+            }
+            run(&mut s, 0, 9600)
+        };
+        // Un LFO que no llega a oírse basta para que vaya por el otro camino.
+        let (a, b) = (go(&[]), go(&[(lfo(RES, 6), 1e-9)]));
+        assert!(a.iter().any(|x| *x != 0.0));
+        for (i, (a, b)) in a.iter().zip(&b).enumerate() {
+            assert!((a - b).abs() < 1e-5, "{i}: {a} y {b}");
+        }
+    }
+
+    #[test]
+    fn the_filter_removes_what_it_should() {
+        let go = |kind: f64, hz: f64, cutoff: f64| {
+            let mut s = shaped(hz, 1.0, &[(FILTER, kind), (CUTOFF, cutoff)]);
+            s.note_on(&held(1.0));
+            level(&run(&mut s, 0, 24000)[12000..])
+        };
+        for kind in [1.0, 2.0] {
+            assert!((go(kind, 100.0, 1000.0) - 1.0).abs() < 0.02 && go(kind, 8000.0, 1000.0) < 0.03);
+        }
+        assert!(go(2.0, 4000.0, 1000.0) < go(1.0, 4000.0, 1000.0) * 0.2);
+        for kind in [4.0, 5.0] {
+            assert!((go(kind, 8000.0, 1000.0) - 1.0).abs() < 0.02 && go(kind, 100.0, 1000.0) < 0.03);
+        }
+        assert!(go(3.0, 1000.0, 1000.0) > 0.95 && go(3.0, 100.0, 1000.0) < 0.2);
+        assert!(go(6.0, 1000.0, 1000.0) < 0.02 && go(6.0, 100.0, 1000.0) > 0.95);
+        // Abierto del todo, un paso bajo no toca nada.
+        assert!((go(1.0, 12000.0, 20000.0) - 1.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn the_envelopes_move_each_thing() {
+        // El tono baja una octava en 0,2 s y se queda.
+        let mut s = shaped(400.0, 4.0, &[(env(PITCH, 0), 12.0), (env(PITCH, 4), 0.2), (env(PITCH, 5), 0.0)]);
+        s.note_on(&held(1.0));
+        let x = run(&mut s, 0, 24000);
+        assert!(pitch(&x[..1200]) > 740.0, "{}", pitch(&x[..1200]));
+        assert!((pitch(&x[12000..]) - 400.0).abs() < 6.0);
+        // El corte se abre con el ataque y se cierra al soltar.
+        let mut s = shaped(4000.0, 4.0, &[(FILTER, 2.0), (CUTOFF, 200.0), (env(CUT, 0), 7.0), (env(CUT, 2), 0.2), (env(CUT, 5), 1.0), (env(CUT, 6), 0.1)]);
+        s.note_on(&Note { gated: false, key: 0.4, ..held(1.0) });
+        let x = run(&mut s, 0, 48000);
+        assert!(level(&x[..1000]) < 0.02 && level(&x[12000..19000]) > 0.9 && level(&x[30000..]) < 0.02);
+        // Y el balance.
+        let mut s = shaped(0.0, 4.0, &[(env(PAN, 0), 1.0), (env(PAN, 1), 0.1), (env(PAN, 5), 1.0)]);
+        s.note_on(&held(1.0));
+        let [l, r] = both(&mut s, 9600);
+        assert_eq!((l[4000], r[4000]), (1.0, 1.0));
+        assert!(l[9000] < 1e-4 && r[9000] == 1.0);
+    }
+
+    #[test]
+    fn the_lfos_move_each_thing() {
+        let lfo_of = |target: usize, rate: f64, amount: f64| vec![(lfo(target, 1), rate), (lfo(target, 6), amount)];
+        let mut s = shaped(0.0, 4.0, &lfo_of(VOLUME, 5.0, 1.0));
+        s.note_on(&held(1.0));
+        let x = run(&mut s, 0, 9600);
+        // Un seno de 5 Hz que nunca pasa del nivel puesto.
+        assert!((x[2400] - 1.0).abs() < 0.01 && x[7200] < 0.01 && (x[4800] - 0.5).abs() < 0.02);
+        assert!(x.iter().all(|x| (0.0..=1.0001).contains(x)));
+        let mut s = shaped(0.0, 4.0, &lfo_of(PAN, 5.0, 1.0));
+        s.note_on(&held(1.0));
+        let [l, r] = both(&mut s, 9600);
+        assert!(l[2400] < 0.01 && r[2400] > 0.99 && l[7200] > 0.99 && r[7200] < 0.01);
+        // Cuadrada, al compás: media vuelta arriba y media abajo, cada una de cuatro pasos.
+        let mut s = shaped(400.0, 4.0, &[(lfo(PITCH, 0), 3.0), (lfo(PITCH, 2), 4.0), (lfo(PITCH, 6), 12.0)]);
+        s.set_tempo(0.05);
+        s.note_on(&held(1.0));
+        let x = run(&mut s, 0, 19200);
+        assert!((pitch(&x[..9600]) - 800.0).abs() < 10.0 && (pitch(&x[9600..]) - 200.0).abs() < 10.0);
+        // Con espera y entrada, al principio no hace nada.
+        let mut s = shaped(0.0, 4.0, &[(lfo(VOLUME, 0), 3.0), (lfo(VOLUME, 1), 0.05), (lfo(VOLUME, 4), 0.1), (lfo(VOLUME, 5), 0.1), (lfo(VOLUME, 6), -1.0)]);
+        s.note_on(&held(1.0));
+        let x = run(&mut s, 0, 14400);
+        assert!(x[4000] == 1.0 && (x[7200] - 0.5).abs() < 0.02 && x[10000] < 0.01);
+    }
+
+    #[test]
+    fn free_lfos_go_together_and_the_others_start_with_each_note() {
+        let late = |mode: f64| {
+            let mut s = shaped(0.0, 4.0, &[(lfo(VOLUME, 1), 5.0), (lfo(VOLUME, 3), mode), (lfo(VOLUME, 6), 1.0)]);
+            s.note_on(&Note { when: 0.05, ..held(1.0) });
+            run(&mut s, 0, 12000)[2450]
+        };
+        assert!((late(0.0) - 0.5).abs() < 0.03 && late(2.0) > 0.98);
+    }
+
+    #[test]
+    fn turning_shape_knobs_and_ending_never_click() {
+        let mut s = shaped(100.0, 4.0, &[(FILTER, 2.0), (CUTOFF, 8000.0), (RESONANCE, 0.2)]);
+        s.note_on(&held(1.0));
+        let quiet = max_step(&run(&mut s, 0, 9600));
+        for (param, value) in [(CUTOFF, 400.0), (RESONANCE, 0.0), (lfo(VOLUME, 6), 0.5), (env(PAN, 0), 0.5), (CUTOFF, 20000.0)] {
+            s.set_shape(param, value);
+            let x = run(&mut s, 9600, 4800);
+            let step = max_step(&x);
+            assert!(step < quiet * 1.6, "{param}: {step} > {quiet}");
+        }
+        // Al acabarse el sample, lo que resuena en el filtro se apaga poco a poco, y la voz queda libre.
+        let mut s = shaped(0.0, 0.1, &[(FILTER, 1.0), (CUTOFF, 120.0), (RESONANCE, 1.0)]);
+        s.note_on(&held(1.0));
+        let x = run(&mut s, 0, 14400);
+        assert!(level(&x[4850..5500]) > 0.3, "{}", level(&x[4850..5500]));
+        assert!(max_step(&x[4700..]) < 0.08, "{}", max_step(&x[4700..]));
+        assert_eq!((x[9700], s.active_voices()), (0.0, 0));
     }
 }

@@ -128,6 +128,8 @@ html { touch-action: manipulation; }
 [data-compact] .window-pages { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
 [data-compact] .window-page:not([hidden]) { min-height: 0; }
 [data-compact] .window-page:has(> .roll, > .playlist, > .mixer) { height: 100%; }
+[data-compact=short] .window-tab { width: 46px; padding: 18px 12px; }
+[data-compact=short] .window-controls { gap: 8px; padding: 0 8px; }
 [data-compact=tall] .window-header:not([hidden]) { flex-direction: column; height: auto; }
 [data-compact=tall] .window-tab { flex: 1; height: 44px; padding: 10px; }
 [data-compact=tall] .window-controls { justify-content: space-between; gap: 4px; margin: 0; padding: 10px 12px 8px; background: var(--panel); }
@@ -267,3 +269,5 @@ html { touch-action: manipulation; }
 [data-compact=short] .link-bar { bottom: 8px; flex-wrap: nowrap; }
 [data-compact] .link-bar > span { flex: 1 1 200px; }
 [data-compact] .link-bar .key { min-height: 40px; }
+[data-compact=tall] .shape-row { grid-template-columns: minmax(0, 1fr); }
+[data-compact=tall] .shape-tabs .fx-tab { flex: 1 1 auto; padding: 0 4px; font-size: 12px; }

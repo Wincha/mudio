@@ -1,5 +1,4 @@
-import type { Channel } from '../core/channel.ts';
-import { DEFAULTS } from '../core/instrument.ts';
+import type { Envelope } from '../core/types.ts';
 import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 
@@ -17,8 +16,16 @@ const STAGES = ['delay', 'attack', 'hold', 'decay', 'release'] as const;
 
 const NS = 'http://www.w3.org/2000/svg';
 
+/** De quién es la envolvente que se dibuja. */
+export interface EnvelopeSource {
+  get(): Envelope;
+  set(changes: Partial<Envelope>): void;
+  reset: Envelope;
+  on(): boolean;
+}
+
 /** Envolvente dibujada, con un nodo arrastrable al final de cada tramo. */
-export function createEnvelopeGraph(channel: Channel, hint: (text: string) => void): Control {
+export function createEnvelopeGraph(source: EnvelopeSource, hint: (text: string) => void): Control {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'envelope');
   let width = WIDTH;
@@ -34,7 +41,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
   const yOf = (level: number) => HEIGHT - PAD - level * (HEIGHT - 2 * PAD);
 
   function points(): { x: number; y: number }[] {
-    const e = channel.params.envelope;
+    const e = source.get();
     const levels = { delay: 0, attack: 1, hold: 1, decay: e.sustain, release: 0 };
     let x = PAD;
     return STAGES.map((stage) => {
@@ -44,7 +51,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
   }
 
   function refresh(): void {
-    svg.classList.toggle('off', !channel.params.envelopeOn);
+    svg.classList.toggle('off', !source.on());
     const p = points();
     line.setAttribute('points', [{ x: PAD, y: yOf(0) }, ...p].map(({ x, y }) => `${x},${y}`).join(' '));
     p.forEach(({ x, y }, i) => {
@@ -57,8 +64,8 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
     const stage = STAGES[i];
     node.onpointerdown = (e) => {
       if (e.button === 0) node.setPointerCapture(e.pointerId);
-      const { [stage]: seconds, sustain } = DEFAULTS.envelope;
-      if (e.button === 2) channel.setParams({ envelope: { [stage]: seconds, ...(stage === 'decay' && { sustain }) } });
+      const { [stage]: seconds, sustain } = source.reset;
+      if (e.button === 2) source.set({ [stage]: seconds, ...(stage === 'decay' && { sustain }) });
     };
     node.onpointermove = (e) => {
       if (!node.hasPointerCapture(e.pointerId)) return;
@@ -67,7 +74,7 @@ export function createEnvelopeGraph(channel: Channel, hint: (text: string) => vo
       const turn = Math.min(1, Math.max(0, (e.clientX - box.left - before) / span()));
       const level = 1 - Math.min(1, Math.max(0, (e.clientY - box.top - PAD) / (HEIGHT - 2 * PAD)));
       const seconds = toSeconds(Math.round(turn * 1000));
-      channel.setParams({ envelope: { [stage]: seconds, ...(stage === 'decay' && { sustain: level }) } });
+      source.set({ [stage]: seconds, ...(stage === 'decay' && { sustain: level }) });
       hint(`${t(stage)}: ${seconds.toFixed(3)} s${stage === 'decay' ? `, ${t('sustain')}: ${Math.round(level * 100)} %` : ''}`);
     };
     node.onpointerup = () => hint('');

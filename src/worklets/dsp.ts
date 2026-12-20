@@ -22,6 +22,7 @@ export interface Dsp {
   set_polyphony(voices: number): void;
   set_gains(left: number, right: number): void;
   stop_all(): void;
+  sampler_param(param: number, value: number): void;
   synth_init(kind: number): void;
   synth_param(param: number, value: number): void;
   synth_tempo(stepSeconds: number): void;

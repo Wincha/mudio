@@ -1,5 +1,6 @@
 import { createWasm } from '../engines/worklet.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
+import { DEFAULT_SHAPE, shapeToDsp, type SamplerShape } from './sampler-shape.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 import { synthToDsp, tablesOf, type SynthState } from './synth.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
@@ -23,6 +24,8 @@ export interface SamplerParams {
   /** Voces que pueden sonar a la vez. Al pasarse, calla la más antigua. Cero, sin límite. */
   polyphony: number;
   envelope: Envelope;
+  /** El filtro, los LFO y las demás envolventes. */
+  shape: SamplerShape;
 }
 
 export type ParamChanges = Partial<Omit<SamplerParams, 'envelope'>> & { envelope?: Partial<Envelope> };
@@ -78,6 +81,7 @@ const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, rel
 export const DEFAULTS: SamplerParams = {
   root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
+  shape: DEFAULT_SHAPE,
 };
 /** Hasta dónde llegan los grupos de corte y el límite de voces. */
 export const MAX_GROUP = 99;
@@ -90,7 +94,7 @@ const SCHEDULED = -1;
 const toWallClock = (t?: number) => (t === undefined ? undefined : Date.now() - (performance.now() - t));
 
 export function mergeParams(p: SamplerParams, c: ParamChanges): SamplerParams {
-  return { ...p, ...c, envelope: { ...p.envelope, ...c.envelope } };
+  return { ...p, ...c, envelope: { ...p.envelope, ...c.envelope }, shape: c.shape ? { ...p.shape, ...c.shape } : p.shape };
 }
 
 export async function createInstrument(
@@ -110,6 +114,8 @@ export async function createInstrument(
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
   sendParams();
+  const sendShape = () => engine.setShape(shapeToDsp(params.shape));
+  if (changes.shape) sendShape();
 
   const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
     id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
@@ -128,6 +134,7 @@ export async function createInstrument(
     setParams(next) {
       params = mergeParams(params, next);
       sendParams();
+      if (next.shape) sendShape();
       if (sequence.events.length > 0) sendSteps();
     },
     setWheel(semitones) {

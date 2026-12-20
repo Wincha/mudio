@@ -53,7 +53,7 @@ export class AutomationPlayer {
     const { events } = this.sequencer.sequence;
     const op = events[at + 1];
     const a = op === OPS.gains || op === OPS.bend || op === OPS.mute ? 0 : events[at + 2];
-    return op + 8 * (a + 10000 * (op === OPS.effect ? events[at + 3] : 0));
+    return op + 16 * (a + 10000 * (op === OPS.effect ? events[at + 3] : 0));
   }
 
   private run(at: number): void {

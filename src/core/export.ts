@@ -8,6 +8,7 @@ import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type Player } from './song.ts';
+import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
@@ -83,7 +84,8 @@ function longestSettings(settings: ChannelSettings, moves: Moves): ChannelSettin
     const points = moves.get(`synth.${p.id}`);
     return points ? [[p.id, Math.max(synth.params[p.id], atFraction(p, highest(points)))]] : [];
   }));
-  return { ...settings, params: { ...params, tune: params.tune + bend }, ...(synth && { synth: { id: synth.id, params: { ...synth.params, ...higher } } }) };
+  const down = synth ? 0 : deepest(params.shape, (id, p) => (moves.get(`sampler.${id}`) ?? []).map(([, value]) => atFraction(p, value)));
+  return { ...settings, params: { ...params, tune: params.tune + bend - down }, ...(synth && { synth: { id: synth.id, params: { ...synth.params, ...higher } } }) };
 }
 
 /** El mezclador con los ajustes que más lo dejan sonar. */

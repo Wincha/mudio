@@ -42,6 +42,8 @@ export class ChannelProcessor {
       this.dsp.set_gains(a, b);
     } else if (op === OPS.synth) {
       this.dsp.synth_param(a, b);
+    } else if (op === OPS.shape) {
+      this.dsp.sampler_param(a, b);
     } else if (op === OPS.mute) {
       this.muted = a !== 0;
     } else if (op === OPS.bend && a !== this.bend) {
@@ -177,6 +179,9 @@ export class ChannelProcessor {
       this.cutBy = msg.params.cutBy;
       this.dsp.set_polyphony(msg.params.polyphony);
       this.tune();
+    } else if (msg.type === 'shape') {
+      msg.values.forEach((value, i) => this.dsp.sampler_param(i, value));
+      this.automation.again();
     } else if (msg.type === 'synth') {
       const kind = msg.synth?.kind;
       if (kind !== this.synth) this.dsp.stop_all();

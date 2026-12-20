@@ -1,4 +1,4 @@
-import type { Spec } from './effects.ts';
+import { number, type Spec } from './effects.ts';
 
 export const SYNTH_SHAPES = ['sine', 'triangle', 'saw', 'pulse', 'noise'] as const;
 export const LFO_SHAPES = ['sine', 'triangle', 'saw', 'square'] as const;
@@ -27,6 +27,13 @@ export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILT
   | typeof KICK_MODES | typeof DRIVES | typeof TABLES | typeof WARPS | typeof FILTER_ROUTES | typeof WAVE_FILTERS | typeof SERIES
   | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS)[number];
 export type SynthSpec = Omit<Spec, 'choices'> & { label: SynthLabel; choices?: readonly SynthChoice[] };
+
+/** Todos los parámetros de una lista, con los que falten o no valgan como de fábrica. */
+export const readSpecs = (specs: readonly SynthSpec[], raw: Readonly<Record<string, unknown>>): Readonly<Record<string, number>> =>
+  Object.fromEntries(specs.map((p) => {
+    const value = number(raw[p.id], p.min, p.max, p.reset);
+    return [p.id, p.choices || p.unit === 'count' ? Math.round(value) : value];
+  }));
 
 export const percent = { min: 0, max: 1, unit: 'percent', step: 0.01 } as const;
 export const list = (choices: readonly SynthChoice[]) => ({ min: 0, max: choices.length - 1, step: 1, choices });

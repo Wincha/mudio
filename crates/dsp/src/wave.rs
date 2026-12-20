@@ -368,7 +368,7 @@ impl WaveSynth {
 }
 
 /// Vueltas por segundo de un LFO.
-fn speed(hertz: f64, beats: f64, step_seconds: f64) -> f64 {
+pub(crate) fn speed(hertz: f64, beats: f64, step_seconds: f64) -> f64 {
     match BEATS.get(beats as usize) {
         Some(&steps) if steps > 0.0 => 1.0 / (steps * step_seconds),
         _ => hertz,

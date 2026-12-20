@@ -8,6 +8,7 @@ import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
+import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
@@ -44,7 +45,7 @@ const STEPS: Step[] = [
   // 12: los movimientos de los mandos, de cada patrón y de la canción, los enlaces con los de equipos MIDI y los
   // canales que tocan uno externo. Los proyectos que no los traen no tienen ninguno.
   (p) => p,
-  // 13: grupos de corte y máximo de voces. Los canales que no los traen ni cortan ni tienen límite.
+  // 13: grupos de corte, máximo de voces, y filtro, envolventes y LFO de un sample. Los canales que no los traen suenan como estaban.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -163,6 +164,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
           delay: time('delay'), attack: time('attack'), hold: time('hold'), decay: time('decay'),
           sustain: number(e.sustain, 0, 1, DEFAULTS.envelope.sustain), release: time('release'),
         },
+        shape: readShape(params.shape === undefined ? {} : object(params.shape)),
       },
     };
   });

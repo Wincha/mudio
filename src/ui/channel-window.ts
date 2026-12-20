@@ -2,16 +2,15 @@ import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import type { PresetFile, PresetSample } from '../core/preset-file.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
-import { readSamplerValues, SAMPLER, samplerValues } from '../core/sampler-preset.ts';
+import { completeSamplerValues, readSamplerValues, SAMPLER, samplerValues } from '../core/sampler-preset.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob, type Hint } from './channel-controls.ts';
 import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
-import { createEnvelopeGraph, toKnob, toSeconds } from './envelope-graph.ts';
+import { createEnvelopeTab } from './envelope-tab.ts';
 import { trackName } from './names.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
-import { createPiano, noteName } from './piano.ts';
 import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
 import { createDeviceTab, type Devices } from './device-tab.ts';
@@ -21,7 +20,6 @@ import { findWindow, openWindow, type WindowTab } from './window.ts';
 
 const ICONS = {
   sample: '<svg viewBox="0 0 24 24"><path d="M2 12h2M5 9v6M8 6v12M11 3v18M14 7v10M17 5v14M20 10v4M22 12h1"/></svg>',
-  envelope: '<svg viewBox="0 0 24 24"><path d="M4 19L9 6l4 8 6 5"/><circle cx="4" cy="19" r="2"/><circle cx="9" cy="5" r="2"/><circle cx="20" cy="19" r="2"/></svg>',
 };
 
 function make<K extends keyof HTMLElementTagNameMap>(
@@ -36,13 +34,6 @@ function make<K extends keyof HTMLElementTagNameMap>(
 const text = (key: Key) => tag(make('span', ''), 'text', key);
 const panel = (title: Node, ...content: (Node | string)[]) =>
   make('section', 'box', make('h3', '', title), ...content);
-
-function button(label: Key, onclick: () => void): HTMLButtonElement {
-  const b = tag(make('button', 'key'), 'text', label);
-  b.type = 'button';
-  b.onclick = onclick;
-  return b;
-}
 
 export interface ChannelWindowEvents {
   hint: Hint;
@@ -145,79 +136,25 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
   };
   let destroyWave = () => {};
 
-  const envelopeTab: WindowTab = {
-    id: 'envelope', label: () => t('envelope'), icon: ICONS.envelope,
-    createGui() {
-      const led = make('button', 'option');
-      led.type = 'button';
-      tag(led, 'label', 'envelope.volume');
-      led.onclick = () => channel.setParams({ envelopeOn: !channel.params.envelopeOn });
-      led.onpointerenter = () => hint(t('envelope.tip'));
-      led.onpointerleave = () => hint('');
-      use({ el: led, refresh: () => led.setAttribute('aria-pressed', String(channel.params.envelopeOn)) }).refresh();
-
-      const time = (key: 'delay' | 'attack' | 'hold' | 'decay' | 'release') =>
-        use(labelled(key, knob({
-          label: key, min: 0, max: 1000, reset: toKnob(DEFAULTS.envelope[key]), hint,
-          get: () => toKnob(channel.params.envelope[key]),
-          change: (v) => channel.setParams({ envelope: { [key]: toSeconds(v) } }),
-          format: (v) => `${toSeconds(v).toFixed(3)} s`,
-        }, 'ring blue'))).el;
-      const sustain = use(labelled('sustain', knob({
-        label: 'sustain', min: 0, max: 100, reset: DEFAULTS.envelope.sustain * 100, hint,
-        get: () => Math.round(channel.params.envelope.sustain * 100),
-        change: (v) => channel.setParams({ envelope: { sustain: v / 100 } }), format: (v) => `${v} %`,
-      }, 'ring blue'))).el;
-
-      const title = make('span', '');
-      use({ el: title, refresh: () => { title.textContent = t('root', { note: noteName(channel.params.root) }); } }).refresh();
-      const fine = make('input', '');
-      Object.assign(fine, { type: 'range', min: '-100', max: '100', step: '1' });
-      tag(fine, 'label', 'fine');
-      fine.oninput = () => {
-        channel.fineTune = fine.valueAsNumber;
-        hint(`${t('fine')}: ${t('unit.cents', { n: fine.value })}`);
-      };
-      fine.ondblclick = () => { channel.fineTune = 0; };
-      fine.oncontextmenu = (e) => e.preventDefault();
-      fine.onpointerdown = (e) => { if (e.button === 2) channel.fineTune = 0; };
-      fine.onpointerleave = () => hint('');
-      use({ el: fine, refresh: () => { fine.valueAsNumber = channel.fineTune; } }).refresh();
-      const piano = use(createPiano(channel, hint));
-      requestAnimationFrame(piano.center);
-
-      return make('div', 'tab-envelope',
-        panel(make('span', 'line', led, text('envelope.volume')),
-          use(createEnvelopeGraph(channel, hint)).el,
-          make('div', 'line knobs',
-            time('delay'), time('attack'), time('hold'), time('decay'), sustain, time('release'))),
-        panel(title,
-          make('div', 'line',
-            button('reset', () => {
-              channel.setParams({ root: DEFAULTS.root });
-              channel.fineTune = 0;
-              piano.center();
-            }),
-            make('label', 'line', text('fine'), fine)),
-          piano.el));
-    },
-  };
-
   const kindOf = () => (channel.midi ? 'device' : channel.synth?.id);
   const kind = kindOf();
   const synth = kind && kind !== 'device' ? createSynthUi(channel, kind, hint, events.openPreset) : undefined;
   const presets = kind === 'device' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],
-    get: () => samplerValues(channel.fx, channel.params),
+    get: () => samplerValues(channel.fx, channel.params), complete: completeSamplerValues,
     set(values) {
       const { fx, params } = readSamplerValues(values);
       channel.setFx(fx);
       channel.setParams(params);
     },
   });
-  const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, (c) => use(c).el)]
-    : [...(synth?.tabs ?? [sampleTab, envelopeTab]), createMiscTab(channel, hint, (c) => use(c).el)];
+  const put = (c: Control) => {
+    use(c).refresh();
+    return c.el;
+  };
+  const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
+    : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
     header, tabs, presets,
