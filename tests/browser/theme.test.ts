@@ -21,6 +21,7 @@ async function choose(page: Page, select: string, option: string) {
 async function load(page: Page, name: string, buffer: Buffer) {
   const chooser = page.waitForEvent('filechooser');
   await settings(page).getByRole('button', { name: 'Importar tema…' }).click();
+  expect(await (await chooser).element().getAttribute('accept')).toBe('.mdtheme,.wstheme');
   await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer });
 }
 /** Espera a que el navegador haya guardado ese dato del entorno. */
@@ -63,7 +64,7 @@ test('un tema se exporta, se edita añadiendo una imagen y se importa', async ({
   const download = page.waitForEvent('download');
   await settings(page).getByRole('button', { name: 'Exportar tema…' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('Ciruela.wstheme');
+  expect(file.suggestedFilename()).toBe('Ciruela.mdtheme');
 
   const pieces = openZip(new Uint8Array(await readFile(await file.path())));
   const theme = JSON.parse(new TextDecoder().decode(await pieces.get('theme.json')!()));
@@ -76,11 +77,11 @@ test('un tema se exporta, se edita añadiendo una imagen y se importa', async ({
     { name: 'fondo.png', bytes: new Uint8Array(bytes) },
   ])).arrayBuffer());
 
-  await load(page, 'roto.wstheme', await pack('Roto', new Uint8Array([1, 2, 3])));
+  await load(page, 'roto.mdtheme', await pack('Roto', new Uint8Array([1, 2, 3])));
   await expect(page.locator('#hint')).toContainText('fondo.png');
   expect(await color(page, '--accent')).toBe('#ff8f70');
-  await load(page, 'nada.wstheme', Buffer.from('nada'));
-  await expect(page.locator('#hint')).toContainText('nada.wstheme');
+  await load(page, 'nada.mdtheme', Buffer.from('nada'));
+  await expect(page.locator('#hint')).toContainText('nada.mdtheme');
 
   const check = async () => {
     await expect.poll(() => color(page, '--accent')).toBe('#00ff88');

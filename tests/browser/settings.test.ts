@@ -120,7 +120,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   const download = page.waitForEvent('download');
   await settings(page).getByRole('button', { name: 'Guardar entorno…' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('mudio.wsenv');
+  expect(file.suggestedFilename()).toBe('mudio.mdenv');
   const path = await file.path();
 
   await settings(page).getByRole('checkbox').check();
@@ -129,10 +129,11 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   const load = async (what: Parameters<FileChooser['setFiles']>[0]) => {
     const chooser = page.waitForEvent('filechooser');
     await settings(page).getByRole('button', { name: 'Cargar entorno…' }).click();
+    expect(await (await chooser).element().getAttribute('accept')).toBe('.mdenv,.wsenv');
     await (await chooser).setFiles(what);
   };
-  await load({ name: 'mal.wsenv', mimeType: 'text/plain', buffer: Buffer.from('{}') });
-  await expect(page.locator('#hint')).toContainText('mal.wsenv');
+  await load({ name: 'mal.mdenv', mimeType: 'text/plain', buffer: Buffer.from('{}') });
+  await expect(page.locator('#hint')).toContainText('mal.mdenv');
   await load(path);
   // La carpeta vuelve, pero el permiso para leerla no puede ir en un archivo.
   await expect(settings(page).getByText('sin autorizar')).toBeVisible();

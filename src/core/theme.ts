@@ -89,7 +89,9 @@ export const isBuiltin = (id: string): id is BuiltinId => Object.hasOwn(BUILTIN,
 export const findTheme = (id: string, themes: Theme[]): Theme =>
   (isBuiltin(id) ? BUILTIN[id] : themes.find((x) => idOf(x) === id) ?? BUILTIN.plum);
 
-export const THEME_EXTENSION = '.wstheme';
+export const THEME_EXTENSION = '.mdtheme';
+/** La de los temas de antes, que se siguen abriendo. */
+export const OLD_THEME_EXTENSION = '.wstheme';
 export const THEME_TYPE = 'application/x-mudio-theme';
 const DOCUMENT = 'theme.json';
 

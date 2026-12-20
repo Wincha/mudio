@@ -91,7 +91,7 @@ test('los del usuario se guardan, sirven en otro efecto igual, van con el entorn
   await page.locator('#settings').click();
   const chooser = page.waitForEvent('filechooser');
   await settings.getByRole('button', { name: 'Cargar entorno…' }).click();
-  await (await chooser).setFiles({ name: 'x.wsenv', mimeType: 'application/zip', buffer: file });
+  await (await chooser).setFiles({ name: 'x.mdenv', mimeType: 'application/zip', buffer: file });
   await expect(shown(page)).toHaveText('La mía');
 });
 

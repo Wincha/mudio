@@ -59,7 +59,9 @@ export interface Environment {
   agreement?: Agreement;
 }
 
-export const ENVIRONMENT_EXTENSION = '.wsenv';
+export const ENVIRONMENT_EXTENSION = '.mdenv';
+/** La de los entornos de antes, que se siguen abriendo. */
+export const OLD_ENVIRONMENT_EXTENSION = '.wsenv';
 export const ENVIRONMENT_TYPE = 'application/x-web-studio-environment';
 const DOCUMENT = 'environment.json';
 

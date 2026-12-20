@@ -26,7 +26,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
 ## Archivos y versiones
-Los proyectos (`.mudio`; los guardados antes, `.wstudio`, se abren igual), los entornos (`.wsenv`) y los temas (`.wstheme`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir:
+Los proyectos (`.mudio`), los entornos (`.mdenv`) y los temas (`.mdtheme`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
 
 | Dato | Qué dice |
 |---|---|

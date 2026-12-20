@@ -1,5 +1,5 @@
 import {
-  decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, saveEnvironment,
+  decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, OLD_ENVIRONMENT_EXTENSION, saveEnvironment,
   type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
@@ -7,7 +7,7 @@ import { createAudioSettings, type AudioOutput } from './audio-settings.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
 import {
-  BUILTIN, decodeTheme, encodeTheme, findTheme, idOf, ImageError, isBuiltin, KNOBS, THEME_EXTENSION, THEME_TYPE, type BuiltinId, type Knobs,
+  BUILTIN, decodeTheme, encodeTheme, findTheme, idOf, ImageError, isBuiltin, KNOBS, OLD_THEME_EXTENSION, THEME_EXTENSION, THEME_TYPE, type BuiltinId, type Knobs,
 } from '../core/theme.ts';
 import { VERSION } from '../core/version.ts';
 import { canSave, download, explain, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
@@ -17,8 +17,8 @@ import { createSelect, type Choice } from './select.ts';
 import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 
-const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, type: ENVIRONMENT_TYPE };
-const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, type: THEME_TYPE };
+const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, older: OLD_ENVIRONMENT_EXTENSION, type: ENVIRONMENT_TYPE };
+const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, older: OLD_THEME_EXTENSION, type: THEME_TYPE };
 
 export interface Settings {
   /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */
