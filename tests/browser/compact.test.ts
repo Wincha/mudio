@@ -187,7 +187,8 @@ test.describe('con el dedo', () => {
     const before = await on(page);
     const step = (await page.locator('.channel').nth(1).locator('.step').nth(1).boundingBox())!;
     const [x, y] = [step.x + step.width / 2, step.y + step.height / 2];
-    await drag(page, x, y, 0, -120);
+    // Quieto antes de soltar: con inercia seguiría moviéndose bajo el dedo siguiente.
+    await drag(page, x, y, 0, -120, 150);
     await expect.poll(() => page.locator('#workspace').evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
     expect(await on(page)).toBe(before);
     await page.locator('#workspace').evaluate((el) => { el.scrollTop = 0; });
