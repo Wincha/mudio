@@ -18,6 +18,8 @@ export interface Dsp {
   set_params(...params: number[]): void;
   note_off(id: number, when: number): void;
   cut(when: number): void;
+  /** Voces que pueden sonar a la vez. Cero, todas. */
+  set_polyphony(voices: number): void;
   set_gains(left: number, right: number): void;
   stop_all(): void;
   synth_init(kind: number): void;

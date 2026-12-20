@@ -1,5 +1,5 @@
 import type { ChannelSettings } from './channel.ts';
-import { DEFAULTS, type SamplerParams } from './instrument.ts';
+import { DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instrument.ts';
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
@@ -43,6 +43,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 12: los movimientos de los mandos, de cada patrón y de la canción, los enlaces con los de equipos MIDI y los
   // canales que tocan uno externo. Los proyectos que no los traen no tienen ninguno.
+  (p) => p,
+  // 13: grupos de corte y máximo de voces. Los canales que no los traen ni cortan ni tienen límite.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -155,6 +157,8 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
         tune: number(params.tune, -200, 200, 0),
         envelopeOn: params.envelopeOn === true,
         cutSelf: params.cutSelf === true,
+        cutGroup: Math.round(number(params.cutGroup, 0, MAX_GROUP, 0)), cutBy: Math.round(number(params.cutBy, 0, MAX_GROUP, 0)),
+        polyphony: Math.round(number(params.polyphony, 0, MAX_POLYPHONY, 0)),
         envelope: {
           delay: time('delay'), attack: time('attack'), hold: time('hold'), decay: time('decay'),
           sustain: number(e.sustain, 0, 1, DEFAULTS.envelope.sustain), release: time('release'),

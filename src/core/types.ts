@@ -39,6 +39,11 @@ export interface LiveParams {
   root: number;
   end: number;
   envelope: Envelope;
+  /** Voces que pueden sonar a la vez. Cero, todas. */
+  polyphony: number;
+  /** Grupo de canales que corta cada nota, y el que corta a este. Cero, ninguno. */
+  cutGroup: number;
+  cutBy: number;
 }
 
 /** Nota con lo que solo entiende el motor WASM. */

@@ -10,11 +10,12 @@ class WasmProcessor extends AudioWorkletProcessor {
   constructor(options: AudioWorkletNodeOptions) {
     super();
     this.engine = new Engine((options.processorOptions as WasmOptions).wasm);
-    this.channel = new ChannelProcessor(this.engine, this.port);
+    this.channel = new ChannelProcessor(this.engine, this.port, () => [this.channel]);
   }
 
   process(_in: Float32Array[][], [out]: Float32Array[][]): boolean {
     const frames = out[0].length;
+    this.channel.schedule(frames);
     this.channel.process(frames);
     this.engine.copyTo(out, frames);
     return !this.channel.closed();

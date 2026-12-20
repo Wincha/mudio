@@ -15,6 +15,7 @@ import { createPiano, noteName } from './piano.ts';
 import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
 import { createDeviceTab, type Devices } from './device-tab.ts';
+import { createMiscTab } from './misc-tab.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 
@@ -215,9 +216,11 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
       channel.setParams(params);
     },
   });
+  const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, (c) => use(c).el)]
+    : [...(synth?.tabs ?? [sampleTab, envelopeTab]), createMiscTab(channel, hint, (c) => use(c).el)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
-    header, tabs: kind === 'device' ? [createDeviceTab(channel, events.devices, hint, (c) => use(c).el)] : synth?.tabs ?? [sampleTab, envelopeTab], presets,
+    header, tabs, presets,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {

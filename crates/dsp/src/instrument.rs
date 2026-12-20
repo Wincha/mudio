@@ -28,11 +28,13 @@ pub trait Instrument {
     fn table(&mut self, _oscillator: usize, _frames: usize) -> Option<&mut [f32]> {
         None
     }
+    /// Voces que pueden sonar a la vez. Cero, las que admita. Los de una sola voz no lo miran.
+    fn set_polyphony(&mut self, _voices: usize) {}
     fn set_gains(&mut self, left: f32, right: f32);
     fn note_on(&mut self, n: &SynthNote);
     /// Suelta las teclas con ese `id` en el instante `when`, o ya si ha pasado.
     fn note_off(&mut self, id: f64, when: f64);
-    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`.
+    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`. Lo que empiece justo entonces, no.
     fn cut(&mut self, when: f64);
     fn stop_all(&mut self);
     /// Suma lo que suena en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.

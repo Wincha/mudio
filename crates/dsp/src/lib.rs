@@ -164,6 +164,16 @@ pub extern "C" fn cut(when: f64) {
     }
 }
 
+/// Voces que pueden sonar a la vez en el canal. Cero, todas.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_polyphony(voices: usize) {
+    let e = channel();
+    e.sampler.set_polyphony(voices);
+    if let Some((_, s)) = &mut e.synth {
+        s.set_polyphony(voices);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn set_gains(left: f32, right: f32) {
     let e = channel();

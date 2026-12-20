@@ -259,6 +259,7 @@ pub struct WaveSynth {
     gains: [f32; 2],
     target_gains: [f32; 2],
     gain_step: f32,
+    polyphony: usize,
     counter: u64,
     /// La última nota que empezó, para deslizarse desde ella.
     last: Option<f64>,
@@ -285,6 +286,7 @@ impl WaveSynth {
             gains: [1.0; 2],
             target_gains: [1.0; 2],
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * rate)).exp()) as f32,
+            polyphony: POLYPHONY,
             counter: 0,
             last: None,
             seed: 0x9e37_79b9,
@@ -294,6 +296,15 @@ impl WaveSynth {
 
     pub fn active_voices(&self) -> usize {
         self.voices.iter().filter(|v| v.counts()).count()
+    }
+
+    /// Apaga las más antiguas hasta que queden esas voces.
+    fn limit(&mut self, voices: usize) {
+        for _ in voices..self.active_voices() {
+            if let Some(oldest) = self.voices.iter_mut().filter(|v| v.counts()).min_by_key(|v| v.order) {
+                oldest.kill();
+            }
+        }
     }
 
     fn silent(&self) -> bool {
@@ -401,6 +412,11 @@ impl Instrument for WaveSynth {
         Some(self.coming.get_mut(oscillator)?.begin(frames))
     }
 
+    fn set_polyphony(&mut self, voices: usize) {
+        self.polyphony = if voices == 0 { POLYPHONY } else { voices.min(POLYPHONY) };
+        self.limit(self.polyphony);
+    }
+
     fn set_gains(&mut self, left: f32, right: f32) {
         self.target_gains = [left, right];
         if self.silent() {
@@ -409,11 +425,7 @@ impl Instrument for WaveSynth {
     }
 
     fn note_on(&mut self, n: &SynthNote) {
-        if self.active_voices() >= POLYPHONY
-            && let Some(oldest) = self.voices.iter_mut().filter(|v| v.counts()).min_by_key(|v| v.order)
-        {
-            oldest.kill();
-        }
+        self.limit(self.polyphony - 1);
         // Hueco libre o, con la reserva llena, la voz que lleva más tiempo apagándose.
         let slot = self.voices.iter_mut().filter(|v| !v.counts()).min_by_key(|v| if v.active { v.order + 1 } else { 0 });
         let Some(v) = slot else { return };
@@ -454,7 +466,7 @@ impl Instrument for WaveSynth {
     fn cut(&mut self, when: f64) {
         let now = self.now;
         let at = (when * self.rate).round().max(now);
-        for v in self.voices.iter_mut().filter(|v| v.counts() && v.start_frame <= at) {
+        for v in self.voices.iter_mut().filter(|v| v.counts() && v.start_frame < at) {
             v.cut_left = v.cut_left.min(at - v.start_frame.max(now));
         }
     }
@@ -1239,5 +1251,20 @@ mod tests {
             run(&mut s, 0, 48000 * 5);
             println!("{name}, 8 notas: {:.2} % de CPU", start.elapsed().as_secs_f64() / 5.0 * 100.0);
         }
+    }
+
+    #[test]
+    fn the_polyphony_can_be_limited_and_freed() {
+        let mut s = synth(&[]);
+        s.set_polyphony(2);
+        (0..4).for_each(|_| s.note_on(&note(48.0)));
+        run(&mut s, 0, 4096);
+        assert_eq!(s.active_voices(), 2);
+        s.set_polyphony(1);
+        run(&mut s, 4096, 4096);
+        assert_eq!(s.active_voices(), 1);
+        s.set_polyphony(0);
+        (0..4).for_each(|_| s.note_on(&note(48.0)));
+        assert_eq!(s.active_voices(), 5);
     }
 }

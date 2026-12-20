@@ -11,7 +11,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 > En desarrollo. Ya se pueden componer, tocar y grabar con un teclado MIDI, guardar y exportar canciones con samples, sintetizadores y efectos.
 
 ## Qué hace ya
-- **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente.
+- **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente. Con los grupos de corte, un canal calla a otros, como el charles cerrado al abierto, y cada canal puede limitar sus voces.
 - **3 Osc**: sintetizador de tres osciladores (seno, triángulo, sierra, pulso y ruido) con unísono de hasta 8 voces, filtro con resonancia, dos envolventes, LFO, modo de una nota con deslizamiento y 24 presets, con bajos al estilo de la 303. Las ondas se calculan una vez, sin aliasing audible.
 - **Wave Synth**: sintetizador de tablas de ondas con dos osciladores de hasta 16 voces, 14 tablas y varias formas de deformarlas, subgrave, ruido, dos filtros, tres envolventes, cuatro LFO que se dibujan y siguen el compás, y cuatro macros. Para modular, se arrastra una fuente a un mando, también con el dedo, o se usa la matriz de 16 filas. Las tablas también se dibujan a mano o se sacan de un audio, y van dentro del proyecto y del preset. Trae 29 presets.
 - **Kick Synth**: sintetizador de bombos con barrido de tono, que puede aguantar arriba antes de caer, clic, ruido, cola con una voz propia que entra después de la pegada, y dos etapas de saturación a cuatro veces la frecuencia de muestreo, tono propio para la cola y recorte final. Trae 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, jumpstyle, drum & bass y cajas de ritmos (808, 909, 707, 606 y CR-78).

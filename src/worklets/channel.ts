@@ -31,6 +31,9 @@ export class ChannelProcessor {
   /** Lo que dura un paso. Parado, lo último que se supo. */
   private stepSeconds = 15 / 130;
   private cut = false;
+  /** Grupo que corta cada nota, y el que corta a este canal. */
+  private cutGroup = 0;
+  private cutBy = 0;
   private params?: LiveParams;
   /** Los mandos que se mueven solos, y lo que han dejado que no es un ajuste del motor. */
   private readonly automation = new AutomationPlayer(sampleRate, (op, a, b) => {
@@ -63,7 +66,8 @@ export class ChannelProcessor {
     this.play(this.stepNote, frame / sampleRate, key, events[i + 2], events[i + 3], events[i + 4]);
   };
 
-  constructor(engine: Engine, private readonly port: MessagePort) {
+  /** `others`: todos los canales con los que puede cortarse, él incluido. */
+  constructor(engine: Engine, private readonly port: MessagePort, private readonly others: () => readonly ChannelProcessor[]) {
     this.dsp = engine.dsp;
     this.index = this.dsp.open_channel(MAX_VOICES);
     port.onmessage = ({ data }: MessageEvent<ToProcessor>) => {
@@ -81,10 +85,21 @@ export class ChannelProcessor {
     n: Note | LiveNote, when: number, key = 'key' in n ? n.key : Infinity, note = n.note, velocity = n.velocity, pan = 0,
   ): void {
     const live = 'id' in n ? n : undefined;
+    if (this.cutGroup > 0) {
+      for (const other of this.others()) other.cutFrom(this.cutGroup, when);
+      this.dsp.select_channel(this.index);
+    }
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
     const { attack, decay, sustain, release } = n.adsr;
     this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
       live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
+  }
+
+  /** Calla desde ese instante si es de ese grupo. Lo que empiece a la vez, no. */
+  private cutFrom(group: number, when: number): void {
+    if (this.cutBy !== group || this.over) return;
+    this.dsp.select_channel(this.index);
+    this.dsp.cut(when);
   }
 
   /** Pone la nota base, con lo que la desvíen. También cambia lo que está sonando. */
@@ -158,12 +173,16 @@ export class ChannelProcessor {
     } else if (msg.type === 'params') {
       this.params = msg.params;
       this.root = msg.params.root;
+      this.cutGroup = msg.params.cutGroup;
+      this.cutBy = msg.params.cutBy;
+      this.dsp.set_polyphony(msg.params.polyphony);
       this.tune();
     } else if (msg.type === 'synth') {
       const kind = msg.synth?.kind;
       if (kind !== this.synth) this.dsp.stop_all();
       if (kind !== undefined && kind !== this.synth) {
         this.dsp.synth_init(kind);
+        this.dsp.set_polyphony(this.params?.polyphony ?? 0);
         this.dsp.set_gains(...this.gains);
         this.dsp.synth_tune(SYNTH_ROOT - this.root + this.bend);
         this.dsp.synth_tempo(this.stepSeconds);
@@ -199,12 +218,17 @@ export class ChannelProcessor {
     }
   }
 
-  /** Deja el bloque en la salida del motor. Si todo es silencio, contesta `false`. */
-  process(frames: number): boolean {
+  /** Prepara lo que empieza en el bloque. Tiene que pasar en todos los canales antes de que suene ninguno, porque se cortan entre sí. */
+  schedule(frames: number): void {
     this.dsp.select_channel(this.index);
     this.feed();
     this.automation.process(currentFrame, frames);
     this.sequencer.process(currentFrame, frames, this.hit);
+  }
+
+  /** Deja el bloque en la salida del motor. Si todo es silencio, contesta `false`. */
+  process(frames: number): boolean {
+    this.dsp.select_channel(this.index);
     const sounds = this.dsp.process(currentFrame, frames) !== 0;
     this.nextFrame = currentFrame + frames;
     this.clock.observe(this.nextFrame, Date.now());

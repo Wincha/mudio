@@ -40,7 +40,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   private receive(data: ToMixer): void {
     const { dsp } = this.engine;
     if (data.type === 'channel') {
-      this.channels.push(new ChannelProcessor(this.engine, data.port));
+      this.channels.push(new ChannelProcessor(this.engine, data.port, () => this.channels));
     } else if (data.type === 'track') {
       const [ll, lr, rl, rr] = data.gains;
       dsp.set_track(data.track, ll, lr, rl, rr);
@@ -71,6 +71,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     const { engine } = this;
     const frames = out[0].length;
     this.automation.process(currentFrame, frames);
+    for (const channel of this.channels) channel.schedule(frames);
     for (const channel of this.channels) {
       if (channel.process(frames)) engine.dsp.mix_track(channel.track, frames);
     }

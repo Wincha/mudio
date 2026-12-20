@@ -347,7 +347,7 @@ impl Instrument for Kick {
     fn cut(&mut self, when: f64) {
         let now = self.now;
         let at = (when * self.rate).round().max(now);
-        for v in self.voices.iter_mut().filter(|v| v.active && v.start_frame <= at) {
+        for v in self.voices.iter_mut().filter(|v| v.active && v.start_frame < at) {
             v.cut_left = v.cut_left.min(at - v.start_frame.max(now));
         }
     }

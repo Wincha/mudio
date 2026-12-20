@@ -256,6 +256,7 @@ pub struct Sampler {
     target_gains: [f32; 2],
     gain_step: f32,
     max_voices: usize,
+    polyphony: usize,
     voices: Vec<Voice>,
     /// El sample de las notas nuevas y, al cambiarlo, el anterior, que acaban de leer las que ya sonaban.
     banks: [Bank; 2],
@@ -275,6 +276,7 @@ impl Sampler {
             target_gains: [1.0; 2],
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * out_rate)).exp()) as f32,
             max_voices,
+            polyphony: max_voices,
             voices: vec![Voice::idle(); max_voices + FADING_VOICES],
             banks: Default::default(),
             current: 0,
@@ -334,6 +336,21 @@ impl Sampler {
         self.voices.iter().filter(|v| v.active && !v.fading).count()
     }
 
+    /// Voces que pueden sonar a la vez. Cero, todas.
+    pub fn set_polyphony(&mut self, voices: usize) {
+        self.polyphony = if voices == 0 { self.max_voices } else { voices.min(self.max_voices) };
+        self.limit(self.polyphony);
+    }
+
+    /// Apaga las más antiguas hasta que queden esas voces.
+    fn limit(&mut self, voices: usize) {
+        for _ in voices..self.active_voices() {
+            if let Some(oldest) = self.voices.iter_mut().filter(|v| v.active && !v.fading).min_by_key(|v| v.order) {
+                oldest.kill();
+            }
+        }
+    }
+
     /// Volumen de cada lado de la salida. Cambia poco a poco, salvo que no suene nada.
     pub fn set_gains(&mut self, left: f32, right: f32) {
         self.target_gains = [left, right];
@@ -363,11 +380,11 @@ impl Sampler {
         }
     }
 
-    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`.
+    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`. Lo que empiece justo entonces, no.
     pub fn cut(&mut self, when: f64) {
         let now = self.now;
         let at = (when * self.out_rate).round().max(now);
-        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.start_frame <= at) {
+        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading && v.start_frame < at) {
             if v.stage == Stage::Release {
                 // Ya no mira `gate_left`: se corta al empezar el bloque, como mucho 3 ms antes.
                 v.kill();
@@ -391,11 +408,7 @@ impl Sampler {
     }
 
     pub fn note_on(&mut self, n: &Note) {
-        if self.active_voices() >= self.max_voices {
-            let oldest = self.voices.iter_mut().filter(|v| v.active && !v.fading).min_by_key(|v| v.order);
-            let Some(oldest) = oldest else { return };
-            oldest.kill();
-        }
+        self.limit(self.polyphony - 1);
         // Hueco libre o, con la reserva llena, la voz que lleva más tiempo apagándose.
         let slot = self
             .voices
@@ -1056,5 +1069,32 @@ mod tests {
         s.set_params(&Params { attack: 0.2, decay: 0.2, sustain: 0.0, ..params() });
         let l = run(&mut s, 43200, 4800);
         assert!((l[0] - 0.5).abs() < 0.01 && (l[2400] - 0.25).abs() < 0.01 && max_step(&l) < STEP);
+    }
+
+    #[test]
+    fn a_cut_spares_what_starts_at_the_same_time() {
+        let mut s = dc(8);
+        run(&mut s, 0, 128);
+        s.note_on(&Note { velocity: 0.25, when: 128.0 / SR, ..held(1.0) });
+        s.note_on(&Note { velocity: 0.5, when: 200.0 / SR, ..held(2.0) });
+        s.cut(200.0 / SR);
+        let l = run(&mut s, 128, 1280);
+        assert_eq!((l[0], l[1000], s.active_voices()), (0.25, 0.5, 1));
+    }
+
+    #[test]
+    fn the_polyphony_of_a_channel_can_be_limited_and_freed() {
+        let mut s = dc(8);
+        s.set_polyphony(2);
+        (0..4).for_each(|i| s.note_on(&Note { velocity: 0.1, ..held(i as f64) }));
+        run(&mut s, 0, 1280);
+        assert_eq!(s.active_voices(), 2);
+        // Bajarla apaga las que sobran, las más antiguas.
+        s.set_polyphony(1);
+        run(&mut s, 1280, 1280);
+        assert_eq!(s.active_voices(), 1);
+        s.set_polyphony(0);
+        (0..10).for_each(|i| s.note_on(&Note { velocity: 0.1, ..held(i as f64) }));
+        assert_eq!(s.active_voices(), 8);
     }
 }

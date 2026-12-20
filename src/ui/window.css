@@ -456,3 +456,8 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .device-row > :first-child { flex: 0 1 240px; }
 .device-row .select-box { width: 100%; }
 .midi-clock { margin: 12px 0; }
+
+/* Con qué canales se corta y cuántas voces tiene. */
+.tab-misc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+.tab-misc .dim { margin: 12px 0 0; contain: inline-size; }
+.misc-line { flex-wrap: wrap; gap: 12px 28px; }

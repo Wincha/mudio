@@ -16,6 +16,12 @@ export interface SamplerParams {
   envelopeOn: boolean;
   /** Cada paso apaga lo que sonara en el canal. El teclado en vivo no corta. */
   cutSelf: boolean;
+  /** Grupo de canales que corta cada nota de este, de 1 a 99. Cero, ninguno. */
+  cutGroup: number;
+  /** El grupo que lo corta a él. */
+  cutBy: number;
+  /** Voces que pueden sonar a la vez. Al pasarse, calla la más antigua. Cero, sin límite. */
+  polyphony: number;
   envelope: Envelope;
 }
 
@@ -70,9 +76,12 @@ const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, rel
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false, cutSelf: false,
+  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
 };
+/** Hasta dónde llegan los grupos de corte y el límite de voces. */
+export const MAX_GROUP = 99;
+export const MAX_POLYPHONY = 64;
 /** Solo se suaviza el final; el ataque queda intacto. */
 const DECLICK = 0.01;
 const SCHEDULED = -1;
@@ -94,7 +103,10 @@ export async function createInstrument(
   let tables: readonly Float32Array[] = [];
   let wheel = 0;
   const root = () => params.root - params.tune - wheel;
-  const sendParams = () => engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
+  const sendParams = () => {
+    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy } = params;
+    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy });
+  };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
   sendParams();
