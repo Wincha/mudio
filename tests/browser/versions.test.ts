@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { openZip, zip } from '../../src/core/zip.ts';
 
 test.beforeEach(async ({ page }) => {
+  // Con alguien siempre a la escucha, Playwright no deja de capturar el selector entre un archivo y el siguiente.
+  page.on('filechooser', () => {});
   await page.addInitScript(() => { for (const x of ['showSaveFilePicker', 'showOpenFilePicker']) Reflect.deleteProperty(window, x); });
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);

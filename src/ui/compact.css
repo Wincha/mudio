@@ -183,7 +183,9 @@ html { touch-action: manipulation; }
 [data-compact] .slot { height: 36px; }
 [data-compact] .slot-name { height: 32px; }
 [data-compact] .slot .led { width: 28px; height: 36px; }
-[data-compact] .slot .knob { width: 28px; height: 28px; }
+[data-compact] .send { height: 40px; }
+[data-compact] .routing .key { min-height: 38px; }
+[data-compact] :is(.slot, .send) .knob { width: 28px; height: 28px; }
 [data-compact] :is(.slot-grip, .slot-remove) { width: 34px; height: 36px; padding: 10px; }
 /* En vertical, los efectos van debajo de las pistas. */
 [data-compact=tall] .mixer { flex-direction: column; }

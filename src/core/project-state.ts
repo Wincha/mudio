@@ -4,7 +4,7 @@ import { readEffects } from './effects.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
-import { MAX_VOLUME, TRACKS, type TrackState } from './mixer.ts';
+import { MAX_VOLUME, readSends, TRACKS, type TrackState } from './mixer.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -20,6 +20,8 @@ const STEPS: Step[] = [
   // 4: los efectos del sample. Los canales que no los traen suenan como estaban.
   (p) => p,
   // 5: canales vacíos, con el sample `empty`. Las versiones anteriores lo dan por perdido, y también callan.
+  (p) => p,
+  // 6: envíos, separación, lados y fase de cada pista. Las que no los traen van solo a la general.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -159,11 +161,15 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
-    mixer: list(p.mixer).map(object).map((t) => ({
-      track: Math.round(number(t.track, 0, TRACKS - 1, 0)), name: text(t.name ?? ''), color: color(t.color),
-      volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
-      effects: readEffects(t.effects),
-    })),
+    mixer: list(p.mixer).map(object).map((t) => {
+      const track = Math.round(number(t.track, 0, TRACKS - 1, 0));
+      return {
+        track, name: text(t.name ?? ''), color: color(t.color),
+        volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
+        separation: number(t.separation, -1, 1, 0), swapped: t.swapped === true, inverted: t.inverted === true,
+        sends: readSends(track, t.sends), effects: readEffects(t.effects),
+      };
+    }),
   };
 }
 

@@ -8,6 +8,9 @@ export const TRACKS = 126;
 export const MASTER = 0;
 export const MAX_VOLUME = 1.25;
 
+/** A qué pista va otra, y con qué nivel. 1 son 0 dB. */
+export interface Send { track: number; level: number }
+
 export interface MixerTrack {
   /** Vacío si es el automático. */
   name: string;
@@ -16,6 +19,14 @@ export interface MixerTrack {
   volume: number;
   pan: number;
   muted: boolean;
+  /** Separación entre los dos lados: -1 es mono, 0 tal cual y 1, el doble. */
+  separation: number;
+  /** Con los lados cambiados. */
+  swapped: boolean;
+  /** Con la fase invertida. */
+  inverted: boolean;
+  /** Pistas a las que va, después del fader. De fábrica, solo la general. Nunca forman un círculo. */
+  sends: Send[];
   /** Por ranuras, en el orden en que se aplican. Van antes del fader. */
   effects: (Effect | undefined)[];
 }
@@ -23,7 +34,9 @@ export interface MixerTrack {
 export interface TrackState extends Omit<MixerTrack, 'effects'> { track: number; effects: EffectState[] }
 
 export type ToMixer =
-  | { type: 'track'; track: number; left: number; right: number }
+  /** Cuánto va de cada lado a cada lado: izquierda de izquierda, izquierda de derecha, y lo mismo a la derecha. */
+  | { type: 'track'; track: number; gains: number[] }
+  | { type: 'sends'; track: number; sends: { track: number; gain: number }[] }
   /** Deja una ranura así. Con `kind` 0, vacía; si ya está ese efecto, sigue sonando. */
   | { type: 'effect'; track: number; slot: number; kind: number; wet: number; params: number[] }
   | { type: 'swap'; track: number; a: number; b: number }
@@ -34,9 +47,43 @@ export type ToMixer =
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 
-const plain = () => ({ name: '', color: undefined, volume: 1, pan: 0, muted: false });
-const fresh = (): MixerTrack => ({ ...plain(), effects: Array.from({ length: SLOTS }, () => undefined) });
-const isFresh = (t: MixerTrack) => t.name === '' && !t.color && t.volume === 1 && t.pan === 0 && !t.muted && !t.effects.some(Boolean);
+const plain = (track: number) => ({
+  name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false,
+  sends: track === MASTER ? [] : [{ track: MASTER, level: 1 }] as Send[],
+});
+const fresh = (_: unknown, track: number): MixerTrack => ({ ...plain(track), effects: Array.from({ length: SLOTS }, () => undefined) });
+const sameSends = (a: readonly Send[], b: readonly Send[]) =>
+  a.length === b.length && a.every((s, i) => s.track === b[i].track && s.level === b[i].level);
+/** Si su salida está como de fábrica. */
+export const isPlainOutput = (t: MixerTrack, track: number) =>
+  t.separation === 0 && !t.swapped && !t.inverted && sameSends(t.sends, plain(track).sends);
+const isFresh = (t: MixerTrack, track: number) => t.name === '' && !t.color && t.volume === 1 && t.pan === 0 && !t.muted
+  && isPlainOutput(t, track) && !t.effects.some(Boolean);
+
+/** Lee los envíos de una pista, que pueden venir de cualquier sitio. Sin ellos, va a la general. */
+export function readSends(track: number, raw: unknown): Send[] {
+  if (track === MASTER || !Array.isArray(raw)) return plain(track).sends;
+  const found = new Map<number, Send>();
+  for (const item of raw) {
+    const { track: to, level = 1 } = (item ?? {}) as Record<string, unknown>;
+    if (!Number.isInteger(to) || (to as number) < 0 || (to as number) >= TRACKS || to === track || found.has(to as number)) continue;
+    found.set(to as number, { track: to as number, level: typeof level === 'number' ? Math.min(1, Math.max(0, level)) : 1 });
+  }
+  return [...found.values()];
+}
+
+/** Cuánto va de cada lado a cada lado con los ajustes de una pista. */
+function gainsOf({ volume, pan, muted, separation, swapped, inverted }: MixerTrack): number[] {
+  const level = muted ? 0 : gainOf(volume) * (inverted ? -1 : 1);
+  // Lo común a los dos lados no cambia; lo que los distingue crece o desaparece.
+  const own = 1 + separation / 2;
+  const other = 0 - separation / 2;
+  const [a, b] = swapped ? [other, own] : [own, other];
+  // Balance, como en los canales: girar hacia un lado solo baja el otro.
+  const left = level * Math.min(1, 1 - pan);
+  const right = level * Math.min(1, 1 + pan);
+  return [left * a, left * b, right * b, right * a];
+}
 
 /** Ganancia de una posición del fader. Con esta curva, arriba del todo son +5,6 dB. */
 export const gainOf = (volume: number) => volume ** 2.89;
@@ -116,21 +163,59 @@ export class Mixer {
     this.changed();
   }
 
-  change(track: number, to: Partial<Omit<MixerTrack, 'effects'>>): void {
+  /** Si esa pista puede ir a la otra sin que el sonido vuelva a ella. */
+  canSend(track: number, to: number): boolean { return track !== MASTER && !this.reach(to).has(track); }
+
+  /** Las pistas que van a esta. */
+  sourcesOf(track: number): number[] {
+    return this.tracks.flatMap((t, i) => (t.sends.some((s) => s.track === track) ? [i] : []));
+  }
+
+  /** Manda una pista a otra con ese nivel. Sin él, deja de ir. */
+  setSend(track: number, to: number, level: number | undefined): void {
+    const t = this.tracks[track];
+    const at = t.sends.findIndex((s) => s.track === to);
+    if (level === undefined) t.sends = t.sends.filter((_, i) => i !== at);
+    else if (at >= 0) t.sends = t.sends.with(at, { track: to, level });
+    else if (this.canSend(track, to)) t.sends = [...t.sends, { track: to, level }];
+    else return;
+    this.sendSends(track);
+    this.changed();
+  }
+
+  /** Lleva una pista a otra y a ningún sitio más, como para hacer un grupo. */
+  sendOnly(track: number, to: number): void {
+    if (!this.canSend(track, to)) return;
+    this.tracks[track].sends = [{ track: to, level: 1 }];
+    this.sendSends(track);
+    this.changed();
+  }
+
+  /** La pista y todas a las que llega, directamente o a través de otras. */
+  private reach(track: number, found = new Set<number>()): Set<number> {
+    if (found.has(track)) return found;
+    found.add(track);
+    for (const s of this.tracks[track].sends) this.reach(s.track, found);
+    return found;
+  }
+
+  change(track: number, to: Partial<Omit<MixerTrack, 'effects' | 'sends'>>): void {
     Object.assign(this.tracks[track], to);
     if (to.muted !== undefined) this.alone = undefined;
     this.send(track);
     this.changed();
   }
 
-  /** Calla las demás pistas, salvo la general. Repetirlo las deja como estaban. */
+  /** Calla las demás pistas, salvo las que le llegan, las que la llevan fuera y la general. Repetirlo las deja como estaban. */
   solo(track: number): void {
     const before = this.alone?.muted ?? this.tracks.map((t) => t.muted);
     const off = this.alone?.track === track;
     this.alone = off ? undefined : { track, muted: before };
+    const out = this.reach(track);
     this.tracks.forEach((t, i) => {
       if (i === MASTER) return;
-      const muted = off ? before[i] : i !== track;
+      const linked = i !== track && (out.has(i) || this.reach(i).has(track));
+      const muted = off || linked ? before[i] : i !== track;
       if (t.muted === muted) return;
       t.muted = muted;
       this.send(i);
@@ -139,18 +224,23 @@ export class Mixer {
   }
 
   get state(): TrackState[] {
-    return this.tracks.flatMap((t, track) => (isFresh(t) ? [] : [{
-      track, ...t, effects: t.effects.flatMap((e, slot) => (e ? [{ slot, ...e, params: { ...e.params } }] : [])),
+    return this.tracks.flatMap((t, track) => (isFresh(t, track) ? [] : [{
+      track, ...t, sends: t.sends.map((s) => ({ ...s })), effects: t.effects.flatMap((e, slot) => (e ? [{ slot, ...e, params: { ...e.params } }] : [])),
     }]));
   }
 
   restore(state: readonly TrackState[]): void {
     this.alone = undefined;
+    const before = this.tracks.map((t) => t.sends);
+    for (const t of this.tracks) t.sends = [];
     this.tracks.forEach((t, i) => {
-      const { track: _, effects, ...next } = state.find((s) => s.track === i) ?? { track: i, effects: [], ...plain() };
-      const same = t.volume === next.volume && t.pan === next.pan && t.muted === next.muted;
-      Object.assign(t, plain(), next);
-      if (!same) this.send(i);
+      const { track: _, effects, sends, ...next } = state.find((s) => s.track === i) ?? { track: i, effects: [], ...plain(i) };
+      const gains = gainsOf(t);
+      Object.assign(t, plain(i), { sends: [] }, next);
+      if (gainsOf(t).some((x, at) => x !== gains[at])) this.send(i);
+      // De uno en uno: un archivo retocado podría traer un círculo.
+      for (const s of sends) if (this.canSend(i, s.track)) t.sends.push({ ...s });
+      if (!sameSends(t.sends, before[i])) this.sendSends(i);
       for (let slot = 0; slot < SLOTS; slot++) this.restoreEffect(i, slot, effects.find((e) => e.slot === slot));
     });
     this.changed();
@@ -181,10 +271,11 @@ export class Mixer {
   }
 
   private send(track: number): void {
-    const { volume, pan, muted } = this.tracks[track];
-    const level = muted ? 0 : gainOf(volume);
-    // Balance, como en los canales: girar hacia un lado solo baja el otro.
-    this.post({ type: 'track', track, left: level * Math.min(1, 1 - pan), right: level * Math.min(1, 1 + pan) });
+    this.post({ type: 'track', track, gains: gainsOf(this.tracks[track]) });
+  }
+
+  private sendSends(track: number): void {
+    this.post({ type: 'sends', track, sends: this.tracks[track].sends.map((s) => ({ track: s.track, gain: gainOf(s.level) })) });
   }
 
   private post(message: ToMixer): void { this.node.port.postMessage(message); }

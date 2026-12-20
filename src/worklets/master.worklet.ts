@@ -5,7 +5,9 @@ interface Dsp {
   memory: WebAssembly.Memory;
   init(outRate: number, maxVoices: number): void;
   out_ptr(channel: number): number;
-  set_track(track: number, left: number, right: number): void;
+  set_track(track: number, ll: number, lr: number, rl: number, rr: number): void;
+  clear_sends(track: number): void;
+  set_send(track: number, to: number, gain: number): void;
   set_effect(track: number, slot: number, kind: number): void;
   set_effect_param(track: number, slot: number, param: number, value: number): void;
   set_effect_wet(track: number, slot: number, wet: number): void;
@@ -39,7 +41,11 @@ class MasterProcessor extends AudioWorkletProcessor {
   private receive(data: ToMixer): void {
     const { dsp } = this;
     if (data.type === 'track') {
-      dsp.set_track(data.track, data.left, data.right);
+      const [ll, lr, rl, rr] = data.gains;
+      dsp.set_track(data.track, ll, lr, rl, rr);
+    } else if (data.type === 'sends') {
+      dsp.clear_sends(data.track);
+      for (const { track, gain } of data.sends) dsp.set_send(data.track, track, gain);
     } else if (data.type === 'effect') {
       const { track, slot, kind, wet, params } = data;
       dsp.set_effect(track, slot, kind);

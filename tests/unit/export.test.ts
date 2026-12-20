@@ -1,0 +1,19 @@
+import { expect, test } from 'vitest';
+import { createEffect, type EffectState } from '../../src/core/effects.ts';
+import { mixerTail } from '../../src/core/export.ts';
+import type { TrackState } from '../../src/core/mixer.ts';
+
+test('la cola del mezclador sigue el camino más largo, también por los envíos', () => {
+  // Cada reverb de estas dura 3,4 s hasta los -100 dB.
+  const reverb: EffectState = { slot: 0, ...createEffect('reverb'), params: { seconds: 2, predelay: 0 } };
+  const track = (track: number, to: number[], ...effects: EffectState[]): TrackState => ({
+    track, name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false,
+    sends: to.map((x) => ({ track: x, level: 1 })), effects,
+  });
+  const tail = (...mixer: TrackState[]) => Math.round(mixerTail({ mixer, bpm: 120 }) * 10) / 10;
+  expect(tail()).toBe(0);
+  expect(tail(track(1, [0], reverb), track(2, [0], reverb))).toBe(3.4);
+  expect(tail(track(1, [0, 2], reverb), track(2, [0], reverb), track(0, [], reverb))).toBe(10.2);
+  // Una pista sin tocar no está en la lista, pero va a la general.
+  expect(tail(track(1, [9], reverb), track(0, [], reverb))).toBe(6.8);
+});

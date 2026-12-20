@@ -1,10 +1,11 @@
 import type { Channel } from '../core/channel.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
 import { gainOf, MASTER, MAX_VOLUME, TRACKS, type Mixer } from '../core/mixer.ts';
-import { t } from '../i18n/index.ts';
+import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
 import { createEffectList } from './effects.ts';
+import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
@@ -34,11 +35,49 @@ function div(className: string, ...children: Node[]): HTMLDivElement {
   return el;
 }
 
-/** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos de la elegida. */
+type PageId = 'effects' | 'output';
+/** La última pestaña vista, para la próxima vez. */
+let lastPage: PageId = 'effects';
+
+/** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
 export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }: MixerHost): MixerView {
   const area = div('strips');
+  /** Canales que entran en una pista. */
+  const contents = (i: number) => channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', ');
+  const describe = (i: number) => {
+    const own = trackName(i, mixer.tracks[i].name);
+    const inside = mixer.tracks[i].name ? '' : contents(i);
+    return i !== MASTER && inside ? `${own} · ${inside}` : own;
+  };
   const effects = createEffectList(mixer, hint);
-  const el = div('mixer', area, effects.el);
+  const routing = createRouting(mixer, { hint, describe, used: () => usedTracks(mixer, channels()) });
+  const title = div('slots-title');
+  const pages = { effects: effects.el, output: div('slots-list', routing.el) };
+  const tabs = ([['effects', 'effects'], ['output', 'mixer.output']] as const).map(([id, label]) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'fx-tab';
+    tab.setAttribute('role', 'tab');
+    tag(tab, 'text', label);
+    tab.onclick = () => showPage(id);
+    return { id, label, tab };
+  });
+  const tabList = div('fx-tabs', ...tabs.map((x) => x.tab));
+  tabList.setAttribute('role', 'tablist');
+  const el = div('mixer', area, div('slots', title, tabList, pages.effects, pages.output));
+  function showPage(id: PageId): void {
+    lastPage = id;
+    for (const { id: own, tab } of tabs) {
+      tab.setAttribute('aria-selected', String(own === id));
+      pages[own].hidden = own !== id;
+    }
+    showTitle();
+  }
+  function showTitle(): void {
+    title.textContent = `${t(tabs.find((x) => x.id === lastPage)!.label)}: ${trackName(current, mixer.tracks[current].name)}`;
+    tabs[0].tab.classList.toggle('used', mixer.tracks[current].effects.some(Boolean));
+    tabs[1].tab.classList.toggle('used', routing.changed());
+  }
   /** La pista cuyos efectos se ven. Va detrás del canal elegido mientras no se elija otra. */
   let current = MASTER;
   let followed: number | undefined;
@@ -54,6 +93,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
 
     const menu = (x: number, y: number) => {
       const channel = selected();
+      const from = current;
+      const sender = { name: trackName(from, mixer.tracks[from].name) };
+      const sent = mixer.tracks[from].sends.some((s) => s.track === i);
       openMenu(x, y, title(), [[
         [{
           label: t('menu.rename'),
@@ -68,7 +110,14 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
             run: () => { if (channel) channel.mixerTrack = i; },
           },
         ],
-        [{ label: t('reset'), run: () => mixer.change(i, { volume: 1, pan: 0, muted: false }) }],
+        ...(from === i || from === MASTER ? [] : [[
+          {
+            label: t('mixer.route', sender), checked: sent, disabled: !sent && !mixer.canSend(from, i),
+            run: () => mixer.setSend(from, i, sent ? undefined : 1),
+          },
+          { label: t('mixer.only', sender), disabled: !mixer.canSend(from, i), run: () => mixer.sendOnly(from, i) },
+        ]]),
+        [{ label: t('reset'), run: () => mixer.change(i, { volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false }) }],
       ]]);
     };
     onMenu(name, menu);
@@ -116,14 +165,16 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
       const own = title();
       strip.setAttribute('aria-label', own);
       number.textContent = i === MASTER ? t('master') : String(i);
-      // Sin nombre propio, dice qué canales entran en ella.
-      label.textContent = track.name || (i === MASTER ? '' : channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', '));
+      // Sin nombre propio, dice qué canales entran en ella y, si no hay, qué pistas.
+      label.textContent = track.name || (i === MASTER ? '' : contents(i) || mixer.sourcesOf(i).map((x) => `← ${x}`).join(' '));
       name.title = label.textContent && label.textContent !== own ? `${own}: ${label.textContent}` : own;
       led.title = t(i === MASTER ? 'mixer.master' : 'mixer.track', { name: own });
       led.setAttribute('aria-label', led.title);
       led.setAttribute('aria-pressed', String(!track.muted));
       strip.classList.toggle('off', track.muted);
       strip.classList.toggle('selected', i === current);
+      strip.classList.toggle('target', mixer.tracks[current].sends.some((s) => s.track === i));
+      strip.classList.toggle('source', current !== MASTER && track.sends.some((s) => s.track === current));
       strip.classList.toggle('fx', track.effects.some(Boolean));
       if (track.color) strip.style.setProperty('--tint', track.color);
       else strip.style.removeProperty('--tint');
@@ -171,6 +222,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
     followed = routed;
     for (const s of strips) s.refresh();
     effects.show(current);
+    routing.show(current);
+    showTitle();
   };
   const later = () => {
     frame ||= requestAnimationFrame(() => {
@@ -180,6 +233,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
   };
   const stopChanges = mixer.onChange(later);
   refresh();
+  showPage(lastPage);
 
   return {
     el, refresh: later,
@@ -192,9 +246,15 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
   };
 }
 
+/** Las pistas por las que va algo o que ya no están de fábrica. */
+function usedTracks(mixer: Mixer, channels: readonly Channel[]): Set<number> {
+  return new Set([
+    ...channels.map((c) => c.mixerTrack), ...mixer.state.flatMap((s) => [s.track, ...s.sends.map((x) => x.track)])]);
+}
+
 /** La primera pista por la que no va nadie y que sigue de fábrica; si no hay, la general. */
 export function freeTrack(mixer: Mixer, channels: readonly Channel[]): number {
-  const used = new Set([...channels.map((c) => c.mixerTrack), ...mixer.state.map((s) => s.track)]);
+  const used = usedTracks(mixer, channels);
   for (let i = 1; i < TRACKS; i++) if (!used.has(i)) return i;
   return MASTER;
 }

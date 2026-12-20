@@ -123,10 +123,21 @@ pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
     engine().out[channel].as_ptr()
 }
 
-/// Volumen de cada lado de una pista del mezclador. La 0 es la general.
+/// Cuánto va de cada lado a cada lado en una pista del mezclador. La 0 es la general.
 #[unsafe(no_mangle)]
-pub extern "C" fn set_track(track: usize, left: f32, right: f32) {
-    engine().mixer.set_gains(track, left, right);
+pub extern "C" fn set_track(track: usize, ll: f32, lr: f32, rl: f32, rr: f32) {
+    engine().mixer.set_gains(track, [ll, lr, rl, rr]);
+}
+
+/// Deja una pista sin salida. Detrás va un `set_send` por cada sitio al que vaya.
+#[unsafe(no_mangle)]
+pub extern "C" fn clear_sends(track: usize) {
+    engine().mixer.clear_sends(track);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_send(track: usize, to: usize, gain: f32) {
+    engine().mixer.set_send(track, to, gain);
 }
 
 /// Pone en una ranura de una pista el efecto `kind`, o la vacía si es 0.

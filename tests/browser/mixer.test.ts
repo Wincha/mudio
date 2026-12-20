@@ -40,6 +40,12 @@ test('cada canal suena por su pista: volumen, panorama, apagado y cambio de pist
       muted: await render((m) => m.change(2, { muted: true })),
       master: await render((m) => m.change(0, { volume: 0 })),
       solo: await render((m, c) => { c.mixerTrack = 7; m.solo(7); m.change(7, { volume: 1.25 }); }),
+      // La 1 va solo a la 5, a la mitad de su nivel, y sale cambiada de fase: se resta de la 2.
+      bus: await render((m) => {
+        m.sendOnly(1, 5);
+        m.change(5, { volume: 0.5 ** (1 / 2.89), inverted: true });
+      }),
+      parallel: await render((m) => m.setSend(1, 5, 1)),
       direct: await render((m, c) => { c.mixerTrack = 0; m.solo(9); }),
     };
   });
@@ -49,6 +55,8 @@ test('cada canal suena por su pista: volumen, panorama, apagado y cambio de pist
   close(r.muted, [0.25, 0.25]);
   close(r.master, [0, 0]);
   close(r.solo, [0.25 * 1.25 ** 2.89, 0.25 * 1.25 ** 2.89]);
+  close(r.bus, [0.125, 0.125]);
+  close(r.parallel, [0.75, 0.75]);
   // Lo que no pasa por ninguna pista no se puede callar con un solo.
   close(r.direct, [0.25, 0.25]);
 });
@@ -86,6 +94,7 @@ test('el fader sigue al puntero, se deshace y se guarda con el proyecto', async 
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', value);
   await page.waitForTimeout(700);
   await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', value);
 });
@@ -109,6 +118,70 @@ test('el menú de una pista le pone nombre, la deja sola y recibe el canal elegi
   await expect(led(page, 6)).toHaveAttribute('aria-pressed', 'true');
   await menu(6, 'Escuchar solo esta pista');
   await expect(led(page, 1)).toHaveAttribute('aria-pressed', 'true');
+});
+
+const output = (page: Page) => page.locator('.routing');
+const pick = (page: Page, i: number) => strip(page, i).locator('.strip-name').click();
+
+test('en la pestaña Salida se manda una pista a otra, se deshace y se guarda', async ({ page }) => {
+  await page.locator('#open-mixer').click();
+  await page.getByRole('tab', { name: 'Salida' }).click();
+  await expect(page.locator('.slots-title')).toHaveText('Salida: Pista 1');
+  const sends = output(page).locator('.send > span');
+  await expect(sends).toHaveText(['Master']);
+  await output(page).getByRole('button', { name: 'Enviar también a…' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Master' })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Pista 5 (libre)' }).click();
+  await expect(sends).toHaveText(['Master', 'Pista 5']);
+  await expect(strip(page, 5)).toHaveClass(/target/);
+  await expect(page.getByRole('tab', { name: 'Salida' })).toHaveClass(/used/);
+  const amount = output(page).getByRole('slider', { name: 'Nivel del envío' }).nth(1);
+  await page.waitForTimeout(700);
+  await amount.press('ArrowDown');
+  await expect(amount).toHaveAttribute('aria-valuetext', '99 %');
+  // Suena en las dos.
+  await page.keyboard.press('KeyZ');
+  await expect.poll(() => level(page, 5), { intervals: [10] }).toBeGreaterThan(0.5);
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Control+z');
+  await expect(amount).toHaveAttribute('aria-valuetext', '100 %');
+  await output(page).getByRole('button', { name: 'Eliminar' }).first().click();
+  await expect(sends).toHaveText(['Pista 5']);
+  await expect(strip(page, 5)).toContainText('← 1');
+  await pick(page, 5);
+  await expect(output(page)).toContainText('Recibe de: Pista 1 · Kick');
+  await expect(strip(page, 1)).toHaveClass(/source/);
+  // De vuelta no se puede: sería un círculo.
+  await output(page).getByRole('button', { name: 'Enviar también a…' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Pista 1 · Kick' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await output(page).getByRole('slider', { name: 'Separación' }).press('ArrowDown');
+  await output(page).getByRole('button', { name: 'Invertir la fase' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#open-mixer').click();
+  await page.getByRole('tab', { name: 'Salida' }).click();
+  await expect(sends).toHaveText(['Pista 5']);
+  await pick(page, 5);
+  await expect(output(page).getByRole('slider', { name: 'Separación' })).toHaveAttribute('aria-valuetext', '1 % hacia mono');
+  await expect(output(page).getByRole('button', { name: 'Invertir la fase' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('desde el menú de una pista se le manda la elegida, también para hacer un grupo', async ({ page }) => {
+  await page.locator('#open-mixer').click();
+  await page.getByRole('tab', { name: 'Salida' }).click();
+  const onto = async (i: number, item: string) => {
+    await strip(page, i).locator('.strip-name').click({ button: 'right' });
+    await page.getByRole('menu').getByText(item, { exact: true }).click();
+  };
+  await pick(page, 2);
+  await onto(40, 'Enviar aquí «Pista 2»');
+  await expect(output(page).locator('.send')).toHaveCount(2);
+  await onto(40, 'Llevar «Pista 2» solo aquí');
+  await expect(output(page).locator('.send > span')).toHaveText(['Pista 40']);
+  await onto(40, 'Enviar aquí «Pista 2»');
+  await expect(output(page)).toContainText('No va a ningún sitio');
 });
 
 test('un canal nuevo va a la primera pista libre', async ({ page }) => {

@@ -135,7 +135,6 @@ export interface EffectList extends Control {
 /** Los efectos de una pista, en el orden en que se aplican. */
 export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
   let track = 0;
-  const title = div('slots-title');
   /** El último clic lo dio el final de un arrastre. */
   let dragged = false;
   /** Arrastrar desde `el` lleva el efecto a la ranura que haya bajo el puntero. */
@@ -238,12 +237,9 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
     };
   });
   const list = div('slots-list', ...rows.map((r) => r.el));
-  const refresh = () => {
-    title.textContent = `${t('effects')}: ${trackName(track, mixer.tracks[track].name)}`;
-    for (const row of rows) row.refresh();
-  };
+  const refresh = () => { for (const row of rows) row.refresh(); };
   return {
-    el: div('slots', title, list), refresh,
+    el: list, refresh,
     show(next) {
       track = next;
       refresh();

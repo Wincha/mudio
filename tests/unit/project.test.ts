@@ -88,7 +88,7 @@ test('los valores de un archivo ajeno se corrigen o se rechazan', () => {
   bad.patterns[0].notes[99] = [[0, 0, 60, 0, 1, 0]];
   bad.mixer = [{ track: 900, volume: 50, pan: 'x', color: 'url(x)' }];
   const p = readProject(bad);
-  expect(p.mixer).toEqual([{ track: 125, name: '', color: undefined, volume: 1.25, pan: 0, muted: false, effects: [] }]);
+  expect(p.mixer).toEqual([{ track: 125, name: '', color: undefined, volume: 1.25, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }], effects: [] }]);
   expect(p.channels[0]).toMatchObject({ color: undefined, volume: 1 });
   expect(p.channels[0].params.envelope.attack).toBe(0.02);
   // Los clips y las notas de algo que no existe se descartan.

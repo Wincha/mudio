@@ -26,7 +26,7 @@ test('lo exportado es lo que suena: canción, finales y bucle', async ({ page })
     const pattern = await render({ pattern: 1 });
     const cut = await render({ pattern: 1, ending: 'cut' });
     const loop = await render({ pattern: 1, ending: 'loop' });
-    state.mixer = [{ track: 1, name: '', volume: 1, pan: 0, muted: false, effects: [{ slot: 0, id: 'reverb', on: true, mix: 0.5, params: { size: 0.5, seconds: 2, predelay: 0, lowCut: 20, highCut: 20000 } }] }];
+    state.mixer = [{ track: 1, name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 3, level: 1 }], effects: [] }, { track: 3, name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }], effects: [{ slot: 0, id: 'reverb', on: true, mix: 0.5, params: { size: 0.5, seconds: 2, predelay: 0, lowCut: 20, highCut: 20000 } }] }];
     const reverb = await render({ pattern: 1 });
     clap.muted = true;
     const muted = await render({});

@@ -238,7 +238,7 @@
 .folder-list li + li { border-top: 1px solid var(--line); }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.mixer { display: flex; box-sizing: border-box; width: clamp(705px, 100vw - 64px, 1160px); height: 350px; min-width: 500px; min-height: 250px; max-width: max(705px, 100vw - 34px); overflow: hidden; resize: both; background: var(--sunk); user-select: none; }
+.mixer { display: flex; box-sizing: border-box; width: clamp(705px, 100vw - 64px, 1160px); height: 380px; min-width: 500px; min-height: 250px; max-width: max(705px, 100vw - 34px); overflow: hidden; resize: both; background: var(--sunk); user-select: none; }
 .strips { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: auto hidden; }
 .strip { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 66px; padding: 0 4px 6px; border-right: 1px solid var(--line); background: var(--panel); }
 /* La general, siempre a la vista. */
@@ -268,6 +268,20 @@
 /* --- efectos --- */
 .slots { display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: 236px; border-left: 2px solid var(--edge); background: var(--panel); }
 .slots-title { flex: none; padding: 0 10px; overflow: hidden; background: var(--title); font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+.slots > .fx-tabs { flex: none; height: 30px; border-bottom: 1px solid var(--line); }
+.slots > .fx-tabs .fx-tab { flex: 1; }
+.slots-list[hidden] { display: none; }
+.routing { display: flex; flex-direction: column; gap: 10px; padding: 12px 10px; }
+.routing-stereo { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.routing-stereo .control { flex: none; min-width: 70px; }
+.routing .dim:empty, .routing .key[hidden] { display: none; }
+.routing .key { align-self: flex-start; padding: 4px 12px; }
+.send { display: flex; align-items: center; gap: 8px; height: 30px; }
+.send .knob { flex: none; width: 22px; height: 22px; }
+.send > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A dónde va la pista elegida y de cuáles recibe. */
+.strip.target::after, .strip.source::after { content: ''; position: absolute; right: 4px; bottom: 1px; left: 4px; height: 3px; border-radius: 2px; background: var(--hot); }
+.strip.source::after { background: var(--accent); }
 .slots-list { flex: 1; min-height: 0; padding: 4px 0; overflow: hidden auto; }
 .slot { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 6px 0 4px; }
 .slot.moving { background: color-mix(in srgb, var(--accent) 22%, #0000); }
@@ -275,7 +289,7 @@
 .slot-grip { cursor: grab; touch-action: none; }
 .slot-grip:active { cursor: grabbing; }
 :is(.slot-grip, .slot-remove):hover { background: var(--hover); color: var(--ink); }
-.slot :is(.slot-grip, .slot-remove) svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+:is(.slot-grip, .slot-remove) svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .slot-grip path { stroke-width: 2; }
 .slot-name { flex: 1; min-width: 0; height: 24px; padding: 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--key); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; -webkit-touch-callout: none; }
 .slot-name:hover { background: var(--hover); }

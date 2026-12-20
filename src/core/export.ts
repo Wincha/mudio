@@ -43,6 +43,21 @@ function tailOf(e: Effect, bpm: number): number {
   return 0;
 }
 
+/** Segundos que puede seguir sonando el mezclador, por el camino más largo que haya hasta la salida. */
+export function mixerTail({ mixer, bpm }: Pick<ProjectState, 'mixer' | 'bpm'>): number {
+  const known = new Map<number, number>();
+  const from = (track: number): number => {
+    const before = known.get(track);
+    if (before !== undefined) return before;
+    const t = mixer.find((x) => x.track === track);
+    const next = t ? t.sends.map((s) => s.track) : track === MASTER ? [] : [MASTER];
+    const seconds = (t?.effects.reduce((sum, e) => sum + tailOf(e, bpm), 0) ?? 0) + Math.max(0, ...next.map(from));
+    known.set(track, seconds);
+    return seconds;
+  };
+  return Math.max(from(MASTER), ...mixer.map((t) => from(t.track)));
+}
+
 /** Lo que va a tocar un canal, sin el canal. */
 class Part implements Player {
   notes: PatternNote[] = [];
@@ -98,11 +113,9 @@ export async function renderProject(
   }));
   signal?.throwIfAborted();
 
-  const effects = state.mixer.map(({ track, effects }) => ({ track, seconds: effects.reduce((sum, e) => sum + tailOf(e, state.bpm), 0) }));
   const tail = Math.min(LONGEST_TAIL, 0.1
     + Math.max(0, ...playing.map(({ sequence, settings, sample }) => longestVoice(sequence, settings.params, sample)))
-    + Math.max(0, ...effects.filter((e) => e.track !== MASTER).map((e) => e.seconds))
-    + (effects.find((e) => e.track === MASTER)?.seconds ?? 0));
+    + mixerTail(state));
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
   const frame = (seconds: number) => Math.round(seconds * sampleRate);

@@ -11,9 +11,24 @@ pub const SLOTS: usize = 10;
 const REST: f64 = 5.0;
 const SILENCE: f32 = 1e-6;
 
+/// Lo que una pista manda a otra, después de su volumen.
+struct Send {
+    to: usize,
+    gain: f32,
+    target: f32,
+}
+
+impl Send {
+    /// Se ha apagado del todo.
+    fn over(&self) -> bool {
+        self.gain == 0.0 && self.target == 0.0
+    }
+}
+
 struct Track {
-    gains: [f32; 2],
-    targets: [f32; 2],
+    /// Cuánto va de cada lado a cada lado: izquierda de izquierda, izquierda de derecha, y lo mismo a la derecha.
+    gains: [f32; 4],
+    targets: [f32; 4],
     /// Lo más alto que ha llegado a cada lado, ya con su volumen, desde la última lectura.
     peaks: [f32; 2],
     sounding: bool,
@@ -22,6 +37,13 @@ struct Track {
     quiet: usize,
     /// Ya ha pasado por `add` en este bloque.
     added: bool,
+    sends: Vec<Send>,
+    /// Le llega algo de otras pistas, así que espera a que acaben.
+    fed: bool,
+    /// Donde se junta lo que le llega, si alguna vez le ha llegado algo.
+    bus: Option<[Vec<f32>; 2]>,
+    /// En este bloque ha entrado algo en `bus`.
+    filled: bool,
 }
 
 pub struct Mixer {
@@ -30,31 +52,116 @@ pub struct Mixer {
     /// Para las colas de las pistas en las que ya no entra nada.
     tail: [Vec<f32>; 2],
     scratch: [Vec<f32>; 2],
+    /// Las pistas menos la general, cada una detrás de las que le mandan algo.
+    order: Vec<usize>,
+    /// Cuántas pistas sin ordenar le mandan algo a cada una.
+    waiting: Vec<usize>,
+    /// Algún envío se ha apagado del todo: hay que volver a ordenar, pero entre bloques: a medias se perdería lo ya recogido.
+    stale: bool,
     rate: f64,
     gain_step: f32,
 }
 
+const UNITY: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
+
 impl Mixer {
     pub fn new(out_rate: f64, max_block: usize) -> Self {
-        let buffers = || [vec![0.0; max_block], vec![0.0; max_block]];
         let track = || Track {
-            gains: [1.0; 2], targets: [1.0; 2], peaks: [0.0; 2], sounding: false,
+            gains: UNITY, targets: UNITY, peaks: [0.0; 2], sounding: false,
             slots: Default::default(), quiet: usize::MAX, added: false,
+            sends: vec![Send { to: 0, gain: 1.0, target: 1.0 }], fed: false, bus: None, filled: false,
         };
         Mixer {
             tracks: (0..TRACKS).map(|_| track()).collect(),
-            sum: buffers(), tail: buffers(), scratch: buffers(),
+            sum: buffers(max_block), tail: buffers(max_block), scratch: buffers(max_block),
+            order: (1..TRACKS).collect(), waiting: vec![0; TRACKS], stale: false,
             rate: out_rate,
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * out_rate)).exp()) as f32,
         }
     }
 
-    /// Volumen de cada lado. Si la pista está sonando llega poco a poco, para que no se oigan saltos.
-    pub fn set_gains(&mut self, track: usize, left: f32, right: f32) {
+    /// Cuánto va de cada lado a cada lado. Si la pista está sonando llega poco a poco, para que no se oigan saltos.
+    pub fn set_gains(&mut self, track: usize, gains: [f32; 4]) {
         let t = &mut self.tracks[track];
-        t.targets = [left, right];
+        t.targets = gains;
         if !t.sounding {
             t.gains = t.targets;
+        }
+    }
+
+    /// La pista deja de ir a ningún sitio. Lo que se vuelva a pedir con `set_send` sigue sin corte.
+    pub fn clear_sends(&mut self, track: usize) {
+        let t = &mut self.tracks[track];
+        for s in &mut t.sends {
+            s.target = 0.0;
+            if !t.sounding {
+                s.gain = 0.0;
+            }
+        }
+        self.stale = true;
+    }
+
+    /// Manda una pista a otra. La general no va a ninguna.
+    pub fn set_send(&mut self, track: usize, to: usize, gain: f32) {
+        if track == 0 || track == to {
+            return;
+        }
+        let t = &mut self.tracks[track];
+        let start = if t.sounding { 0.0 } else { gain };
+        if let Some(s) = t.sends.iter_mut().find(|s| s.to == to) {
+            s.target = gain;
+            if !t.sounding {
+                s.gain = gain;
+            }
+        } else {
+            t.sends.push(Send { to, gain: start, target: gain });
+        }
+        if to > 0 {
+            let size = self.sum[0].len();
+            self.tracks[to].bus.get_or_insert_with(|| buffers(size));
+        }
+        self.sort();
+    }
+
+    /// Ordena las pistas para que cada una espere a las que le mandan algo. No reserva memoria.
+    fn sort(&mut self) {
+        self.stale = false;
+        self.waiting.fill(0);
+        for t in &mut self.tracks[1..] {
+            t.sends.retain(|s| !s.over());
+            for s in &t.sends {
+                self.waiting[s.to] += 1;
+            }
+        }
+        self.order.clear();
+        for (i, t) in self.tracks.iter_mut().enumerate().skip(1) {
+            let fed = self.waiting[i] > 0;
+            if t.fed && !fed {
+                // Que no suene más tarde lo que quedara de un círculo.
+                t.bus.iter_mut().flatten().for_each(|b| b.fill(0.0));
+                t.filled = false;
+            }
+            t.fed = fed;
+            if !fed {
+                self.order.push(i);
+            }
+        }
+        let mut done = 0;
+        while done < self.order.len() {
+            for s in self.tracks[self.order[done]].sends.iter().filter(|s| s.to > 0) {
+                self.waiting[s.to] -= 1;
+                if self.waiting[s.to] == 0 {
+                    self.order.push(s.to);
+                }
+            }
+            done += 1;
+        }
+        // Solo quedan si hay un círculo, que puede durar lo que tarda en apagarse un envío.
+        // Lo que les llegue tarde suena en el bloque siguiente.
+        for i in 1..TRACKS {
+            if self.waiting[i] > 0 {
+                self.order.push(i);
+            }
         }
     }
 
@@ -84,32 +191,65 @@ impl Mixer {
         self.tracks[track].slots.swap(a, b);
     }
 
-    /// Suma a la salida lo que entra en una pista. Lo que entra en la 0 va directo, sin más volumen que el general.
+    /// Entrega lo que entra en una pista. Lo que entra en la 0 va directo, sin más volumen que el general.
     pub fn add(&mut self, track: usize, l: &mut [f32], r: &mut [f32]) {
-        if track > 0 {
-            let t = &mut self.tracks[track];
-            t.added = true;
-            if !t.apply(l, r, &mut self.scratch, self.gain_step, self.rate) {
-                return;
-            }
+        if track == 0 {
+            return mix(&mut self.sum, l, r);
         }
-        mix(&mut self.sum, l, r);
+        let t = &mut self.tracks[track];
+        if let (true, Some(bus)) = (t.fed, &mut t.bus) {
+            t.filled = true;
+            return mix(bus, l, r);
+        }
+        t.added = true;
+        self.run(track, l, r);
+    }
+
+    /// Pasa un bloque por una pista y lo manda a donde vaya.
+    fn run(&mut self, track: usize, l: &mut [f32], r: &mut [f32]) {
+        let sounds = self.tracks[track].apply(l, r, &mut self.scratch, self.gain_step, self.rate);
+        // Fuera de la pista mientras se escribe en las otras. No reserva memoria.
+        let mut sends = std::mem::take(&mut self.tracks[track].sends);
+        for s in sends.iter_mut().filter(|s| !s.over()) {
+            if !sounds {
+                s.gain = s.target;
+            } else if s.to == 0 {
+                mix_at(&mut self.sum, l, r, s, self.gain_step);
+            } else if let Some(bus) = &mut self.tracks[s.to].bus {
+                mix_at(bus, l, r, s, self.gain_step);
+                self.tracks[s.to].filled = true;
+            }
+            self.stale |= s.over();
+        }
+        self.tracks[track].sends = sends;
     }
 
     /// Deja en `l` y `r` la suma del bloque con el volumen general, y queda lista para el siguiente.
     pub fn finish(&mut self, l: &mut [f32], r: &mut [f32]) {
         let frames = l.len();
-        for t in &mut self.tracks[1..] {
-            if std::mem::take(&mut t.added) || t.slots.iter().all(Option::is_none) {
+        for at in 0..self.order.len() {
+            let i = self.order[at];
+            let t = &mut self.tracks[i];
+            let filled = std::mem::take(&mut t.filled);
+            if std::mem::take(&mut t.added) {
                 continue;
             }
             // Aunque ya no entre nada, la reverb o el delay pueden seguir sonando.
-            let [l, r] = &mut self.tail;
-            let (l, r) = (&mut l[..frames], &mut r[..frames]);
-            l.fill(0.0);
-            r.fill(0.0);
-            if t.apply(l, r, &mut self.scratch, self.gain_step, self.rate) {
-                mix(&mut self.sum, l, r);
+            if !filled && t.slots.iter().all(Option::is_none) {
+                t.sounding = false;
+                continue;
+            }
+            let own = if filled { t.bus.take() } else { None };
+            let from_bus = own.is_some();
+            let mut block = own.unwrap_or_else(|| std::mem::take(&mut self.tail));
+            let [l, r] = &mut block;
+            self.run(i, &mut l[..frames], &mut r[..frames]);
+            l[..frames].fill(0.0);
+            r[..frames].fill(0.0);
+            if from_bus {
+                self.tracks[i].bus = Some(block);
+            } else {
+                self.tail = block;
             }
         }
         for (sum, out) in self.sum.iter_mut().zip([&mut *l, &mut *r]) {
@@ -118,6 +258,9 @@ impl Mixer {
             sum.fill(0.0);
         }
         self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate);
+        if self.stale {
+            self.sort();
+        }
     }
 
     /// Pico de un lado de una pista desde la última vez que se preguntó.
@@ -126,10 +269,60 @@ impl Mixer {
     }
 }
 
+fn buffers(size: usize) -> [Vec<f32>; 2] {
+    [vec![0.0; size], vec![0.0; size]]
+}
+
 fn mix(sum: &mut [Vec<f32>; 2], l: &[f32], r: &[f32]) {
     for (sum, x) in sum.iter_mut().zip([l, r]) {
         for (s, x) in sum.iter_mut().zip(x) {
             *s += *x;
+        }
+    }
+}
+
+/// Como `mix`, con el nivel de un envío, que si cambia llega poco a poco.
+fn mix_at(sum: &mut [Vec<f32>; 2], l: &[f32], r: &[f32], send: &mut Send, step: f32) {
+    if send.gain == send.target {
+        if send.gain == 1.0 {
+            return mix(sum, l, r);
+        }
+        for (sum, x) in sum.iter_mut().zip([l, r]) {
+            for (s, x) in sum.iter_mut().zip(x) {
+                *s += *x * send.gain;
+            }
+        }
+        return;
+    }
+    let [left, right] = sum;
+    for (((sl, sr), l), r) in left.iter_mut().zip(right).zip(l).zip(r) {
+        send.gain += (send.target - send.gain) * step;
+        *sl += *l * send.gain;
+        *sr += *r * send.gain;
+    }
+    if (send.target - send.gain).abs() < 1e-4 {
+        send.gain = send.target;
+    }
+}
+
+/// Reparte los dos lados entre los dos lados. Si cambia, llega poco a poco.
+fn apply_matrix(l: &mut [f32], r: &mut [f32], gains: &mut [f32; 4], targets: &[f32; 4], step: f32) {
+    if [gains[1], gains[2], targets[1], targets[2]] == [0.0; 4] {
+        apply_gain(l, &mut gains[0], targets[0], step);
+        return apply_gain(r, &mut gains[3], targets[3], step);
+    }
+    let moving = gains != targets;
+    for (l, r) in l.iter_mut().zip(r) {
+        if moving {
+            for (gain, target) in gains.iter_mut().zip(targets) {
+                *gain += (target - *gain) * step;
+            }
+        }
+        (*l, *r) = (gains[0] * *l + gains[1] * *r, gains[2] * *l + gains[3] * *r);
+    }
+    for (gain, target) in gains.iter_mut().zip(targets) {
+        if (target - *gain).abs() < 1e-4 {
+            *gain = *target;
         }
     }
 }
@@ -156,9 +349,9 @@ impl Track {
             self.gains = self.targets;
             return false;
         }
-        for (i, x) in [l, r].into_iter().enumerate() {
-            apply_gain(x, &mut self.gains[i], self.targets[i], step);
-            self.peaks[i] = x.iter().fold(self.peaks[i], |peak, x| peak.max(x.abs()));
+        apply_matrix(l, r, &mut self.gains, &self.targets, step);
+        for (peak, x) in self.peaks.iter_mut().zip([l, r]) {
+            *peak = x.iter().fold(*peak, |peak, x| peak.max(x.abs()));
         }
         true
     }
@@ -188,16 +381,112 @@ mod tests {
     #[test]
     fn each_track_has_its_own_gains_and_the_master_affects_all() {
         let mut m = Mixer::new(48000.0, 4096);
-        m.set_gains(2, 0.5, 0.0);
-        m.set_gains(0, 1.0, 0.5);
+        m.set_gains(2, [0.5, 0.0, 0.0, 0.0]);
+        m.set_gains(0, [1.0, 0.0, 0.0, 0.5]);
         assert_eq!(run(&mut m, &[(1, 0.25, 0.5), (2, 0.5, 0.5)]), [vec![0.5; 128], vec![0.25; 128]]);
+    }
+
+    #[test]
+    fn each_side_can_take_from_the_other() {
+        let mut m = Mixer::new(48000.0, 4096);
+        m.set_gains(1, [0.5, 0.5, -1.0, 0.0]);
+        assert_eq!(run(&mut m, &[(1, 0.25, 0.5)]), [vec![0.375; 128], vec![-0.25; 128]]);
+        // Volver a lo normal, ya sonando, llega poco a poco y acaba exacto.
+        m.set_gains(1, [1.0, 0.0, 0.0, 1.0]);
+        let mut last = [0.375, -0.25];
+        for _ in 0..400 {
+            let out = run(&mut m, &[(1, 0.25, 0.5)]);
+            for (last, x) in last.iter_mut().zip(&out) {
+                assert!((x[0] - *last).abs() < 0.01);
+                *last = x[127];
+            }
+        }
+        assert_eq!(last, [0.25, 0.5]);
+    }
+
+    /// Cambia los envíos de una pista por estos.
+    fn route(m: &mut Mixer, track: usize, sends: &[(usize, f32)]) {
+        m.clear_sends(track);
+        for &(to, gain) in sends {
+            m.set_send(track, to, gain);
+        }
+    }
+
+    #[test]
+    fn a_track_can_go_to_others_in_any_order_with_its_own_level() {
+        let mut m = Mixer::new(48000.0, 4096);
+        // La 5 pasa por la 2, y la 2 por la 9, que además suena con lo suyo. Nada llega dos veces.
+        route(&mut m, 5, &[(2, 0.5)]);
+        route(&mut m, 2, &[(9, 1.0)]);
+        m.set_gains(9, [0.5, 0.0, 0.0, 0.5]);
+        for _ in 0..3 {
+            assert_eq!(run(&mut m, &[(5, 0.5, 0.25), (9, 0.25, 0.25)]), [vec![0.25; 128], vec![0.1875; 128]]);
+        }
+        assert_eq!([2, 5, 9].map(|t| m.take_peak(t, 0)), [0.25, 0.5, 0.25]);
+        // A la general y a otra a la vez, y a ninguna.
+        route(&mut m, 5, &[(0, 1.0), (2, 0.5)]);
+        for _ in 0..400 {
+            run(&mut m, &[(5, 0.5, 0.5)]);
+        }
+        assert_eq!(run(&mut m, &[(5, 0.5, 0.5)])[0], vec![0.625; 128]);
+        route(&mut m, 5, &[]);
+        let first = run(&mut m, &[(5, 0.5, 0.5)])[0].clone();
+        assert!(first[0] > 0.6 && first[127] < first[0], "se apaga poco a poco");
+        for _ in 0..400 {
+            run(&mut m, &[(5, 0.5, 0.5)]);
+        }
+        assert_eq!(run(&mut m, &[(5, 0.5, 0.5)])[0], vec![0.0; 128]);
+    }
+
+    #[test]
+    fn a_shared_effect_keeps_sounding_after_what_feeds_it() {
+        let mut m = with_delay(7);
+        route(&mut m, 1, &[(0, 1.0), (7, 1.0)]);
+        let heard = last_heard(&mut m, 1);
+        assert!((8..60).contains(&heard), "{heard}");
+        assert!(!m.tracks[7].sounding);
+        assert_eq!(last_heard(&mut m, 1), heard);
+    }
+
+    #[test]
+    fn the_end_of_a_send_does_not_swallow_what_the_other_track_had() {
+        let mut m = Mixer::new(48000.0, 4096);
+        // La 2 recoge lo suyo antes de que la 5 acabe de apagar su envío, y la 6 viene después.
+        route(&mut m, 5, &[(2, 1.0)]);
+        let inputs = [(2, 0.5, 0.5), (5, 0.25, 0.25), (6, 0.0, 0.0)];
+        run(&mut m, &inputs);
+        route(&mut m, 5, &[]);
+        for _ in 0..400 {
+            assert!(run(&mut m, &inputs)[0].iter().all(|x| *x >= 0.5));
+        }
+    }
+
+    #[test]
+    fn turning_a_route_around_ends_in_order_and_a_loop_does_not_blow_up() {
+        let mut m = Mixer::new(48000.0, 4096);
+        route(&mut m, 1, &[(2, 1.0)]);
+        run(&mut m, &[(1, 0.25, 0.25)]);
+        // Mientras se apaga el envío viejo hay un círculo. Al acabar, sin retraso.
+        route(&mut m, 1, &[(0, 1.0)]);
+        route(&mut m, 2, &[(1, 1.0)]);
+        for _ in 0..400 {
+            run(&mut m, &[(1, 0.25, 0.25), (2, 0.25, 0.25)]);
+        }
+        run(&mut m, &[]);
+        run(&mut m, &[]);
+        assert_eq!(run(&mut m, &[(2, 0.5, 0.5)])[0], vec![0.5; 128]);
+        // Un círculo de verdad no se puede pedir desde fuera, pero si llega, no se sale de madre.
+        route(&mut m, 1, &[(0, 1.0), (2, 0.5)]);
+        for _ in 0..2000 {
+            assert!(run(&mut m, &[(2, 0.25, 0.25)])[0].iter().all(|x| x.abs() < 1.0));
+        }
     }
 
     #[test]
     fn changes_glide_while_sounding_and_end_exactly() {
         let mut m = Mixer::new(48000.0, 4096);
         run(&mut m, &[(1, 1.0, 1.0)]);
-        m.set_gains(1, 0.0, 0.0);
+        m.set_gains(1, [0.0; 4]);
         let mut last = 1.0;
         for _ in 0..400 {
             for x in &run(&mut m, &[(1, 1.0, 1.0)])[0] {
@@ -211,7 +500,7 @@ mod tests {
     #[test]
     fn peaks_are_measured_after_the_gain_and_forgotten_when_read() {
         let mut m = Mixer::new(48000.0, 4096);
-        m.set_gains(3, 0.5, 1.0);
+        m.set_gains(3, [0.5, 0.0, 0.0, 1.0]);
         run(&mut m, &[(3, -0.5, 0.125)]);
         assert_eq!([m.take_peak(3, 0), m.take_peak(3, 1), m.take_peak(0, 0)], [0.25, 0.125, 0.25]);
         assert_eq!([m.take_peak(3, 0), m.take_peak(4, 0)], [0.0, 0.0]);
@@ -253,7 +542,7 @@ mod tests {
             m.set_effect_param(1, 0, i, v);
         }
         m.set_effect_wet(1, 0, 1.0);
-        m.set_gains(1, 0.25, 0.25);
+        m.set_gains(1, [0.25, 0.0, 0.0, 0.25]);
         let mut loudest = 0f32;
         for block in 0..50 {
             let mut l: Vec<f32> = (0..128).map(|i| ((block * 128 + i) as f32 * 0.05).sin() * 0.5).collect();

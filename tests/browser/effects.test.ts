@@ -87,6 +87,7 @@ test('se añade un efecto, se ajusta en su ventana, se deshace y se guarda', asy
   await expect(strip(page, 1)).toHaveClass(/fx/);
   await page.waitForTimeout(700);
   await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
   await openMixer(page);
   await slot(page, 0).getByRole('button', { name: /^Reverb/ }).click();
   await expect(time).toHaveAttribute('aria-valuetext', changed);
@@ -181,6 +182,15 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
       await slot(page, 0).locator('.slot-name').click({ trial: true });
     }
     expect(await fits('.slot *')).toBe(true);
+    await page.getByRole('tab', { name: 'Salida' }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole('button', { name: 'Enviar también a…' }).click();
+      await page.getByRole('menuitem').filter({ hasText: i ? 'Pista 3' : 'Pista 2' }).click();
+    }
+    await expect(page.locator('.send')).toHaveCount(3);
+    expect(await fits('.routing *')).toBe(true);
+    await page.locator('.send .slot-remove').last().click();
+    await expect(page.locator('.send')).toHaveCount(2);
     expect((await strip(page, 1).locator('.fader').boundingBox())!.height).toBeGreaterThan(50);
     await page.locator('#tab-rack').click();
     await expect(page.locator('.window')).toHaveCount(0);

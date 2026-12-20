@@ -35,6 +35,7 @@ test('cada efecto cambia la onda, se deshace, y se guarda con la sesión', async
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
 
   await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('.channel .name').first().click();
   await expect(info).toHaveText(longer);
   await win.getByRole('button', { name: 'Quitar todos' }).click();
