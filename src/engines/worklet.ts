@@ -14,6 +14,8 @@ export interface WasmEngine extends Engine {
   noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
+  /** Toca con el sintetizador y estos ajustes, en lugar de con el sample. Con `null`, al revés. */
+  setSynth(params: number[] | null): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
@@ -57,6 +59,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
+    setSynth: (params) => send({ type: 'synth', params }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setSample({ sampleRate, channels }) {

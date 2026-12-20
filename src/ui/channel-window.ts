@@ -9,6 +9,7 @@ import { trackName } from './names.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPiano, noteName } from './piano.ts';
+import { createSynthUi } from './synth.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 
@@ -45,7 +46,8 @@ export interface ChannelWindowEvents {
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
-export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpty, load }: ChannelWindowEvents): void {
+export function toggleChannelWindow(id: string, channel: Channel, events: ChannelWindowEvents): void {
+  const { hint, isEmpty, load } = events;
   const current = findWindow(id);
   if (current) {
     if (!current.rescue()) current.close();
@@ -190,13 +192,20 @@ export function toggleChannelWindow(id: string, channel: Channel, { hint, isEmpt
     },
   };
 
+  const synth = channel.synth ? createSynthUi(channel, hint) : undefined;
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
-    header, tabs: [sampleTab, envelopeTab],
+    header, tabs: synth?.tabs ?? [sampleTab, envelopeTab], presets: synth?.presets,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {
+    if (!channel.synth !== !synth) {
+      // Ya es otra cosa, por ejemplo al deshacer: su ventana se cambia por la que le toca.
+      handle.close();
+      return toggleChannelWindow(id, channel, events);
+    }
     handle.refresh();
+    synth?.refresh();
     for (const c of controls) c.refresh();
   });
 }

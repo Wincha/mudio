@@ -1,7 +1,6 @@
 import { createMaster } from '../engines/worklet.ts';
-import { Channel } from './channel.ts';
+import { Channel, type ChannelSettings } from './channel.ts';
 import { EFFECTS, toDsp, type Effect } from './effects.ts';
-import type { SamplerParams } from './instrument.ts';
 import { MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
@@ -69,7 +68,12 @@ class Part implements Player {
 }
 
 /** Segundos que puede durar la nota más larga. */
-function longestVoice({ events }: Sequence, { root, tune }: SamplerParams, sample: SampleData): number {
+function longestVoice({ events }: Sequence, { params: { root, tune }, synth }: ChannelSettings, sample: SampleData, step: number): number {
+  if (synth) {
+    let longest = 0;
+    for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
+    return longest * step + synth.ampRelease;
+  }
   let lowest = Infinity;
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
   return lowest === Infinity ? 0 : (sample.channels[0].length / sample.sampleRate) * 2 ** ((root - tune - lowest) / 12);
@@ -114,7 +118,7 @@ export async function renderProject(
   signal?.throwIfAborted();
 
   const tail = Math.min(LONGEST_TAIL, 0.1
-    + Math.max(0, ...playing.map(({ sequence, settings, sample }) => longestVoice(sequence, settings.params, sample)))
+    + Math.max(0, ...playing.map(({ sequence, settings, sample }) => longestVoice(sequence, settings, sample, stepSeconds(state))))
     + mixerTail(state));
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;

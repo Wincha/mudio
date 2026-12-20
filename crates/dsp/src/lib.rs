@@ -5,10 +5,13 @@ pub mod fx;
 pub mod limiter;
 pub mod mixer;
 pub mod sampler;
+pub mod synth;
+pub mod wavetable;
 
 use limiter::Limiter;
 use mixer::Mixer;
 use sampler::{Note, Params, Sampler};
+use synth::{Synth, SynthNote};
 use fx::sample::{self, PARAMS};
 use std::cell::UnsafeCell;
 
@@ -16,6 +19,9 @@ const MAX_BLOCK: usize = 4096;
 
 struct Engine {
     sampler: Sampler,
+    /// Solo en los canales que son un sintetizador.
+    synth: Option<Synth>,
+    out_rate: f64,
     limiter: Limiter,
     mixer: Mixer,
     out: [Vec<f32>; 2],
@@ -36,6 +42,8 @@ fn engine() -> &'static mut Engine {
 pub extern "C" fn init(out_rate: f64, max_voices: usize) {
     let engine = Engine {
         sampler: Sampler::new(out_rate, max_voices),
+        synth: None,
+        out_rate,
         limiter: Limiter::new(out_rate),
         mixer: Mixer::new(out_rate, MAX_BLOCK),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
@@ -100,22 +108,67 @@ pub extern "C" fn set_params(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn note_off(id: f64, when: f64) {
-    engine().sampler.note_off(id, when);
+    let e = engine();
+    e.sampler.note_off(id, when);
+    if let Some(s) = &mut e.synth {
+        s.note_off(id, when);
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cut(when: f64) {
-    engine().sampler.cut(when);
+    let e = engine();
+    e.sampler.cut(when);
+    if let Some(s) = &mut e.synth {
+        s.cut(when);
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn set_gains(left: f32, right: f32) {
-    engine().sampler.set_gains(left, right);
+    let e = engine();
+    e.sampler.set_gains(left, right);
+    if let Some(s) = &mut e.synth {
+        s.set_gains(left, right);
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stop_all() {
-    engine().sampler.stop_all();
+    let e = engine();
+    e.sampler.stop_all();
+    if let Some(s) = &mut e.synth {
+        s.stop_all();
+    }
+}
+
+/// Prepara el sintetizador, si no lo estaba. Hay que hacerlo antes de usar lo que empieza por `synth_`,
+/// y poner después el volumen.
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_init() {
+    let e = engine();
+    e.synth.get_or_insert_with(|| Synth::new(e.out_rate));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_param(param: usize, value: f64) {
+    if let Some(s) = &mut engine().synth {
+        s.set_param(param, value);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_tune(semitones: f64) {
+    if let Some(s) = &mut engine().synth {
+        s.set_tune(semitones);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64) {
+    if let Some(s) = &mut engine().synth {
+        s.note_on(&SynthNote { id, when, key, note, velocity, pan });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -199,6 +252,9 @@ pub extern "C" fn process(frame: f64, frames: usize) {
     l.fill(0.0);
     r.fill(0.0);
     e.sampler.process(l, r, frame);
+    if let Some(s) = &mut e.synth {
+        s.process(l, r, frame);
+    }
 }
 
 /// Un sample al que aplicarle sus efectos. No necesita `init`: se usa en una instancia aparte,

@@ -19,10 +19,12 @@ export function pickSample(chosen: (file: File) => void): void {
   input.click();
 }
 
+export type ChannelKind = 'sample' | 'synth';
+
 export interface ChannelActions {
   load(file: File): void;
   /** Canal nuevo y vacío, justo antes de este. */
-  insert(): void;
+  insert(kind: ChannelKind): void;
   clone(): void;
   openRoll(): void;
   toggleGraph(): void;
@@ -32,8 +34,10 @@ export interface ChannelActions {
 }
 
 /** Qué clase de canal añadir. */
-export function openAddMenu(x: number, y: number, sample: () => void): void {
-  openMenu(x, y, t('channel.add'), [[[{ label: t('sample'), run: sample }]]], true);
+export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void): void {
+  openMenu(x, y, t('channel.add'), [[[
+    { label: t('sample'), run: () => add('sample') }, { label: t('synth'), run: () => add('synth') },
+  ]]], true);
 }
 
 // Común a todos los canales: se puede copiar de uno y pegar en otro.

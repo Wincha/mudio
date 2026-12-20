@@ -3,7 +3,7 @@ export const SLOTS = 10;
 /** El delay más largo que hace el motor, en segundos. */
 const LONGEST = 4;
 
-export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps';
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
 
 export interface Spec {
   id: string;
@@ -108,7 +108,7 @@ export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p
 });
 export const followsTempo = (e: Effect) => paramsOf(e.id).some((p) => p.unit === 'steps');
 
-const number = (x: unknown, min: number, max: number, otherwise: number) =>
+export const number = (x: unknown, min: number, max: number, otherwise: number) =>
   (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
 
 /** Todos los parámetros de un efecto, con los que falten o no valgan como de fábrica. */

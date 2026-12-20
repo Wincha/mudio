@@ -14,7 +14,7 @@ import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
-import { openAddMenu, openChannelMenu } from './channel-menu.ts';
+import { openAddMenu, openChannelMenu, type ChannelKind } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
@@ -115,7 +115,7 @@ export async function startApp(): Promise<void> {
           select(entry);
           openChannelMenu(channel, x, y, {
             load: (file) => report(load(entry, soundOf(file))),
-            insert: () => report(insertEmpty(entry)),
+            insert: (kind) => report(insertNew(kind, entry)),
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
             openRoll: () => toggleRoll(true),
@@ -276,7 +276,7 @@ export async function startApp(): Promise<void> {
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
   });
-  const isEmpty = (channel: Channel) => library.idOf(channel.source) === EMPTY;
+  const isEmpty = (channel: Channel) => !channel.synth && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
   function markSilent(): void {
     for (const { channel, row } of entries) {
@@ -309,19 +309,21 @@ export async function startApp(): Promise<void> {
   }
 
   /** Canal nuevo con ese sample, antes de `before` o al final. */
-  async function insert(name: string, sample: SampleData, before?: Entry): Promise<void> {
+  async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
     const channel = await Channel.create(ctx, name, sample, master);
+    if (kind === 'synth') channel.setSynth();
     channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
     markSilent();
   }
   const insertSound = async (sound: Sound) => insert(title(sound), await read(sound));
-  const insertEmpty = async (before?: Entry) => insert(t('sample'), await library.get(EMPTY), before);
+  /** Un canal vacío, en el que cargar un sample, o un sintetizador. */
+  const insertNew = async (kind: ChannelKind, before?: Entry) => insert(t(kind), await library.get(EMPTY), before, kind);
   $('add').onclick = () => {
     const { left, top } = $('add').getBoundingClientRect();
     // Por encima del botón: el «+» está al pie. Si no cabe, el menú se recoloca solo.
-    openAddMenu(left, top - 68, () => report(insertEmpty()));
+    openAddMenu(left, top - 92, (kind) => report(insertNew(kind)));
   };
 
   // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
@@ -347,7 +349,7 @@ export async function startApp(): Promise<void> {
     heard.start();
   }
 
-  /** Carga en el canal elegido. Si ya tiene un sample, pregunta antes. */
+  /** Carga en el canal elegido. Si ya suena a algo, pregunta antes. */
   function use(sound: Sound, x: number, y: number): void {
     const entry = selected;
     const put = (work: Promise<void>) => report(work.then(() =>

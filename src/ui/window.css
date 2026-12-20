@@ -326,3 +326,14 @@ button.preset-name { cursor: pointer; }
 .export .primary:disabled { opacity: .4; cursor: default; }
 .export progress { flex: 1; min-width: 0; accent-color: var(--accent); }
 .export p { min-height: 20px; margin: 0; overflow-wrap: anywhere; }
+
+/* El sintetizador: grupos de mandos con su nombre, que se reparten el ancho. */
+.tab-synth { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; user-select: none; }
+.tab-synth .piano { margin: 0; border-radius: min(8px, var(--radius)); }
+.synth-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
+.synth-row.wide { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.synth-group { padding: 0 6px 10px; }
+.synth-group h3 { margin: 0 0 8px; padding: 4px 6px 0; font-size: 13px; }
+.synth-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 12px 0; }
+.synth-controls .control { justify-content: flex-start; height: auto; gap: 9px; min-width: 0; }
+.synth-controls .select-box { box-sizing: border-box; width: calc(100% - 6px); height: 36px; padding: 0 7px; gap: 2px; font-size: 11px; }

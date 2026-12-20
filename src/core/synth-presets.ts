@@ -1,0 +1,53 @@
+/** Formas de onda y filtros, por el número que tienen en `synth.ts`. */
+const [SINE, TRIANGLE, , PULSE, NOISE] = [0, 1, 2, 3, 4];
+const [LOW12, LOW24, BAND, HIGH] = [1, 2, 3, 4];
+const [LFO_TRIANGLE, LFO_SAW, LFO_SQUARE] = [1, 2, 3];
+const MONO = 1;
+
+/** Los presets de fábrica del sintetizador, por categorías. Lo que no dicen queda como de fábrica. */
+export const SYNTH_PRESETS = {
+  basses: {
+    sub: { shape1: SINE, level1: 1, shape2: TRIANGLE, level2: 0.3, fine2: 0, mono: MONO, glide: 0.03, filter: LOW24, cutoff: 500, ampSustain: 0.9, ampRelease: 0.08 },
+    acid: { level1: 0.75, level2: 0, mono: MONO, glide: 0.06, filter: LOW24, cutoff: 260, resonance: 0.72, amount: 3.4, filterDecay: 0.35, ampDecay: 0.5, ampSustain: 0.5, ampRelease: 0.05 },
+    reese: { level1: 0.7, fine1: -14, level2: 0.7, fine2: 14, level3: 0.6, random: 1, mono: MONO, filter: LOW24, cutoff: 700, resonance: 0.2, ampRelease: 0.12 },
+    wobble: { level1: 0.5, shape2: PULSE, level2: 0.35, coarse2: -12, fine2: 0, level3: 0.4, mono: MONO, filter: LOW24, cutoff: 350, resonance: 0.45, lfoShape: LFO_TRIANGLE, lfoRate: 4.333, lfoCutoff: 2.5 },
+  },
+  leads: {
+    supersaw: { level1: 0.7, level2: 0.4, coarse2: 12, fine2: 0, voices: 7, detune: 22, spread: 0.9, random: 1, cutoff: 12000, resonance: 0, ampRelease: 0.35 },
+    square: { shape1: PULSE, level1: 0.7, shape2: PULSE, level2: 0.35, coarse2: 12, fine2: 5, mono: MONO, glide: 0.08, cutoff: 4500, lfoPitch: 0.2, lfoFade: 0.4 },
+    chip: { shape1: PULSE, width1: 0.25, level1: 0.7, level2: 0, filter: 0, ampAttack: 0.001, ampDecay: 0.2, ampSustain: 0.6, ampRelease: 0.02, lfoPitch: 0.3, lfoRate: 6.5, lfoFade: 0.25 },
+    soft: { shape1: TRIANGLE, level1: 0.9, shape2: SINE, level2: 0.3, coarse2: 12, fine2: 0, mono: MONO, glide: 0.12, cutoff: 5000, ampAttack: 0.03, ampRelease: 0.25, lfoPitch: 0.25, lfoFade: 0.6 },
+  },
+  pads: {
+    strings: { level1: 0.6, level2: 0.5, coarse2: 12, fine2: 6, voices: 5, detune: 16, spread: 0.8, random: 1, cutoff: 3800, ampAttack: 0.35, ampDecay: 1, ampSustain: 0.85, ampRelease: 0.8 },
+    clouds: { shape1: TRIANGLE, level1: 0.7, level2: 0.35, fine2: 7, shape3: NOISE, level3: 0.05, voices: 4, detune: 12, spread: 1, random: 1, filter: LOW24, cutoff: 900, amount: 1.5, filterAttack: 2, filterDecay: 4, filterSustain: 0.5, filterRelease: 3, ampAttack: 1.2, ampSustain: 0.9, ampRelease: 2.5, lfoRate: 0.2, lfoCutoff: 0.5 },
+    hollow: { shape1: PULSE, level1: 0.6, shape2: PULSE, width2: 0.3, level2: 0.4, coarse2: 7, fine2: 0, voices: 3, detune: 10, spread: 0.7, random: 1, cutoff: 2200, ampAttack: 0.6, ampSustain: 0.85, ampRelease: 1.5, lfoRate: 0.4, lfoLevel: 0.25 },
+  },
+  keys: {
+    organ: { shape1: SINE, level1: 0.7, shape2: SINE, level2: 0.5, coarse2: 12, fine2: 0, shape3: SINE, level3: 0.3, coarse3: 19, filter: 0, ampAttack: 0.004, ampSustain: 1, ampRelease: 0.04, lfoRate: 6.5, lfoLevel: 0.15 },
+    electric: { shape1: SINE, level1: 0.9, shape2: TRIANGLE, level2: 0.25, coarse2: 12, fine2: 3, shape3: SINE, level3: 0.12, coarse3: 36, cutoff: 3000, amount: 1.5, filterDecay: 0.25, ampAttack: 0.002, ampDecay: 2.5, ampSustain: 0, ampRelease: 0.3 },
+    house: { level1: 0.6, shape2: PULSE, level2: 0.5, coarse2: 12, fine2: 4, shape3: PULSE, level3: 0.35, coarse3: -12, voices: 2, detune: 8, spread: 0.6, cutoff: 2500, amount: 2, filterDecay: 0.3, ampDecay: 0.8, ampSustain: 0.3, ampRelease: 0.2 },
+  },
+  plucks: {
+    pluck: { level1: 0.7, level2: 0.5, filter: LOW24, cutoff: 400, resonance: 0.15, amount: 4, tracking: 0.5, filterDecay: 0.3, ampDecay: 0.7, ampSustain: 0, ampRelease: 0.3 },
+    marimba: { shape1: SINE, level1: 1, shape2: SINE, level2: 0.3, coarse2: 24, fine2: 0, filter: 0, ampAttack: 0.001, ampDecay: 0.6, ampSustain: 0, ampRelease: 0.3 },
+    trance: { level1: 1, level2: 0.7, coarse2: 12, fine2: 0, voices: 5, detune: 18, spread: 0.9, random: 1, filter: LOW24, cutoff: 1300, amount: 3.5, filterDecay: 0.3, ampDecay: 0.7, ampSustain: 0, ampRelease: 0.35 },
+  },
+  effects: {
+    wind: { shape1: NOISE, level1: 1, shape2: NOISE, level2: 1, shape3: NOISE, level3: 1, filter: BAND, cutoff: 800, resonance: 0.35, ampAttack: 1.5, ampSustain: 1, ampRelease: 2, lfoRate: 0.15, lfoCutoff: 1.5 },
+    riser: { shape1: NOISE, level1: 0.6, level2: 0.6, coarse2: 12, voices: 6, detune: 40, spread: 1, random: 1, filter: HIGH, cutoff: 80, resonance: 0.3, amount: 6, filterAttack: 4, filterSustain: 1, ampAttack: 3, ampSustain: 1, ampRelease: 0.4 },
+    laser: { shape1: PULSE, level1: 0.7, level2: 0, mono: MONO, filter: LOW12, cutoff: 9000, ampDecay: 0.35, ampSustain: 0, ampRelease: 0.05, lfoShape: LFO_SAW, lfoRate: 2.5, lfoPitch: 24 },
+    siren: { shape1: TRIANGLE, level1: 0.8, shape2: PULSE, level2: 0.2, fine2: 0, filter: LOW12, cutoff: 3000, ampRelease: 0.2, lfoShape: LFO_SQUARE, lfoRate: 1.2, lfoPitch: 3 },
+  },
+} as const satisfies Record<string, Record<string, Readonly<Record<string, number>>>>;
+
+type KeysOf<T> = T extends unknown ? keyof T & string : never;
+type Groups = typeof SYNTH_PRESETS;
+export type SynthCategory = keyof Groups;
+export type SynthPresetName = KeysOf<Groups[SynthCategory]>;
+
+/** En orden, por categorías. */
+export const synthPresets = (Object.entries(SYNTH_PRESETS) as [SynthCategory, Partial<Record<SynthPresetName, Record<string, number>>>][])
+  .map(([category, all]) => ({
+    category, presets: (Object.entries(all) as [SynthPresetName, Record<string, number>][]).map(([name, params]) => ({ name, params })),
+  }));

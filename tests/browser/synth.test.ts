@@ -1,0 +1,141 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const NAME = 'Sintetizador';
+const win = (page: Page) => page.getByRole('dialog', { name: NAME, exact: true });
+const group = (page: Page, name: string) => win(page).getByRole('group', { name, exact: true });
+const preset = (page: Page) => win(page).locator('.preset-name');
+const saved = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+
+async function start(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+}
+async function add(page: Page): Promise<void> {
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: NAME }).click();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.locator('.channel .name').nth(4).click();
+  await expect(win(page)).toBeVisible();
+}
+
+test('el motor toca afinado, dura lo que la tecla, y vuelve al sample', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { createInstrument, synthSample, readSynthParams } = window.studio;
+    const render = async (use: (i: Awaited<ReturnType<typeof createInstrument>>) => void) => {
+      const ctx = new OfflineAudioContext(2, 48000, 48000);
+      const inst = await createInstrument(ctx, synthSample(() => 0.25, 1));
+      use(inst);
+      await inst.flush();
+      return (await ctx.startRendering()).getChannelData(0);
+    };
+    const sine = readSynthParams({ shape1: 0, level1: 1, level2: 0, filter: 0, ampSustain: 1 });
+    const crossings = (x: Float32Array) => x.reduce((n, v, i) => n + Number(i > 0 && v >= 0 && x[i - 1] < 0), 0);
+    const note = await render((i) => { i.setGains(0.5, 0.5); i.setSynth(sine); i.noteOn(69, { duration: 0.5 }); });
+    const tuned = await render((i) => { i.setSynth(sine); i.setParams({ tune: 12 }); i.noteOn(69); });
+    const back = await render((i) => { i.setSynth(sine); i.setSynth(undefined); i.noteOn(60); });
+    return {
+      crossings: crossings(note.subarray(0, 24000)), peak: Math.max(...note.subarray(0, 24000)), after: Math.max(...note.subarray(33000)),
+      tuned: crossings(tuned), back: back[2000],
+    };
+  });
+  expect(Math.abs(r.crossings - 220)).toBeLessThanOrEqual(1);
+  expect(r.peak).toBeCloseTo(0.2, 2);
+  expect(r.after).toBe(0);
+  expect(Math.abs(r.tuned - 880)).toBeLessThanOrEqual(1);
+  expect(r.back).toBeCloseTo(0.25, 3);
+});
+
+test('se exporta con la cola de la última nota', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample, readSynthParams } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [channel] = state.channels;
+    channel.synth = readSynthParams({ ampSustain: 1, ampRelease: 1 });
+    state.patterns[0].notes = { [channel.id]: [[12, 4, 60, 0, 1, 0]] };
+    const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0, 0.1), { pattern: 1, ending: 'tail', sampleRate: 48000 });
+    const peak = (from: number, to: number) => Math.max(...x.subarray(from * 48000, to * 48000));
+    return { seconds: x.length / 48000, before: peak(0, 1.15), key: peak(1.3, 1.5), release: peak(1.7, 1.8) };
+  });
+  // La tecla se suelta al acabar el patrón, a los 1,6 s.
+  expect(r.seconds).toBeGreaterThan(2.4);
+  expect(r.seconds).toBeLessThan(2.7);
+  expect([r.before, r.key > 0.1, r.release > 0.02]).toEqual([0, true, true]);
+});
+
+test('se añade, se ajusta, se deshace y vuelve al recargar', async ({ page }) => {
+  await start(page);
+  await add(page);
+  await expect(page.locator('.channel').nth(4)).not.toHaveClass(/empty/);
+  const level = group(page, 'Oscilador 1').getByRole('slider', { name: 'Volumen' });
+  await expect(level).toHaveAttribute('aria-valuetext', '70 %');
+  await saved(page);
+  await level.press('ArrowUp');
+  await expect(level).toHaveAttribute('aria-valuetext', '71 %');
+  await expect(preset(page)).toHaveText('De fábrica *');
+  await saved(page);
+  await page.keyboard.press('Control+z');
+  await expect(level).toHaveAttribute('aria-valuetext', '70 %');
+
+  await preset(page).click();
+  await expect(page.getByRole('menu').getByRole('group', { name: 'Bajos' })).toContainText('Ácido');
+  await page.getByRole('menu').getByText('Ácido', { exact: true }).click();
+  await expect(preset(page)).toHaveText('Ácido');
+  await win(page).getByRole('tab').nth(1).click();
+  await expect(group(page, 'Filtro').getByRole('button', { name: 'Tipo' })).toHaveText('Paso bajo 24');
+  await group(page, 'LFO').getByRole('button', { name: 'Forma' }).click();
+  await page.getByRole('menu').getByText('Cuadrada', { exact: true }).click();
+  await expect(preset(page)).toHaveText('Ácido *');
+  await saved(page);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.locator('.channel .name').nth(4).click();
+  await win(page).getByRole('tab').nth(1).click();
+  await expect(group(page, 'LFO').getByRole('button', { name: 'Forma' })).toHaveText('Cuadrada');
+});
+
+test('un sample lo sustituye, y al deshacer vuelve con su ventana', async ({ page }) => {
+  await start(page);
+  await add(page);
+  await group(page, 'Unísono').getByRole('slider', { name: 'Voces' }).press('ArrowUp');
+  await saved(page);
+  if (!await page.locator('#browser').isVisible()) await page.locator('#open-browser').click();
+  await page.locator('#browser').getByText('Sonidos de fábrica').click();
+  await page.locator('#browser').getByRole('button', { name: 'Cargar Kick en el canal elegido' }).click();
+  await expect(page.getByText('«Sintetizador» ya tiene su sonido.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sobrescribir' }).click();
+  await expect(page.locator('.channel .name').nth(4)).toHaveText('Kick');
+  await expect(page.getByRole('dialog', { name: 'Kick' }).getByText('Fragmento del sample')).toBeVisible();
+  await saved(page);
+  await page.keyboard.press('Control+z');
+  await expect(group(page, 'Unísono').getByRole('slider', { name: 'Voces' })).toHaveAttribute('aria-valuetext', '2');
+  // Clonado, es otro sintetizador igual y aparte.
+  await win(page).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('.channel .name').nth(4).click({ button: 'right' });
+  await page.getByRole('menu').getByText('Clonar').click();
+  await expect(page.locator('.channel')).toHaveCount(6);
+  await page.locator('.channel .name').nth(5).click();
+  const voices = group(page, 'Unísono').getByRole('slider', { name: 'Voces' });
+  await voices.press('ArrowUp');
+  await win(page).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('.channel .name').nth(4).click();
+  await expect(voices).toHaveAttribute('aria-valuetext', '2');
+});
+
+for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 330]] as const) {
+  test(`cabe en una pantalla pequeña: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page);
+    await add(page);
+    for (const tab of [0, 1]) {
+      await win(page).getByRole('tab').nth(tab).click();
+      const inside = await win(page).locator('.window-page:not([hidden]) :is(.knob, .select-box, h3)').evaluateAll((all) => all.length > 14 && all.every((el) => {
+        const b = el.getBoundingClientRect();
+        return b.left >= 0 && b.right <= innerWidth && b.width > 20;
+      }));
+      expect(inside).toBe(true);
+    }
+  });
+}

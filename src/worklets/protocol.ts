@@ -9,6 +9,8 @@ export type ToProcessor =
   | { type: 'note'; note: Note | LiveNote; pressedAt?: number }
   | { type: 'off'; id: number; pressedAt?: number }
   | { type: 'params'; params: LiveParams }
+  /** Los del sintetizador, en su orden: desde aquí el canal lo es. Con `null` vuelve a tocar su sample. */
+  | { type: 'synth'; params: number[] | null }
   | { type: 'gains'; left: number; right: number }
   | { type: 'steps'; sequence: Sequence; note: LiveNote; cut: boolean }
   | { type: 'transport'; segment: Segment | null }

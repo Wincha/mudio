@@ -5,6 +5,7 @@ import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { MAX_VOLUME, readSends, TRACKS, type TrackState } from './mixer.ts';
+import { readSynth } from './synth.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -22,6 +23,8 @@ const STEPS: Step[] = [
   // 5: canales vacíos, con el sample `empty`. Las versiones anteriores lo dan por perdido, y también callan.
   (p) => p,
   // 6: envíos, separación, lados y fase de cada pista. Las que no los traen van solo a la general.
+  (p) => p,
+  // 7: canales que son un sintetizador. Las versiones anteriores los ven vacíos.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -120,7 +123,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx),
+      fx: readSampleFx(c.fx), synth: readSynth(c.synth),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         start: number(params.start, 0, 1e6, 0),

@@ -4,6 +4,7 @@ import {
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
+import { readSynthParams, type SynthParams } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
@@ -24,14 +25,17 @@ export interface ChannelSettings {
   /** Efectos que se calculan sobre el sample. */
   fx: SampleFx;
   params: SamplerParams;
+  /** Si está, el canal es un sintetizador: toca esto y no el sample. */
+  synth?: SynthParams;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
 const SETTLE = 80;
 
-/** Un canal del rack: sample, pasos, volumen, panorama y mute. */
+/** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */
 export class Channel {
   params: SamplerParams = DEFAULTS;
+  synth?: SynthParams;
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
   notes: PatternNote[] = [];
   /** Duración de ese patrón, para rellenar y rotar. */
@@ -82,7 +86,7 @@ export class Channel {
     return channel;
   }
 
-  /** Cambia el sample y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero. */
+  /** Cambia el sample, o el sintetizador por un sample, y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero. */
   async load(name: string, source: SampleData, other?: SampleFx): Promise<void> {
     const fx = other ?? this.fx;
     const sample = await renderSample(source, fx);
@@ -94,6 +98,7 @@ export class Channel {
     next.route(this.track);
     this.name = name;
     this.source = source;
+    this.synth = undefined;
     this.sample = sample;
     this.made = { source, fx };
     if (other) this.fx = other;
@@ -154,8 +159,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -173,6 +178,10 @@ export class Channel {
     this.cents = to.fineTune;
     this.fx = to.fx;
     void this.ready();
+    if (this.synth !== to.synth) {
+      this.synth = to.synth;
+      this.instrument.setSynth(this.synth);
+    }
     const muted = this.silent !== to.muted;
     this.silent = to.muted;
     this.sendGains();
@@ -303,6 +312,13 @@ export class Channel {
   setParams(changes: ParamChanges): void {
     this.params = mergeParams(this.params, changes);
     this.instrument.setParams(changes);
+    this.changed();
+  }
+
+  /** Cambia ajustes del sintetizador. Un canal que no lo era pasa a serlo, con los demás de fábrica. */
+  setSynth(changes: SynthParams = {}): void {
+    this.synth = { ...(this.synth ?? readSynthParams()), ...changes };
+    this.instrument.setSynth(this.synth);
     this.changed();
   }
 

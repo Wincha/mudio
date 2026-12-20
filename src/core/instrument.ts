@@ -1,6 +1,7 @@
 import { createWasm } from '../engines/worklet.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
+import { synthToDsp, type SynthParams } from './synth.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
 export interface SamplerParams {
@@ -44,6 +45,8 @@ export interface Instrument {
   setParams(changes: ParamChanges): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
+  /** Toca con el sintetizador en lugar del sample; sin valor, al revés. También cambia las notas que suenan. */
+  setSynth(params: SynthParams | undefined): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
@@ -80,7 +83,9 @@ export async function createInstrument(
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
-  const root = () => params.root - params.tune;
+  let synth = false;
+  const root = () => (synth ? DEFAULTS.root : params.root) - params.tune;
+  const sendParams = () => engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
 
@@ -100,10 +105,16 @@ export async function createInstrument(
     },
     setParams(next) {
       params = mergeParams(params, next);
-      engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
+      sendParams();
       if (sequence.events.length > 0) sendSteps();
     },
     setSample: (next) => engine.setSample(next),
+    setSynth(next) {
+      const changed = synth !== (next !== undefined);
+      synth = next !== undefined;
+      engine.setSynth(next ? synthToDsp(next) : null);
+      if (changed) sendParams();
+    },
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
       sequence = next;

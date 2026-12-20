@@ -227,3 +227,6 @@ html { touch-action: manipulation; }
 @media (pointer: coarse) {
   .envelope circle { r: 9px; }
 }
+[data-compact=tall] .synth-row, [data-compact=tall] .synth-row.wide { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+[data-compact] .synth-controls .select-box { height: 38px; }
+[data-compact=tall] .synth-controls:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }

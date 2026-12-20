@@ -15,8 +15,8 @@ export interface Piano extends Control {
   center(): void;
 }
 
-/** Teclado para escuchar el canal (clic) y elegir la nota base (clic derecho). */
-export function createPiano(channel: Channel, hint: (text: string) => void): Piano {
+/** Teclado para escuchar el canal (clic) y, con `roots`, elegir la nota base (clic derecho). */
+export function createPiano(channel: Channel, hint: (text: string) => void, roots = true): Piano {
   const el = document.createElement('div');
   el.className = 'piano';
   const strip = document.createElement('div');
@@ -67,24 +67,25 @@ export function createPiano(channel: Channel, hint: (text: string) => void): Pia
   };
   strip.onpointerover = (e) => {
     const key = keyAt(e);
-    if (key) hint(t('piano.tip', { note: noteName(Number(key.dataset.note)) }));
+    const note = key && noteName(Number(key.dataset.note));
+    if (note) hint(roots ? t('piano.tip', { note }) : note);
     if (playing !== undefined) play(e);
   };
   strip.onpointerup = strip.onpointerleave = (e) => {
     stop(e.timeStamp);
     if (e.type === 'pointerleave') hint('');
   };
-  onMenu(strip, (_x, _y, target) => {
+  if (roots) onMenu(strip, (_x, _y, target) => {
     const key = target.closest<HTMLElement>('[data-note]');
     if (key) channel.setParams({ root: Number(key.dataset.note) });
   });
 
-  const refresh = () => keys.forEach((key, n) => key.classList.toggle('root', n === channel.params.root));
+  const refresh = () => keys.forEach((key, n) => key.classList.toggle('root', roots && n === channel.params.root));
   refresh();
   return {
     el, refresh,
     center() {
-      const key = keys[channel.params.root];
+      const key = keys[roots ? channel.params.root : 60];
       el.scrollLeft = key.offsetLeft - el.clientWidth / 2;
     },
   };

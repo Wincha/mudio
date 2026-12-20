@@ -18,9 +18,16 @@ interface Dsp {
   cut(when: number): void;
   set_gains(left: number, right: number): void;
   stop_all(): void;
+  synth_init(): void;
+  synth_param(param: number, value: number): void;
+  synth_tune(semitones: number): void;
+  synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number): void;
   out_ptr(channel: number): number;
   process(frame: number, frames: number): void;
 }
+
+/** Un sintetizador no tiene nota base: suena en la que se toca. */
+const SYNTH_ROOT = 60;
 
 class WasmProcessor extends AudioWorkletProcessor {
   private readonly dsp: Dsp;
@@ -30,6 +37,11 @@ class WasmProcessor extends AudioWorkletProcessor {
   private readonly clock = new LiveClock(sampleRate);
   private readonly sequencer = new StepSequencer(sampleRate);
   private stepNote?: LiveNote;
+  /** El canal es un sintetizador. */
+  private synth = false;
+  private gains: [number, number] = [1, 1];
+  /** La nota base, con el afinado ya restado. */
+  private root = SYNTH_ROOT;
   private cut = false;
   /** Sample que está llegando: canal y frame por los que va. `null` mientras espera sitio. */
   private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
@@ -63,6 +75,7 @@ class WasmProcessor extends AudioWorkletProcessor {
     n: Note | LiveNote, when: number, key = 'key' in n ? n.key : Infinity, note = n.note, velocity = n.velocity, pan = 0,
   ): void {
     const live = 'id' in n ? n : undefined;
+    if (this.synth) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
     const { attack, decay, sustain, release } = n.adsr;
     this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root, velocity, n.start, n.end,
       live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
@@ -99,6 +112,7 @@ class WasmProcessor extends AudioWorkletProcessor {
     if (msg.type === 'note') {
       this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
     } else if (msg.type === 'gains') {
+      this.gains = [msg.left, msg.right];
       this.dsp.set_gains(msg.left, msg.right);
     } else if (msg.type === 'steps') {
       this.sequencer.sequence = msg.sequence;
@@ -113,7 +127,19 @@ class WasmProcessor extends AudioWorkletProcessor {
       }
     } else if (msg.type === 'params') {
       const { root, end, gated, envelope: e } = msg.params;
+      this.root = root;
+      this.dsp.synth_tune(SYNTH_ROOT - root);
       this.dsp.set_params(root, end, e.delay, e.attack, e.hold, e.decay, e.sustain, e.release, Number(gated));
+    } else if (msg.type === 'synth') {
+      const synth = msg.params !== null;
+      if (synth !== this.synth) this.dsp.stop_all();
+      if (synth && !this.synth) {
+        this.dsp.synth_init();
+        this.dsp.set_gains(...this.gains);
+        this.dsp.synth_tune(SYNTH_ROOT - this.root);
+      }
+      this.synth = synth;
+      msg.params?.forEach((value, i) => this.dsp.synth_param(i, value));
     } else if (msg.type === 'off') {
       this.dsp.note_off(msg.id, msg.pressedAt === undefined ? 0 : this.liveTime(msg.pressedAt));
     } else if (msg.type === 'sample') {
