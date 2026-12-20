@@ -11,6 +11,8 @@ export type ToProcessor =
   | { type: 'params'; params: LiveParams }
   /** Instrumento y sus ajustes, en su orden: desde aquí el canal lo es. Con `null` vuelve a tocar su sample. */
   | { type: 'synth'; synth: SynthMessage | null }
+  /** Las ondas de un oscilador del instrumento, seguidas. */
+  | { type: 'table'; oscillator: number; table: Float32Array }
   /** Pista del mezclador a la que va. */
   | { type: 'route'; track: number }
   | { type: 'gains'; left: number; right: number }

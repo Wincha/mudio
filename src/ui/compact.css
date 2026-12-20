@@ -231,3 +231,22 @@ html { touch-action: manipulation; }
 [data-compact=tall] .synth-row, [data-compact=tall] .synth-row.wide { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
 [data-compact] .synth-controls .select-box { height: 38px; }
 [data-compact=tall] .synth-controls:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+[data-compact] .mod-source { min-height: 34px; min-width: 40px; }
+[data-compact] .wave-page .synth-controls .select-box, [data-compact] .wave-lists .select-box { height: 34px; }
+[data-compact=tall] .mod-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+[data-compact=tall] .mod-source { min-width: 0; padding: 4px 1px; overflow: hidden; text-overflow: ellipsis; }
+[data-compact=tall] .wave-page .synth-controls:nth-child(n) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-compact] .mod-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) 50px 34px 34px; gap: 4px; }
+[data-compact] .mod-row .key { height: 38px; }
+[data-compact] .mod-rows { min-height: 0; }
+[data-compact=tall] .mod-row { grid-template-columns: minmax(0, 1fr) 54px 40px 40px; }
+[data-compact=tall] .mod-row > :nth-child(1) { grid-area: 1 / 1; }
+[data-compact=tall] .mod-row > :nth-child(2) { grid-area: 2 / 1; }
+[data-compact=tall] .mod-row > :nth-child(n + 3) { grid-row: 1 / 3; }
+[data-compact] .lfo-head { flex-wrap: wrap; }
+[data-compact] .lfo-head .key { min-height: 36px; padding: 4px 8px; }
+@media (pointer: coarse) {
+  .lfo-point { r: 9px; }
+  .lfo-bend { r: 7px; }
+}

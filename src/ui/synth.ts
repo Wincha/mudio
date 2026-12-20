@@ -1,6 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { readSynthParams, SYNTHS, type SynthId } from '../core/synth.ts';
-import type { SynthLabel } from '../core/synth-spec.ts';
+import type { SynthChoice, SynthLabel } from '../core/synth-spec.ts';
 import { synthPresets } from '../core/synth-presets.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
@@ -8,6 +8,7 @@ import { specKnob } from './effects.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createSelect } from './select.ts';
+import { createWaveTabs } from './wave.ts';
 import type { WindowTab } from './window.ts';
 
 type Hint = (text: string) => void;
@@ -30,7 +31,15 @@ const factory = (id: SynthId): PresetGroup[] => [
 const NAMES = { level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
   sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
   time: 'param.time', hold: 'hold', delay: 'delay', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
+  mix: 'effect.mix',
   output: 'param.output' } as const;
+/** Los compases se escriben igual en todos los idiomas. */
+const BEAT_NAMES: Partial<Record<SynthChoice, string>> = {
+  hertz: 'Hz', b4: '4/1', b2: '2/1', b1: '1/1', b1_2: '1/2', b1_4: '1/4', b1_8: '1/8', b1_16: '1/16', b1_32: '1/32',
+  b1_4d: '1/4 ·', b1_8d: '1/8 ·', b1_4t: '1/4 T', b1_8t: '1/8 T', b1_16t: '1/16 T',
+};
+type Beat = Extract<SynthChoice, 'hertz' | `b${number}` | `b${number}_${string}`>;
+
 const nameOf = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
 
@@ -48,15 +57,17 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     controls.add(c);
     return c.el;
   };
-  const control = (id: string) => {
+  const make = (id: string, small = false): Control => {
     const p = (SYNTHS[synth].params).find((x) => x.id === id)!;
     const name = nameOf(p.label);
     // Si el canal deja de ser un sintetizador, su ventana tarda un instante en cerrarse.
     const get = () => channel.synth?.params[id] ?? p.reset;
     const change = (value: number) => channel.setSynth({ [id]: value });
-    if (!p.choices) return use(specKnob(p, name, get, change, hint, `big ring ${p.label === 'level' ? 'orange' : 'blue'}`));
-    return use(labelled(name, createSelect(name, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), get, change)));
+    if (!p.choices) return specKnob(p, name, get, change, hint, `${small ? '' : 'big '}ring ${p.label === 'level' ? 'orange' : 'blue'}`);
+    const choice = (c: SynthChoice, value: number) => ({ value, label: `choice.${c as Exclude<SynthChoice, Beat>}` as const, name: BEAT_NAMES[c] });
+    return labelled(name, createSelect(name, p.choices.map(choice), get, change));
   };
+  const control = (id: string) => use(make(id));
   /** Con nombre: hay mandos que se llaman igual en varios. */
   const group = (title: Key, ids: string[], args?: Args) => {
     const heading = tag(document.createElement('h3'), 'text', title, args);
@@ -105,8 +116,12 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       div('synth-row', group('synth.filter', ['tone', 'toneTail', 'toneTime', 'lowCut']), group('param.output', ['sub', 'body', 'bodyFreq', 'clip', 'output']))),
   }];
 
+  const wave = () => createWaveTabs({
+    channel, hint, use, page, control: make, nameOf: (id) => nameOf(SYNTHS.wave.params.find((x) => x.id === id)!.label),
+  });
+
   return {
-    tabs: { trio, kick }[synth](),
+    tabs: { trio, kick, wave }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
       title: () => channel.name, open,

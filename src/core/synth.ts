@@ -1,6 +1,8 @@
 import { number } from './effects.ts';
 import { KICK_PARAMS } from './kick.ts';
-import { FILTERS, LFO_SHAPES, list, MODES, percent, seconds, SYNTH_SHAPES, type SynthSpec } from './synth-spec.ts';
+import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, SYNTH_SHAPES, type SynthSpec } from './synth-spec.ts';
+import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
+import { factoryTable } from './wave-tables.ts';
 
 /** Los ajustes de un sintetizador, por identificador de parámetro. Están siempre todos. */
 export type SynthParams = Readonly<Record<string, number>>;
@@ -12,13 +14,6 @@ const oscillator = (n: number, reset: { shape: number; level: number; coarse: nu
   { id: `fine${n}`, label: 'fine', min: -100, max: 100, step: 1, unit: 'cents', reset: reset.fine },
   { id: `pan${n}`, label: 'pan', min: -1, max: 1, step: 0.01, unit: 'pan', reset: 0 },
   { id: `width${n}`, label: 'width', min: 0.05, max: 0.95, step: 0.01, unit: 'percent', reset: 0.5 },
-];
-
-const adsr = (prefix: string, [attack, decay, sustain, release]: readonly number[]): SynthSpec[] => [
-  { id: `${prefix}Attack`, label: 'attack', ...seconds(0.001, 20), reset: attack },
-  { id: `${prefix}Decay`, label: 'decay', ...seconds(0.005, 20), reset: decay },
-  { id: `${prefix}Sustain`, label: 'sustain', ...percent, reset: sustain },
-  { id: `${prefix}Release`, label: 'release', ...seconds(0.01, 20), reset: release },
 ];
 
 /**
@@ -54,6 +49,7 @@ const TRIO_PARAMS: readonly SynthSpec[] = [
 export const SYNTHS = {
   trio: { kind: 0, params: TRIO_PARAMS },
   kick: { kind: 1, params: KICK_PARAMS },
+  wave: { kind: 2, params: WAVE_PARAMS },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
 
@@ -78,8 +74,12 @@ export function readSynth(raw: unknown): SynthState | undefined {
 
 export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.map((p) => params[p.id]) });
 
+/** Las tablas de ondas que usa cada oscilador, si usa. Mientras sean las mismas, es el mismo objeto. */
+export const tablesOf = ({ id, params }: SynthState): Float32Array[] =>
+  (id === 'wave' ? OSCILLATORS.map((n) => factoryTable(params[`table${n}`])) : []);
+
 /** Segundos que puede sonar una nota cuya tecla dura `key`. */
 export function synthSeconds({ id, params: p }: SynthState, key: number): number {
-  if (id === 'trio') return key + p.ampRelease;
+  if (id !== 'kick') return key + p.ampRelease;
   return (p.mode === 1 ? Math.min(key, p.length) : p.length) + p.release;
 }

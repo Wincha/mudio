@@ -1,4 +1,5 @@
 import { KICK_PRESETS } from './kick-presets.ts';
+import { WAVE_PRESETS } from './wave-presets.ts';
 import type { SynthId } from './synth.ts';
 
 /** Formas de onda y filtros, por el número que tienen en `synth.ts`. */
@@ -49,14 +50,14 @@ export const SYNTH_PRESETS = {
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;
 type ValuesOf<T> = T extends unknown ? T[keyof T] : never;
-type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS };
+type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS; wave: typeof WAVE_PRESETS };
 export type SynthCategory = KeysOf<ValuesOf<Groups>>;
 /** Con el instrumento delante: dos pueden tener uno que se llame igual. */
 export type SynthPresetName = { [Id in SynthId]: `${Id}.${KeysOf<ValuesOf<Groups[Id]>>}` }[SynthId];
 
 /** Los de un instrumento, en orden y por categorías. */
 export const synthPresets = (id: SynthId) =>
-  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
+  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS, wave: WAVE_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
     .map(([category, all]) => ({
       category, presets: Object.entries(all).map(([name, params]) => ({ name: `${id}.${name}` as SynthPresetName, params })),
     }));

@@ -16,6 +16,8 @@ export interface WasmEngine extends Engine {
   setParams(params: LiveParams): void;
   /** Toca con ese instrumento y estos ajustes, en lugar de con el sample. Con `null`, al revés. */
   setSynth(synth: SynthMessage | null): void;
+  /** Las ondas de un oscilador de ese instrumento. Se preparan mientras suena. */
+  setTable(oscillator: number, table: Float32Array): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
@@ -75,6 +77,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
     setSynth: (synth) => send({ type: 'synth', synth }),
+    setTable: (oscillator, table) => send({ type: 'table', oscillator, table }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setSample({ sampleRate, channels }) {

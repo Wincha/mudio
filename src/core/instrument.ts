@@ -1,7 +1,7 @@
 import { createWasm } from '../engines/worklet.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
-import { synthToDsp, type SynthState } from './synth.ts';
+import { synthToDsp, tablesOf, type SynthState } from './synth.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
 export interface SamplerParams {
@@ -83,6 +83,9 @@ export async function createInstrument(
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
+  /** Lo que se ha enviado ya. */
+  let kind: SynthState['id'] | undefined;
+  let tables: readonly Float32Array[] = [];
   const root = () => params.root - params.tune;
   const sendParams = () => engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
@@ -109,7 +112,15 @@ export async function createInstrument(
       if (sequence.events.length > 0) sendSteps();
     },
     setSample: (next) => engine.setSample(next),
-    setSynth: (next) => engine.setSynth(next ? synthToDsp(next) : null),
+    setSynth(next) {
+      engine.setSynth(next ? synthToDsp(next) : null);
+      // Otro instrumento empieza sin tablas.
+      if (next?.id !== kind) tables = [];
+      kind = next?.id;
+      const now = next ? tablesOf(next) : [];
+      now.forEach((table, i) => { if (table !== tables[i]) engine.setTable(i, table); });
+      tables = now;
+    },
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
       sequence = next;

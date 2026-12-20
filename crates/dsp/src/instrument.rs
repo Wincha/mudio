@@ -2,6 +2,7 @@
 
 use crate::kick::Kick;
 use crate::synth::Synth;
+use crate::wave::WaveSynth;
 
 pub struct SynthNote {
     pub id: f64,
@@ -21,6 +22,12 @@ pub trait Instrument {
     fn set_param(&mut self, param: usize, value: f64);
     /// Semitonos que se suman a todas las notas.
     fn set_tune(&mut self, semitones: f64);
+    /// Segundos que dura un paso.
+    fn set_tempo(&mut self, _step_seconds: f64) {}
+    /// Empieza otra tabla de ondas en un oscilador, y devuelve dónde escribirla. Nada si no usa tablas.
+    fn table(&mut self, _oscillator: usize, _frames: usize) -> Option<&mut [f32]> {
+        None
+    }
     fn set_gains(&mut self, left: f32, right: f32);
     fn note_on(&mut self, n: &SynthNote);
     /// Suelta las teclas con ese `id` en el instante `when`, o ya si ha pasado.
@@ -36,6 +43,7 @@ pub trait Instrument {
 pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
     match kind {
         0 => Box::new(Synth::new(rate)),
+        2 => Box::new(WaveSynth::new(rate)),
         _ => Box::new(Kick::new(rate)),
     }
 }

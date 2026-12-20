@@ -2,6 +2,7 @@ import { LiveClock } from '../core/live-clock.ts';
 import { StepSequencer, type Hit } from '../core/step-sequencer.ts';
 import { MAX_VOICES, type LiveNote, type Note, type SampleData } from '../core/types.ts';
 import type { Engine } from './dsp.ts';
+import { FRAME } from '../core/wave-tables.ts';
 import type { ToProcessor } from './protocol.ts';
 
 /** Nota en la que un instrumento suena sin transponer. */
@@ -25,6 +26,8 @@ export class ChannelProcessor {
   private gains: [number, number] = [1, 1];
   /** La nota base, con el afinado ya restado. */
   private root = SYNTH_ROOT;
+  /** Lo que dura un paso. Parado, lo último que se supo. */
+  private stepSeconds = 15 / 130;
   private cut = false;
   /** Sample que está llegando: canal y frame por los que va. `null` mientras espera sitio. */
   private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
@@ -105,6 +108,8 @@ export class ChannelProcessor {
     } else if (msg.type === 'transport') {
       if (msg.segment) {
         this.sequencer.addSegment(msg.segment);
+        this.stepSeconds = msg.segment.stepSeconds;
+        this.dsp.synth_tempo(this.stepSeconds);
       } else {
         this.sequencer.stop();
         this.dsp.stop_all();
@@ -121,9 +126,14 @@ export class ChannelProcessor {
         this.dsp.synth_init(kind);
         this.dsp.set_gains(...this.gains);
         this.dsp.synth_tune(SYNTH_ROOT - this.root);
+        this.dsp.synth_tempo(this.stepSeconds);
       }
       this.synth = kind;
       msg.synth?.params.forEach((value, i) => this.dsp.synth_param(i, value));
+    } else if (msg.type === 'table') {
+      const { oscillator, table } = msg;
+      const ptr = this.dsp.synth_table(oscillator, table.length / FRAME);
+      if (ptr) new Float32Array(this.dsp.memory.buffer, ptr, table.length).set(table);
     } else if (msg.type === 'route') {
       this.track = msg.track;
     } else if (msg.type === 'off') {

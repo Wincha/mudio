@@ -22,6 +22,9 @@ export interface Dsp {
   stop_all(): void;
   synth_init(kind: number): void;
   synth_param(param: number, value: number): void;
+  synth_tempo(stepSeconds: number): void;
+  /** Dónde escribir la tabla, o 0 si el instrumento no usa. */
+  synth_table(oscillator: number, frames: number): number;
   synth_tune(semitones: number): void;
   synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number): void;
   /** Deja el bloque en `out_ptr`. Contesta 0 si es silencio. */

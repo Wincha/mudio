@@ -3,6 +3,9 @@ import { expect, test } from 'vitest';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { sameValues } from '../../src/core/presets.ts';
 import { createSynth, readSynth, readSynthParams, SYNTHS, synthSeconds, synthToDsp, type SynthId } from '../../src/core/synth.ts';
+import { BEATS, TABLES } from '../../src/core/synth-spec.ts';
+import { lfoHeight, lfoShape, POINTS, readLfo, readMods, setMod, matrix, ROWS, TARGETS } from '../../src/core/wave.ts';
+import { factoryTable, FRAME } from '../../src/core/wave-tables.ts';
 import { synthPresets } from '../../src/core/synth-presets.ts';
 
 const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> = {
@@ -25,7 +28,73 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       SWEEP_HOLD: 'sweepHold', VOICE: 'voice', VOICE_FREQ: 'voiceFreq', VOICE_DELAY: 'voiceDelay', VOICE_RISE: 'voiceRise',
     },
   },
+  wave: {
+    file: 'wave', places: {
+      LEVEL: 'level1', POSITION: 'position1', COARSE: 'coarse1', FINE: 'fine1', PAN: 'pan1', WARP: 'warp1', WARP_AMOUNT: 'warpAmount1',
+      VOICES: 'voices1', DETUNE: 'detune1', SPREAD: 'spread1', BLEND: 'blend1', PHASE: 'phase1', RANDOM: 'random1', ROUTE: 'route1',
+      PER_OSCILLATOR: 'table2', SUB_LEVEL: 'subLevel', SUB_SHAPE: 'subShape', SUB_COARSE: 'subCoarse', SUB_ROUTE: 'subRoute',
+      NOISE_LEVEL: 'noiseLevel', NOISE_TONE: 'noiseTone', NOISE_PAN: 'noisePan', NOISE_ROUTE: 'noiseRoute', FILTER: 'filter1',
+      SERIES: 'series', ENVELOPE: 'ampAttack', LFO: 'lfoRate1', MACRO: 'macro1', MONO: 'mono', GLIDE: 'glide', OUTPUT: 'output',
+      PITCH: 'pitch', MATRIX: 'modSource0', SHAPES: 'lfo1X0',
+    },
+  },
 };
+
+test('wave: la matriz llega a los mismos mandos que en el motor, con el mismo recorrido', () => {
+  const rust = readFileSync('crates/dsp/src/wave.rs', 'utf8');
+  const table = /const TARGETS[^=]*= \[([^]*?)\n\];/.exec(rust)![1];
+  const rows = [...table.matchAll(/\((\d+), ([-\d.]+), ([-\d.]+), (true|false)\)/g)].map(([, at, min, max, exp]) => [SYNTHS.wave.params[+at].id, +min, +max, exp === 'true']);
+  expect(rows).toEqual(TARGETS.slice(1).map((id) => {
+    const p = SYNTHS.wave.params.find((x) => x.id === id)!;
+    return [id, p.min, p.max, !!p.exp];
+  }));
+  for (const name of ['ROWS', 'POINTS']) expect(Number(new RegExp(`const ${name}: usize = (\\d+);`).exec(rust)![1])).toBe({ ROWS, POINTS }[name]);
+  const beats = /const BEATS: \[f64; (\d+)\]/.exec(rust)![1];
+  expect(Number(beats)).toBe(BEATS.length);
+});
+
+test('wave: las tablas de fábrica son distintas, sin continua y con un nivel parecido', () => {
+  const all = TABLES.slice(1).map((_, i) => factoryTable(i + 1));
+  for (const [i, table] of all.entries()) {
+    expect(table.length).toBe(16 * FRAME);
+    for (let f = 0; f < 16; f++) {
+      const wave = table.subarray(f * FRAME, (f + 1) * FRAME);
+      const rms = Math.sqrt(wave.reduce((a, x) => a + x * x, 0) / FRAME);
+      expect(rms, `${TABLES[i + 1]} ${f}`).toBeGreaterThan(0.25);
+      expect(rms).toBeLessThan(0.61);
+      expect(Math.abs(wave.reduce((a, x) => a + x, 0) / FRAME)).toBeLessThan(1e-3);
+      expect(wave.every((x) => Math.abs(x) <= 1.301)).toBe(true);
+    }
+    // A lo largo de la tabla cambia.
+    expect(table.subarray(0, FRAME).some((x, k) => Math.abs(x - table[15 * FRAME + k]) > 0.2)).toBe(true);
+  }
+  expect(factoryTable(3)).toBe(factoryTable(3));
+});
+
+test('wave: la forma de un LFO se escribe y se lee igual', () => {
+  const shape = [[0, 1, 0.5], [0.25, 0, 0], [1, 1, 0]] as const;
+  expect(readLfo(2, readSynthParams('wave', lfoShape(2, shape)))).toEqual(shape);
+  expect(readLfo(1, readSynthParams('wave'))).toEqual([[0, 0, 0], [0.5, 1, 0], [1, 0, 0]]);
+});
+
+test('wave: poner, cambiar y quitar una modulación', () => {
+  const at = (changes = {}) => readSynthParams('wave', changes);
+  let p = at(matrix(['env2', 'cutoff1', 0.5]));
+  p = { ...p, ...setMod(p, 'lfo1', 'pitch', 0.25) };
+  expect(readMods(p)).toEqual([
+    { row: 0, source: 'env2', target: 'cutoff1', amount: 0.5, both: false }, { row: 1, source: 'lfo1', target: 'pitch', amount: 0.25, both: true },
+  ]);
+  p = { ...p, ...setMod(p, 'env2', 'cutoff1', -0.2) };
+  expect(readMods(p)[0].amount).toBe(-0.2);
+  p = { ...p, ...setMod(p, 'env2', 'cutoff1', 0) };
+  expect(readMods(p).map((m) => m.row)).toEqual([1]);
+  // Ocupa la que ha quedado libre, y cuando no hay más lo dice.
+  for (const target of TARGETS.slice(1, 16)) p = { ...p, ...setMod(p, 'macro1', target, 0.1) };
+  expect(readMods(p)).toHaveLength(ROWS);
+  expect(setMod(p, 'macro2', 'pitch', 0.1)).toBeUndefined();
+  expect(lfoHeight([0, 0], [0.5, 1], 0.25)).toBe(0.5);
+  expect(lfoHeight([0, 0, 1], [0.5, 1], 0.25)).toBeLessThan(0.01);
+});
 
 for (const id of Object.keys(SYNTHS) as SynthId[]) {
   test(`${id}: los parámetros van en el orden del motor`, () => {

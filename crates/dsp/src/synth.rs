@@ -55,12 +55,12 @@ const CHUNK: usize = 16;
 /// Lo que suena un oscilador a tope. Deja sitio para acordes.
 const HEADROOM: f32 = 0.4;
 /// Segundos del fundido al cortar, y de la caída más corta al soltar.
-const DECLICK: f64 = 0.01;
+pub(crate) const DECLICK: f64 = 0.01;
 /// El ataque más corto, en segundos.
 const ATTACK: f64 = 0.001;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Stage {
+pub(crate) enum Stage {
     Attack,
     Decay,
     Sustain,
@@ -71,26 +71,26 @@ enum Stage {
 /// Ataque recto y caídas curvas, como suenan en un circuito. Se guarda cuánto lleva de cada tramo
 /// y no su velocidad: así los tiempos se pueden cambiar a mitad sin que salte.
 #[derive(Clone, Copy)]
-struct Envelope {
-    stage: Stage,
+pub(crate) struct Envelope {
+    pub(crate) stage: Stage,
     done: f64,
     from: f64,
-    level: f64,
+    pub(crate) level: f64,
 }
 
 impl Envelope {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Envelope { stage: Stage::Attack, done: 0.0, from: 0.0, level: 0.0 }
     }
 
-    fn release(&mut self) {
+    pub(crate) fn release(&mut self) {
         if self.stage != Stage::Done {
             *self = Envelope { stage: Stage::Release, done: 0.0, from: self.level, level: self.level };
         }
     }
 
     /// `adsr`: tiempos en segundos y sostén. `seconds`: lo que avanza.
-    fn advance(&mut self, adsr: &[f64], seconds: f64) -> f64 {
+    pub(crate) fn advance(&mut self, adsr: &[f64], seconds: f64) -> f64 {
         let length = match self.stage {
             Stage::Attack => adsr[0].max(ATTACK),
             Stage::Decay => adsr[1],
@@ -121,6 +121,7 @@ pub(crate) enum Output {
     Low,
     Band,
     High,
+    Notch,
 }
 
 /// Filtro de variables de estado de A. Simper, estéreo: no se descontrola aunque el corte salte.
@@ -140,6 +141,7 @@ impl Svf {
             Output::Low => (0.0, 0.0, 1.0),
             Output::Band => (0.0, k, 0.0),
             Output::High => (1.0, -k, -1.0),
+            Output::Notch => (1.0, -k, 0.0),
         };
         for (side, z) in sides.into_iter().zip(&mut self.z) {
             let [mut z1, mut z2] = *z;

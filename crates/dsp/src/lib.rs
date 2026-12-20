@@ -8,6 +8,7 @@ pub mod limiter;
 pub mod mixer;
 pub mod sampler;
 pub mod synth;
+pub mod wave;
 pub mod wavetable;
 
 use limiter::Limiter;
@@ -196,6 +197,24 @@ pub extern "C" fn synth_init(kind: usize) {
 pub extern "C" fn synth_param(param: usize, value: f64) {
     if let Some((_, s)) = &mut channel().synth {
         s.set_param(param, value);
+    }
+}
+
+/// Lo que dura un paso, para lo que va al compás.
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_tempo(step_seconds: f64) {
+    if let Some((_, s)) = &mut channel().synth {
+        s.set_tempo(step_seconds);
+    }
+}
+
+/// Cambia la tabla de ondas de un oscilador. Devuelve dónde escribirla entera, antes del próximo bloque, o nada si el
+/// instrumento no usa tablas.
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_table(oscillator: usize, frames: usize) -> *mut f32 {
+    match &mut channel().synth {
+        Some((_, s)) => s.table(oscillator, frames).map_or(std::ptr::null_mut(), |t| t.as_mut_ptr()),
+        None => std::ptr::null_mut(),
     }
 }
 
