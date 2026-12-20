@@ -137,7 +137,9 @@ test('dice lo que pasa sin permiso, y lo que no puede hacer este navegador', asy
     }
   });
   await page.reload();
+  await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
+  await expect(section(page)).toBeVisible();
   await expect(section(page).getByRole('button')).toHaveCount(0);
   await expect(section(page)).toContainText('Chrome, Edge o Firefox');
   await expect(section(page)).toContainText('Chrome y Edge');

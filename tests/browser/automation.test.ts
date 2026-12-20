@@ -122,6 +122,7 @@ test('grabando, los mandos que se mueven quedan como eventos, se ven moverse al 
 
 test('un mando se añade tocándolo y se dibuja; en la canción van aparte, y siguen a su efecto si se mueve', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#mode-song').click();
   await openEvents(page);
   await expect(events(page).getByRole('button', { name: 'Toca un mando' })).toBeDisabled();
