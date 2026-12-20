@@ -103,6 +103,39 @@ struct Voice {
     /// Lo que se deja sonar el filtro al acabarse el sample, y si ya está en ello.
     tail: f64,
     ring: bool,
+    lap: Lap,
+}
+
+/// Bucle que se repite mientras dure la tecla. En segundos del sample; el fundido, en parte de lo que mide.
+#[derive(Clone, Copy, Default)]
+pub struct Loop {
+    /// Cero, ninguno; uno, hacia delante; dos, ida y vuelta.
+    pub mode: usize,
+    pub start: f64,
+    pub end: f64,
+    /// Lo que se mezcla el final con lo que hay antes del inicio. En ida y vuelta no hace falta.
+    pub fade: f64,
+}
+
+/// El de una voz, en frames de su sample.
+#[derive(Clone, Copy, Default)]
+struct Lap {
+    on: bool,
+    ping_pong: bool,
+    start: f64,
+    end: f64,
+    fade: f64,
+    back: bool,
+    /// Ya ha dado alguna vuelta.
+    wrapped: bool,
+}
+
+/// Lo que se puede leer seguido dentro de un bucle.
+struct Turn {
+    left: f64,
+    rate: f64,
+    /// Está en la juntura: hay que mezclar el final con el principio.
+    seam: bool,
 }
 
 impl Voice {
@@ -112,6 +145,7 @@ impl Voice {
             end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0, key_left: 0.0, gated: true,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, tail: 0.0, ring: false,
+            lap: Lap::default(),
         }
     }
 
@@ -220,6 +254,72 @@ impl Voice {
         }
     }
 
+    fn set_loop(&mut self, l: &Loop, sample_rate: f64) {
+        let start = (l.start * sample_rate).round().max(0.0);
+        let end = (l.end * sample_rate).round().min(self.end_pos);
+        let Lap { back, wrapped, .. } = self.lap;
+        // A la que ya ha pasado de largo o ha salido no se la trae de vuelta.
+        let left = !self.lap.on && self.let_go();
+        let on = l.mode != 0 && !left && end - start >= 2.0 && (wrapped || self.pos < end);
+        let ping_pong = l.mode == 2;
+        let fade = if ping_pong { 0.0 } else { (l.fade * (end - start)).round() };
+        self.lap = Lap { on, ping_pong, start, end, fade, back: back && on && ping_pong, wrapped };
+    }
+
+    /// Se ha soltado la tecla, y no hay envolvente que la apague.
+    fn let_go(&self) -> bool {
+        !self.gated && self.key_left <= 0.0
+    }
+
+    /// Vuelve al principio del bucle si hace falta, y dice cuánto se puede seguir. Nada si no está en uno, o ya sale de él.
+    fn turn(&mut self) -> Option<Turn> {
+        let Lap { on, ping_pong, start, end, fade, back, wrapped } = self.lap;
+        if !on {
+            return None;
+        }
+        // Sin envolvente, al soltar la tecla sigue hasta el final del sample. Si está mezclando o de vuelta, cuando acabe.
+        let leaving = self.let_go();
+        if leaving && !back && (fade == 0.0 || self.pos < end - fade) {
+            self.lap.on = false;
+            return None;
+        }
+        let rate = self.rate;
+        if ping_pong {
+            // Da la vuelta sobre la última muestra, y después sobre la primera.
+            let span = end - 1.0 - start;
+            if back || self.pos >= end - 1.0 {
+                let at = self.pos - start;
+                let at = (if back { 2.0 * span - at } else { at }).rem_euclid(2.0 * span);
+                self.lap.back = at >= span;
+                self.lap.wrapped = true;
+                self.pos = start + if self.lap.back { 2.0 * span - at } else { at };
+                if leaving && !self.lap.back {
+                    self.lap.on = false;
+                    return None;
+                }
+            }
+            let (left, rate) = if self.lap.back { (self.pos - start, -rate) } else { (end - 1.0 - self.pos, rate) };
+            return Some(Turn { left: (left / rate.abs()).ceil(), rate, seam: false });
+        }
+        if self.pos >= end {
+            self.pos = start + (self.pos - start).rem_euclid(end - start);
+            self.lap.wrapped = true;
+            if leaving {
+                self.lap.on = false;
+                return None;
+            }
+        }
+        // La interpolación mira una muestra atrás y dos adelante: en los bordes son las del otro lado.
+        let (from, to) = if fade > 0.0 {
+            (f64::NEG_INFINITY, end - fade)
+        } else {
+            (if wrapped || self.lap.wrapped { start + 1.0 } else { f64::NEG_INFINITY }, end - 2.0)
+        };
+        let seam = self.pos < from || self.pos >= to;
+        let until = if self.pos < from { from } else if seam { end } else { to };
+        Some(Turn { left: ((until - self.pos) / rate).ceil(), rate, seam })
+    }
+
     /// Lo que falta para soltarla.
     fn held(&self) -> f64 {
         if self.gated { self.gate_left.min(self.key_left) } else { self.gate_left }
@@ -271,6 +371,7 @@ pub struct Sampler {
     counter: u64,
     /// Primer frame del próximo bloque.
     now: f64,
+    looping: Loop,
     shape: Shape,
     /// Por dónde va cada voz. Se reserva la primera vez que hace falta: casi ningún canal lo usa.
     motions: Vec<Motion>,
@@ -294,6 +395,7 @@ impl Sampler {
             filling: false,
             counter: 0,
             now: 0.0,
+            looping: Loop::default(),
             shape: Shape::new(out_rate),
             motions: Vec::new(),
             sounding: Vec::new(),
@@ -372,6 +474,14 @@ impl Sampler {
         }
     }
 
+    /// El bucle de las notas nuevas y de las que suenan.
+    pub fn set_loop(&mut self, to: Loop) {
+        self.looping = to;
+        for v in self.voices.iter_mut().filter(|v| v.active && !v.fading) {
+            v.set_loop(&to, self.banks[v.bank].sample_rate);
+        }
+    }
+
     /// Un mando del filtro, las envolventes o los LFO. Ver `shape.rs`.
     pub fn set_shape(&mut self, param: usize, value: f64) {
         let silent = self.voices.iter().all(|v| !v.active);
@@ -432,6 +542,7 @@ impl Sampler {
             let end_pos = (p.end * sample_rate).round().min(frames);
             let rate = playback_rate(v.note, p.root, sample_rate, out);
             v.set_params(p, rate, end_pos, end_pos < frames, out);
+            v.set_loop(&self.looping, sample_rate);
         }
     }
 
@@ -481,6 +592,7 @@ impl Sampler {
             declick,
             ..Voice::idle()
         };
+        v.set_loop(&self.looping, sample_rate);
         v.enter(Stage::Delay, frames(n.delay));
         self.counter += 1;
     }
@@ -581,7 +693,8 @@ fn render_voice(
             v.release();
             continue;
         }
-        let sample_left = if v.ring { f64::INFINITY } else { ((v.end_pos - v.pos) / v.rate).ceil() };
+        let turn = if v.ring { None } else { v.turn() };
+        let sample_left = if v.ring || turn.is_some() { f64::INFINITY } else { ((v.end_pos - v.pos) / v.rate).ceil() };
         if sample_left <= 0.0 {
             if v.tail > 0.0 {
                 v.ring = true;
@@ -595,7 +708,16 @@ fn render_voice(
         if v.stage != Stage::Release {
             count = count.min(v.held());
         }
-        if v.trimmed && v.declick > 0.0 && !v.ring {
+        let mut rate = v.rate;
+        if let Some(turn) = &turn {
+            rate = turn.rate;
+            count = count.min(turn.left);
+            // Al acabar la tecla puede tocar salir del bucle.
+            if v.stage != Stage::Release && v.key_left > 0.0 {
+                count = count.min(v.key_left);
+            }
+        }
+        if v.trimmed && v.declick > 0.0 && !v.ring && turn.is_none() {
             let before_fade = sample_left - v.declick;
             if before_fade > 0.0 {
                 count = count.min(before_fade);
@@ -608,7 +730,7 @@ fn render_voice(
         let stop = i + count as usize;
         let silent = v.level == 0.0 && v.inc == 0.0;
         if silent {
-            v.pos += v.rate * count;
+            v.pos += rate * count;
         } else if v.ring {
             // Del sample ya no queda nada: solo lo que el filtro tenga dentro.
             for i in i..stop {
@@ -617,12 +739,17 @@ fn render_voice(
                 }
                 v.level += v.inc;
             }
+        } else if turn.is_some_and(|t| t.seam) {
+            let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: v.gain };
+            let peak = if v.smooth { v.peak as f32 } else { 1.0 };
+            let envelope = envelope.as_deref_mut().map(|e| &mut e[i..stop]);
+            (v.pos, v.level) = seam(left, right, &mut l[i..stop], &mut r[i..stop], envelope, v.smooth, peak, ramp, &v.lap);
         } else if let Some(envelope) = &mut envelope {
-            let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: [1.0; 2] };
+            let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: [1.0; 2] };
             let peak = if v.smooth { v.peak as f32 } else { 1.0 };
             (v.pos, v.level) = split(left, right, &mut l[i..stop], &mut r[i..stop], &mut envelope[i..stop], v.smooth, peak, ramp);
         } else {
-            let ramp = Ramp { pos: v.pos, rate: v.rate, level: v.level, inc: v.inc, gain: v.gain };
+            let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: v.gain };
             let (l, r) = (&mut l[i..stop], &mut r[i..stop]);
             (v.pos, v.level) = if v.smooth {
                 let gain = v.gain.map(|g| g * v.peak as f32);
@@ -705,6 +832,57 @@ fn split(
     (pos, level)
 }
 
+/// La juntura de un bucle, muestra a muestra. Con `envelope`, como `split`; sin él, como `mix`.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn seam(
+    left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], mut envelope: Option<&mut [f32]>, smooth: bool, peak: f32, ramp: Ramp,
+    lap: &Lap,
+) -> (f64, f64) {
+    let Ramp { mut pos, rate, mut level, inc, gain: [gain_l, gain_r] } = ramp;
+    for (i, (l, r)) in l.iter_mut().zip(r).enumerate() {
+        let a = lap.read(left, pos);
+        let b = right.map_or(a, |right| lap.read(right, pos));
+        let x = level as f32;
+        let g = if smooth { smoothstep(x) * peak } else { x };
+        if let Some(envelope) = &mut envelope {
+            envelope[i] = g;
+            (*l, *r) = (a, b);
+        } else {
+            *l += a * g * gain_l;
+            *r += b * g * gain_r;
+        }
+        pos += rate;
+        level += inc;
+    }
+    (pos, level)
+}
+
+impl Lap {
+    fn read(&self, s: &[f32], pos: f64) -> f32 {
+        let length = self.end - self.start;
+        if self.fade > 0.0 {
+            let t = ((pos - self.end) / self.fade + 1.0) as f32;
+            // Antes del principio del sample no hay nada.
+            let before = read(pos - length, |i| if i < 0 { 0.0 } else { s[i as usize] });
+            return hermite(s, pos as usize, pos.fract() as f32) * (1.0 - t) + before * t;
+        }
+        let (start, end) = (self.start as isize, self.end as isize);
+        read(pos, |i| {
+            let i = if i >= end || (self.wrapped && i < start) { start + (i - start).rem_euclid(end - start) } else { i.max(0) };
+            s[i as usize]
+        })
+    }
+}
+
+/// Interpola entre las muestras que dé `at`.
+#[inline(always)]
+fn read(pos: f64, at: impl Fn(isize) -> f32) -> f32 {
+    let k = pos.floor();
+    let i = k as isize;
+    cubic(at(i - 1), at(i), at(i + 1), at(i + 2), (pos - k) as f32)
+}
+
 #[inline(always)]
 fn smoothstep(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
@@ -719,6 +897,11 @@ fn hermite(s: &[f32], k: usize, t: f32) -> f32 {
     let b = s[k];
     let c = s[(k + 1).min(last)];
     let d = s[(k + 2).min(last)];
+    cubic(a, b, c, d, t)
+}
+
+#[inline(always)]
+fn cubic(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
     let c1 = 0.5 * (c - a);
     let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
     let c3 = 0.5 * (d - a) + 1.5 * (b - c);
@@ -808,6 +991,130 @@ mod tests {
             s.process(l, r, (from + b * 128) as f64);
         }
         l
+    }
+
+    fn looped(pcm: &[f32], mode: usize, (start, end): (f64, f64), fade: f64) -> Sampler {
+        let mut s = Sampler::new(SR, 8);
+        s.alloc_sample(pcm.len(), 1, SR).copy_from_slice(pcm);
+        s.set_loop(Loop { mode, start: start / SR, end: end / SR, fade });
+        s
+    }
+    fn open(id: f64) -> Note {
+        Note { gated: false, declick: 0.0, ..held(id) }
+    }
+
+    #[test]
+    fn a_loop_repeats_while_the_key_is_down_and_then_plays_to_the_end() {
+        let mut s = looped(&ramp()[..1000], 1, (100.0, 200.0), 0.0);
+        s.note_on(&open(1.0));
+        let l = run(&mut s, 0, 512);
+        assert_eq!([0, 199, 200, 299, 300, 450].map(|i| l[i]), [0.0, 199.0, 100.0, 199.0, 100.0, 150.0]);
+        // Va por 112; se suelta en 120 y sigue hasta 999.
+        s.note_off(1.0, 520.0 / SR);
+        let l = run(&mut s, 512, 1024);
+        assert_eq!([0, 88, 800, 887, 888].map(|i| l[i]), [112.0, 200.0, 912.0, 999.0, 0.0]);
+        assert_eq!(s.active_voices(), 0);
+        // Un paso, que suelta enseguida, no se repite.
+        let mut s = looped(&ramp()[..1000], 1, (100.0, 200.0), 0.0);
+        s.note_on(&Note { key: 50.0 / SR, ..open(1.0) });
+        assert_eq!(run(&mut s, 0, 512)[300], 300.0);
+    }
+
+    #[test]
+    fn a_ping_pong_loop_goes_back_and_forth() {
+        let mut s = looped(&ramp()[..1000], 2, (100.0, 201.0), 0.0);
+        s.note_on(&open(1.0));
+        let l = run(&mut s, 0, 640);
+        assert_eq!([199, 200, 201, 299, 300, 301, 400, 401].map(|i| l[i]), [199.0, 200.0, 199.0, 101.0, 100.0, 101.0, 200.0, 199.0]);
+        // Iba hacia atrás: llega al inicio y sale hacia delante.
+        s.note_off(1.0, 640.0 / SR);
+        let before = run(&mut s, 640, 128);
+        assert_eq!((before[0], before[60], before[61]), (160.0, 100.0, 101.0));
+        let l = run(&mut s, 768, 896);
+        assert_eq!((l[0], l[831], l[832], s.active_voices()), (168.0, 999.0, 0.0, 0));
+    }
+
+    #[test]
+    fn a_loop_goes_on_while_the_envelope_releases() {
+        let mut s = looped(&[1.0; 1000], 1, (100.0, 200.0), 0.0);
+        s.note_on(&held(1.0));
+        assert_eq!(run(&mut s, 0, 12800)[12799], 1.0);
+        s.note_off(1.0, 0.0);
+        let l = run(&mut s, 12800, 6400);
+        assert!((l[2400] - 0.5).abs() < 0.01, "{}", l[2400]);
+        assert_eq!((l[4801], s.active_voices()), (0.0, 0));
+    }
+
+    /// Un ciclo repetido suena como una onda sin fin, también transpuesto: la interpolación no nota la juntura.
+    #[test]
+    fn a_single_cycle_has_no_seam() {
+        let cycle = |n: usize| (0..n).map(|i| (i as f64 * std::f64::consts::TAU / 64.0).sin() as f32).collect::<Vec<_>>();
+        for note in [60.0, 65.3, 79.0, 108.0] {
+            let mut s = looped(&cycle(64), 1, (0.0, 64.0), 0.0);
+            s.note_on(&Note { note, ..open(1.0) });
+            let mut whole = looped(&cycle(65536), 0, (0.0, 0.0), 0.0);
+            whole.note_on(&Note { note, ..open(1.0) });
+            let (a, b) = (run(&mut s, 0, 2048), run(&mut whole, 0, 2048));
+            let off = a.iter().zip(&b).skip(8).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            assert!(off < 1e-3, "{note}: {off}");
+        }
+    }
+
+    #[test]
+    fn the_crossfade_hides_the_seam_and_leaves_without_a_jump() {
+        let pcm: Vec<f32> = (0..4000).map(|i| i as f32 / 4000.0).collect();
+        for (fade, most) in [(0.0, 0.3), (0.5, 0.002)] {
+            let mut s = looped(&pcm, 1, (1500.0, 2500.0), fade);
+            s.note_on(&open(1.0));
+            let mut l = run(&mut s, 0, 9088);
+            // En mitad del fundido.
+            s.note_off(1.0, 9200.0 / SR);
+            l.extend(run(&mut s, 9088, 1280));
+            let step = max_step(&l);
+            assert!(if fade > 0.0 { step < most } else { step > 0.2 && step < most }, "{fade}: {step}");
+        }
+        // Desde el principio del sample no hay con qué mezclar: se apaga.
+        let mut s = looped(&[1.0; 1000], 1, (0.0, 1000.0), 0.5);
+        s.note_on(&open(1.0));
+        let l = run(&mut s, 0, 1024);
+        assert!((l[750] - 0.5).abs() < 0.01 && l[999] < 0.01 && l[1001] == 1.0, "{} {}", l[750], l[999]);
+    }
+
+    #[test]
+    fn a_loop_changes_live_and_never_hangs() {
+        for mode in [1, 2] {
+            for (start, end) in [(10.0, 12.0), (0.0, 2.0), (998.0, 1000.0), (0.0, f64::INFINITY), (300.0, 200.0)] {
+                let mut s = looped(&ramp()[..1000], 1, (100.0, 900.0), 0.3);
+                for note in [0.0, 60.0, 127.0] {
+                    s.note_on(&Note { note, ..open(note) });
+                }
+                run(&mut s, 0, 1024);
+                s.set_loop(Loop { mode, start: start / SR, end: end / SR, fade: 1.0 });
+                s.note_on(&Note { note: 127.0, ..open(5.0) });
+                assert!(run(&mut s, 1024, 4096).iter().all(|x| x.is_finite() && x.abs() < 4000.0));
+                s.set_loop(Loop::default());
+                run(&mut s, 5120, 48000);
+                assert_eq!(s.active_voices(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_loop_sounds_the_same_with_the_filter_path() {
+        for (mode, fade) in [(1, 0.0), (1, 0.4), (2, 0.0)] {
+            let pcm: Vec<f32> = (0..1000).map(|i| (i as f32 * 0.1).sin()).collect();
+            let play = |shaped: bool| {
+                let mut s = looped(&pcm, mode, (100.0, 637.0), fade);
+                if shaped {
+                    // Un tono que no se mueve nada, pero obliga a tomar el camino largo.
+                    s.set_shape(crate::shape::LFO + crate::shape::PITCH * crate::shape::PER_LFO + 6, 1e-9);
+                }
+                s.note_on(&Note { note: 63.0, ..open(1.0) });
+                run(&mut s, 0, 4096)
+            };
+            let off = play(false).iter().zip(play(true)).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            assert!(off < 1e-3, "{mode} {fade}: {off}");
+        }
     }
 
     const DECLICK: f64 = 0.01;

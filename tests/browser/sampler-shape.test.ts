@@ -83,10 +83,10 @@ test('cada cosa tiene su pestaña, con un punto si se mueve, y se guarda', async
   await amount('LFO').focus();
   await page.keyboard.press('ArrowDown');
   const beat = win.getByRole('group', { name: 'LFO' }).getByLabel('Compás');
-  await expect(win.locator('.control.idle')).toHaveCount(0);
+  await expect(win.locator('.shape-lfo .control.idle')).toHaveCount(0);
   await beat.click();
   await page.getByRole('menu').getByText('1/4', { exact: true }).click();
-  await expect(win.locator('.control.idle')).toHaveCount(1);
+  await expect(win.locator('.shape-lfo .control.idle')).toHaveCount(1);
   const cutoff = win.getByRole('group', { name: 'Filtro' }).getByRole('slider', { name: 'Corte' });
   await cutoff.focus();
   await page.keyboard.press('ArrowDown');

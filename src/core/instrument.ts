@@ -1,16 +1,14 @@
 import { createWasm } from '../engines/worklet.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
+import { loopToDsp, WHOLE, type SampleCut } from './sample-loop.ts';
 import { DEFAULT_SHAPE, shapeToDsp, type SamplerShape } from './sampler-shape.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 import { synthToDsp, tablesOf, type SynthState } from './synth.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
-export interface SamplerParams {
+export interface SamplerParams extends SampleCut {
   /** Nota MIDI a la que el sample, o el sintetizador, suena sin transponer. */
   root: number;
-  /** Fragmento que se reproduce, en segundos del sample. */
-  start: number;
-  end: number;
   /** Afinación en semitonos, con decimales. */
   tune: number;
   /** Apagada de fábrica: el sample suena entero aunque se suelte la tecla. */
@@ -79,7 +77,7 @@ const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, rel
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, start: 0, end: Infinity, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
+  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
   shape: DEFAULT_SHAPE,
 };
@@ -109,7 +107,7 @@ export async function createInstrument(
   const root = () => params.root - params.tune - wheel;
   const sendParams = () => {
     const { end, envelopeOn: gated, polyphony, cutGroup, cutBy } = params;
-    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy });
+    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, loop: loopToDsp(params) });
   };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);

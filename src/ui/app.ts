@@ -16,6 +16,7 @@ import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } 
 import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
+import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import { readSynthParams } from '../core/synth.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
@@ -256,8 +257,7 @@ export async function startApp(): Promise<void> {
       bpm: transport.bpm,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
-        const end = Number.isFinite(params.end) ? params.end : null;
-        return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, end } };
+        return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
       }),
       patterns: song.patterns.map(({ id, name, color, notes, lanes }) => ({
         id, name, color, ...(lanes.size > 0 && { lanes: packLanes(lanes) }),
@@ -444,10 +444,18 @@ export async function startApp(): Promise<void> {
   const presetIn = async ({ name, source }: Sound) =>
     (typeof source !== 'string' && isPreset(name) ? readPresetFile(await source()) : undefined);
 
+  /** Los puntos de bucle que traiga su archivo. Quedan puestos, sin encender el bucle. */
+  function loopOf(sample: SampleData) {
+    const file = library.filesOf([library.idOf(sample)]).at(0);
+    return (file && readWavLoop(file.bytes)) ?? {};
+  }
+
   async function load(entry: Entry, sound: Sound): Promise<void> {
     const preset = await presetIn(sound);
     if (preset) return openPreset(entry, preset);
-    await entry.channel.load(title(sound), await read(sound));
+    const sample = await read(sound);
+    await entry.channel.load(title(sound), sample);
+    entry.channel.setParams(loopOf(sample));
     markSilent();
     if (entries.includes(entry)) select(entry);
   }
@@ -456,7 +464,7 @@ export async function startApp(): Promise<void> {
   async function openPreset(entry: Entry, { kind, name, values, sample }: PresetFile): Promise<void> {
     const { channel } = entry;
     const target = presetTarget(kind)!;
-    const other = { root: DEFAULTS.root, start: 0, end: Infinity };
+    const other = { root: DEFAULTS.root, ...WHOLE };
     if (target.type === 'effect') throw new Error(t('presets.forSlot', { name }));
     if (target.type === 'synth') {
       const params = readSynthParams(target.id, values);
@@ -473,7 +481,7 @@ export async function startApp(): Promise<void> {
     } else {
       const { fx, params } = readSamplerValues(values);
       if (sample) {
-        const { id, size, root, fineTune, start, end } = sample;
+        const { id, size, root, fineTune } = sample;
         const stored = storedOf(sample);
         // Con la misma clave es el mismo sonido: no se guarda dos veces.
         if (stored && library.filesOf([id]).length === 0) library.store([stored]);
@@ -481,7 +489,7 @@ export async function startApp(): Promise<void> {
         await channel.load(name, await library.get(id), fx);
         if (!entries.includes(entry)) return;
         channel.fineTune = fineTune;
-        channel.setParams({ ...params, root, start, end: end ?? Infinity });
+        channel.setParams({ ...params, root, ...readCut({ ...sample }) });
       } else {
         if (channel.synth || channel.midi) await channel.load(name, await library.get(EMPTY), fx);
         if (!entries.includes(entry)) return;
@@ -499,11 +507,11 @@ export async function startApp(): Promise<void> {
     const id = library.idOf(channel.source);
     if (id === EMPTY) return undefined;
     const file = library.filesOf([id]).at(0);
-    const { root, start, end } = channel.params;
+    const { root } = channel.params;
     return {
       id, name: file?.name ?? library.missingOf([id]).at(0)?.name ?? channel.name,
       size: file?.bytes.byteLength ?? library.missingOf([id]).at(0)?.size ?? 0, bytes: file?.bytes,
-      root, fineTune: channel.fineTune, start, end: Number.isFinite(end) ? end : null,
+      root, fineTune: channel.fineTune, ...packCut(channel.params),
     };
   }
 
@@ -512,6 +520,7 @@ export async function startApp(): Promise<void> {
     const channel = await Channel.create(ctx, name, sample, master);
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (kind !== 'sample') channel.setSynth({}, kind);
+    else channel.setParams(loopOf(sample));
     if (kind !== 'device') channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);

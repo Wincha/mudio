@@ -178,6 +178,8 @@ export class ChannelProcessor {
       this.cutGroup = msg.params.cutGroup;
       this.cutBy = msg.params.cutBy;
       this.dsp.set_polyphony(msg.params.polyphony);
+      const { mode, start, end, fade } = msg.params.loop;
+      this.dsp.set_loop(mode, start, end, fade);
       this.tune();
     } else if (msg.type === 'shape') {
       msg.values.forEach((value, i) => this.dsp.sampler_param(i, value));

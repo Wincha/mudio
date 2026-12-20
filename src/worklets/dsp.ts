@@ -20,6 +20,7 @@ export interface Dsp {
   cut(when: number): void;
   /** Voces que pueden sonar a la vez. Cero, todas. */
   set_polyphony(voices: number): void;
+  set_loop(mode: number, start: number, end: number, fade: number): void;
   set_gains(left: number, right: number): void;
   stop_all(): void;
   sampler_param(param: number, value: number): void;

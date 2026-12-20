@@ -74,8 +74,8 @@ test('el preset de un sample lleva su sonido y sus ajustes a otro proyecto', asy
   await win(page, 'Clap').locator('input[type=file]').setInputFiles({ name: 'mi tono.wav', mimeType: 'audio/wav', buffer });
   await expect(channel(page, 1)).toHaveText('mi tono');
   const mine = win(page, 'mi tono');
-  await mine.getByRole('slider', { name: 'Inicio' }).press('ArrowUp');
-  const from = (await mine.getByRole('slider', { name: 'Inicio' }).getAttribute('aria-valuetext'))!;
+  await mine.getByRole('slider', { name: 'Inicio', exact: true }).press('ArrowUp');
+  const from = (await mine.getByRole('slider', { name: 'Inicio', exact: true }).getAttribute('aria-valuetext'))!;
   await expect(shown(page, 'mi tono')).toHaveText('De fábrica');
   await mine.getByRole('tab').nth(1).click();
   await mine.getByRole('button', { name: 'Envolvente de volumen' }).click();
@@ -95,7 +95,7 @@ test('el preset de un sample lleva su sonido y sus ajustes a otro proyecto', asy
   await addChannel(page, 'Kick Synth');
   await openIn(page, 'Kick Synth', preset);
   await expect(channel(page, 4)).toHaveText('mi tono');
-  await expect(win(page, 'mi tono').getByRole('slider', { name: 'Inicio' })).toHaveAttribute('aria-valuetext', from);
+  await expect(win(page, 'mi tono').getByRole('slider', { name: 'Inicio', exact: true })).toHaveAttribute('aria-valuetext', from);
   await expect(page.locator('.channel').nth(4)).not.toHaveClass(/missing|empty/);
   await win(page, 'mi tono').getByRole('tab').nth(1).click();
   await expect(win(page, 'mi tono').getByRole('button', { name: 'Envolvente de volumen' })).toHaveAttribute('aria-pressed', 'true');

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { DEFAULTS } from '../../src/core/instrument.ts';
 import { decodePreset, encodePreset, presetTarget, type PresetFile } from '../../src/core/preset-file.ts';
+import { packCut, WHOLE } from '../../src/core/sample-loop.ts';
 import { defaultSampleFx } from '../../src/core/sample-fx.ts';
 import { readSamplerValues, samplerValues } from '../../src/core/sampler-preset.ts';
 import { openZip, zip } from '../../src/core/zip.ts';
@@ -23,7 +24,7 @@ test('el de un sample lleva dentro el archivo de audio y cómo se toca', async (
   const bytes = new Uint8Array([1, 2, 3, 4]).buffer;
   const preset: PresetFile = {
     kind: 'sampler', name: 'Bombo', values: {},
-    sample: { id: 'abc', name: 'mi/bombo?.wav', size: 4, bytes, root: 57, fineTune: -12, start: 0.1, end: null },
+    sample: { id: 'abc', name: 'mi/bombo?.wav', size: 4, bytes, root: 57, fineTune: -12, ...packCut(WHOLE), start: 0.1 },
   };
   const file = await (await encodePreset(preset, 'deflate')).arrayBuffer();
   expect([...openZip(new Uint8Array(file)).keys()]).toEqual(['manifest.json', 'preset.json', 'samples/mi_bombo_.wav']);
@@ -42,7 +43,7 @@ test('un archivo ajeno no cuela nada raro, y lo que no es un preset lanza', asyn
   }));
   expect(preset.values).toEqual({ drop: 2 });
   expect(preset.name).toHaveLength(100);
-  expect(preset.sample).toEqual({ id: 'q', name: 'a.wav', size: 0, bytes: undefined, root: 127, fineTune: 100, start: 0, end: null });
+  expect(preset.sample).toEqual({ id: 'q', name: 'a.wav', size: 0, bytes: undefined, root: 127, fineTune: 100, ...packCut(WHOLE) });
   await expect(decodePreset(await handmade({ name: 'sin clase', values: {} }))).rejects.toThrow();
   await expect(decodePreset(await handmade({ kind: 'sampler', name: '', values: {} }, { format: 'mudio-theme' }))).rejects.toThrow();
   await expect(decodePreset(text({}).buffer as ArrayBuffer)).rejects.toThrow();

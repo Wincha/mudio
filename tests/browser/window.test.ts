@@ -84,7 +84,7 @@ test('carga un sample, y las asas de la onda mueven inicio y fin', async ({ page
   await expect(kick(page).locator('.name')).toHaveText('sine');
   const wave = (await loaded.locator('.wave').boundingBox())!;
   const drag = async (which: string, to: number) => {
-    const b = (await loaded.locator(`.handle.${which}`).boundingBox())!;
+    const b = (await loaded.locator(`.handle.${which}:not(.loop)`).boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + 20);
     await page.mouse.down();
     await page.mouse.move(wave.x + wave.width * to, b.y + 20, { steps: 4 });

@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import type { PresetFile, PresetSample } from '../core/preset-file.ts';
+import { LOOPS } from '../core/sample-loop.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
 import { completeSamplerValues, readSamplerValues, SAMPLER, samplerValues } from '../core/sampler-preset.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
@@ -9,6 +10,7 @@ import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeTab } from './envelope-tab.ts';
 import { trackName } from './names.ts';
+import { createSelect } from './select.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPresetBar } from './presets.ts';
@@ -62,6 +64,11 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     return c;
   };
 
+  const put = (c: Control) => {
+    use(c).refresh();
+    return c.el;
+  };
+
   const pitch = use(labelled('pitch', knob({
     label: 'pitch', min: -100, max: 100, reset: 0, hint,
     get: () => Math.round(channel.pitch * 100), change: (v) => { channel.pitch = v / 100; },
@@ -87,7 +94,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
       input.type = 'file';
       input.accept = AUDIO_FILES;
       const picker = make('label', 'key file-button', text('sample.load'), input);
-      const put = async (sound: Sound) => {
+      const bring = async (sound: Sound) => {
         status.textContent = t('sample.loading', { file: sound.name });
         try {
           await load(sound);
@@ -98,7 +105,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
       };
       input.onchange = async () => {
         const file = input.files?.[0];
-        if (file) await put(soundOf(file));
+        if (file) await bring(soundOf(file));
         // Permite volver a elegir el mismo archivo.
         input.value = '';
       };
@@ -118,6 +125,34 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
           end: v === 1000 ? Infinity : Math.max((v / 1000) * channel.seconds, channel.params.start + 0.001),
         }),
       }, 'big ring orange')));
+      const looping = () => channel.params.loop !== 'off';
+      /** Se puede preparar con el bucle apagado, pero se ve que no cuenta. */
+      const loopKnob = (c: Control, counts: () => boolean) =>
+        put({ el: c.el, refresh: () => { c.refresh(); c.el.classList.toggle('idle', !counts()); } });
+      const loopEnd = () => Math.min(channel.seconds, channel.params.end, channel.params.loopEnd);
+      const loop = panel(make('span', 'line', text('loop'), put(createSelect('loop',
+        LOOPS.map((value) => ({ value, label: `loop.${value}` as const })),
+        () => channel.params.loop, (value) => channel.setParams({ loop: value })))),
+        make('div', 'line',
+          loopKnob(labelled('start', knob({
+            label: 'loop.start', min: 0, max: 1000, reset: 0, hint, format,
+            get: permille(() => channel.params.loopStart),
+            change: (v) => channel.setParams({ loopStart: Math.min((v / 1000) * channel.seconds, Math.max(0, loopEnd() - 0.001)) }),
+          }, 'big ring blue')), looping),
+          loopKnob(labelled('end', knob({
+            label: 'loop.end', min: 0, max: 1000, reset: 1000, hint, format,
+            get: permille(loopEnd),
+            change: (v) => channel.setParams({ loopEnd: v === 1000 ? Infinity : Math.max((v / 1000) * channel.seconds, channel.params.loopStart + 0.001) }),
+          }, 'big ring blue')), looping),
+          loopKnob(labelled('loop.fade', knob({
+            label: 'loop.fade', min: 0, max: 100, reset: 0, hint, format: (v) => `${v} %`,
+            get: () => Math.round(channel.params.loopFade * 100), change: (v) => channel.setParams({ loopFade: v / 100 }),
+          }, 'big ring blue')), () => channel.params.loop === 'forward')));
+      loop.classList.add('loop-box');
+      loop.setAttribute('role', 'group');
+      tag(loop, 'label', 'loop');
+      loop.onpointerenter = () => hint(t('loop.tip'));
+      loop.onpointerleave = () => hint('');
       const wave = use(createWaveform(channel, hint));
       destroyWave = wave.destroy;
       const file = use({ el: name, refresh: () => { name.classList.toggle('empty', isEmpty()); name.textContent = isEmpty() ? t('channel.empty') : channel.name; } });
@@ -126,10 +161,10 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
         make('div', 'columns sample-columns',
           make('div', 'stack',
             panel(text('file'), make('div', 'line', name, picker), status),
-            panel(text('section'), make('div', 'line', start.el, end.el))),
+            panel(text('section'), make('div', 'line', start.el, end.el)), loop),
           use(createSampleFx(channel, hint)).el),
         wave.el);
-      dropSound(gui, (sound) => void put(sound));
+      dropSound(gui, (sound) => void bring(sound));
       return gui;
     },
     destroyGui: () => destroyWave(),
@@ -149,10 +184,6 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
       channel.setParams(params);
     },
   });
-  const put = (c: Control) => {
-    use(c).refresh();
-    return c.el;
-  };
   const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({

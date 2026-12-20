@@ -102,15 +102,17 @@ function longestMixer(state: Pick<ProjectState, 'mixer' | 'bpm'>, lanes: Lanes):
 }
 
 /** Segundos que puede durar la nota más larga. */
-function longestVoice({ events }: Sequence, { params: { root, tune }, synth }: ChannelSettings, sample: SampleData, step: number): number {
-  if (synth) {
-    let longest = 0;
-    for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
-    return synthSeconds(synth, longest * step);
-  }
+function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, sample: SampleData, step: number): number {
+  let longest = 0;
+  for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
+  if (synth) return synthSeconds(synth, longest * step);
   let lowest = Infinity;
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
-  return lowest === Infinity ? 0 : (sample.channels[0].length / sample.sampleRate) * 2 ** ((root - tune - lowest) / 12);
+  if (lowest === Infinity) return 0;
+  const whole = (sample.channels[0].length / sample.sampleRate) * 2 ** ((params.root - params.tune - lowest) / 12);
+  if (params.loop === 'off') return whole;
+  // Da vueltas mientras dura la tecla. Después sale, quizá volviendo antes al inicio, o se apaga con la envolvente.
+  return longest * step + (params.envelopeOn ? params.envelope.release : whole * 2);
 }
 
 /** Segundos de una vuelta de ese patrón o de la canción. */

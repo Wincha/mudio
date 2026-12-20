@@ -4,6 +4,7 @@ import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import type { Pattern, Player, Song } from './song.ts';
+import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
@@ -47,6 +48,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 13: grupos de corte, máximo de voces, y filtro, envolventes y LFO de un sample. Los canales que no los traen suenan como estaban.
   (p) => p,
+  // 14: el bucle de un sample. Los canales que no lo traen no tienen.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -63,7 +66,7 @@ export interface ChannelState extends Omit<ChannelSettings, 'params'> {
   /** Clave del sample: `kit:` y su nombre, la de un archivo del usuario o `empty`, sin ninguno. */
   sample: string;
   /** `end` es `null` si llega hasta el final, porque JSON no tiene infinito. */
-  params: Omit<SamplerParams, 'end'> & { end: number | null };
+  params: Omit<SamplerParams, keyof PackedCut> & PackedCut;
 }
 
 export interface PatternState {
@@ -114,7 +117,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
 
 /** Los ajustes de un canal guardado, como los quiere `Channel.restore`. */
 export function settingsOf({ id: _, sample: __, params, ...settings }: ChannelState): ChannelSettings {
-  return { ...settings, params: { ...params, end: params.end ?? Infinity } };
+  return { ...settings, params: { ...params, ...readCut({ ...params }) } };
 }
 
 /** Los cuatro canales de fábrica y un patrón vacío. */
@@ -123,7 +126,7 @@ export function defaultProject(): ProjectState {
     version: PROJECT_VERSION, bpm: 130,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
-      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, end: null },
+      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, ...packCut(DEFAULTS) },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
     lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [], links: [],
@@ -153,8 +156,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
-        start: number(params.start, 0, 1e6, 0),
-        end: params.end === null ? null : number(params.end, 0, 1e6, 1e6),
+        ...packCut(readCut(params)),
         tune: number(params.tune, -200, 200, 0),
         envelopeOn: params.envelopeOn === true,
         cutSelf: params.cutSelf === true,

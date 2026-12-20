@@ -64,6 +64,11 @@ button.preset-name { cursor: pointer; }
 .columns.sample-columns { grid-template-columns: 218px minmax(0, 1fr); }
 .stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .stack .box:last-child { flex: 1; }
+.loop-box h3 { width: auto; margin-right: -12px; padding-right: 8px; }
+.loop-box h3 .line { flex: 1; justify-content: space-between; }
+.loop-box .select-box { height: 28px; min-width: 0; font-size: 12px; font-weight: 400; }
+.loop-box > .line { justify-content: space-between; }
+.box.loop-box .line:has(.big) { gap: 8px; }
 .sample-fx { padding: 0; contain: inline-size; }
 .fx-head { display: flex; align-items: stretch; justify-content: space-between; height: 32px; padding-right: 8px; border-bottom: 1px solid var(--line); }
 .fx-head .key { align-self: center; height: 22px; padding: 0 10px; font-size: 12px; }
@@ -99,6 +104,11 @@ button.preset-name { cursor: pointer; }
 /* Las asas quedan hacia dentro del fragmento, para poder cogerlas en los bordes. */
 .handle.end { margin-left: -14px; }
 .handle.end::before, .handle.end::after { left: auto; right: 0; }
+/* En la mitad de abajo: así no tapan a las del fragmento cuando coinciden. */
+.handle.loop { top: 50%; }
+.handle.loop::before, .handle.loop::after { background: var(--ink); }
+.handle.loop::before { top: -100%; }
+.handle.loop::after { top: auto; bottom: 0; }
 
 .envelope-box { width: max-content; background: var(--sunk); }
 .window .envelope { width: 656px; max-width: 100%; height: 116px; touch-action: none; }

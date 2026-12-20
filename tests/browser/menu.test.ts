@@ -159,11 +159,11 @@ test('el clic derecho devuelve mandos, deslizadores, nodos y asas a su valor de 
 
   await row(page, 0).locator('.name').click();
   const win = page.locator('.window');
-  const start = win.getByRole('slider', { name: 'Inicio' });
+  const start = win.getByRole('slider', { name: 'Inicio', exact: true });
   await start.focus();
   await page.keyboard.press('ArrowUp');
   await expect(start).not.toHaveAttribute('aria-valuenow', '0');
-  await win.locator('.handle.start').click({ button: 'right' });
+  await win.locator('.handle.start:not(.loop)').click({ button: 'right' });
   await expect(start).toHaveAttribute('aria-valuenow', '0');
 
   await win.getByRole('tab', { name: 'Envolvente' }).click();

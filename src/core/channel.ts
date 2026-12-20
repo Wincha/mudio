@@ -5,6 +5,7 @@ import {
 import { knobMessage, strength, type MidiOut, type SentKnob } from './midi/sender.ts';
 import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
+import { WHOLE } from './sample-loop.ts';
 import { renderSample } from './sample-renderer.ts';
 import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
@@ -109,7 +110,7 @@ export class Channel {
     return channel;
   }
 
-  /** Cambia el sample, o el sintetizador por un sample, y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero. */
+  /** Cambia el sample, o el sintetizador por un sample, y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero, sin bucle. */
   async load(name: string, source: SampleData, other?: SampleFx): Promise<void> {
     const fx = other ?? this.fx;
     const sample = await renderSample(source, fx);
@@ -126,7 +127,7 @@ export class Channel {
     this.sample = sample;
     this.made = { source, fx };
     if (other) this.fx = other;
-    this.params = { ...this.params, start: 0, end: Infinity };
+    this.params = { ...this.params, ...WHOLE };
     next.setParams(this.params);
     if (this.turned) next.setWheel(this.turned * this.range);
     this.sendGains();

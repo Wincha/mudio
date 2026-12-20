@@ -14,7 +14,7 @@ pub mod wavetable;
 
 use limiter::Limiter;
 use mixer::Mixer;
-use sampler::{Note, Params, Sampler};
+use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
 use std::cell::UnsafeCell;
@@ -163,6 +163,12 @@ pub extern "C" fn cut(when: f64) {
     if let Some((_, s)) = &mut e.synth {
         s.cut(when);
     }
+}
+
+/// Bucle del sample mientras dura la tecla: 0, ninguno; 1, hacia delante; 2, ida y vuelta. Antes de `set_params`.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_loop(mode: usize, start: f64, end: f64, fade: f64) {
+    channel().sampler.set_loop(Loop { mode, start, end, fade });
 }
 
 /// Voces que pueden sonar a la vez en el canal. Cero, todas.

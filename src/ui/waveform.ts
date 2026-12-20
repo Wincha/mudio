@@ -41,17 +41,25 @@ export interface Waveform extends Control {
   destroy(): void;
 }
 
-/** Onda del sample: clic para escuchar, rueda para el zoom y asas para inicio y fin. */
+/** Las asas. Las del bucle solo se ven con él encendido. */
+const HANDLES = ['start', 'end', 'loopStart', 'loopEnd'] as const;
+type HandleId = (typeof HANDLES)[number];
+const NAMES = { start: 'start', end: 'end', loopStart: 'loop.start', loopEnd: 'loop.end' } as const;
+const isStart = (id: HandleId) => id === 'start' || id === 'loopStart';
+
+/** Onda del sample: clic para escuchar, rueda para el zoom y asas para inicio, fin y bucle. */
 export function createWaveform(channel: Channel, hint: (text: string) => void): Waveform {
   const el = document.createElement('div');
   el.className = 'wave';
   const canvas = document.createElement('canvas');
   const info = document.createElement('span');
   info.className = 'wave-info';
-  const handles = { start: document.createElement('div'), end: document.createElement('div') };
-  handles.start.className = 'handle start';
-  handles.end.className = 'handle end';
-  el.append(canvas, info, handles.start, handles.end);
+  const handles = Object.fromEntries(HANDLES.map((id): [HandleId, HTMLElement] => {
+    const handle = document.createElement('div');
+    handle.className = `handle ${isStart(id) ? 'start' : 'end'}${id.startsWith('loop') ? ' loop' : ''}`;
+    return [id, handle];
+  })) as Record<HandleId, HTMLElement>;
+  el.append(canvas, info, ...Object.values(handles));
 
   let sample = channel.sample;
   let total = sample.channels[0].length;
@@ -60,10 +68,11 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
   let visible = total;
   let frame = 0;
 
-  const limits = () => ({
-    start: channel.params.start * sample.sampleRate,
-    end: Math.min(total, channel.params.end * sample.sampleRate),
-  });
+  const limits = () => {
+    const { start, end, loopStart, loopEnd } = channel.params;
+    const until = Math.min(total, end * sample.sampleRate);
+    return { start: start * sample.sampleRate, end: until, loopStart: loopStart * sample.sampleRate, loopEnd: Math.min(until, loopEnd * sample.sampleRate) };
+  };
 
   function draw(): void {
     frame = 0;
@@ -73,13 +82,30 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
     if (!width || !height) return;
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const g = canvas.getContext('2d')!;
-    const { start, end } = limits();
+    const at = limits();
+    const { start, end } = at;
     const theme = getComputedStyle(el);
     const [ink, dim, rule] = ['--accent', '--dim', '--line'].map((name) => theme.getPropertyValue(name));
     const middle = height / 2;
     const y = (x: number) => middle - x * middle * 0.94;
     const perPixel = visible / width;
     g.clearRect(0, 0, width, height);
+    const { loop, loopFade } = channel.params;
+    const x = (frames: number) => ((frames - from) / visible) * width;
+    if (loop !== 'off' && at.loopEnd > at.loopStart) {
+      g.fillStyle = ink;
+      g.globalAlpha = 0.16;
+      g.fillRect(x(at.loopStart), 0, x(at.loopEnd) - x(at.loopStart), height);
+      if (loop === 'forward' && loopFade > 0) {
+        // La cuña del fundido: crece hacia el final.
+        g.beginPath();
+        g.moveTo(x(at.loopEnd - loopFade * (at.loopEnd - at.loopStart)), height);
+        g.lineTo(x(at.loopEnd), 0);
+        g.lineTo(x(at.loopEnd), height);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
     g.fillStyle = rule;
     g.fillRect(0, middle, width, ratio);
 
@@ -120,9 +146,9 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
         g.fillRect(px, y(hi), 1, Math.max(ratio, y(lo) - y(hi)));
       }
     }
-    for (const [key, at] of [['start', start], ['end', end]] as const) {
-      const x = (at - from) / visible;
-      handles[key].hidden = x < 0 || x > 1;
+    for (const key of HANDLES) {
+      const x = (at[key] - from) / visible;
+      handles[key].hidden = x < 0 || x > 1 || (key.startsWith('loop') && loop === 'off');
       handles[key].style.left = `${x * 100}%`;
     }
   }
@@ -139,15 +165,15 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
     schedule();
   }
 
-  for (const key of ['start', 'end'] as const) {
+  for (const key of HANDLES) {
     const handle = handles[key];
     // Distancia del puntero a la línea, para que el asa no salte al cogerla.
     let grab = 0;
     handle.onpointerdown = (e) => {
       const box = handle.getBoundingClientRect();
-      grab = e.clientX - (key === 'start' ? box.left : box.right);
+      grab = e.clientX - (isStart(key) ? box.left : box.right);
       if (e.button === 0) handle.setPointerCapture(e.pointerId);
-      if (e.button === 2) channel.setParams(key === 'start' ? { start: 0 } : { end: Infinity });
+      if (e.button === 2) channel.setParams({ [key]: isStart(key) ? 0 : Infinity });
       e.stopPropagation();
     };
     handle.oncontextmenu = (e) => e.preventDefault();
@@ -155,15 +181,32 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
       if (!handle.hasPointerCapture(e.pointerId)) return;
       const box = el.getBoundingClientRect();
       const at = from + ((e.clientX - grab - box.left) / box.width) * visible;
-      const { start, end } = limits();
-      if (key === 'start') channel.setParams({ start: Math.min(end - 1, Math.max(0, at)) / sample.sampleRate });
-      else channel.setParams({ end: at >= total ? Infinity : Math.max(start + 1, at) / sample.sampleRate });
-      const value = key === 'start' ? channel.params.start : Math.min(channel.seconds, channel.params.end);
-      hint(`${t(key)}: ${value.toFixed(3)} s`);
+      const now = limits();
+      const loop = key.startsWith('loop');
+      // Un bucle necesita dos frames enteros.
+      const [least, start, end] = loop ? [2, now.loopStart, now.loopEnd] : [1, now.start, now.end];
+      const frames = loop ? Math.round(at) : at;
+      if (isStart(key)) channel.setParams({ [key]: Math.max(0, Math.min(end - least, frames)) / sample.sampleRate });
+      else channel.setParams({ [key]: at >= total ? Infinity : Math.max(start + least, frames) / sample.sampleRate });
+      const value = limits()[key] / sample.sampleRate;
+      hint(`${t(NAMES[key])}: ${value.toFixed(3)} s`);
     };
     handle.onpointerup = () => hint('');
   }
-  canvas.onpointerdown = (e) => { if (e.button === 0) channel.noteOn(60, { pressedAt: e.timeStamp, preview: true }); };
+  // Hay que soltarla siempre: con bucle no acabaría nunca.
+  let heard: number | undefined;
+  const stop = (at = performance.now()) => {
+    if (heard === undefined) return;
+    heard = undefined;
+    channel.noteOff(60, at);
+  };
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0 || heard !== undefined) return;
+    heard = e.pointerId;
+    canvas.setPointerCapture(e.pointerId);
+    channel.noteOn(60, { pressedAt: e.timeStamp, preview: true });
+  };
+  canvas.onlostpointercapture = (e) => { if (e.pointerId === heard) stop(e.timeStamp); };
   el.onpointerenter = () => hint(t('wave.tip'));
   el.onpointerleave = () => hint('');
   el.addEventListener('wheel', (e) => {
@@ -188,6 +231,7 @@ export function createWaveform(channel: Channel, hint: (text: string) => void): 
   return {
     el, refresh,
     destroy() {
+      stop();
       observer.disconnect();
       cancelAnimationFrame(frame);
     },

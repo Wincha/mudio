@@ -5,11 +5,12 @@ import { DEFAULTS } from './instrument.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPreset } from './presets.ts';
 import type { StoredSample } from './project-file.ts';
+import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { SAMPLER } from './sampler-preset.ts';
 import { SYNTHS, type SynthId } from './synth.ts';
 
 /** El sonido de un preset de sample, y lo que depende de cuál sea. */
-export interface PresetSample {
+export interface PresetSample extends PackedCut {
   /** Su clave en la biblioteca. */
   id: string;
   name: string;
@@ -18,9 +19,6 @@ export interface PresetSample {
   bytes?: ArrayBuffer;
   root: number;
   fineTune: number;
-  start: number;
-  /** `null` si llega hasta el final. */
-  end: number | null;
 }
 
 /** Un preset de cualquier cosa. Dice de qué es, para poder abrirlo desde cualquier sitio. */
@@ -33,8 +31,8 @@ export const PRESET_EXTENSION = '.mdpreset';
 export const PRESET_TYPE = 'application/x-mudio-preset';
 export const isPreset = (name: string) => name.toLowerCase().endsWith(PRESET_EXTENSION);
 const DOCUMENT = 'preset.json';
-/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler. */
-const FORMAT: Format = { name: 'mudio-preset', version: 3, compatible: 1 };
+/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler; la 4, su bucle. */
+const FORMAT: Format = { name: 'mudio-preset', version: 4, compatible: 1 };
 
 export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } | { type: 'effect'; id: EffectId };
 
@@ -74,7 +72,7 @@ export async function decodePreset(file: ArrayBuffer): Promise<{ preset: PresetF
     preset.sample = {
       id: String(s.id).slice(0, 200), name: String(s.name).slice(0, 500), size: number(s.size, 0, 1e12, 0), bytes: data,
       root: Math.round(number(s.root, 0, 127, DEFAULTS.root)), fineTune: number(s.fineTune, -100, 100, 0),
-      start: number(s.start, 0, 1e6, 0), end: typeof s.end === 'number' ? number(s.end, 0, 1e6, 1e6) : null,
+      ...packCut(readCut(s)),
     };
   }
   return { preset, app: manifest.app, newer };
