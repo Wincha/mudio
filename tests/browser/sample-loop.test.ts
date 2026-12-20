@@ -36,7 +36,8 @@ test('el bucle dura lo que la nota, y después suena el resto; en lo exportado t
   expect(r.off).toEqual(r.step);
 });
 
-test('tocando en vivo, el bucle se enciende y se apaga con la nota sonando', async ({ page }) => {
+test('tocando en vivo, el bucle se enciende y se apaga con la nota sonando', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Sin OfflineAudioContext.suspend');
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, createMaster, synthSample } = window.studio;
