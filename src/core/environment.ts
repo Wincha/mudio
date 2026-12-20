@@ -36,6 +36,8 @@ export interface AudioOptions {
 export interface MidiOptions {
   /** Si se conectan los de cable al abrir mudio. */
   cable: boolean;
+  /** Si se les manda el tempo mientras suena. */
+  clock: boolean;
 }
 
 /** Ajuste de lo que se graba, en pasos. 0, libre. */
@@ -163,7 +165,10 @@ function readAudio(raw: unknown): AudioOptions {
   };
 }
 
-const readMidi = (raw: unknown): MidiOptions => ({ cable: (raw as Partial<MidiOptions> | null | undefined)?.cable === true });
+function readMidi(raw: unknown): MidiOptions {
+  const { cable, clock } = (raw ?? {}) as Partial<MidiOptions>;
+  return { cable: cable === true, clock: clock === true };
+}
 
 function readRecord(raw: unknown): RecordOptions {
   const { what, metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;

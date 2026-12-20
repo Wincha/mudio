@@ -24,7 +24,7 @@ const withoutPickers = (page: Page) => page.addInitScript(() => {
 /** Deja en el disco un proyecto que solo nombra su sample, y el programa como recién instalado pero con su entorno. */
 async function projectWithoutSamples(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('checkbox').uncheck();
+  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).uncheck();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   await page.locator('.channel .name').nth(1).click({ button: 'right' });
   const chooser = page.waitForEvent('filechooser');
@@ -111,7 +111,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   await withoutPickers(page);
   await open(page);
   await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('checkbox').uncheck();
+  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).uncheck();
   const folder = page.waitForEvent('filechooser');
   await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).first().click();
   await (await folder).setFiles('tests/fixtures');
@@ -123,7 +123,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   expect(file.suggestedFilename()).toBe('mudio.mdenv');
   const path = await file.path();
 
-  await settings(page).getByRole('checkbox').check();
+  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).check();
   await settings(page).getByRole('button', { name: 'Quitar fixtures' }).click();
   await expect(settings(page).getByText('Todavía no hay ninguna.').first()).toBeVisible();
   const load = async (what: Parameters<FileChooser['setFiles']>[0]) => {
@@ -137,7 +137,7 @@ test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page })
   await load(path);
   // La carpeta vuelve, pero el permiso para leerla no puede ir en un archivo.
   await expect(settings(page).getByText('sin autorizar')).toBeVisible();
-  await expect(settings(page).getByRole('checkbox')).not.toBeChecked();
+  await expect(settings(page).getByRole('checkbox', { name: 'Incluir los samples' })).not.toBeChecked();
 });
 
 test('un proyecto al que le faltan samples se abre igual y pregunta dónde buscarlos', async ({ page }) => {

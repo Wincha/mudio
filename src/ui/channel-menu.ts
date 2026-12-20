@@ -20,8 +20,8 @@ export function pickSample(chosen: (file: File) => void): void {
   input.click();
 }
 
-export type ChannelKind = 'sample' | SynthId;
-export const kindName = (kind: ChannelKind) => t(kind === 'sample' ? kind : `synth.${kind}`);
+export type ChannelKind = 'sample' | 'device' | SynthId;
+export const kindName = (kind: ChannelKind) => t(kind === 'sample' || kind === 'device' ? kind : `synth.${kind}`);
 
 export interface ChannelActions {
   load(file: File): void;
@@ -42,6 +42,7 @@ export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => vo
     ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
   openMenu(x, y, t('channel.add'), [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave'), group(t('channel.drums'), 'kick'),
+    group(t('channel.devices'), 'device'),
   ]], true);
 }
 

@@ -82,7 +82,7 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   await (await chooser).setFiles({ name: 'x.wsenv', mimeType: 'text/plain', buffer: Buffer.from(JSON.stringify({
     kind: 'web-studio-environment', version: 1, embedSamples: false, agreement: { version: 1, date: '2020-01-01T00:00:00.000Z', language: 'fr' },
   })) });
-  await expect(settings.getByRole('checkbox')).not.toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: 'Incluir los samples' })).not.toBeChecked();
   download = page.waitForEvent('download');
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
   expect((await manifest(await download)).agreement).toEqual(expected);

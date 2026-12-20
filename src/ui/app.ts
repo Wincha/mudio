@@ -6,6 +6,7 @@ import { audibleTime } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
 import { Links } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
+import { MidiSender } from '../core/midi/sender.ts';
 import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
@@ -165,7 +166,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel) });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices });
         },
         menu(x, y) {
           select(entry);
@@ -191,6 +192,7 @@ export async function startApp(): Promise<void> {
     channel.id = id;
     channel.onChange(tint);
     channel.onPlay = (note, velocity, at) => recording?.play(channel, note, velocity, at);
+    channel.onSend = (to, data, time) => sender.send(to, data, time);
     channel.onWheel = (turned) => recording?.wheel(channel, turned);
     channel.onRelease = (note, at) => recording?.release(channel, note, at);
     channel.onChange(() => mixerView?.refresh());
@@ -315,6 +317,26 @@ export async function startApp(): Promise<void> {
   mixer.onChange(project.touch);
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
+  const sender = new MidiSender({
+    outputs: () => midi.outputs, transport, parts: () => entries.map((e) => e.channel),
+    heard: () => audibleTime(ctx, performance.now()), now: () => performance.now(),
+  });
+  sender.clock = env.midi.clock;
+  const devices = {
+    names: () => [...new Set(midi.outputs.map((o) => o.name))],
+    connect() {
+      const opened = findWindow('settings');
+      if (opened) opened.raise();
+      else settings.toggle();
+      document.querySelector('.box.midi')?.scrollIntoView({ block: 'center' });
+    },
+  };
+  // En segundo plano el navegador solo despierta la página una vez por segundo: se manda con más adelanto.
+  const sendAhead = () => sender.tick(document.hidden ? 1.5 : 0.15);
+  setInterval(sendAhead, 25);
+  document.addEventListener('visibilitychange', sendAhead);
+  /** Para avisar a las ventanas de los canales cuando se conecta o se va un equipo. */
+  let known = '';
   const player = new LivePlayer(() => selected?.channel);
   const resting = new Map<string, ReturnType<typeof setTimeout>>();
   links.onMove = (id, value) => {
@@ -338,7 +360,17 @@ export async function startApp(): Promise<void> {
     if (!links.receive(message)) player.receive(message, time);
   };
   midi.onLost = () => player.reset();
-  midi.onChange = () => settings.refresh();
+  midi.onChange = () => {
+    settings.refresh();
+    const names = devices.names().join();
+    if (names === known) return;
+    known = names;
+    for (const { channel } of entries) {
+      if (!channel.midi) continue;
+      sender.program(channel.midi);
+      channel.describe(channel.name, channel.color);
+    }
+  };
   const settings = createSettings(env, {
     hint, midi,
     linking: {
@@ -350,6 +382,7 @@ export async function startApp(): Promise<void> {
       },
     },
     onChange() {
+      sender.clock = env.midi.clock;
       browser?.refresh();
       refreshPresets();
     },
@@ -379,7 +412,7 @@ export async function startApp(): Promise<void> {
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
   });
-  const isEmpty = (channel: Channel) => !channel.synth && library.idOf(channel.source) === EMPTY;
+  const isEmpty = (channel: Channel) => !channel.synth && !channel.midi && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
   function markSilent(): void {
     for (const { channel, row } of entries) {
@@ -427,7 +460,7 @@ export async function startApp(): Promise<void> {
       const params = readSynthParams(target.id, values);
       if (channel.synth?.id !== target.id) {
         // El sample que hubiera no se queda en el proyecto, y su nota base tampoco.
-        if (!channel.synth) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
+        if (!channel.synth && !channel.midi) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
         if (!entries.includes(entry)) return;
         channel.describe(name, channel.color);
         channel.fineTune = 0;
@@ -448,7 +481,7 @@ export async function startApp(): Promise<void> {
         channel.fineTune = fineTune;
         channel.setParams({ ...params, root, start, end: end ?? Infinity });
       } else {
-        if (channel.synth) await channel.load(name, await library.get(EMPTY), fx);
+        if (channel.synth || channel.midi) await channel.load(name, await library.get(EMPTY), fx);
         if (!entries.includes(entry)) return;
         channel.setFx(fx);
         channel.setParams(params);
@@ -475,8 +508,9 @@ export async function startApp(): Promise<void> {
   /** Canal nuevo con ese sample, antes de `before` o al final. */
   async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
     const channel = await Channel.create(ctx, name, sample, master);
-    if (kind !== 'sample') channel.setSynth({}, kind);
-    channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
+    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (kind !== 'sample') channel.setSynth({}, kind);
+    if (kind !== 'device') channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
     markSilent();
@@ -592,6 +626,8 @@ export async function startApp(): Promise<void> {
     metronome.follow(segment);
     entries.forEach(({ channel }) => channel.follow(segment));
     mixer.follow(segment);
+    sender.follow(segment);
+    sendAhead();
   };
   function start(delay = 0): void {
     recording?.stop();

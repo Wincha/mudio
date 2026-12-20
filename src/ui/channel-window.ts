@@ -14,6 +14,7 @@ import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPiano, noteName } from './piano.ts';
 import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
+import { createDeviceTab, type Devices } from './device-tab.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 
@@ -51,6 +52,7 @@ export interface ChannelWindowEvents {
   openPreset(preset: PresetFile): Promise<void>;
   /** El sample del canal, para guardarlo en un preset. Nada si está vacío. */
   presetSample(): PresetSample | undefined;
+  devices: Devices;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -200,9 +202,10 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   };
 
-  const kind = channel.synth?.id;
-  const synth = kind && createSynthUi(channel, kind, hint, events.openPreset);
-  const presets = synth?.presets ?? createPresetBar({
+  const kindOf = () => (channel.midi ? 'device' : channel.synth?.id);
+  const kind = kindOf();
+  const synth = kind && kind !== 'device' ? createSynthUi(channel, kind, hint, events.openPreset) : undefined;
+  const presets = kind === 'device' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],
     get: () => samplerValues(channel.fx, channel.params),
@@ -214,11 +217,11 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
   });
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
-    header, tabs: synth?.tabs ?? [sampleTab, envelopeTab], presets,
+    header, tabs: kind === 'device' ? [createDeviceTab(channel, events.devices, hint, (c) => use(c).el)] : synth?.tabs ?? [sampleTab, envelopeTab], presets,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {
-    if (channel.synth?.id !== kind) {
+    if (kindOf() !== kind) {
       // Ya es otra cosa, por ejemplo al deshacer: su ventana se cambia por la que le toca.
       handle.close();
       return toggleChannelWindow(id, channel, events);

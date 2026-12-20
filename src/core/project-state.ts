@@ -1,6 +1,7 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
+import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -40,8 +41,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 11: el sintetizador de tablas de ondas, con sus tablas propias. Las versiones anteriores ven vacíos sus canales.
   (p) => p,
-  // 12: los movimientos de los mandos, de cada patrón y de la canción, y los enlaces con los de equipos MIDI. Los
-  // proyectos que no los traen no tienen ninguno.
+  // 12: los movimientos de los mandos, de cada patrón y de la canción, los enlaces con los de equipos MIDI y los
+  // canales que tocan uno externo. Los proyectos que no los traen no tienen ninguno.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -146,7 +147,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx), synth: readSynth(c.synth),
+      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         start: number(params.start, 0, 1e6, 0),

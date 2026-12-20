@@ -2,6 +2,8 @@ import { channelGains, channelTarget, compileChannel, type Point } from './autom
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
+import { knobMessage, strength, type MidiOut, type SentKnob } from './midi/sender.ts';
+import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
@@ -28,6 +30,8 @@ export interface ChannelSettings {
   params: SamplerParams;
   /** Si está, el canal es un sintetizador: toca esto y no el sample. */
   synth?: SynthState;
+  /** Si está, lo toca un equipo externo. */
+  midi?: MidiOut;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
@@ -42,6 +46,10 @@ export class Channel {
   id = 0;
   params: SamplerParams = DEFAULTS;
   synth?: SynthState;
+  /** El equipo externo que lo toca, en vez de sonar aquí. */
+  midi?: MidiOut;
+  /** Lo que hay que mandarle ya. */
+  onSend: (to: MidiOut, data: readonly number[], time?: number) => void = () => {};
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
   notes: PatternNote[] = [];
   /** Duración de ese patrón, para rellenar y rotar. */
@@ -114,6 +122,7 @@ export class Channel {
     this.name = name;
     this.source = source;
     this.synth = undefined;
+    this.midi = undefined;
     this.sample = sample;
     this.made = { source, fx };
     if (other) this.fx = other;
@@ -176,8 +185,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -199,6 +208,7 @@ export class Channel {
       this.synth = to.synth;
       this.instrument.setSynth(this.synth);
     }
+    this.midi = to.midi;
     const muted = this.silent !== to.muted;
     this.silent = to.muted;
     this.sendGains();
@@ -242,6 +252,7 @@ export class Channel {
   set pitch(v: number) {
     this.bend = v;
     this.applyTune();
+    this.sendKnob('pitch', this.bend + this.turned);
   }
 
   /** Semitonos que alcanza `pitch` en cada extremo. */
@@ -263,6 +274,7 @@ export class Channel {
   set wheel(v: number) {
     this.turned = v;
     this.instrument.setWheel(v * this.range);
+    this.sendKnob('pitch', this.bend + v);
     this.onWheel(v);
   }
 
@@ -270,6 +282,7 @@ export class Channel {
   set volume(v: number) {
     this.level = v;
     this.sendGains();
+    this.sendKnob('volume', v * 2 - 1);
     this.changed();
   }
 
@@ -285,6 +298,7 @@ export class Channel {
   set pan(v: number) {
     this.position = v;
     this.sendGains();
+    this.sendKnob('pan', v);
     this.changed();
   }
 
@@ -366,6 +380,7 @@ export class Channel {
 
   /** Cambia ajustes del sintetizador. Un canal que no era ese pasa a serlo, con los demás de fábrica. */
   setSynth(changes: SynthParams = {}, id: SynthId = this.synth?.id ?? 'trio'): void {
+    this.midi = undefined;
     this.synth = this.synth?.id === id ? { id, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
     this.instrument.setSynth(this.synth);
     this.changed();
@@ -378,17 +393,46 @@ export class Channel {
     if (!segment && this.automated.events.length > 0) this.sendBase();
   }
 
+  /** Pone el equipo externo que lo toca, o sus ajustes. Deja de ser un sintetizador. */
+  setMidi(midi: MidiOut): void {
+    if (this.midi) this.silence();
+    if (this.synth) this.instrument.setSynth(undefined);
+    this.synth = undefined;
+    this.midi = midi;
+    if (midi.program !== undefined) this.onSend(midi, [0xc0 | midi.channel, midi.program]);
+    this.changed();
+  }
+
+  /** Lo que toca, como lo tiene el hilo de audio. */
+  get playing(): Sequence { return this.sent; }
+  get automation() { return this.moves; }
+
+  /** De -1 a 1. Se oye en el equipo al momento. */
+  private sendKnob(knob: SentKnob, value: number): void {
+    if (this.midi) this.onSend(this.midi, knobMessage(knob, this.midi.channel, (Math.min(1, Math.max(-1, value)) + 1) / 2));
+  }
+
   noteOn(note: number, options?: NoteOptions): void {
-    this.instrument.noteOn(note, options);
+    if (this.midi) {
+      this.onSend(this.midi, noteOn(this.midi.channel, note, strength(options?.velocity ?? 1)));
+      if (options?.duration !== undefined) this.onSend(this.midi, noteOff(this.midi.channel, note), performance.now() + options.duration * 1000);
+    } else {
+      this.instrument.noteOn(note, options);
+    }
     this.onLiveNote();
     if (!options?.preview) this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
   }
   noteOff(note: number, releasedAt?: number): void {
-    this.instrument.noteOff(note, releasedAt);
+    if (this.midi) this.onSend(this.midi, noteOff(this.midi.channel, note));
+    else this.instrument.noteOff(note, releasedAt);
     this.onRelease(note, releasedAt ?? performance.now());
   }
   /** Corta todo lo que suene en el canal. */
-  silence(): void { this.instrument.stopAll(); }
+  silence(): void {
+    this.instrument.stopAll();
+    // Callar todo, y soltar todas las teclas.
+    if (this.midi) for (const control of [120, 123]) this.onSend(this.midi, controlChange(this.midi.channel, control, 0));
+  }
   flush(): Promise<void> { return this.instrument.flush(); }
 
   get seconds(): number {

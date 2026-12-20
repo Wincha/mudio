@@ -446,3 +446,13 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .link-bar .key { flex: none; padding: 6px 14px; }
 .link-bar [hidden] { display: none; }
 .link-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Un canal que toca un equipo externo. */
+.tab-device { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 0; }
+.tab-device > .dim { contain: inline-size; }
+.tab-device .piano { margin: 0 -12px; }
+.device-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+.device-row .control { align-items: flex-start; }
+.device-row > :first-child { flex: 0 1 240px; }
+.device-row .select-box { width: 100%; }
+.midi-clock { margin: 12px 0; }

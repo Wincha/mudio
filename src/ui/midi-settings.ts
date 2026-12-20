@@ -16,6 +16,12 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
   const list = make('ul', 'midi-list');
   const links = make('ul', 'midi-list');
   const link = button('links.start', linking.start);
+  const clock = make('input', '');
+  clock.type = 'checkbox';
+  clock.onchange = () => {
+    env.midi = { ...env.midi, clock: clock.checked };
+    changed();
+  };
   const cable = button('midi.connect', () => report((async () => {
     try {
       await midi.connectCable();
@@ -79,6 +85,7 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
     const rows = [...midi.inputs.map((p) => device(p, false)), ...midi.reconnecting.map((p) => device(p, true))];
     list.replaceChildren(...rows);
     list.hidden = rows.length === 0;
+    clock.checked = env.midi.clock;
     const linked = linking.rows();
     links.replaceChildren(...linked);
     links.hidden = linked.length === 0;
@@ -92,7 +99,7 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
     el: make('section', 'box midi', make('h3', '', text('midi')), text('midi.tip', 'dim'),
       row('midi.cable', ...(supports.cable ? [cable, nothing, ready] : [text(why('midi.cable.no'), 'dim')])),
       row('midi.bluetooth', ...(supports.bluetooth ? [search] : [text(why('midi.bluetooth.no'), 'dim')])), list,
-      ...(supports.cable || supports.bluetooth ? [row('links', link, text('links.tip', 'dim')), links] : [])),
+      ...(supports.cable || supports.bluetooth ? [make('label', 'line midi-clock', clock, text('midi.clock')), row('links', link, text('links.tip', 'dim')), links] : [])),
     refresh,
   };
 }
