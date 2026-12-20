@@ -2,13 +2,13 @@
 
 **Un estudio de música digital en una página web: gratis, sin cuenta y sin instalar nada.**
 
-mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador, la tablet o el móvil. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
+mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador, la tablet o el móvil. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías o las grabas tocando un **teclado MIDI**, y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
 
 Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Todo suena dentro de un solo nodo de audio: los canales, el mixer y los efectos. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
 
-> **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, piano roll and playlist, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
+> **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, synths, piano roll, playlist, MIDI keyboards (USB and Bluetooth), live recording and automation, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
 
-> En desarrollo. Ya se pueden componer, guardar y exportar canciones con samples, sintetizadores y efectos.
+> En desarrollo. Ya se pueden componer, tocar y grabar con un teclado MIDI, guardar y exportar canciones con samples, sintetizadores y efectos.
 
 ## Qué hace ya
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente.
@@ -33,12 +33,28 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos y canciones. También se elige ahí la tarjeta de sonido, la frecuencia de muestreo y el búfer. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
+## Tocar y grabar con MIDI
+1. En **Configuración → Teclados y equipos MIDI**, pulsa «Conectar» para los de cable o «Buscar…» para los de Bluetooth. El navegador pide permiso la primera vez, y solo deja usar MIDI si la dirección empieza por `https` o es `localhost`.
+2. Elige un canal en el rack: es el que toca el teclado.
+3. Pulsa el botón de grabar y elige **qué se graba**: notas y mandos, solo notas o solo mandos. En modo patrón se graba en el patrón; en modo canción, las notas van a un patrón nuevo, colocado donde tocaste, y los mandos a la canción.
+
+| Para | Cómo |
+|---|---|
+| Empezar o terminar de grabar | `Alt` + `R` |
+| Metrónomo | `Ctrl` + `M` |
+| Retocar los mandos grabados | «Ver los eventos grabados», en el panel de grabar, y dibujar encima |
+| Mover un mando de mudio con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve el otro |
+| Tocar un sintetizador externo | Añadir canal → «Equipo MIDI», y elegir la salida, el canal y el programa |
+| Que el equipo siga el tempo | «Mandar el tempo a los equipos», en Configuración |
+
+Por ahora el tempo no se graba como evento.
+
 ## Archivos y versiones
 Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`), los presets (`.mdpreset`) y las pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
 
 | Dato | Qué dice |
 |---|---|
-| `format` | Si es un proyecto, un entorno o un tema |
+| `format` | Qué es: un proyecto, un entorno, un tema, un preset o pistas de mixer |
 | `version` | Versión del formato con que se guardó |
 | `compatible` | Versión más antigua del formato que puede leerlo |
 | `app` | Versión de mudio que lo guardó |
@@ -97,6 +113,8 @@ pnpm dev     # http://localhost:5173
 pnpm exec playwright install chromium firefox   # solo la primera vez
 pnpm test
 ```
+
+Para probar el MIDI no hace falta ningún equipo: `tests/midi/fake-midi.ts` simula uno, por cable y por Bluetooth, que toca y apunta lo que recibe.
 
 `/bench.html` es una página de desarrollo: compara los motores de audio y ofrece sus piezas a los tests. `pnpm bench` hace las mismas medidas desde la consola.
 
