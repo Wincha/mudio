@@ -32,6 +32,12 @@ export interface AudioOptions {
   buffer?: number;
 }
 
+/** Los teclados y equipos MIDI. Los de Bluetooth hay que elegirlos cada vez: el navegador no los recuerda. */
+export interface MidiOptions {
+  /** Si se conectan los de cable al abrir mudio. */
+  cable: boolean;
+}
+
 /** Las listas de carpetas del entorno. */
 export type FolderKind = 'folders' | 'songFolders';
 
@@ -49,6 +55,7 @@ export interface Environment {
   /** Si el navegador de archivos está a la vista. */
   browser: boolean;
   audio: AudioOptions;
+  midi: MidiOptions;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -77,6 +84,8 @@ const STEPS: Step[] = [
   // 5: presets del usuario.
   (p) => p,
   // 6: las tablas de ondas propias que usan.
+  (p) => p,
+  // 7: equipos MIDI.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -133,6 +142,8 @@ function readAudio(raw: unknown): AudioOptions {
   };
 }
 
+const readMidi = (raw: unknown): MidiOptions => ({ cable: (raw as Partial<MidiOptions> | null | undefined)?.cable === true });
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
@@ -147,6 +158,7 @@ function readEnvironment(from: object, version: number): Environment {
     songFolders: readFolders(raw.songFolders),
     browser: raw.browser !== false,
     audio: readAudio(raw.audio),
+    midi: readMidi(raw.midi),
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',

@@ -247,9 +247,9 @@ button.preset-name { cursor: pointer; }
 .use { flex: none; width: 28px; height: 26px; padding: 5px 6px; border: 0; border-radius: var(--control-radius); background: none; color: var(--accent); cursor: pointer; }
 .use:hover { background: var(--accent); color: var(--on-accent); }
 .tab-sample.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
-.folder-list { max-height: 240px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 3px; background: var(--sunk); }
-.folder-list li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
-.folder-list li + li { border-top: 1px solid var(--line); }
+:is(.folder-list, .midi-list) { max-height: 240px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--line); border-radius: 3px; background: var(--sunk); }
+:is(.folder-list, .midi-list) li { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 8px; }
+:is(.folder-list, .midi-list) li + li { border-top: 1px solid var(--line); }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mixer { display: flex; box-sizing: border-box; width: clamp(705px, 100vw - 64px, 1160px); height: 380px; min-width: 500px; min-height: 250px; max-width: max(705px, 100vw - 34px); overflow: hidden; resize: both; background: var(--sunk); user-select: none; }
@@ -326,9 +326,13 @@ button.preset-name { cursor: pointer; }
 .window:has(.export) { min-width: 0; }
 .export { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(430px, 100vw - 34px); padding: 16px; }
 .audio-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0; }
-.audio .line { flex-wrap: wrap; }
+:is(.audio, .midi) .line { flex-wrap: wrap; }
 .audio .line:not([hidden]) { margin: 8px 0; }
-.audio [hidden] { display: none; }
+:is(.audio, .midi) [hidden] { display: none; }
+.midi .audio-row .line { margin: 0; }
+.midi-device { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.midi-device::before { content: ''; display: inline-block; width: 8px; height: 8px; margin: 0 8px 1px 2px; border-radius: 50%; background: var(--line); }
+.midi-device.heard::before { background: var(--hot); box-shadow: 0 0 6px var(--hot); }
 .export-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 10px; }
 .export .select-box { width: 100%; height: 32px; }
 .export .select-box:disabled { opacity: .5; cursor: default; }

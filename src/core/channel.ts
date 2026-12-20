@@ -54,6 +54,7 @@ export class Channel {
   private bend = 0;
   private range = 2;
   private cents = 0;
+  private turned = 0;
   private readonly listeners = new Set<() => void>();
   /** Avisa de cada nota tocada en vivo. Las de los pasos salen del hilo de audio y no pasan por aquí. */
   onLiveNote: () => void = () => {};
@@ -104,6 +105,7 @@ export class Channel {
     if (other) this.fx = other;
     this.params = { ...this.params, start: 0, end: Infinity };
     next.setParams(this.params);
+    if (this.turned) next.setWheel(this.turned * this.range);
     this.sendGains();
     this.sendSteps();
     if (this.segment) next.follow(this.segment);
@@ -236,6 +238,13 @@ export class Channel {
   set fineTune(v: number) {
     this.cents = v;
     this.applyTune();
+  }
+
+  /** La rueda de tono de un teclado, de -1 a 1 del mismo rango. Es de tocar: no se guarda con el canal. */
+  get wheel(): number { return this.turned; }
+  set wheel(v: number) {
+    this.turned = v;
+    this.instrument.setWheel(v * this.range);
   }
 
   get volume(): number { return this.level; }

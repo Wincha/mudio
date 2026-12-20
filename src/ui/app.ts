@@ -3,6 +3,8 @@ import { decodeSample, toAudioBuffer } from '../core/decode.ts';
 import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isSong } from '../core/folders.ts';
 import { createKit } from '../core/kit.ts';
+import { LivePlayer } from '../core/midi/live-player.ts';
+import { Midi } from '../core/midi/midi.ts';
 import { Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
@@ -251,8 +253,20 @@ export async function startApp(): Promise<void> {
   }, library, env);
   mixer.onChange(project.touch);
   usePresets(env, () => report(saveEnvironment(env)));
+  const midi = new Midi();
+  const player = new LivePlayer(() => selected?.channel);
+  midi.onMessage = ({ message, time }) => {
+    // Tocar un teclado MIDI no cuenta como gesto: el sonido sigue parado hasta el primero en la página.
+    if (message.type === 'on' && ctx.state !== 'running') {
+      wake();
+      hint(t('midi.click'));
+    }
+    player.receive(message, time);
+  };
+  midi.onLost = () => player.reset();
+  midi.onChange = () => settings.refresh();
   const settings = createSettings(env, {
-    hint,
+    hint, midi,
     onChange() {
       browser?.refresh();
       refreshPresets();
@@ -792,6 +806,7 @@ export async function startApp(): Promise<void> {
   await project.start();
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
+  if (env.midi.cable && await midi.allowed()) void midi.connectCable().catch(console.error);
   if (audio.failed) hint(t('audio.output.failed', { name: audio.failed }));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();

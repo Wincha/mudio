@@ -43,6 +43,8 @@ export interface Instrument {
    * Solo envía números al hilo de audio: se puede llamar al arrastrar un control.
    */
   setParams(changes: ParamChanges): void;
+  /** Desvía el tono de todo el canal, en semitonos, sin ser un ajuste: la rueda de un teclado. */
+  setWheel(semitones: number): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
   /** Toca con el sintetizador en lugar del sample; sin valor, al revés. También cambia las notas que suenan. */
@@ -86,7 +88,8 @@ export async function createInstrument(
   /** Lo que se ha enviado ya. */
   let kind: SynthState['id'] | undefined;
   let tables: readonly Float32Array[] = [];
-  const root = () => params.root - params.tune;
+  let wheel = 0;
+  const root = () => params.root - params.tune - wheel;
   const sendParams = () => engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
@@ -108,6 +111,11 @@ export async function createInstrument(
     },
     setParams(next) {
       params = mergeParams(params, next);
+      sendParams();
+      if (sequence.events.length > 0) sendSteps();
+    },
+    setWheel(semitones) {
+      wheel = semitones;
       sendParams();
       if (sequence.events.length > 0) sendSteps();
     },

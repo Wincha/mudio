@@ -3,7 +3,9 @@ import {
   type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
+import type { Midi } from '../core/midi/midi.ts';
 import { createAudioSettings, type AudioOutput } from './audio-settings.ts';
+import { createMidiSettings } from './midi-settings.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
 import {
@@ -27,6 +29,8 @@ export interface Settings {
   addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
   /** Pide permiso para leer una carpeta que lo tiene pendiente. */
   allow(kind: FolderKind, folder: UserFolder): Promise<void>;
+  /** Enseña lo que haya cambiado por otro lado. */
+  refresh(): void;
 }
 
 export function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
@@ -61,10 +65,11 @@ export interface SettingsHost {
   /** Las carpetas han podido cambiar. */
   onChange(): void;
   audio: AudioOutput;
+  midi: Midi;
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, { hint, onChange, audio }: SettingsHost): Settings {
+export function createSettings(env: Environment, { hint, onChange, audio, midi }: SettingsHost): Settings {
   let refresh = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
@@ -234,6 +239,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
     const version = make('strong', '');
     version.textContent = `mudio ${VERSION}`;
     const sound = createAudioSettings(env, audio, changed, report);
+    const devices = createMidiSettings(env, midi, changed, report);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
     refresh = () => {
@@ -247,6 +253,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
       embed.checked = env.embedSamples;
       compression.refresh();
       sound.refresh();
+      devices.refresh();
       folders.refresh();
       songFolders.refresh();
     };
@@ -256,7 +263,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
       make('section', 'box', make('h3', '', text('theme')),
         make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
         text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
-      sound.el, folders.el, songFolders.el,
+      sound.el, devices.el, folders.el, songFolders.el,
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
@@ -270,6 +277,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
   return {
     addFolder: (kind) => addFolder(kind),
     allow,
+    refresh: () => refresh(),
     toggle() {
       const opened = findWindow('settings');
       if (opened) {
