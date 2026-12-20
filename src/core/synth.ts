@@ -1,23 +1,9 @@
-import { number, type Spec } from './effects.ts';
-
-export const SYNTH_SHAPES = ['sine', 'triangle', 'saw', 'pulse', 'noise'] as const;
-export const LFO_SHAPES = ['sine', 'triangle', 'saw', 'square'] as const;
-export const FILTERS = ['off', 'low12', 'low24', 'band', 'high'] as const;
-export const MODES = ['poly', 'mono'] as const;
-
-/** Nombre de cada mando. Varios parámetros pueden llamarse igual, si están en grupos distintos. */
-export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width' | 'voices' | 'detune' | 'spread' | 'random'
-  | 'mode' | 'glide' | 'type' | 'cutoff' | 'resonance' | 'amount' | 'tracking' | 'attack' | 'decay' | 'sustain' | 'release'
-  | 'rate' | 'fade' | 'pitch';
-export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILTERS | typeof MODES)[number];
-export type SynthSpec = Omit<Spec, 'choices'> & { label: SynthLabel; choices?: readonly SynthChoice[] };
+import { number } from './effects.ts';
+import { KICK_PARAMS } from './kick.ts';
+import { FILTERS, LFO_SHAPES, list, MODES, percent, seconds, SYNTH_SHAPES, type SynthSpec } from './synth-spec.ts';
 
 /** Los ajustes de un sintetizador, por identificador de parámetro. Están siempre todos. */
 export type SynthParams = Readonly<Record<string, number>>;
-
-const percent = { min: 0, max: 1, unit: 'percent', step: 0.01 } as const;
-const list = (choices: readonly SynthChoice[]) => ({ min: 0, max: choices.length - 1, step: 1, choices });
-const seconds = (min: number, max: number) => ({ min, max, unit: 'seconds', exp: true }) as const;
 
 const oscillator = (n: number, reset: { shape: number; level: number; coarse: number; fine: number }): SynthSpec[] => [
   { id: `shape${n}`, label: 'shape', ...list(SYNTH_SHAPES), reset: reset.shape },
@@ -36,10 +22,10 @@ const adsr = (prefix: string, [attack, decay, sustain, release]: readonly number
 ];
 
 /**
- * Los parámetros del sintetizador, en el orden y las unidades que espera el motor (`synth.rs`). Los
+ * Los parámetros del de tres osciladores, en el orden y las unidades que espera el motor (`synth.rs`). Los
  * identificadores se guardan en los proyectos y en los presets del usuario.
  */
-export const SYNTH_PARAMS: readonly SynthSpec[] = [
+const TRIO_PARAMS: readonly SynthSpec[] = [
   ...oscillator(1, { shape: 2, level: 0.7, coarse: 0, fine: 0 }),
   ...oscillator(2, { shape: 2, level: 0.5, coarse: 0, fine: 8 }),
   ...oscillator(3, { shape: 0, level: 0, coarse: -12, fine: 0 }),
@@ -64,15 +50,36 @@ export const SYNTH_PARAMS: readonly SynthSpec[] = [
   { id: 'lfoLevel', label: 'level', ...percent, reset: 0 },
 ];
 
+/** Los instrumentos. `kind` es su número en el motor. Los identificadores se guardan en los proyectos. */
+export const SYNTHS = {
+  trio: { kind: 0, params: TRIO_PARAMS },
+  kick: { kind: 1, params: KICK_PARAMS },
+} as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
+export type SynthId = keyof typeof SYNTHS;
+
+/** Un instrumento con sus ajustes. */
+export interface SynthState { readonly id: SynthId; readonly params: SynthParams }
+
 /** Todos los parámetros, con los que falten o no valgan como de fábrica. */
-export const readSynthParams = (raw: Readonly<Record<string, unknown>> = {}): SynthParams =>
-  Object.fromEntries(SYNTH_PARAMS.map((p) => {
+export const readSynthParams = (id: SynthId, raw: Readonly<Record<string, unknown>> = {}): SynthParams =>
+  Object.fromEntries(SYNTHS[id].params.map((p) => {
     const value = number(raw[p.id], p.min, p.max, p.reset);
     return [p.id, p.choices || p.unit === 'count' ? Math.round(value) : value];
   }));
+export const createSynth = (id: SynthId, changes?: SynthParams): SynthState => ({ id, params: readSynthParams(id, changes) });
 
-/** El sintetizador de un canal guardado. Nada si el canal no lo es. */
-export const readSynth = (raw: unknown): SynthParams | undefined =>
-  (typeof raw === 'object' && raw !== null ? readSynthParams(raw as Record<string, unknown>) : undefined);
+/** El instrumento de un canal guardado. Nada si el canal no tiene, o si es uno que aquí no se conoce. */
+export function readSynth(raw: unknown): SynthState | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const { id, params } = raw as Record<string, unknown>;
+  if (typeof id !== 'string' || !Object.hasOwn(SYNTHS, id)) return undefined;
+  return { id: id as SynthId, params: readSynthParams(id as SynthId, (params ?? {}) as Record<string, unknown>) };
+}
 
-export const synthToDsp = (params: SynthParams): number[] => SYNTH_PARAMS.map((p) => params[p.id]);
+export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.map((p) => params[p.id]) });
+
+/** Segundos que puede sonar una nota cuya tecla dura `key`. */
+export function synthSeconds({ id, params: p }: SynthState, key: number): number {
+  if (id === 'trio') return key + p.ampRelease;
+  return (p.mode === 1 ? Math.min(key, p.length) : p.length) + p.release;
+}

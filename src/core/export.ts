@@ -7,6 +7,7 @@ import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type Player } from './song.ts';
+import { synthSeconds } from './synth.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
@@ -37,7 +38,10 @@ function tailOf(e: Effect, bpm: number): number {
   if (!e.on) return 0;
   const p = toDsp(e, bpm);
   // Con la duración de la reverb se bajan 60 dB; aquí hacen falta 100.
-  if (EFFECTS[e.id].kind === EFFECTS.reverb.kind) return p[1] * 1.7 + p[2];
+  if (EFFECTS[e.id].kind === EFFECTS.reverb.kind) {
+    const [, seconds, predelay, , , back, gate] = p;
+    return predelay + back + (gate > 0 ? Math.min(seconds * 1.7, gate + 0.1) : seconds * 1.7);
+  }
   if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return p[0] * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
   return 0;
 }
@@ -72,7 +76,7 @@ function longestVoice({ events }: Sequence, { params: { root, tune }, synth }: C
   if (synth) {
     let longest = 0;
     for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
-    return longest * step + synth.ampRelease;
+    return synthSeconds(synth, longest * step);
   }
   let lowest = Infinity;
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);

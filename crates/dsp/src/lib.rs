@@ -2,6 +2,8 @@
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
 pub mod fx;
+pub mod instrument;
+pub mod kick;
 pub mod limiter;
 pub mod mixer;
 pub mod sampler;
@@ -11,17 +13,25 @@ pub mod wavetable;
 use limiter::Limiter;
 use mixer::Mixer;
 use sampler::{Note, Params, Sampler};
-use synth::{Synth, SynthNote};
+use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
 use std::cell::UnsafeCell;
 
 const MAX_BLOCK: usize = 4096;
 
-struct Engine {
+/// Un canal: su sample y, si lo es, su instrumento.
+struct Channel {
     sampler: Sampler,
-    /// Solo en los canales que son un sintetizador.
-    synth: Option<Synth>,
+    /// Solo en los canales que son un instrumento, y cuál.
+    synth: Option<(usize, Box<dyn Instrument>)>,
+}
+
+/// Todo lo que suena comparte instancia y memoria: los canales, el mezclador y la salida.
+struct Engine {
     out_rate: f64,
+    channels: Vec<Option<Channel>>,
+    /// El canal del que hablan las funciones que no dicen cuál.
+    current: usize,
     limiter: Limiter,
     mixer: Mixer,
     out: [Vec<f32>; 2],
@@ -38,12 +48,17 @@ fn engine() -> &'static mut Engine {
     unsafe { (*ENGINE.0.get()).as_mut().expect("init no llamado") }
 }
 
+fn channel() -> &'static mut Channel {
+    let e = engine();
+    e.channels[e.current].as_mut().expect("canal cerrado")
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn init(out_rate: f64, max_voices: usize) {
+pub extern "C" fn init(out_rate: f64) {
     let engine = Engine {
-        sampler: Sampler::new(out_rate, max_voices),
-        synth: None,
         out_rate,
+        channels: Vec::new(),
+        current: 0,
         limiter: Limiter::new(out_rate),
         mixer: Mixer::new(out_rate, MAX_BLOCK),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
@@ -52,22 +67,46 @@ pub extern "C" fn init(out_rate: f64, max_voices: usize) {
     unsafe { *ENGINE.0.get() = Some(engine) };
 }
 
+/// Crea un canal y devuelve su número.
+#[unsafe(no_mangle)]
+pub extern "C" fn open_channel(max_voices: usize) -> usize {
+    let e = engine();
+    let channel = Some(Channel { sampler: Sampler::new(e.out_rate, max_voices), synth: None });
+    if let Some(free) = e.channels.iter().position(Option::is_none) {
+        e.channels[free] = channel;
+        return free;
+    }
+    e.channels.push(channel);
+    e.channels.len() - 1
+}
+
+/// Elige de qué canal hablan las funciones que siguen.
+#[unsafe(no_mangle)]
+pub extern "C" fn select_channel(index: usize) {
+    engine().current = index;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn close_channel(index: usize) {
+    engine().channels[index] = None;
+}
+
 /// Reserva el sample y devuelve dónde escribir el PCM: canales seguidos, no entrelazados.
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc_sample(frames: usize, channels: usize, sample_rate: f64) -> *mut f32 {
-    engine().sampler.alloc_sample(frames, channels, sample_rate).as_mut_ptr()
+    channel().sampler.alloc_sample(frames, channels, sample_rate).as_mut_ptr()
 }
 
 /// Empieza a cambiar de sample sin callar lo que suena. Si devuelve 0, hay que probar en otro bloque.
 #[unsafe(no_mangle)]
 pub extern "C" fn begin_sample(frames: usize, channels: usize, sample_rate: f64) -> u32 {
-    engine().sampler.begin_sample(frames, channels, sample_rate) as u32
+    channel().sampler.begin_sample(frames, channels, sample_rate) as u32
 }
 
 /// Dónde escribir cada trozo. Cambia de sitio en cada `begin_sample`.
 #[unsafe(no_mangle)]
 pub extern "C" fn chunk_ptr() -> *mut f32 {
-    engine().sampler.chunk().as_mut_ptr()
+    channel().sampler.chunk().as_mut_ptr()
 }
 
 #[unsafe(no_mangle)]
@@ -77,12 +116,12 @@ pub extern "C" fn chunk_size() -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn push_chunk(count: usize) {
-    engine().sampler.push_chunk(count);
+    channel().sampler.push_chunk(count);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn commit_sample() {
-    engine().sampler.commit_sample();
+    channel().sampler.commit_sample();
 }
 
 #[unsafe(no_mangle)]
@@ -92,7 +131,7 @@ pub extern "C" fn note_on(
     delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64, pan: f64,
     key: f64, gated: f64,
 ) {
-    engine().sampler.note_on(&Note {
+    channel().sampler.note_on(&Note {
         id, when, duration, note, root, velocity, pan, start, end,
         delay, attack, hold, decay, sustain, release, declick, key, gated: gated != 0.0,
     });
@@ -103,70 +142,73 @@ pub extern "C" fn note_on(
 pub extern "C" fn set_params(
     root: f64, end: f64, delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, gated: f64,
 ) {
-    engine().sampler.set_params(&Params { gated: gated != 0.0, root, end, delay, attack, hold, decay, sustain, release });
+    channel().sampler.set_params(&Params { gated: gated != 0.0, root, end, delay, attack, hold, decay, sustain, release });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn note_off(id: f64, when: f64) {
-    let e = engine();
+    let e = channel();
     e.sampler.note_off(id, when);
-    if let Some(s) = &mut e.synth {
+    if let Some((_, s)) = &mut e.synth {
         s.note_off(id, when);
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn cut(when: f64) {
-    let e = engine();
+    let e = channel();
     e.sampler.cut(when);
-    if let Some(s) = &mut e.synth {
+    if let Some((_, s)) = &mut e.synth {
         s.cut(when);
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn set_gains(left: f32, right: f32) {
-    let e = engine();
+    let e = channel();
     e.sampler.set_gains(left, right);
-    if let Some(s) = &mut e.synth {
+    if let Some((_, s)) = &mut e.synth {
         s.set_gains(left, right);
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stop_all() {
-    let e = engine();
+    let e = channel();
     e.sampler.stop_all();
-    if let Some(s) = &mut e.synth {
+    if let Some((_, s)) = &mut e.synth {
         s.stop_all();
     }
 }
 
-/// Prepara el sintetizador, si no lo estaba. Hay que hacerlo antes de usar lo que empieza por `synth_`,
+/// Prepara el instrumento `kind`, si no es el que ya había. Hay que hacerlo antes de usar lo que empieza por `synth_`,
 /// y poner después el volumen.
 #[unsafe(no_mangle)]
-pub extern "C" fn synth_init() {
-    let e = engine();
-    e.synth.get_or_insert_with(|| Synth::new(e.out_rate));
+pub extern "C" fn synth_init(kind: usize) {
+    let rate = engine().out_rate;
+    let c = channel();
+    if c.synth.as_ref().is_none_or(|(now, _)| *now != kind) {
+        c.synth = Some((kind, instrument::create(kind, rate)));
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn synth_param(param: usize, value: f64) {
-    if let Some(s) = &mut engine().synth {
+    if let Some((_, s)) = &mut channel().synth {
         s.set_param(param, value);
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn synth_tune(semitones: f64) {
-    if let Some(s) = &mut engine().synth {
+    if let Some((_, s)) = &mut channel().synth {
         s.set_tune(semitones);
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64) {
-    if let Some(s) = &mut engine().synth {
+    if let Some((_, s)) = &mut channel().synth {
         s.note_on(&SynthNote { id, when, key, note, velocity, pan });
     }
 }
@@ -244,17 +286,20 @@ pub extern "C" fn take_peak(channel: usize) -> f32 {
     engine().limiter.take_peak(channel)
 }
 
+/// Deja en `out_ptr` lo que suena en el canal, y dice si suena algo.
 #[unsafe(no_mangle)]
-pub extern "C" fn process(frame: f64, frames: usize) {
+pub extern "C" fn process(frame: f64, frames: usize) -> u32 {
     let e = engine();
+    let c = e.channels[e.current].as_mut().expect("canal cerrado");
     let [l, r] = &mut e.out;
     let (l, r) = (&mut l[..frames], &mut r[..frames]);
     l.fill(0.0);
     r.fill(0.0);
-    e.sampler.process(l, r, frame);
-    if let Some(s) = &mut e.synth {
+    c.sampler.process(l, r, frame);
+    if let Some((_, s)) = &mut c.synth {
         s.process(l, r, frame);
     }
+    l.iter().chain(r.iter()).any(|x| *x != 0.0) as u32
 }
 
 /// Un sample al que aplicarle sus efectos. No necesita `init`: se usa en una instancia aparte,

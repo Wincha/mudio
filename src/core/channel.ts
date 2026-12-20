@@ -4,7 +4,7 @@ import {
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
-import { readSynthParams, type SynthParams } from './synth.ts';
+import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 
@@ -26,7 +26,7 @@ export interface ChannelSettings {
   fx: SampleFx;
   params: SamplerParams;
   /** Si está, el canal es un sintetizador: toca esto y no el sample. */
-  synth?: SynthParams;
+  synth?: SynthState;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
@@ -35,7 +35,7 @@ const SETTLE = 80;
 /** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */
 export class Channel {
   params: SamplerParams = DEFAULTS;
-  synth?: SynthParams;
+  synth?: SynthState;
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
   notes: PatternNote[] = [];
   /** Duración de ese patrón, para rellenar y rotar. */
@@ -315,9 +315,9 @@ export class Channel {
     this.changed();
   }
 
-  /** Cambia ajustes del sintetizador. Un canal que no lo era pasa a serlo, con los demás de fábrica. */
-  setSynth(changes: SynthParams = {}): void {
-    this.synth = { ...(this.synth ?? readSynthParams()), ...changes };
+  /** Cambia ajustes del sintetizador. Un canal que no era ese pasa a serlo, con los demás de fábrica. */
+  setSynth(changes: SynthParams = {}, id: SynthId = this.synth?.id ?? 'trio'): void {
+    this.synth = this.synth?.id === id ? { id, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
     this.instrument.setSynth(this.synth);
     this.changed();
   }

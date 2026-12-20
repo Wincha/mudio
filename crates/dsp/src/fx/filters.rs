@@ -9,6 +9,7 @@ pub fn one_pole(freq: f64, rate: f64) -> f32 {
 }
 
 /// Filtro de segundo orden, estéreo. Coeficientes del «Audio EQ Cookbook» de R. Bristow-Johnson.
+#[derive(Clone)]
 pub struct Biquad {
     b: [f64; 3],
     a: [f64; 2],

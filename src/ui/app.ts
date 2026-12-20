@@ -14,7 +14,7 @@ import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
-import { openAddMenu, openChannelMenu, type ChannelKind } from './channel-menu.ts';
+import { kindName, openAddMenu, openChannelMenu, type ChannelKind } from './channel-menu.ts';
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
@@ -311,7 +311,7 @@ export async function startApp(): Promise<void> {
   /** Canal nuevo con ese sample, antes de `before` o al final. */
   async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
     const channel = await Channel.create(ctx, name, sample, master);
-    if (kind === 'synth') channel.setSynth();
+    if (kind !== 'sample') channel.setSynth({}, kind);
     channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
@@ -319,11 +319,11 @@ export async function startApp(): Promise<void> {
   }
   const insertSound = async (sound: Sound) => insert(title(sound), await read(sound));
   /** Un canal vacío, en el que cargar un sample, o un sintetizador. */
-  const insertNew = async (kind: ChannelKind, before?: Entry) => insert(t(kind), await library.get(EMPTY), before, kind);
+  const insertNew = async (kind: ChannelKind, before?: Entry) => insert(kindName(kind), await library.get(EMPTY), before, kind);
   $('add').onclick = () => {
-    const { left, top } = $('add').getBoundingClientRect();
-    // Por encima del botón: el «+» está al pie. Si no cabe, el menú se recoloca solo.
-    openAddMenu(left, top - 92, (kind) => report(insertNew(kind)));
+    const { left, bottom } = $('add').getBoundingClientRect();
+    // Si no cabe debajo, el menú se recoloca solo.
+    openAddMenu(left, bottom, (kind) => report(insertNew(kind)));
   };
 
   // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.

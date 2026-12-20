@@ -26,6 +26,12 @@ const STEPS: Step[] = [
   (p) => p,
   // 7: canales que son un sintetizador. Las versiones anteriores los ven vacíos.
   (p) => p,
+  // 8: varios sintetizadores, cada uno con su identificador; antes solo estaba el de tres osciladores. Y la vuelta y la puerta de la reverb.
+  (p) => {
+    const { channels } = p as { channels?: unknown };
+    if (!Array.isArray(channels)) return p;
+    return { ...p, channels: channels.map((c: { synth?: unknown } | null) => (c?.synth ? { ...c, synth: { id: 'trio', params: c.synth } } : c)) };
+  },
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

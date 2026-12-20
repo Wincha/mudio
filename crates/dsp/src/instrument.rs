@@ -1,0 +1,41 @@
+//! Lo que tienen en común los instrumentos: un canal toca con uno de ellos en lugar de con un sample.
+
+use crate::kick::Kick;
+use crate::synth::Synth;
+
+pub struct SynthNote {
+    pub id: f64,
+    pub when: f64,
+    /// Lo que dura la tecla, en segundos.
+    pub key: f64,
+    /// Nota MIDI, con decimales.
+    pub note: f64,
+    pub velocity: f64,
+    /// De -1 a 1. Solo baja el lado contrario.
+    pub pan: f64,
+}
+
+/// Salvo al crearlo, nada asigna memoria.
+pub trait Instrument {
+    /// Se oye en las notas que ya suenan. Sin ninguna, entra de golpe.
+    fn set_param(&mut self, param: usize, value: f64);
+    /// Semitonos que se suman a todas las notas.
+    fn set_tune(&mut self, semitones: f64);
+    fn set_gains(&mut self, left: f32, right: f32);
+    fn note_on(&mut self, n: &SynthNote);
+    /// Suelta las teclas con ese `id` en el instante `when`, o ya si ha pasado.
+    fn note_off(&mut self, id: f64, when: f64);
+    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`.
+    fn cut(&mut self, when: f64);
+    fn stop_all(&mut self);
+    /// Suma lo que suena en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
+    fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64);
+}
+
+/// `kind`: el número que tiene en `synth.ts`.
+pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
+    match kind {
+        0 => Box::new(Synth::new(rate)),
+        _ => Box::new(Kick::new(rate)),
+    }
+}

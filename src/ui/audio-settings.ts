@@ -15,9 +15,13 @@ export interface AudioOutput {
   restart(): Promise<void>;
 }
 
+/** Un móvil baja la velocidad de su procesador cuando puede, y con el búfer más corto se oyen cortes. En segundos. */
+const MOBILE_LATENCY = 0.04;
+const isMobile = () => /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** Abre la salida de audio como diga el entorno. Siempre devuelve una que suena. */
 export async function openAudio({ output, rate, buffer }: AudioOptions) {
-  const latencyHint = buffer === undefined ? 'interactive' : buffer / 1000;
+  const latencyHint = buffer !== undefined ? buffer / 1000 : isMobile() ? MOBILE_LATENCY : 'interactive';
   let ctx: Context;
   try {
     ctx = new AudioContext({ latencyHint, sampleRate: rate });

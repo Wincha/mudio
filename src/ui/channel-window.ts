@@ -192,14 +192,15 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   };
 
-  const synth = channel.synth ? createSynthUi(channel, hint) : undefined;
+  const kind = channel.synth?.id;
+  const synth = kind && createSynthUi(channel, kind, hint);
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
     header, tabs: synth?.tabs ?? [sampleTab, envelopeTab], presets: synth?.presets,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {
-    if (!channel.synth !== !synth) {
+    if (channel.synth?.id !== kind) {
       // Ya es otra cosa, por ejemplo al deshacer: su ventana se cambia por la que le toca.
       handle.close();
       return toggleChannelWindow(id, channel, events);

@@ -1,10 +1,11 @@
 import type { Channel } from '../core/channel.ts';
-import { readSynthParams, SYNTH_PARAMS } from '../core/synth.ts';
+import { readSynthParams, SYNTHS, type SynthId } from '../core/synth.ts';
+import type { SynthLabel } from '../core/synth-spec.ts';
 import { synthPresets } from '../core/synth-presets.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
-import { createPiano } from './piano.ts';
+import { createPiano, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup } from './presets.ts';
 import { createSelect } from './select.ts';
 import type { WindowTab } from './window.ts';
@@ -12,21 +13,25 @@ import type { WindowTab } from './window.ts';
 type Hint = (text: string) => void;
 
 const ICONS = {
+  body: '<svg viewBox="0 0 24 24"><path d="M2 12h2c1-12 3-12 4 0s3 9 4 0 3-6 4 0 2 3 3 0h3"/></svg>',
+  drive: '<svg viewBox="0 0 24 24"><path d="M2 17h4l3-10h6l3 10h4"/><path d="M2 4h20M2 21h20" stroke-dasharray="2 3"/></svg>',
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
   shape: '<svg viewBox="0 0 24 24"><path d="M2 8h8c4 0 4 12 8 12h4"/><path d="M2 20l5-5"/><circle cx="11" cy="8" r="2"/></svg>',
 };
 
-const FACTORY: PresetGroup[] = [
-  { presets: [{ name: 'preset.default', values: readSynthParams() }] },
-  ...synthPresets.map(({ category, presets }): PresetGroup => ({
+const factory = (id: SynthId): PresetGroup[] => [
+  { presets: [{ name: 'preset.default', values: readSynthParams(id) }] },
+  ...synthPresets(id).map(({ category, presets }): PresetGroup => ({
     category: `presets.${category}`,
-    presets: presets.map(({ name, params }) => ({ name: `preset.synth.${name}` as const, values: readSynthParams(params) })),
+    presets: presets.map(({ name, params }) => ({ name: `preset.${name}` as const, values: readSynthParams(id, params) })),
   })),
 ];
 
 const NAMES = { level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
-  sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape' } as const;
-const nameOf = (label: (typeof SYNTH_PARAMS)[number]['label']): Key =>
+  sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
+  time: 'param.time', hold: 'hold', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
+  output: 'param.output' } as const;
+const nameOf = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
 
 function div(className: string, ...content: Node[]): HTMLElement {
@@ -37,17 +42,17 @@ function div(className: string, ...content: Node[]): HTMLElement {
 }
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, hint: Hint): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);
     return c.el;
   };
   const control = (id: string) => {
-    const p = SYNTH_PARAMS.find((x) => x.id === id)!;
+    const p = (SYNTHS[synth].params).find((x) => x.id === id)!;
     const name = nameOf(p.label);
     // Si el canal deja de ser un sintetizador, su ventana tarda un instante en cerrarse.
-    const get = () => channel.synth?.[id] ?? p.reset;
+    const get = () => channel.synth?.params[id] ?? p.reset;
     const change = (value: number) => channel.setSynth({ [id]: value });
     if (!p.choices) return use(specKnob(p, name, get, change, hint, `big ring ${p.label === 'level' ? 'orange' : 'blue'}`));
     return use(labelled(name, createSelect(name, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), get, change)));
@@ -61,12 +66,17 @@ export function createSynthUi(channel: Channel, hint: Hint): { tabs: WindowTab[]
   };
   const adsr = (prefix: string) => ['Attack', 'Decay', 'Sustain', 'Release'].map((stage) => prefix + stage);
   const page = (...rows: Node[]) => {
-    const piano = createPiano(channel, hint, false);
+    const piano = createPiano(channel, hint);
+    controls.add(piano);
     requestAnimationFrame(piano.center);
-    return div('tab-synth', ...rows, piano.el);
+    const root = document.createElement('span');
+    const show = () => { root.textContent = t('root', { note: noteName(channel.params.root) }); };
+    show();
+    controls.add({ el: root, refresh: show });
+    return div('tab-synth', ...rows, div('synth-keys', root, piano.el));
   };
 
-  const tabs: WindowTab[] = [{
+  const trio = (): WindowTab[] => [{
     id: 'oscillators', label: () => t('synth.oscillators'), icon: ICONS.oscillators,
     createGui: () => page(
       div('synth-row', ...[1, 2, 3].map((n) =>
@@ -80,11 +90,25 @@ export function createSynthUi(channel: Channel, hint: Hint): { tabs: WindowTab[]
       div('synth-row', group('synth.lfo', ['lfoShape', 'lfoRate', 'lfoFade', 'lfoPitch', 'lfoCutoff', 'lfoLevel']))),
   }];
 
+  const stage = (n: number) => group('synth.stage', ['drive', 'driveShape', 'boost', 'boostFreq'].map((id) => id + n), { n });
+  const kick = (): WindowTab[] => [{
+    id: 'body', label: () => t('synth.body'), icon: ICONS.body,
+    createGui: () => page(
+      div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'drop', 'curve']),
+        group('envelope.volume', ['hold', 'decay', 'tail', 'length', 'release', 'mode'])),
+      div('synth-row', group('synth.click', ['click', 'clickFreq', 'clickTime']), group('choice.noise', ['noise', 'noiseFreq', 'noiseTime']))),
+  }, {
+    id: 'drive', label: () => t('synth.driving'), icon: ICONS.drive,
+    createGui: () => page(
+      div('synth-row', stage(1), stage(2)),
+      div('synth-row', group('param.output', ['sub', 'lowCut', 'tone', 'output']))),
+  }];
+
   return {
-    tabs,
+    tabs: { trio, kick }[synth](),
     presets: createPresetBar({
-      kind: 'synth.trio', owner: channel, factory: FACTORY, listed: true,
-      get: () => readSynthParams(channel.synth), set: (values) => channel.setSynth(readSynthParams(values)),
+      kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
+      get: () => readSynthParams(synth, channel.synth?.params), set: (values) => channel.setSynth(readSynthParams(synth, values)),
     }),
     refresh() { for (const c of controls) c.refresh(); },
   };

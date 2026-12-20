@@ -34,6 +34,8 @@ export interface MixerTrack {
 export interface TrackState extends Omit<MixerTrack, 'effects'> { track: number; effects: EffectState[] }
 
 export type ToMixer =
+  /** Un canal nuevo, que recibe sus mensajes por ese puerto. */
+  | { type: 'channel'; port: MessagePort }
   /** Cuánto va de cada lado a cada lado: izquierda de izquierda, izquierda de derecha, y lo mismo a la derecha. */
   | { type: 'track'; track: number; gains: number[] }
   | { type: 'sends'; track: number; sends: { track: number; gain: number }[] }

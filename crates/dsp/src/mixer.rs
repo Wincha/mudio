@@ -235,8 +235,8 @@ impl Mixer {
                 continue;
             }
             // Aunque ya no entre nada, la reverb o el delay pueden seguir sonando.
-            if !filled && t.slots.iter().all(Option::is_none) {
-                t.sounding = false;
+            // Recién callada, pasa una vez más: los volúmenes que estuvieran de camino llegan ya.
+            if !filled && !t.sounding && t.slots.iter().all(Option::is_none) {
                 continue;
             }
             let own = if filled { t.bus.take() } else { None };

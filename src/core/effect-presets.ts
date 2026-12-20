@@ -19,6 +19,11 @@ export const EFFECT_PRESETS = {
       dark: { size: 0.7, seconds: 4, predelay: 0.03, lowCut: 60, highCut: 2500 },
       endless: { size: 1, seconds: 20, predelay: 0.1, lowCut: 200, highCut: 7000 },
     },
+    rhythm: {
+      kickReturn: { size: 0.35, seconds: 1.8, predelay: 0, lowCut: 120, highCut: 7000, return: 2, gate: 1.5 },
+      gated: { size: 0.6, seconds: 2.5, predelay: 0, lowCut: 150, highCut: 9000, gate: 1.5 },
+      rumble: { size: 0.45, seconds: 1.6, predelay: 0, lowCut: 25, highCut: 500, return: 1, gate: 2.75 },
+    },
   },
   distortion: {
     gentle: {

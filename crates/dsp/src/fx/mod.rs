@@ -1,9 +1,9 @@
 //! Efectos de las pistas del mezclador. Los parámetros llegan en sus unidades (Hz, dB, segundos…).
 
 mod delay;
-mod distortion;
+pub(crate) mod distortion;
 mod eq;
-mod filters;
+pub(crate) mod filters;
 mod reverb;
 pub mod sample;
 
@@ -214,6 +214,43 @@ mod tests {
         assert!(level(40.0, 600.0, 20000.0) < level(40.0, 20.0, 20000.0) * 0.3);
     }
 
+    // Y detrás, cuánto espera para volver y cuánto dura abierta tras cada golpe.
+    #[test]
+    fn reverb_comes_back_later_and_is_gated_after_each_hit() {
+        let kick = |i: usize| {
+            let i = i % 24000;
+            if i < 9600 { sine(60.0, 0.9)(i) * (1.0 - i as f32 / 9600.0).powi(2) } else { 0.0 }
+        };
+        // Un golpe cada medio segundo, que vuelve a la mitad y se corta antes del siguiente.
+        let [l, _] = run(1, &[0.3, 2.0, 0.0, 20.0, 20000.0, 0.25, 0.2], kick, 24000 * 4);
+        for hit in 1..4 {
+            let level = |from: usize, to: usize| rms(&l[hit * 24000 + from..hit * 24000 + to]);
+            let open = level(13500, 21000);
+            assert!(open > 0.05, "{open}");
+            assert!(level(0, 11500) < open * 1e-3, "golpe {hit}: {}", level(0, 11500) / open);
+            assert!(level(23500, 24000) < open * 0.01);
+        }
+        // Sin puerta, la cola sigue.
+        let [l, _] = run(1, &[0.3, 2.0, 0.0, 20.0, 20000.0, 0.25, 0.0], kick, 48000);
+        assert!(rms(&l[24000..35000]) > 0.02);
+    }
+
+    #[test]
+    fn the_gate_opens_again_over_a_loud_tail() {
+        // Un bombo saturado llega al siguiente casi con el mismo nivel: se distingue por el ataque.
+        let kick = |i: usize| {
+            let t = (i % 16000) as f64 / RATE;
+            (0.8 * (std::f64::consts::TAU * (50.0 * t + 6.0 * (1.0 - (-t / 0.01).exp()))).sin()
+                + 0.5 * (-t / 0.002).exp() * (std::f64::consts::TAU * 3000.0 * t).cos()) as f32
+        };
+        let [l, _] = run(1, &[0.3, 2.0, 0.0, 20.0, 20000.0, 0.0, 0.15], kick, 16000 * 6);
+        for hit in 1..6 {
+            let level = |from: usize, to: usize| rms(&l[hit * 16000 + from..hit * 16000 + to]);
+            assert!(level(1000, 6500) > 0.1);
+            assert!(level(10000, 15900) < level(1000, 6500) * 0.01, "golpe {hit}");
+        }
+    }
+
     // Distorsión: ganancia en dB, forma, tono, salida en dB.
     #[test]
     fn distortion_is_bounded_and_barely_aliases() {
@@ -297,7 +334,7 @@ mod tests {
     #[test]
     fn nothing_blows_up_with_extreme_settings_changing_all_the_time() {
         for (kind, low, high) in [
-            (1, vec![0.0, 0.1, 0.0, 20.0, 500.0], vec![1.0, 20.0, 0.25, 1000.0, 20000.0]),
+            (1, vec![0.0, 0.1, 0.0, 20.0, 500.0, 0.0, 0.0], vec![1.0, 20.0, 0.25, 1000.0, 20000.0, 4.0, 0.3]),
             (2, vec![0.0, 0.0, 500.0, -24.0], vec![48.0, 3.0, 20000.0, 12.0]),
             (3, vec![0.001, 0.0, 200.0, 0.0], vec![4.0, 1.0, 20000.0, 1.0]),
             (4, vec![-18.0, 20.0, -18.0, 100.0, -18.0, 1000.0], vec![18.0, 1000.0, 18.0, 10000.0, 18.0, 20000.0]),

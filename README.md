@@ -4,21 +4,22 @@
 
 mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador, la tablet o el móvil. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
 
-Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
+Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Todo suena dentro de un solo nodo de audio: los canales, el mixer y los efectos. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
 
 > **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, piano roll and playlist, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
 
-> En desarrollo. Ya se pueden componer, guardar y exportar canciones con samples, sintetizador y efectos.
+> En desarrollo. Ya se pueden componer, guardar y exportar canciones con samples, sintetizadores y efectos.
 
 ## Qué hace ya
 - **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance, tono y envolvente.
-- **Sintetizador** de tres osciladores (seno, triángulo, sierra, pulso y ruido) con unísono de hasta 8 voces, filtro con resonancia, dos envolventes, LFO, modo de una nota con deslizamiento y 21 presets. Las ondas se calculan una vez, sin aliasing audible.
+- **3 Osc**: sintetizador de tres osciladores (seno, triángulo, sierra, pulso y ruido) con unísono de hasta 8 voces, filtro con resonancia, dos envolventes, LFO, modo de una nota con deslizamiento y 21 presets. Las ondas se calculan una vez, sin aliasing audible.
+- **Kick Synth**: sintetizador de bombos con barrido de tono, clic, ruido, cola y dos etapas de saturación a cuatro veces la frecuencia de muestreo. Trae 28 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass y clásicos.
 - **Efectos del sample**: **pogo** (dobla el tono al principio o al final), al revés, normalizar, recortar, fundidos, ganancia con saturación, graves y agudos, filtro, modulación en anillo, reverb y retardo estéreo. Se calculan una vez, fuera del hilo de audio, y al tocar no gastan.
 - **Navegador de archivos**: tus carpetas de sonidos y de canciones en un panel. Pulsa un sonido para escucharlo, arrástralo a un canal para cambiar su sample o a otro sitio para añadir un canal. Arriba están los botones de nuevo, abrir, guardar y exportar.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
 - **Mixer** de 125 pistas y Master, con volumen, balance, separación estéreo, fase, solo y nivel en cada una, y limitador en la salida general. Una pista se puede enviar a varias, cada una con su nivel: para agrupar una batería o compartir una reverb.
-- **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb**, **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
-- **Presets** en el título del sintetizador y de cada efecto, ordenados por categorías. Los que guardes tú quedan en tu entorno y sirven en todos tus proyectos.
+- **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb** (que puede volver a contratiempo y cortarse tras cada golpe), **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
+- **Presets** en el título de cada sintetizador y de cada efecto, ordenados por categorías. Los que guardes tú quedan en tu entorno y sirven en todos tus proyectos.
 - **Proyectos** en un solo archivo `.mudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Exportar a audio**: la canción o un patrón, en WAV de 16, 24 o 32 bits o en FLAC de 16 o 24, que suena igual y ocupa menos. Se calcula con el mismo motor con el que suena, más deprisa que en tiempo real, y puede dejar acabar los sonidos, cortarlos o unir el final con el principio para hacer bucles.
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.

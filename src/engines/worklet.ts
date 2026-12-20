@@ -1,7 +1,7 @@
-import { TRACKS } from '../core/mixer.ts';
+import type { ToMixer } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
-import type { ToProcessor, WasmOptions } from '../worklets/protocol.ts';
+import type { SynthMessage, ToProcessor, WasmOptions } from '../worklets/protocol.ts';
 import samplerUrl from '../worklets/sampler.worklet.ts?worker&url';
 import wasmWorkletUrl from '../worklets/wasm.worklet.ts?worker&url';
 import masterUrl from '../worklets/master.worklet.ts?worker&url';
@@ -14,8 +14,8 @@ export interface WasmEngine extends Engine {
   noteOff(id: number, pressedAt?: number): void;
   /** Cambia las notas que están sonando. */
   setParams(params: LiveParams): void;
-  /** Toca con el sintetizador y estos ajustes, en lugar de con el sample. Con `null`, al revés. */
-  setSynth(params: number[] | null): void;
+  /** Toca con ese instrumento y estos ajustes, en lugar de con el sample. Con `null`, al revés. */
+  setSynth(synth: SynthMessage | null): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
@@ -23,8 +23,8 @@ export interface WasmEngine extends Engine {
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
   follow(segment: Segment | null): void;
-  /** Cambia la entrada de la salida a la que va: la pista del mezclador. */
-  route(input: number): void;
+  /** Pista del mezclador a la que va, si está en uno. */
+  route(track: number): void;
 }
 
 export async function createTsWorklet(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<Engine> {
@@ -38,70 +38,99 @@ async function fetchDsp(): Promise<WasmOptions> {
   return { wasm: await response.arrayBuffer() };
 }
 
-/** Mezclador y salida general con limitador, con una entrada por pista. Ver `core/mixer.ts`. */
+/** Los mezcladores, que llevan dentro sus canales, y cómo saber si han fallado. */
+const masters = new WeakMap<AudioNode, Promise<never>>();
+
+/** Mezclador y salida general con limitador. Los canales que se creen con él como salida suenan dentro. Ver `core/mixer.ts`. */
 export async function createMaster(ctx: BaseAudioContext): Promise<AudioWorkletNode> {
   const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
   const node = new AudioWorkletNode(ctx, 'master', {
-    numberOfInputs: TRACKS, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
+    channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
   });
+  masters.set(node, failure(node));
   node.connect(ctx.destination);
   return node;
 }
 
 export async function createWasm(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<WasmEngine> {
-  const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
-  const node = new AudioWorkletNode(ctx, 'wasm-sampler', {
-    numberOfInputs: 0, outputChannelCount: [2], processorOptions,
-  });
-  const send = (msg: ToProcessor) => node.port.postMessage(msg);
+  const host = masters.get(output);
+  let port: MessagePort;
+  let failed: Promise<never>;
+  let leave = () => {};
+  if (host) {
+    const pipe = new MessageChannel();
+    (output as AudioWorkletNode).port.postMessage({ type: 'channel', port: pipe.port2 } satisfies ToMixer, [pipe.port2]);
+    [port, failed] = [pipe.port1, host];
+    port.start();
+  } else {
+    const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
+    const node = new AudioWorkletNode(ctx, 'wasm-sampler', { numberOfInputs: 0, outputChannelCount: [2], processorOptions });
+    node.connect(output);
+    [port, failed, leave] = [node.port, failure(node), () => node.disconnect()];
+  }
+  const send = (msg: ToProcessor) => port.postMessage(msg);
   return {
-    ...await fromNode(node, sample, output),
+    ...await fromPort(port, failed, sample),
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
-    setSynth: (params) => send({ type: 'synth', params }),
+    setSynth: (synth) => send({ type: 'synth', synth }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setSample({ sampleRate, channels }) {
       const copy = channels.map((c) => c.slice());
       const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };
-      node.port.postMessage(msg, copy.map((c) => c.buffer));
+      port.postMessage(msg, copy.map((c) => c.buffer));
     },
     follow: (segment) => send({ type: 'transport', segment }),
-    route(input) {
-      node.disconnect();
-      node.connect(output, 0, input);
-    },
+    route: (track) => send({ type: 'route', track }),
     dispose() {
-      // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el procesador y su PCM.
-      node.port.addEventListener('message', ({ data }) => { if (data === 'closed') node.disconnect(); });
+      // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el canal y su PCM.
+      port.addEventListener('message', ({ data }) => {
+        if (data !== 'closed') return;
+        leave();
+        port.close();
+      });
       send({ type: 'close' });
     },
   };
 }
 
 async function fromNode(node: AudioWorkletNode, sample: SampleData, output: AudioNode): Promise<Engine> {
-  const send = (msg: ToProcessor) => node.port.postMessage(msg);
+  node.connect(output);
+  const engine = await fromPort(node.port, failure(node), sample);
+  return {
+    ...engine,
+    dispose() {
+      engine.dispose();
+      node.disconnect();
+    },
+  };
+}
+
+/** Rechaza si el procesador falla. */
+function failure(node: AudioWorkletNode): Promise<never> {
   const failed = new Promise<never>((_, reject) => {
     node.onprocessorerror = () => reject(new Error('El procesador de audio ha fallado'));
   });
   failed.catch((e: Error) => console.error(e.message));
+  return failed;
+}
+
+async function fromPort(port: MessagePort, failed: Promise<never>, sample: SampleData): Promise<Engine> {
+  const send = (msg: ToProcessor) => port.postMessage(msg);
   const engine: Engine = {
     noteOn: (note) => send({ type: 'note', note }),
     stopAll: () => send({ type: 'stop' }),
     flush() {
       const pong = new Promise<void>((resolve) => {
-        node.port.onmessage = () => resolve();
+        port.onmessage = () => resolve();
       });
       send({ type: 'ping' });
       return Promise.race([pong, failed]);
     },
-    dispose() {
-      send({ type: 'stop' });
-      node.disconnect();
-    },
+    dispose: () => send({ type: 'stop' }),
   };
-  node.connect(output);
   send({ type: 'sample', sample });
   await engine.flush();
   return engine;

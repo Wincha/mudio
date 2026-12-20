@@ -14,6 +14,26 @@ const led = (page: Page, i: number) => strip(page, i).locator('.led');
 const level = (page: Page, i: number) => strip(page, i).locator('.meter-cover').first()
   .evaluate((el) => 1 - new DOMMatrix(getComputedStyle(el).transform).d);
 
+test('caben más de cien canales en el mismo nodo, y los que se cierran callan', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { Channel, createMaster, synthSample } = window.studio;
+    const render = async (keep: number) => {
+      const ctx = new OfflineAudioContext(2, 9600, 48000);
+      const master = await createMaster(ctx);
+      const sample = synthSample(() => 0.004, 1);
+      const channels = await Promise.all(Array.from({ length: 130 }, () => Channel.create(ctx, '', sample, master)));
+      channels.forEach((c, i) => { c.volume = 1; c.mixerTrack = i % 126; c.noteOn(60); });
+      channels.slice(keep).forEach((c) => c.dispose());
+      await channels[0].flush();
+      return (await ctx.startRendering()).getChannelData(0)[9000];
+    };
+    return [await render(130), await render(50)];
+  });
+  expect(r[0]).toBeCloseTo(0.52, 3);
+  expect(r[1]).toBeCloseTo(0.2, 3);
+});
+
 test('cada canal suena por su pista: volumen, panorama, apagado y cambio de pista', async ({ page }) => {
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {

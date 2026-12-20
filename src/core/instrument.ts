@@ -1,11 +1,11 @@
 import { createWasm } from '../engines/worklet.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
-import { synthToDsp, type SynthParams } from './synth.ts';
+import { synthToDsp, type SynthState } from './synth.ts';
 import type { Envelope, LiveNote, SampleData } from './types.ts';
 
 export interface SamplerParams {
-  /** Nota MIDI a la que el sample suena sin transponer. */
+  /** Nota MIDI a la que el sample, o el sintetizador, suena sin transponer. */
   root: number;
   /** Fragmento que se reproduce, en segundos del sample. */
   start: number;
@@ -46,7 +46,7 @@ export interface Instrument {
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
   /** Toca con el sintetizador en lugar del sample; sin valor, al revés. También cambia las notas que suenan. */
-  setSynth(params: SynthParams | undefined): void;
+  setSynth(synth: SynthState | undefined): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
@@ -83,11 +83,11 @@ export async function createInstrument(
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
-  let synth = false;
-  const root = () => (synth ? DEFAULTS.root : params.root) - params.tune;
+  const root = () => params.root - params.tune;
   const sendParams = () => engine.setParams({ root: root(), end: params.end, gated: params.envelopeOn, envelope: envelope() });
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);
+  sendParams();
 
   const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
     id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
@@ -109,19 +109,14 @@ export async function createInstrument(
       if (sequence.events.length > 0) sendSteps();
     },
     setSample: (next) => engine.setSample(next),
-    setSynth(next) {
-      const changed = synth !== (next !== undefined);
-      synth = next !== undefined;
-      engine.setSynth(next ? synthToDsp(next) : null);
-      if (changed) sendParams();
-    },
+    setSynth: (next) => engine.setSynth(next ? synthToDsp(next) : null),
     setGains: (left, right) => engine.setGains(left, right),
     setSteps(next) {
       sequence = next;
       sendSteps();
     },
     follow: (segment) => engine.follow(segment),
-    route(track) { if (output.numberOfInputs > track) engine.route(track); },
+    route: (track) => engine.route(track),
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),
     dispose: () => engine.dispose(),

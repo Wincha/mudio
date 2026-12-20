@@ -38,7 +38,7 @@ test('el delay va en pasos y sigue al tempo, sin pasar de lo que cabe', () => {
   mixer.bpm = 120;
   expect(sent).toEqual([]);
   mixer.setEffect(1, 0, 'delay');
-  mixer.setEffect(1, 1, 'reverb');
+  mixer.setEffect(1, 1, 'distortion');
   expect(sent[0]).toMatchObject({ params: [0.375, 0.4, 6000, 0] });
   sent.length = 0;
   mixer.bpm = 60;
@@ -80,7 +80,7 @@ test('lo que venga de un archivo se corrige, y lo que no se conoce se descarta',
     { slot: 3, id: 'distortion', params: { shape: 1.4 } },
     null,
   ])).toEqual([
-    { slot: 1, id: 'reverb', on: true, mix: 1, params: { size: 0, seconds: 2, predelay: 0.02, lowCut: 120, highCut: 8000 } },
+    { slot: 1, id: 'reverb', on: true, mix: 1, params: { size: 0, seconds: 2, predelay: 0.02, lowCut: 120, highCut: 8000, return: 0, gate: 0 } },
     { slot: 3, id: 'distortion', on: false, mix: 1, params: { drive: 18, shape: 1, tone: 12000, output: -6 } },
   ]);
 });

@@ -35,6 +35,9 @@ export const EFFECTS = {
       { id: 'predelay', min: 0, max: 0.25, reset: 0.02, unit: 'seconds', step: 0.001 },
       { id: 'lowCut', min: 20, max: 1000, reset: 120, ...hertz },
       { id: 'highCut', min: 500, max: 20000, reset: 8000, ...hertz },
+      // Cuánto tarda en volver, y cuánto dura abierta tras cada golpe. A cero, siempre.
+      { id: 'return', min: 0, max: 16, reset: 0, unit: 'steps', step: 0.25 },
+      { id: 'gate', min: 0, max: 16, reset: 0, unit: 'steps', step: 0.25 },
     ],
   },
   distortion: {

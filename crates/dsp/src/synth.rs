@@ -1,6 +1,6 @@
 //! Sintetizador sustractivo: tres osciladores con unísono, filtro, dos envolventes y LFO.
-//! Se usa como `Sampler`: `note_on`, `note_off`, `process`. Salvo `new`, nada asigna memoria.
 
+use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::wavetable::{phase, sine, Table, Wave, Wavetables};
 use std::f64::consts::{PI, SQRT_2};
@@ -58,18 +58,6 @@ const HEADROOM: f32 = 0.4;
 const DECLICK: f64 = 0.01;
 /// El ataque más corto, en segundos.
 const ATTACK: f64 = 0.001;
-
-pub struct SynthNote {
-    pub id: f64,
-    pub when: f64,
-    /// Lo que dura la tecla, en segundos.
-    pub key: f64,
-    /// Nota MIDI, con decimales.
-    pub note: f64,
-    pub velocity: f64,
-    /// De -1 a 1. Solo baja el lado contrario.
-    pub pan: f64,
-}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
@@ -129,7 +117,7 @@ impl Envelope {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Output {
+pub(crate) enum Output {
     Low,
     Band,
     High,
@@ -137,13 +125,13 @@ enum Output {
 
 /// Filtro de variables de estado de A. Simper, estéreo: no se descontrola aunque el corte salte.
 #[derive(Clone, Copy, Default)]
-struct Svf {
+pub(crate) struct Svf {
     z: [[f32; 2]; 2],
 }
 
 impl Svf {
     /// `k`: lo contrario de la resonancia.
-    fn process(&mut self, sides: [&mut [f32]; 2], g: f32, k: f32, output: Output) {
+    pub(crate) fn process(&mut self, sides: [&mut [f32]; 2], g: f32, k: f32, output: Output) {
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
         let a3 = g * a2;
@@ -194,6 +182,9 @@ struct Voice {
     phases: [[u32; MAX_UNISON]; OSCILLATORS],
     noise: u32,
     filters: [Svf; 2],
+    /// Lo último que se calculó para la nota de cada oscilador y para el corte del filtro: casi nunca cambian.
+    pitches: [(f64, f64); OSCILLATORS],
+    corner: (f64, f32),
     /// Nivel al final del trozo anterior.
     level: f32,
 }
@@ -204,7 +195,7 @@ impl Voice {
             active: false, started: false, id: 0.0, order: 0, start_frame: 0.0, key_left: 0.0, cut_left: f64::INFINITY,
             released: false, fade: None, note: 60.0, gain: [1.0; 2], envelope: Envelope::new(), filter_envelope: Envelope::new(),
             glide: 0.0, glided: 1.0, age: 0.0, lfo: 0.0, phases: [[0; MAX_UNISON]; OSCILLATORS], noise: 1,
-            filters: Default::default(), level: 0.0,
+            filters: Default::default(), pitches: [(f64::NAN, 0.0); OSCILLATORS], corner: (f64::NAN, 0.0), level: 0.0,
         }
     }
 
@@ -235,7 +226,7 @@ struct Shared<'a> {
 }
 
 /// Números al azar que se repiten igual en cada exportación.
-fn next(seed: &mut u32) -> u32 {
+pub(crate) fn next(seed: &mut u32) -> u32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;
     *seed ^= *seed << 5;
@@ -290,27 +281,50 @@ impl Synth {
         self.voices.iter().all(|v| !v.active)
     }
 
-    /// Se oye en las notas que ya suenan. Sin ninguna, entra de golpe.
-    pub fn set_param(&mut self, param: usize, value: f64) {
+    fn smooth_params(&mut self) {
+        for (i, (now, to)) in self.params.iter_mut().zip(self.targets).enumerate() {
+            if is_smooth(i) && *now != to {
+                *now += (to - *now) * self.smooth;
+                if (to - *now).abs() <= to.abs() * 1e-5 + 1e-7 {
+                    *now = to;
+                }
+            }
+        }
+    }
+
+    fn start(&mut self, index: usize) {
+        if self.params[MONO] >= 0.5 {
+            self.voices.iter_mut().filter(|v| v.active && v.started).for_each(Voice::kill);
+        }
+        let v = &mut self.voices[index];
+        v.started = true;
+        if let Some(last) = self.last && self.params[GLIDE] > 0.0 {
+            (v.glide, v.glided) = (last - v.note, 0.0);
+        }
+        self.last = Some(v.note);
+    }
+}
+
+impl Instrument for Synth {
+    fn set_param(&mut self, param: usize, value: f64) {
         self.targets[param] = value;
         if !is_smooth(param) || self.silent() {
             self.params[param] = value;
         }
     }
 
-    /// Semitonos que se suman a todas las notas.
-    pub fn set_tune(&mut self, semitones: f64) {
+    fn set_tune(&mut self, semitones: f64) {
         self.tune = semitones;
     }
 
-    pub fn set_gains(&mut self, left: f32, right: f32) {
+    fn set_gains(&mut self, left: f32, right: f32) {
         self.target_gains = [left, right];
         if self.silent() {
             self.gains = self.target_gains;
         }
     }
 
-    pub fn note_on(&mut self, n: &SynthNote) {
+    fn note_on(&mut self, n: &SynthNote) {
         if self.active_voices() >= POLYPHONY
             && let Some(oldest) = self.voices.iter_mut().filter(|v| v.counts()).min_by_key(|v| v.order)
         {
@@ -336,8 +350,7 @@ impl Synth {
         self.counter += 1;
     }
 
-    /// Suelta las teclas con ese `id` en el instante `when`, o ya si ha pasado.
-    pub fn note_off(&mut self, id: f64, when: f64) {
+    fn note_off(&mut self, id: f64, when: f64) {
         let now = self.now;
         let off = (when * self.rate).round().max(now);
         for v in self.voices.iter_mut().filter(|v| v.counts() && v.id == id) {
@@ -349,8 +362,7 @@ impl Synth {
         }
     }
 
-    /// Apaga, con el fundido mínimo, lo que suene en el instante `when`.
-    pub fn cut(&mut self, when: f64) {
+    fn cut(&mut self, when: f64) {
         let now = self.now;
         let at = (when * self.rate).round().max(now);
         for v in self.voices.iter_mut().filter(|v| v.counts() && v.start_frame <= at) {
@@ -358,12 +370,11 @@ impl Synth {
         }
     }
 
-    pub fn stop_all(&mut self) {
+    fn stop_all(&mut self) {
         self.voices.iter_mut().filter(|v| v.active).for_each(Voice::kill);
     }
 
-    /// Suma las voces en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
-    pub fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
+    fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
         self.now = frame + len;
         if self.voices.iter().all(|v| !v.active || v.start_frame >= frame + len) {
@@ -398,29 +409,6 @@ impl Synth {
             apply_gain(out, gain, target, self.gain_step);
         }
     }
-
-    fn smooth_params(&mut self) {
-        for (i, (now, to)) in self.params.iter_mut().zip(self.targets).enumerate() {
-            if is_smooth(i) && *now != to {
-                *now += (to - *now) * self.smooth;
-                if (to - *now).abs() <= to.abs() * 1e-5 + 1e-7 {
-                    *now = to;
-                }
-            }
-        }
-    }
-
-    fn start(&mut self, index: usize) {
-        if self.params[MONO] >= 0.5 {
-            self.voices.iter_mut().filter(|v| v.active && v.started).for_each(Voice::kill);
-        }
-        let v = &mut self.voices[index];
-        v.started = true;
-        if let Some(last) = self.last && self.params[GLIDE] > 0.0 {
-            (v.glide, v.glided) = (last - v.note, 0.0);
-        }
-        self.last = Some(v.note);
-    }
 }
 
 /// Un trozo de una voz: de 1 a `CHUNK` muestras.
@@ -448,6 +436,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     }
 
     let wave = match p[LFO_SHAPE] as usize {
+        _ if p[LFO_PITCH] == 0.0 && p[LFO_CUTOFF] == 0.0 && p[LFO_LEVEL] == 0.0 => 0.0,
         0 => sine(v.lfo),
         1 => 1.0 - 4.0 * ((v.lfo + 0.25).fract() - 0.5).abs(),
         2 => 1.0 - 2.0 * v.lfo,
@@ -489,7 +478,12 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
             1 => Wave::Triangle,
             _ => Wave::Saw,
         };
-        let pitch = 440.0 * 2f64.powf((note + p[COARSE] + p[FINE] / 100.0 - 69.0) / 12.0);
+        let key = note + p[COARSE] + p[FINE] / 100.0;
+        let known = &mut v.pitches[o];
+        if known.0 != key {
+            *known = (key, 440.0 * 2f64.powf((key - 69.0) / 12.0));
+        }
+        let pitch = known.1;
         for (u, at) in phases.iter_mut().enumerate().take(s.unison) {
             let freq = pitch * s.ratios[u];
             if freq >= s.rate * 0.5 {
@@ -506,8 +500,11 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     let kind = p[FILTER] as usize;
     if kind > 0 {
         let octaves = filter * p[FILTER_AMOUNT] + wobble * p[LFO_CUTOFF] + (note - 60.0) / 12.0 * p[TRACKING];
-        let freq = (p[CUTOFF] * 2f64.powf(octaves)).clamp(16.0, s.rate * 0.45);
-        let g = (PI * freq / s.rate).tan() as f32;
+        let freq = if octaves == 0.0 { p[CUTOFF] } else { p[CUTOFF] * 2f64.powf(octaves) }.clamp(16.0, s.rate * 0.45);
+        if v.corner.0 != freq {
+            v.corner = (freq, (PI * freq / s.rate).tan() as f32);
+        }
+        let g = v.corner.1;
         let output = match kind {
             1 | 2 => Output::Low,
             3 => Output::Band,
@@ -540,6 +537,24 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
 fn oscillate(
     table: Table, mut at: u32, step: u32, other: Option<u32>, [gl, gr]: [f32; 2], l: &mut [f32], r: &mut [f32],
 ) -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    if l.len() == CHUNK && r.len() == CHUNK {
+        use std::arch::wasm32::*;
+        for (l, r) in l.chunks_exact_mut(4).zip(r.chunks_exact_mut(4)) {
+            let phases: [u32; 4] = std::array::from_fn(|i| at.wrapping_add(step.wrapping_mul(i as u32)));
+            let mut x = table.read4(phases);
+            if let Some(offset) = other {
+                x = f32x4_sub(x, table.read4(phases.map(|p| p.wrapping_add(offset))));
+            }
+            for (side, gain) in [(l, gl), (r, gr)] {
+                let to = side.as_mut_ptr().cast();
+                // SAFETY: cada trozo tiene cuatro valores, y ni leer ni escribir piden estar alineados.
+                unsafe { v128_store(to, f32x4_add(v128_load(to), f32x4_mul(x, f32x4_splat(gain)))) };
+            }
+            at = at.wrapping_add(step.wrapping_mul(4));
+        }
+        return at;
+    }
     if let Some(offset) = other {
         for (l, r) in l.iter_mut().zip(r) {
             let x = table.read(at) - table.read(at.wrapping_add(offset));
@@ -826,6 +841,29 @@ mod tests {
             run(&mut s, 12000, 60000);
             assert_eq!(s.active_voices(), 0);
         }
+    }
+
+    /// El bloque más lento manda: si uno no llega a tiempo, se oye. `-- --ignored synth_worst --nocapture`
+    #[test]
+    #[ignore]
+    fn synth_worst() {
+        let mut best = vec![f64::INFINITY; 750];
+        for _ in 0..20 {
+            let mut s = synth(&[(SHAPE, 2.0), (LEVEL, 0.7), (PER_OSCILLATOR + SHAPE, 2.0), (PER_OSCILLATOR + LEVEL, 0.4),
+                (PER_OSCILLATOR + COARSE, 12.0), (VOICES, 7.0), (DETUNE, 22.0), (SPREAD, 0.9), (RANDOM, 1.0), (FILTER, 1.0),
+                (CUTOFF, 12000.0), (ENVELOPE + 3, 0.35)]);
+            for (at, key) in [(0.0, 0.21), (0.21, 0.1), (0.42, 0.1), (0.63, 0.1), (0.84, 0.1), (0.95, 0.21), (1.07, 0.1), (1.28, 0.1), (1.5, 0.1)] {
+                s.note_on(&SynthNote { when: at, key, ..note(60.0) });
+            }
+            let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+            for (b, best) in best.iter_mut().enumerate() {
+                let start = std::time::Instant::now();
+                s.process(&mut l, &mut r, (b * 128) as f64);
+                *best = best.min(start.elapsed().as_secs_f64() * 1e6);
+            }
+        }
+        let mean = best.iter().sum::<f64>() / best.len() as f64;
+        println!("media {mean:.1} µs, peor {:.1} µs", best.iter().copied().fold(0.0, f64::max));
     }
 
     /// `cargo test --release -p dsp -- --ignored synth_speed --nocapture`

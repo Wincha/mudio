@@ -34,6 +34,28 @@ const open = async (page: Page) => {
   await expect(page.locator('.channel')).toHaveCount(4);
 };
 
+for (const [name, userAgent, want] of [
+  ['un ordenador', undefined, 'interactive'],
+  ['un móvil', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36', 0.04],
+] as const) {
+  test.describe(() => {
+    if (userAgent) test.use({ userAgent });
+    test(`el búfer automático de ${name}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const Real = AudioContext;
+        window.AudioContext = class extends Real {
+          constructor(options?: AudioContextOptions) {
+            super(options);
+            Object.assign(window, { hinted: options?.latencyHint });
+          }
+        };
+      });
+      await open(page);
+      expect(await page.evaluate('hinted')).toBe(want);
+    });
+  });
+}
+
 test('la tarjeta de sonido se elige al momento y se recuerda', async ({ page }) => {
   await fakeCards(page);
   await open(page);

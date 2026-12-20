@@ -1,10 +1,13 @@
+import { KICK_PRESETS } from './kick-presets.ts';
+import type { SynthId } from './synth.ts';
+
 /** Formas de onda y filtros, por el número que tienen en `synth.ts`. */
 const [SINE, TRIANGLE, , PULSE, NOISE] = [0, 1, 2, 3, 4];
 const [LOW12, LOW24, BAND, HIGH] = [1, 2, 3, 4];
 const [LFO_TRIANGLE, LFO_SAW, LFO_SQUARE] = [1, 2, 3];
 const MONO = 1;
 
-/** Los presets de fábrica del sintetizador, por categorías. Lo que no dicen queda como de fábrica. */
+/** Los presets de fábrica del de tres osciladores, por categorías. Lo que no dicen queda como de fábrica. */
 export const SYNTH_PRESETS = {
   basses: {
     sub: { shape1: SINE, level1: 1, shape2: TRIANGLE, level2: 0.3, fine2: 0, mono: MONO, glide: 0.03, filter: LOW24, cutoff: 500, ampSustain: 0.9, ampRelease: 0.08 },
@@ -42,12 +45,15 @@ export const SYNTH_PRESETS = {
 } as const satisfies Record<string, Record<string, Readonly<Record<string, number>>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;
-type Groups = typeof SYNTH_PRESETS;
-export type SynthCategory = keyof Groups;
-export type SynthPresetName = KeysOf<Groups[SynthCategory]>;
+type ValuesOf<T> = T extends unknown ? T[keyof T] : never;
+type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS };
+export type SynthCategory = KeysOf<ValuesOf<Groups>>;
+/** Con el instrumento delante: dos pueden tener uno que se llame igual. */
+export type SynthPresetName = { [Id in SynthId]: `${Id}.${KeysOf<ValuesOf<Groups[Id]>>}` }[SynthId];
 
-/** En orden, por categorías. */
-export const synthPresets = (Object.entries(SYNTH_PRESETS) as [SynthCategory, Partial<Record<SynthPresetName, Record<string, number>>>][])
-  .map(([category, all]) => ({
-    category, presets: (Object.entries(all) as [SynthPresetName, Record<string, number>][]).map(([name, params]) => ({ name, params })),
-  }));
+/** Los de un instrumento, en orden y por categorías. */
+export const synthPresets = (id: SynthId) =>
+  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
+    .map(([category, all]) => ({
+      category, presets: Object.entries(all).map(([name, params]) => ({ name: `${id}.${name}` as SynthPresetName, params })),
+    }));

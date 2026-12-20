@@ -27,6 +27,34 @@ pub struct Table<'a> {
 }
 
 impl Table<'_> {
+    /// Cuatro fases a la vez. Sale lo mismo que con `read`.
+    #[cfg(target_arch = "wasm32")]
+    #[inline(always)]
+    pub fn read4(&self, phases: [u32; 4]) -> std::arch::wasm32::v128 {
+        use std::arch::wasm32::*;
+        let row = |phase: u32| {
+            let i = (phase >> self.shift) as usize;
+            match self.data.get(i..i + 4) {
+                // SAFETY: hay cuatro valores seguidos, y esta carga no pide estar alineada.
+                Some(row) => unsafe { v128_load(row.as_ptr().cast()) },
+                None => f32x4_splat(0.0),
+            }
+        };
+        let [r0, r1, r2, r3] = phases.map(row);
+        // De una fila por fase a una columna por punto.
+        let (x, y) = (i32x4_shuffle::<0, 4, 1, 5>(r0, r1), i32x4_shuffle::<0, 4, 1, 5>(r2, r3));
+        let (z, w) = (i32x4_shuffle::<2, 6, 3, 7>(r0, r1), i32x4_shuffle::<2, 6, 3, 7>(r2, r3));
+        let (a, b) = (i64x2_shuffle::<0, 2>(x, y), i64x2_shuffle::<1, 3>(x, y));
+        let (c, d) = (i64x2_shuffle::<0, 2>(z, w), i64x2_shuffle::<1, 3>(z, w));
+        let [p0, p1, p2, p3] = phases.map(|p| p << (32 - self.shift));
+        let t = f32x4_mul(f32x4_convert_u32x4(u32x4(p0, p1, p2, p3)), f32x4_splat(1.0 / 4294967296.0));
+        let by = |x, k: f32| f32x4_mul(x, f32x4_splat(k));
+        let c1 = by(f32x4_sub(c, a), 0.5);
+        let c2 = f32x4_sub(f32x4_add(f32x4_sub(a, by(b, 2.5)), by(c, 2.0)), by(d, 0.5));
+        let c3 = f32x4_add(by(f32x4_sub(d, a), 0.5), by(f32x4_sub(b, c), 1.5));
+        f32x4_add(f32x4_mul(f32x4_add(f32x4_mul(f32x4_add(f32x4_mul(c3, t), c2), t), c1), t), b)
+    }
+
     /// `phase`: una vuelta es todo el recorrido de `u32`. Interpolación cúbica de 4 puntos.
     #[inline(always)]
     pub fn read(&self, phase: u32) -> f32 {

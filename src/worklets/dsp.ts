@@ -1,0 +1,71 @@
+/** Lo que exporta el motor. Una instancia lleva todos los canales, el mezclador y la salida. */
+export interface Dsp {
+  memory: WebAssembly.Memory;
+  init(outRate: number): void;
+  out_ptr(side: number): number;
+
+  open_channel(maxVoices: number): number;
+  /** Elige el canal del que hablan todas las de este grupo. */
+  select_channel(index: number): void;
+  close_channel(index: number): void;
+  alloc_sample(frames: number, channels: number, sampleRate: number): number;
+  begin_sample(frames: number, channels: number, sampleRate: number): number;
+  chunk_ptr(): number;
+  chunk_size(): number;
+  push_chunk(count: number): void;
+  commit_sample(): void;
+  note_on(...params: number[]): void;
+  set_params(...params: number[]): void;
+  note_off(id: number, when: number): void;
+  cut(when: number): void;
+  set_gains(left: number, right: number): void;
+  stop_all(): void;
+  synth_init(kind: number): void;
+  synth_param(param: number, value: number): void;
+  synth_tune(semitones: number): void;
+  synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number): void;
+  /** Deja el bloque en `out_ptr`. Contesta 0 si es silencio. */
+  process(frame: number, frames: number): number;
+
+  set_track(track: number, ll: number, lr: number, rl: number, rr: number): void;
+  clear_sends(track: number): void;
+  set_send(track: number, to: number, gain: number): void;
+  set_effect(track: number, slot: number, kind: number): void;
+  set_effect_param(track: number, slot: number, param: number, value: number): void;
+  set_effect_wet(track: number, slot: number, wet: number): void;
+  swap_effects(track: number, a: number, b: number): void;
+  /** Mezcla en una pista lo que haya en `out_ptr`. */
+  mix_track(track: number, frames: number): void;
+  mix_end(frames: number): void;
+  take_peak(side: number): number;
+  take_track_peak(track: number, side: number): number;
+}
+
+/** Lo más largo que puede ser un bloque. Es `MAX_BLOCK` de `lib.rs`. */
+const MAX_BLOCK = 4096;
+
+/** El motor, con vistas a su salida que siguen valiendo aunque su memoria crezca. */
+export class Engine {
+  readonly dsp: Dsp;
+  private views: Float32Array[] = [];
+
+  constructor(wasm: ArrayBuffer) {
+    this.dsp = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports as unknown as Dsp;
+    this.dsp.init(sampleRate);
+  }
+
+  /** Los dos lados de la salida. Al crecer la memoria, las vistas anteriores quedan con longitud 0. */
+  get out(): Float32Array[] {
+    if (!this.views[0]?.length) this.views = [0, 1].map((c) => new Float32Array(this.dsp.memory.buffer, this.dsp.out_ptr(c), MAX_BLOCK));
+    return this.views;
+  }
+
+  /** Copia el bloque a la salida del nodo. */
+  copyTo(out: Float32Array[], frames: number): void {
+    const { out: from } = this;
+    for (let side = 0; side < 2; side++) {
+      const [a, b] = [from[side], out[side]];
+      for (let i = 0; i < frames; i++) b[i] = a[i];
+    }
+  }
+}

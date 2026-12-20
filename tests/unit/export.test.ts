@@ -14,6 +14,10 @@ test('la cola del mezclador sigue el camino más largo, también por los envíos
   expect(tail()).toBe(0);
   expect(tail(track(1, [0], reverb), track(2, [0], reverb))).toBe(3.4);
   expect(tail(track(1, [0, 2], reverb), track(2, [0], reverb), track(0, [], reverb))).toBe(10.2);
+  // La que vuelve más tarde dura más, y la que se corta, solo lo que está abierta.
+  const late = { ...reverb, params: { ...reverb.params, return: 4 } };
+  expect(tail(track(1, [0], late))).toBe(3.9);
+  expect(tail(track(1, [0], { ...late, params: { ...late.params, gate: 4 } }))).toBe(1.1);
   // Una pista sin tocar no está en la lista, pero va a la general.
   expect(tail(track(1, [9], reverb), track(0, [], reverb))).toBe(6.8);
 });

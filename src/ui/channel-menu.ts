@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { AUDIO_EXTENSIONS } from '../core/folders.ts';
+import type { SynthId } from '../core/synth.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
 import { openConfirm, openRename } from './forms.ts';
@@ -19,7 +20,8 @@ export function pickSample(chosen: (file: File) => void): void {
   input.click();
 }
 
-export type ChannelKind = 'sample' | 'synth';
+export type ChannelKind = 'sample' | SynthId;
+export const kindName = (kind: ChannelKind) => t(kind === 'sample' ? kind : `synth.${kind}`);
 
 export interface ChannelActions {
   load(file: File): void;
@@ -35,9 +37,11 @@ export interface ChannelActions {
 
 /** Qué clase de canal añadir. */
 export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void): void {
-  openMenu(x, y, t('channel.add'), [[[
-    { label: t('sample'), run: () => add('sample') }, { label: t('synth'), run: () => add('synth') },
-  ]]], true);
+  const group = (title: string, ...kinds: ChannelKind[]) =>
+    ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
+  openMenu(x, y, t('channel.add'), [[
+    group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio'), group(t('channel.drums'), 'kick'),
+  ]], true);
 }
 
 // Común a todos los canales: se puede copiar de uno y pegar en otro.

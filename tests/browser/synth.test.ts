@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const NAME = 'Sintetizador';
-const win = (page: Page) => page.getByRole('dialog', { name: NAME, exact: true });
+const NAME = '3 Osc';
+const win = (page: Page, name = NAME) => page.getByRole('dialog', { name, exact: true });
 const group = (page: Page, name: string) => win(page).getByRole('group', { name, exact: true });
 const preset = (page: Page) => win(page).locator('.preset-name');
 const saved = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
@@ -10,18 +10,18 @@ async function start(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
 }
-async function add(page: Page): Promise<void> {
+async function add(page: Page, name = NAME): Promise<void> {
   await page.locator('#add').click();
-  await page.getByRole('menuitem', { name: NAME }).click();
+  await page.getByRole('menuitem', { name }).click();
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel .name').nth(4).click();
-  await expect(win(page)).toBeVisible();
+  await expect(win(page, name)).toBeVisible();
 }
 
 test('el motor toca afinado, dura lo que la tecla, y vuelve al sample', async ({ page }) => {
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
-    const { createInstrument, synthSample, readSynthParams } = window.studio;
+    const { createInstrument, synthSample, createSynth } = window.studio;
     const render = async (use: (i: Awaited<ReturnType<typeof createInstrument>>) => void) => {
       const ctx = new OfflineAudioContext(2, 48000, 48000);
       const inst = await createInstrument(ctx, synthSample(() => 0.25, 1));
@@ -29,7 +29,7 @@ test('el motor toca afinado, dura lo que la tecla, y vuelve al sample', async ({
       await inst.flush();
       return (await ctx.startRendering()).getChannelData(0);
     };
-    const sine = readSynthParams({ shape1: 0, level1: 1, level2: 0, filter: 0, ampSustain: 1 });
+    const sine = createSynth('trio', { shape1: 0, level1: 1, level2: 0, filter: 0, ampSustain: 1 });
     const crossings = (x: Float32Array) => x.reduce((n, v, i) => n + Number(i > 0 && v >= 0 && x[i - 1] < 0), 0);
     const note = await render((i) => { i.setGains(0.5, 0.5); i.setSynth(sine); i.noteOn(69, { duration: 0.5 }); });
     const tuned = await render((i) => { i.setSynth(sine); i.setParams({ tune: 12 }); i.noteOn(69); });
@@ -49,11 +49,11 @@ test('el motor toca afinado, dura lo que la tecla, y vuelve al sample', async ({
 test('se exporta con la cola de la última nota', async ({ page }) => {
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
-    const { renderProject, defaultProject, synthSample, readSynthParams } = window.studio;
+    const { renderProject, defaultProject, synthSample, createSynth } = window.studio;
     const state = defaultProject();
     state.bpm = 150; // Un paso, 0,1 s.
     const [channel] = state.channels;
-    channel.synth = readSynthParams({ ampSustain: 1, ampRelease: 1 });
+    channel.synth = createSynth('trio', { ampSustain: 1, ampRelease: 1 });
     state.patterns[0].notes = { [channel.id]: [[12, 4, 60, 0, 1, 0]] };
     const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0, 0.1), { pattern: 1, ending: 'tail', sampleRate: 48000 });
     const peak = (from: number, to: number) => Math.max(...x.subarray(from * 48000, to * 48000));
@@ -96,6 +96,54 @@ test('se añade, se ajusta, se deshace y vuelve al recargar', async ({ page }) =
   await expect(group(page, 'LFO').getByRole('button', { name: 'Forma' })).toHaveText('Cuadrada');
 });
 
+test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', async ({ page }) => {
+  await start(page);
+  await page.locator('#add').click();
+  const groups = page.getByRole('menu').getByRole('group');
+  expect(await groups.evaluateAll((all) => all.map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('button')].map((b) => b.textContent)])))
+    .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc']], ['Drum', ['Kick Synth']]]);
+  await page.keyboard.press('Escape');
+  await add(page, 'Kick Synth');
+  const kick = win(page, 'Kick Synth');
+  await expect(kick.getByRole('group', { name: 'Tono', exact: true }).getByRole('slider', { name: 'Frecuencia' })).toHaveAttribute('aria-valuetext', '50 Hz');
+  await kick.locator('.preset-name').click();
+  await expect(page.getByRole('menu').getByRole('group', { name: 'Uptempo' })).toContainText('Uptempo zaag');
+  await page.getByRole('menu').getByText('Makina dura', { exact: true }).click();
+  await kick.getByRole('tab').nth(1).click();
+  await expect(kick.getByRole('group', { name: 'Saturación 1' }).getByRole('button', { name: 'Forma' })).toHaveText('Dura');
+  await saved(page);
+  await page.reload();
+  await page.locator('.channel .name').nth(4).click();
+  await expect(kick.locator('.preset-name')).toHaveText('Makina dura');
+});
+
+test('la nota base se ve en el teclado, y cambiarla transpone', async ({ page }) => {
+  await start(page);
+  await add(page);
+  const keys = win(page).locator('.window-page:not([hidden])');
+  await expect(keys.getByText('Nota base: C5')).toBeVisible();
+  await expect(keys.locator('.root')).toHaveAttribute('data-note', '60');
+  await keys.locator('[data-note="64"]').click({ button: 'right' });
+  await expect(keys.getByText('Nota base: E5')).toBeVisible();
+  await expect(keys.locator('.root')).toHaveAttribute('data-note', '64');
+  await win(page).getByRole('tab').nth(1).click();
+  await expect(keys.locator('.root')).toHaveAttribute('data-note', '64');
+
+  await page.goto('/bench.html');
+  const crossings = await page.evaluate(async () => {
+    const { createInstrument, synthSample, createSynth } = window.studio;
+    const ctx = new OfflineAudioContext(2, 48000, 48000);
+    const inst = await createInstrument(ctx, synthSample(() => 0, 1), { root: 48 });
+    inst.setSynth(createSynth('trio', { shape1: 0, level1: 1, level2: 0, filter: 0, ampSustain: 1 }));
+    inst.noteOn(57);
+    await inst.flush();
+    const x = (await ctx.startRendering()).getChannelData(0);
+    return x.reduce((n, v, i) => n + Number(i > 0 && v >= 0 && x[i - 1] < 0), 0);
+  });
+  // El La de una octava más abajo suena como el de 440 Hz.
+  expect(Math.abs(crossings - 440)).toBeLessThanOrEqual(1);
+});
+
 test('un sample lo sustituye, y al deshacer vuelve con su ventana', async ({ page }) => {
   await start(page);
   await add(page);
@@ -104,7 +152,7 @@ test('un sample lo sustituye, y al deshacer vuelve con su ventana', async ({ pag
   if (!await page.locator('#browser').isVisible()) await page.locator('#open-browser').click();
   await page.locator('#browser').getByText('Sonidos de fábrica').click();
   await page.locator('#browser').getByRole('button', { name: 'Cargar Kick en el canal elegido' }).click();
-  await expect(page.getByText('«Sintetizador» ya tiene su sonido.')).toBeVisible();
+  await expect(page.getByText('«3 Osc» ya tiene su sonido.')).toBeVisible();
   await page.getByRole('button', { name: 'Sobrescribir' }).click();
   await expect(page.locator('.channel .name').nth(4)).toHaveText('Kick');
   await expect(page.getByRole('dialog', { name: 'Kick' }).getByText('Fragmento del sample')).toBeVisible();
@@ -129,13 +177,22 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
     await page.setViewportSize({ width, height });
     await start(page);
     await add(page);
+    await fits(page, NAME, 14);
+    await win(page).getByRole('button', { name: 'Cerrar' }).click();
+    await page.locator('#add').click();
+    await page.getByRole('menuitem', { name: 'Kick Synth' }).click();
+    await page.locator('.channel .name').nth(5).click();
+    await fits(page, 'Kick Synth', 11);
+  });
+}
+
+async function fits(page: Page, name: string, controls: number): Promise<void> {
     for (const tab of [0, 1]) {
-      await win(page).getByRole('tab').nth(tab).click();
-      const inside = await win(page).locator('.window-page:not([hidden]) :is(.knob, .select-box, h3)').evaluateAll((all) => all.length > 14 && all.every((el) => {
+      await win(page, name).getByRole('tab').nth(tab).click();
+      const inside = await win(page, name).locator('.window-page:not([hidden]) :is(.knob, .select-box, h3)').evaluateAll((all, controls) => all.length > controls && all.every((el) => {
         const b = el.getBoundingClientRect();
         return b.left >= 0 && b.right <= innerWidth && b.width > 20;
-      }));
+      }), controls);
       expect(inside).toBe(true);
     }
-  });
 }
