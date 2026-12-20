@@ -17,7 +17,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Efectos del sample**: **pogo** (dobla el tono al principio o al final), al revés, normalizar, recortar, fundidos, ganancia con saturación, graves y agudos, filtro, modulación en anillo, reverb y retardo estéreo. Se calculan una vez, fuera del hilo de audio, y al tocar no gastan.
 - **Navegador de archivos**: tus carpetas de sonidos y de canciones en un panel. Pulsa un sonido para escucharlo, arrástralo a un canal para cambiar su sample o a otro sitio para añadir un canal. Arriba están los botones de nuevo, abrir, guardar y exportar.
 - **Patrones** de hasta 512 pasos, **piano roll**, **graph editor** y **playlist** con modo canción.
-- **Mixer** de 125 pistas y Master, con volumen, balance, separación estéreo, fase, solo y nivel en cada una, y limitador en la salida general. Una pista se puede enviar a varias, cada una con su nivel: para agrupar una batería o compartir una reverb.
+- **Mixer** de 125 pistas y Master, con volumen, balance, separación estéreo, fase, solo y nivel en cada una, y limitador en la salida general. Una pista se puede enviar a varias, cada una con su nivel: para agrupar una batería o compartir una reverb. Una pista, o el mixer entero, se exporta a un archivo y se importa en otra canción.
 - **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb** (que puede volver a contratiempo y cortarse tras cada golpe), **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
 - **Presets** en el título de cada sintetizador y de cada efecto, ordenados por categorías. Los que guardes tú quedan en tu entorno y sirven en todos tus proyectos. Cualquiera se exporta a un archivo `.mdpreset`, también el de un canal de sample, que lleva su sonido dentro. Se abre desde cualquier canal o ranura, que pasa a ser el instrumento o el efecto del preset; también se puede soltar en el rack o abrir desde el navegador de archivos.
 - **Proyectos** en un solo archivo `.mudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
@@ -28,7 +28,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
 ## Archivos y versiones
-Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`) y los presets (`.mdpreset`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
+Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`), los presets (`.mdpreset`) y las pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
 
 | Dato | Qué dice |
 |---|---|

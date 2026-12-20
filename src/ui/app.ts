@@ -634,7 +634,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'mixer', label: () => t('mixer'), icon: '',
         createGui() {
-          mixerView = createMixerView(mixer, { ctx, hint, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
+          mixerView = createMixerView(mixer, { ctx, hint, compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
           return mixerView.el;
         },
         destroyGui() {

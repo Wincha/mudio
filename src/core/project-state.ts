@@ -1,10 +1,10 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
-import { readEffects } from './effects.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
-import { MAX_VOLUME, readSends, TRACKS, type TrackState } from './mixer.ts';
+import { readTrack, TRACKS, type TrackState } from './mixer.ts';
+import { color, text } from './read.ts';
 import { readSynth } from './synth.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
@@ -172,15 +172,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
-    mixer: list(p.mixer).map(object).map((t) => {
-      const track = Math.round(number(t.track, 0, TRACKS - 1, 0));
-      return {
-        track, name: text(t.name ?? ''), color: color(t.color),
-        volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
-        separation: number(t.separation, -1, 1, 0), swapped: t.swapped === true, inverted: t.inverted === true,
-        sends: readSends(track, t.sends), effects: readEffects(t.effects),
-      };
-    }),
+    mixer: list(p.mixer).map(object).map(readTrack),
   };
 }
 
@@ -207,8 +199,5 @@ function id(x: unknown): number {
   return x as number;
 }
 
-const text = (x: unknown) => String(x).slice(0, 500);
 const number = (x: unknown, min: number, max: number, otherwise: number) =>
   (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
-// Acaba dentro de un estilo: solo se acepta exactamente esto.
-const color = (x: unknown) => (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) ? x : undefined);

@@ -1,6 +1,7 @@
 import {
-  createEffect, EFFECTS, followsTempo, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
+  createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
 } from './effects.ts';
+import { color, text } from './read.ts';
 
 /** Pistas, contando la general. Tiene que coincidir con `TRACKS` de `mixer.rs`. */
 export const TRACKS = 126;
@@ -72,6 +73,18 @@ export function readSends(track: number, raw: unknown): Send[] {
     found.set(to as number, { track: to as number, level: typeof level === 'number' ? Math.min(1, Math.max(0, level)) : 1 });
   }
   return [...found.values()];
+}
+
+/** Lee una pista guardada, que puede venir de cualquier sitio. */
+export function readTrack(raw: object): TrackState {
+  const t = raw as Record<string, unknown>;
+  const track = Math.round(number(t.track, 0, TRACKS - 1, 0));
+  return {
+    track, name: text(t.name ?? ''), color: color(t.color),
+    volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
+    separation: number(t.separation, -1, 1, 0), swapped: t.swapped === true, inverted: t.inverted === true,
+    sends: readSends(track, t.sends), effects: readEffects(t.effects),
+  };
 }
 
 /** Cuánto va de cada lado a cada lado con los ajustes de una pista. */
@@ -226,9 +239,26 @@ export class Mixer {
   }
 
   get state(): TrackState[] {
-    return this.tracks.flatMap((t, track) => (isFresh(t, track) ? [] : [{
+    return this.tracks.flatMap((t, track) => (isFresh(t, track) ? [] : [this.trackState(track)]));
+  }
+
+  /** Una copia de los ajustes de una pista, también si está de fábrica. */
+  trackState(track: number): TrackState {
+    const t = this.tracks[track];
+    return {
       track, ...t, sends: t.sends.map((s) => ({ ...s })), effects: t.effects.flatMap((e, slot) => (e ? [{ slot, ...e, params: { ...e.params } }] : [])),
-    }]));
+    };
+  }
+
+  /**
+   * Pone en una pista los ajustes y los efectos de otra, que puede ser de otra canción. Conserva a dónde
+   * va, porque los números de las demás pistas solo valen en la suya, y si está apagada.
+   */
+  loadTrack(track: number, from: TrackState): void {
+    const { muted, sends } = this.tracks[track];
+    const { alone } = this;
+    this.restore([...this.state.filter((t) => t.track !== track), { ...from, track, muted, sends }]);
+    this.alone = alone;
   }
 
   restore(state: readonly TrackState[]): void {

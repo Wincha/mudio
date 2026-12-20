@@ -1,0 +1,28 @@
+import type { Compression } from './codecs.ts';
+import { openContainer, pack, readJson, type Format } from './container.ts';
+import { readTrack, type TrackState } from './mixer.ts';
+
+export interface MixerFile {
+  /** El mezclador entero, con los envíos entre pistas. Si no, una sola. */
+  whole: boolean;
+  /** Del entero, las que no están de fábrica. */
+  tracks: TrackState[];
+}
+
+export const MIXER_EXTENSION = '.mdmixer';
+export const MIXER_TYPE = 'application/x-mudio-mixer';
+const DOCUMENT = 'mixer.json';
+/** Con las reglas de `project-state.ts`. Las pistas son las del proyecto: lo que cambie en ellas allí, también aquí. */
+const FORMAT: Format = { name: 'mudio-mixer', version: 1, compatible: 1 };
+
+export const encodeMixer = ({ whole, tracks }: MixerFile, compression: Compression): Promise<Blob> => pack(
+  FORMAT, [{ name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify({ whole, tracks }, null, 2)) }], { compression }, MIXER_TYPE);
+
+/** Lee un archivo de mezclador o de pista. Lanza si no lo es. */
+export async function decodeMixer(file: ArrayBuffer): Promise<MixerFile & { app?: string; newer: boolean }> {
+  const { manifest, files, newer } = await openContainer(file, FORMAT);
+  const { whole, tracks } = await readJson(files, DOCUMENT);
+  const valid = Array.isArray(tracks) && tracks.every((x) => typeof x === 'object' && x !== null) && (whole === true || tracks.length === 1);
+  if (!valid) throw new Error('El archivo de mixer está dañado');
+  return { whole: whole === true, tracks: tracks.map(readTrack), app: manifest.app, newer };
+}

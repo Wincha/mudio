@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import type { Compression } from '../core/codecs.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
 import { gainOf, MASTER, MAX_VOLUME, TRACKS, type Mixer } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
@@ -10,6 +11,7 @@ import { openRename } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
 import { trackName } from './names.ts';
+import { createMixerFiles } from './mixer-files.ts';
 import { openMenu } from './popup.ts';
 
 export interface MixerHost {
@@ -17,6 +19,8 @@ export interface MixerHost {
   channels(): Channel[];
   selected(): Channel | undefined;
   hint(text: string): void;
+  /** Con qué se comprimen los archivos que se guarden. */
+  compression(): Compression;
 }
 
 export interface MixerView {
@@ -40,7 +44,7 @@ type PageId = 'effects' | 'output';
 let lastPage: PageId = 'effects';
 
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
-export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }: MixerHost): MixerView {
+export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, compression }: MixerHost): MixerView {
   const area = div('strips');
   /** Canales que entran en una pista. */
   const contents = (i: number) => channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', ');
@@ -51,7 +55,21 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
   };
   const effects = createEffectList(mixer, hint);
   const routing = createRouting(mixer, { hint, describe, used: () => usedTracks(mixer, channels()) });
-  const title = div('slots-title');
+  const files = createMixerFiles(mixer, compression, hint);
+  const heading = document.createElement('span');
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'slots-files';
+  more.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5"/></svg>';
+  more.setAttribute('aria-haspopup', 'menu');
+  tag(tag(more, 'label', 'mixer.files'), 'title', 'mixer.files');
+  more.onclick = () => {
+    const { left, bottom } = more.getBoundingClientRect();
+    openMenu(left, bottom, t('mixer.files'), [[
+      { title: trackName(current, mixer.tracks[current].name), items: files.track(current) }, { title: t('mixer'), items: files.whole() },
+    ]]);
+  };
+  const title = div('slots-title', heading, more);
   const pages = { effects: effects.el, output: div('slots-list', routing.el) };
   const tabs = ([['effects', 'effects'], ['output', 'mixer.output']] as const).map(([id, label]) => {
     const tab = document.createElement('button');
@@ -74,7 +92,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
     showTitle();
   }
   function showTitle(): void {
-    title.textContent = `${t(tabs.find((x) => x.id === lastPage)!.label)}: ${trackName(current, mixer.tracks[current].name)}`;
+    heading.textContent = `${t(tabs.find((x) => x.id === lastPage)!.label)}: ${trackName(current, mixer.tracks[current].name)}`;
     tabs[0].tab.classList.toggle('used', mixer.tracks[current].effects.some(Boolean));
     tabs[1].tab.classList.toggle('used', routing.changed());
   }
@@ -117,6 +135,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint }:
           },
           { label: t('mixer.only', sender), disabled: !mixer.canSend(from, i), run: () => mixer.sendOnly(from, i) },
         ]]),
+        files.track(i),
         [{ label: t('reset'), run: () => mixer.change(i, { volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false }) }],
       ]]);
     };

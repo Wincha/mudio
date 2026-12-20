@@ -115,6 +115,7 @@ html { touch-action: manipulation; }
 [data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
 [data-compact] .window-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-compact] .presets { flex: 0 0 min(210px, 52vw); height: 32px; }
+[data-compact] .slots-files { width: 44px; height: 36px; padding: 9px 13px; }
 [data-compact] .preset-step { width: 34px; padding: 9px; }
 [data-compact] .window-title .preset-name { line-height: 32px; }
 [data-compact] .window-button.minimise { display: none; }
