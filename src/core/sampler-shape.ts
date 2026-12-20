@@ -35,6 +35,11 @@ const envelope = (target: ShapeTarget): SynthSpec[] => [
   { id: `${target}EnvDecay`, label: 'decay', ...seconds(0.001, 20), reset: 0.3 },
   { id: `${target}EnvSustain`, label: 'sustain', ...percent, reset: 0 },
   { id: `${target}EnvRelease`, label: 'release', ...seconds(0.001, 20), reset: 0.1 },
+  { id: `${target}EnvAttackTension`, label: 'attackTension', ...sides, reset: 0 },
+  { id: `${target}EnvDecayTension`, label: 'decayTension', ...sides, reset: 0 },
+  { id: `${target}EnvReleaseTension`, label: 'releaseTension', ...sides, reset: 0 },
+  // Con 1, los tiempos van en negras.
+  { id: `${target}EnvTempo`, label: 'tempo', min: 0, max: 1, step: 1, unit: 'count', reset: 0 },
 ];
 
 /**

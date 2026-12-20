@@ -47,6 +47,8 @@ export interface ChannelWindowEvents {
   /** El sample del canal, para guardarlo en un preset. Nada si está vacío. */
   presetSample(): PresetSample | undefined;
   devices: Devices;
+  /** Lo que dura ahora un paso. */
+  stepSeconds(): number;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -185,7 +187,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   });
   const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
-    : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put)]), createMiscTab(channel, hint, put)];
+    : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
     header, tabs, presets,

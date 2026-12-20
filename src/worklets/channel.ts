@@ -1,3 +1,4 @@
+import { inSeconds } from '../core/envelope.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
 import { LiveClock } from '../core/live-clock.ts';
@@ -92,9 +93,9 @@ export class ChannelProcessor {
       this.dsp.select_channel(this.index);
     }
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
-    const { attack, decay, sustain, release } = n.adsr;
+    const { attack, decay, sustain, release, delay = 0, hold = 0 } = inSeconds<LiveNote['adsr'] | Partial<LiveNote['adsr']> & Note['adsr']>(n.adsr, this.stepSeconds);
     this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
-      live?.adsr.delay ?? 0, attack, live?.adsr.hold ?? 0, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
+      delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
   }
 
   /** Calla desde ese instante si es de ese grupo. Lo que empiece a la vez, no. */
@@ -108,8 +109,17 @@ export class ChannelProcessor {
   private tune(): void {
     this.dsp.synth_tune(SYNTH_ROOT - this.root + this.bend);
     if (!this.params) return;
-    const { end, gated, envelope: e } = this.params;
+    const { end, gated, envelope } = this.params;
+    const e = inSeconds(envelope, this.stepSeconds);
+    this.dsp.set_tension(e.attackTension, e.decayTension, e.releaseTension);
     this.dsp.set_params(this.root - this.bend, end, e.delay, e.attack, e.hold, e.decay, e.sustain, e.release, Number(gated));
+  }
+
+  private setTempo(stepSeconds: number): void {
+    if (stepSeconds === this.stepSeconds) return;
+    this.stepSeconds = stepSeconds;
+    this.dsp.synth_tempo(stepSeconds);
+    if (this.params?.envelope.tempo) this.tune();
   }
 
   /** Deja lo que no es un ajuste como si nada se moviera solo. Lo demás lo vuelve a mandar la interfaz. */
@@ -165,13 +175,14 @@ export class ChannelProcessor {
       this.automation.follow(msg.segment);
       if (msg.segment) {
         this.sequencer.addSegment(msg.segment);
-        this.stepSeconds = msg.segment.stepSeconds;
-        this.dsp.synth_tempo(this.stepSeconds);
+        this.setTempo(msg.segment.stepSeconds);
       } else {
         this.sequencer.stop();
         this.dsp.stop_all();
         this.settle();
       }
+    } else if (msg.type === 'tempo') {
+      this.setTempo(msg.stepSeconds);
     } else if (msg.type === 'params') {
       this.params = msg.params;
       this.root = msg.params.root;

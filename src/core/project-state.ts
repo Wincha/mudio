@@ -5,6 +5,7 @@ import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
+import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
@@ -49,6 +50,8 @@ const STEPS: Step[] = [
   // 13: grupos de corte, máximo de voces, y filtro, envolventes y LFO de un sample. Los canales que no los traen suenan como estaban.
   (p) => p,
   // 14: el bucle de un sample. Los canales que no lo traen no tienen.
+  (p) => p,
+  // 15: la tensión de las envolventes de un sample, y sus tiempos al compás. Sin ellas, rectas y en segundos.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -145,9 +148,6 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
   const channels = list(p.channels).map((raw): ChannelState => {
     const c = object(raw);
     const params = object(c.params);
-    const e = object(params.envelope);
-    const time = (key: 'delay' | 'attack' | 'hold' | 'decay' | 'release') =>
-      number(e[key], 0, 60, DEFAULTS.envelope[key]);
     return {
       id: id(c.id), sample: text(c.sample), name: text(c.name), color: color(c.color),
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
@@ -162,10 +162,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
         cutSelf: params.cutSelf === true,
         cutGroup: Math.round(number(params.cutGroup, 0, MAX_GROUP, 0)), cutBy: Math.round(number(params.cutBy, 0, MAX_GROUP, 0)),
         polyphony: Math.round(number(params.polyphony, 0, MAX_POLYPHONY, 0)),
-        envelope: {
-          delay: time('delay'), attack: time('attack'), hold: time('hold'), decay: time('decay'),
-          sustain: number(e.sustain, 0, 1, DEFAULTS.envelope.sustain), release: time('release'),
-        },
+        envelope: readEnvelope(object(params.envelope), DEFAULTS.envelope),
         shape: readShape(params.shape === undefined ? {} : object(params.shape)),
       },
     };

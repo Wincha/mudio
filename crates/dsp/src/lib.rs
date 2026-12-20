@@ -171,6 +171,12 @@ pub extern "C" fn set_loop(mode: usize, start: f64, end: f64, fade: f64) {
     channel().sampler.set_loop(Loop { mode, start, end, fade });
 }
 
+/// Tensión del ataque, la caída y el final del sampler. Antes de `set_params`.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_tension(attack: f64, decay: f64, release: f64) {
+    channel().sampler.set_tension([attack, decay, release]);
+}
+
 /// Voces que pueden sonar a la vez en el canal. Cero, todas.
 #[unsafe(no_mangle)]
 pub extern "C" fn set_polyphony(voices: usize) {

@@ -8,6 +8,7 @@ import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type Player } from './song.ts';
+import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
@@ -112,7 +113,7 @@ function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, 
   const whole = (sample.channels[0].length / sample.sampleRate) * 2 ** ((params.root - params.tune - lowest) / 12);
   if (params.loop === 'off') return whole;
   // Da vueltas mientras dura la tecla. Después sale, quizá volviendo antes al inicio, o se apaga con la envolvente.
-  return longest * step + (params.envelopeOn ? params.envelope.release : whole * 2);
+  return longest * step + (params.envelopeOn ? inSeconds(params.envelope, step).release : whole * 2);
 }
 
 /** Segundos de una vuelta de ese patrón o de la canción. */

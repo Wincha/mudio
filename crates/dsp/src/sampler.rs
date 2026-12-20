@@ -1,7 +1,7 @@
 //! Sampler polifónico. `process`, `note_on` y `note_off` no asignan memoria.
 //! Partió de `src/core/sampler.ts`, que queda congelado como referencia del banco.
 
-use crate::shape::{Motion, Shape, CHUNK as SHAPED, TAIL};
+use crate::shape::{curve, Motion, Shape, CHUNK as SHAPED, TAIL};
 
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
 const FADING_VOICES: usize = 32;
@@ -9,6 +9,8 @@ const FADING_VOICES: usize = 32;
 pub const CHUNK: usize = 65536;
 /// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
 const DECLICK_IN: f64 = 0.001;
+/// Muestras que una envolvente con tensión va en línea recta.
+const BEND: f64 = 32.0;
 /// Constante de tiempo, en segundos, con que volumen y panorama siguen al mando.
 pub(crate) const GAIN_SMOOTH: f64 = 0.01;
 
@@ -90,6 +92,12 @@ struct Voice {
     stage_len: f64,
     level: f64,
     inc: f64,
+    /// Entre qué niveles va el tramo, y su tensión.
+    from: f64,
+    to: f64,
+    bend: f64,
+    /// Las del ataque, la caída y el final.
+    tension: [f64; 3],
     /// Fundido en curva S: `level` baja de 1 a 0 y el nivel real sale de `amp`.
     smooth: bool,
     peak: f64,
@@ -143,7 +151,8 @@ impl Voice {
         Voice {
             active: false, fading: false, bank: 0, id: 0.0, order: 0, start_frame: 0.0, pos: 0.0,
             end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0, key_left: 0.0, gated: true,
-            stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, smooth: false, peak: 1.0,
+            stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, from: 0.0, to: 0.0, bend: 0.0,
+            tension: [0.0; 3], smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, tail: 0.0, ring: false,
             lap: Lap::default(),
         }
@@ -161,12 +170,33 @@ impl Voice {
         };
         self.stage = stage;
         self.level = from;
+        (self.from, self.to, self.bend) = (from, to, self.tension_of(stage));
         self.stage_left = duration;
         self.stage_len = duration;
         if duration == 0.0 {
             return self.next_stage();
         }
         self.inc = (to - from) / duration;
+    }
+
+    fn tension_of(&self, stage: Stage) -> f64 {
+        match stage {
+            Stage::Attack => self.tension[0],
+            Stage::Decay => self.tension[1],
+            Stage::Release => self.tension[2],
+            _ => 0.0,
+        }
+    }
+
+    /// En un tramo con tensión, apunta al próximo punto de la curva y dice a cuántos frames está.
+    fn aim(&mut self) -> f64 {
+        if self.bend == 0.0 || self.smooth || self.stage_left <= 0.0 {
+            return f64::INFINITY;
+        }
+        let frames = self.stage_left.min(BEND);
+        let done = 1.0 - (self.stage_left - frames) / self.stage_len;
+        self.inc = (self.from + (self.to - self.from) * curve(done, self.bend) - self.level) / frames;
+        frames
     }
 
     fn next_stage(&mut self) {
@@ -189,6 +219,8 @@ impl Voice {
         self.stage = Stage::Release;
         if frames > 0.0 && self.level > 0.0 {
             self.stage_left = frames;
+            self.stage_len = frames;
+            (self.from, self.to, self.bend) = (self.level, 0.0, self.tension[2]);
             self.inc = -self.level / frames;
         } else {
             self.active = false;
@@ -218,7 +250,7 @@ impl Voice {
 
     /// Cambia los parámetros de una nota viva sin saltos de nivel: el tramo en curso conserva
     /// la proporción que le quedaba y va desde el nivel actual hasta su nuevo destino.
-    fn set_params(&mut self, p: &Params, rate: f64, end_pos: f64, trimmed: bool, out: f64) {
+    fn set_params(&mut self, p: &Params, tension: [f64; 3], rate: f64, end_pos: f64, trimmed: bool, out: f64) {
         self.gated = p.gated;
         let frames = |seconds: f64| (seconds * out).round();
         self.rate = rate;
@@ -234,6 +266,7 @@ impl Voice {
         self.decay = frames(p.decay);
         self.sustain = p.sustain;
         self.release = frames(p.release);
+        self.tension = tension;
 
         if self.start_frame != f64::NEG_INFINITY {
             return self.enter(Stage::Delay, frames(p.delay));
@@ -245,12 +278,17 @@ impl Voice {
             Stage::Sustain => (0.0, self.sustain, self.sustain != old.3),
             Stage::Delay | Stage::Release => return,
         };
-        if changed {
+        let bend = self.tension_of(self.stage);
+        if changed || bend != self.bend {
             let left = (self.stage_left / self.stage_len * length).round();
             let left = if left.is_finite() { left } else { 0.0 };
             self.stage_left = left.max(self.declick).max(1.0);
             self.stage_len = length.max(self.stage_left);
             self.inc = (target - self.level) / self.stage_left;
+            // La curva que pasa por donde va ahora.
+            let done = curve(1.0 - self.stage_left / self.stage_len, bend);
+            self.from = if done < 0.999 { (self.level - target * done) / (1.0 - done) } else { self.level };
+            (self.to, self.bend) = (target, bend);
         }
     }
 
@@ -372,6 +410,7 @@ pub struct Sampler {
     /// Primer frame del próximo bloque.
     now: f64,
     looping: Loop,
+    tension: [f64; 3],
     shape: Shape,
     /// Por dónde va cada voz. Se reserva la primera vez que hace falta: casi ningún canal lo usa.
     motions: Vec<Motion>,
@@ -396,6 +435,7 @@ impl Sampler {
             counter: 0,
             now: 0.0,
             looping: Loop::default(),
+            tension: [0.0; 3],
             shape: Shape::new(out_rate),
             motions: Vec::new(),
             sounding: Vec::new(),
@@ -482,6 +522,11 @@ impl Sampler {
         }
     }
 
+    /// Cuánto se curvan el ataque, la caída y el final, de -1 a 1: en positivo, primero deprisa. Lo que suena lo nota con `set_params`.
+    pub fn set_tension(&mut self, tension: [f64; 3]) {
+        self.tension = tension;
+    }
+
     /// Un mando del filtro, las envolventes o los LFO. Ver `shape.rs`.
     pub fn set_shape(&mut self, param: usize, value: f64) {
         let silent = self.voices.iter().all(|v| !v.active);
@@ -541,7 +586,7 @@ impl Sampler {
             let frames = frames as f64;
             let end_pos = (p.end * sample_rate).round().min(frames);
             let rate = playback_rate(v.note, p.root, sample_rate, out);
-            v.set_params(p, rate, end_pos, end_pos < frames, out);
+            v.set_params(p, self.tension, rate, end_pos, end_pos < frames, out);
             v.set_loop(&self.looping, sample_rate);
         }
     }
@@ -589,6 +634,7 @@ impl Sampler {
             decay: frames(n.decay),
             sustain: n.sustain,
             release: frames(n.release),
+            tension: self.tension,
             declick,
             ..Voice::idle()
         };
@@ -704,7 +750,7 @@ fn render_voice(
             v.active = false;
             break;
         }
-        let mut count = ((l.len() - i) as f64).min(v.stage_left).min(sample_left);
+        let mut count = ((l.len() - i) as f64).min(v.aim()).min(v.stage_left).min(sample_left);
         if v.stage != Stage::Release {
             count = count.min(v.held());
         }
@@ -964,6 +1010,53 @@ mod tests {
         for (i, want) in [(2400, 0.5), (4800, 1.0), (7200, 0.75), (14400, 0.5), (26400, 0.25), (28900, 0.0)] {
             assert!((l[i] - want).abs() < 0.01, "frame {i}: {} != {want}", l[i]);
         }
+    }
+
+    #[test]
+    fn tension_bends_attack_decay_and_release() {
+        let n = Note { attack: 0.1, decay: 0.1, sustain: 0.5, release: 0.1, ..note() };
+        let play = |tension: [f64; 3], size: usize| {
+            let mut s = dc(8);
+            s.set_tension(tension);
+            s.note_on(&n);
+            let (mut l, mut r) = (vec![0.0; 48000], vec![0.0; 48000]);
+            for (b, (l, r)) in l.chunks_mut(size).zip(r.chunks_mut(size)).enumerate() {
+                s.process(l, r, (b * size) as f64);
+            }
+            l
+        };
+        let straight = play([0.0; 3], 128);
+        // En positivo va primero deprisa; en negativo, primero despacio. Los extremos no se mueven.
+        let quick = play([0.5, 0.5, 0.5], 128);
+        let slow = play([-0.5, -0.5, -0.5], 128);
+        for (i, up) in [(2400, true), (7200, false), (26400, false)] {
+            let (a, b) = (quick[i] - straight[i], slow[i] - straight[i]);
+            assert!(if up { a > 0.1 && b < -0.1 } else { a < -0.05 && b > 0.05 }, "{i}: {a} {b}");
+        }
+        assert!((quick[2400] - curve(0.5, 0.5) as f32).abs() < 1e-3);
+        for l in [&quick, &slow] {
+            assert!((l[4800] - 1.0).abs() < 1e-3 && (l[12000] - 0.5).abs() < 1e-3 && l[28801] == 0.0);
+            assert!(max_step(&l[..28800]) < 0.002, "{}", max_step(&l[..28800]));
+        }
+        // Da igual cómo caigan los bloques.
+        let off = quick.iter().zip(play([0.5; 3], 100)).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        assert!(off < 2e-3, "{off}");
+    }
+
+    #[test]
+    fn tension_changes_live_without_a_jump() {
+        let mut s = dc(8);
+        s.note_on(&Note { attack: 0.5, declick: DECLICK, ..held(1.0) });
+        let p = Params { attack: 0.5, release: 0.1, ..params() };
+        let mut l = run(&mut s, 0, 12800);
+        for (i, t) in [0.9, -0.9, 0.0].into_iter().enumerate() {
+            s.set_tension([t; 3]);
+            s.set_params(&p);
+            l.extend(run(&mut s, 12800 + i * 2560, 2560));
+        }
+        l.extend(run(&mut s, 20480, 6400));
+        assert!(max_step(&l) < 2e-3, "{}", max_step(&l));
+        assert_eq!(l[26000], 1.0);
     }
 
     #[test]

@@ -12,10 +12,11 @@ pub const RESONANCE: usize = 2;
 /// De cada LFO: forma, velocidad, compás, modo, espera, entrada y cantidad.
 pub const LFO: usize = 3;
 pub const PER_LFO: usize = 7;
-/// De cada envolvente: cantidad, espera, ataque, aguante, caída, sostén y soltar. El volumen tiene la suya aparte.
+/// De cada envolvente: cantidad, espera, ataque, aguante, caída, sostén, soltar, la tensión del ataque, de la caída y del
+/// final, y si los tiempos van en negras. El volumen tiene la suya aparte.
 pub const ENVELOPE: usize = 38;
-pub const PER_ENVELOPE: usize = 7;
-pub const PARAMS: usize = 66;
+pub const PER_ENVELOPE: usize = 11;
+pub const PARAMS: usize = 82;
 
 // Lo que se mueve.
 pub const VOLUME: usize = 0;
@@ -117,7 +118,22 @@ fn filters(p: &[f64; PARAMS]) -> bool {
     p[FILTER] >= 1.0 && !(p[FILTER] <= 2.0 && p[CUTOFF] >= OPEN && !moves)
 }
 
-/// Envolvente recta: espera, ataque, aguante, caída, sostén y soltar. Guarda cuánto lleva de cada tramo, así que los
+/// Lo que se ha recorrido de un tramo curvo. En positivo va primero deprisa; en negativo, primero despacio.
+pub fn curve(done: f64, tension: f64) -> f64 {
+    if tension == 0.0 {
+        return done;
+    }
+    let k = 6.0 * tension;
+    (-k * done).exp_m1() / (-k).exp_m1()
+}
+
+/// Negras, en segundos. Caen en cuartos de paso, y las largas en pasos enteros. Igual que `toSteps` en `core/envelope.ts`.
+fn beats(x: f64, step_seconds: f64) -> f64 {
+    let steps = x * 4.0;
+    step_seconds * if steps < 4.0 { (steps * 4.0).round() / 4.0 } else { steps.round() }
+}
+
+/// Envolvente: espera, ataque, aguante, caída, sostén y soltar. Guarda cuánto lleva de cada tramo, así que los
 /// tiempos se pueden cambiar a mitad.
 #[derive(Clone, Copy, Default)]
 struct Envelope {
@@ -130,11 +146,12 @@ const SUSTAIN: u8 = 4;
 const RELEASE: u8 = 5;
 
 impl Envelope {
-    /// `p`: los seis tiempos, con el nivel de sostén en el quinto.
-    fn advance(&mut self, p: &[f64], seconds: f64) {
+    /// `p`: los seis tiempos, con el nivel de sostén en el quinto, y lo que les sigue en `PER_ENVELOPE`.
+    fn advance(&mut self, p: &[f64], seconds: f64, step_seconds: f64) {
         let mut left = seconds;
         while self.stage != SUSTAIN && self.stage <= RELEASE {
             let length = p[self.stage as usize];
+            let length = if p[9] != 0.0 { beats(length, step_seconds) } else { length };
             if (1.0 - self.done) * length > left {
                 self.done += left / length;
                 return;
@@ -147,11 +164,11 @@ impl Envelope {
     fn level(&self, p: &[f64]) -> f64 {
         match self.stage {
             0 => 0.0,
-            1 => self.done,
+            1 => curve(self.done, p[6]),
             2 => 1.0,
-            3 => 1.0 + (p[4] - 1.0) * self.done,
+            3 => 1.0 + (p[4] - 1.0) * curve(self.done, p[7]),
             SUSTAIN => p[4],
-            RELEASE => self.from * (1.0 - self.done),
+            RELEASE => self.from * (1.0 - curve(self.done, p[8])),
             _ => 0.0,
         }
     }
@@ -203,7 +220,7 @@ impl Motion {
             if released {
                 e.release(&p[1..]);
             }
-            e.advance(&p[1..], self.pending);
+            e.advance(&p[1..], self.pending, s.step_seconds);
             moved[i + 1] = p[0] * e.level(&p[1..]);
         }
         let mut dip = 0.0;
@@ -274,5 +291,44 @@ impl Motion {
             }
         }
         self.gains = Some(now.gains);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// El nivel a esos segundos, soltando la tecla a los `key`.
+    fn levels(p: [f64; 10], key: f64, at: &[f64]) -> Vec<f64> {
+        let mut e = Envelope::default();
+        let mut now = 0.0;
+        let mut all = Vec::new();
+        for &t in at {
+            while now < t - 1e-9 {
+                if now >= key - 1e-9 {
+                    e.release(&p);
+                }
+                e.advance(&p, 0.001, 0.1);
+                now += 0.001;
+            }
+            all.push((e.level(&p) * 1000.0).round() / 1000.0);
+        }
+        all
+    }
+
+    #[test]
+    fn envelopes_bend_and_can_last_beats() {
+        let p = [0.0, 0.2, 0.2, 0.4, 0.5, 0.4, 0.0, 0.0, 0.0, 0.0];
+        let at = [0.1, 0.3, 0.6, 1.0, 1.2, 1.5];
+        assert_eq!(levels(p, 1.0, &at), [0.5, 1.0, 0.75, 0.5, 0.25, 0.0]);
+        let mut bent = p;
+        (bent[6], bent[7], bent[8]) = (0.5, -0.5, 0.5);
+        let c = |t: f64| curve(0.5, t);
+        let want = [c(0.5), 1.0, 1.0 - 0.5 * c(-0.5), 0.5, 0.5 * (1.0 - c(0.5)), 0.0].map(|x| (x * 1000.0).round() / 1000.0);
+        assert_eq!(levels(bent, 1.0, &at), want);
+        assert!(want[0] > 0.8 && want[2] > 0.9 && want[4] < 0.1);
+        // Media negra son dos pasos de una décima; lo que no llega a medio cuarto de paso, nada.
+        let beats = [0.02, 0.5, 0.49, 1.0, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0];
+        assert_eq!(levels(beats, 1.0, &at), [0.5, 1.0, 0.75, 0.5, 0.25, 0.0]);
     }
 }

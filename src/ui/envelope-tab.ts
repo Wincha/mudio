@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { follow, TENSIONS } from '../core/envelope.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { DEFAULT_SHAPE, moves, SHAPE_PARAMS, SHAPE_TARGETS, type ShapeTarget } from '../core/sampler-shape.ts';
 import { BEATS } from '../core/synth-spec.ts';
@@ -6,7 +7,7 @@ import type { Envelope } from '../core/types.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
-import { createEnvelopeGraph, toKnob, toSeconds, type EnvelopeSource } from './envelope-graph.ts';
+import { createEnvelopeGraph, timeText, toKnob, toTime, type EnvelopeSource } from './envelope-graph.ts';
 import { createPiano, noteName } from './piano.ts';
 import { paramLabel, synthControl } from './synth.ts';
 import type { WindowTab } from './window.ts';
@@ -47,25 +48,56 @@ const volumeOf = (channel: Channel): EnvelopeSource => ({
 
 const STAGES = { delay: 'Delay', attack: 'Attack', hold: 'Hold', decay: 'Decay', sustain: 'Sustain', release: 'Release' } as const;
 type Stage = keyof typeof STAGES;
+/** Cómo acaba el identificador de cada parte de una envolvente. */
+const PARTS: Record<keyof Envelope, string> = { ...STAGES, attackTension: 'AttackTension', decayTension: 'DecayTension', releaseTension: 'ReleaseTension', tempo: 'Tempo' };
 /** La de otra cosa, que sale del filtro, los LFO y demás. Está apagada si no mueve nada. */
 function envelopeOf(channel: Channel, target: ShapeTarget): EnvelopeSource {
   const read = (shape: Readonly<Record<string, number>>) => Object.fromEntries(
-    (Object.keys(STAGES) as Stage[]).map((s) => [s, shape[`${target}Env${STAGES[s]}`]])) as unknown as Envelope;
+    Object.entries(PARTS).map(([key, part]) => [key, shape[`${target}Env${part}`]])) as unknown as Envelope;
   return {
     get: () => read(channel.params.shape), reset: read(DEFAULT_SHAPE), on: () => channel.params.shape[`${target}EnvAmount`] !== 0,
     set: (changes) => channel.setParams({ shape: Object.fromEntries(Object.entries(changes).map(([s, v]) => {
-      const id = `${target}Env${STAGES[s as Stage]}`;
+      const id = `${target}Env${PARTS[s as keyof Envelope]}`;
       return [id, Math.max(SHAPE_PARAMS.find((p) => p.id === id)!.min, v)];
     })) }),
   };
 }
 
 /** Todo lo que se mueve solo en un sample: cada cosa con su envolvente y su LFO, el filtro y la nota base. */
-export function createEnvelopeTab(channel: Channel, hint: Hint, use: (control: Control) => HTMLElement): WindowTab {
+export function createEnvelopeTab(channel: Channel, hint: Hint, use: (control: Control) => HTMLElement, stepSeconds: () => number): WindowTab {
   /** Los de una página se van con ella. */
-  const shape = (id: string): Control => synthControl(SHAPE_PARAMS.find((p) => p.id === id)!, {
+  const shape = (id: string, p = SHAPE_PARAMS.find((x) => x.id === id)!): Control => synthControl(p, {
     get: () => channel.params.shape[id], change: (v) => channel.setParams({ shape: { [id]: v } }), hint, target: () => channel.target(`sampler.${id}`),
   });
+
+  /** Los de una envolvente, que al compás se leen en pasos. */
+  const stage = (target: ShapeTarget, name: string): Control => {
+    const p = SHAPE_PARAMS.find((x) => x.id === `${target}Env${name}`)!;
+    return shape(p.id, p.unit !== 'seconds' ? p : { ...p, get unit() { return channel.params.shape[`${target}EnvTempo`] ? 'beats' : 'seconds'; } });
+  };
+
+  /** Junto a la gráfica: si va al compás, y cuánto se curva cada tramo. */
+  function bends(source: EnvelopeSource, put: (c: Control) => HTMLElement, target?: (part: string) => string): HTMLElement {
+    const check = button('check');
+    const led = document.createElement('i');
+    led.className = 'option';
+    check.append(led, tag(document.createElement('span'), 'text', 'envelope.tempo'));
+    check.onclick = () => source.set(follow(source.get(), !source.get().tempo, stepSeconds()));
+    check.onpointerenter = () => hint(t('envelope.tempo.tip'));
+    check.onpointerleave = () => hint('');
+    return div('bends', put({ el: check, refresh: () => { for (const x of [check, led]) x.setAttribute('aria-pressed', String(source.get().tempo === 1)); } }),
+      tag(document.createElement('h4'), 'text', 'tension'),
+      div('line', ...(Object.keys(TENSIONS) as (keyof typeof TENSIONS)[]).map((key) => {
+        const part = TENSIONS[key];
+        return put(labelled(key, knob({
+          label: `tension.${key}`, min: -100, max: 100, reset: 0, hint, format: (v) => `${v} %`,
+          get: () => Math.round(source.get()[part] * 100), change: (v) => source.set({ [part]: v / 100 }),
+          target: target && (() => target(PARTS[part])),
+        })));
+      })));
+  }
+  const drawing = (source: EnvelopeSource, put: (c: Control) => HTMLElement, target?: (part: string) => string) =>
+    div('envelope-row', put(createEnvelopeGraph(source, hint)), bends(source, put, target));
 
   function volume(put: (c: Control) => HTMLElement): HTMLElement {
     const led = button('option');
@@ -75,8 +107,9 @@ export function createEnvelopeTab(channel: Channel, hint: Hint, use: (control: C
     led.onpointerleave = () => hint('');
     const time = (key: Exclude<Stage, 'sustain'>) => put(labelled(key, knob({
       label: key, min: 0, max: 1000, reset: toKnob(DEFAULTS.envelope[key]), hint,
-      get: () => toKnob(channel.params.envelope[key]), change: (v) => channel.setParams({ envelope: { [key]: toSeconds(v) } }),
-      format: (v) => `${toSeconds(v).toFixed(3)} s`,
+      get: () => toKnob(channel.params.envelope[key], channel.params.envelope.tempo),
+      change: (v) => channel.setParams({ envelope: { [key]: toTime(v, channel.params.envelope.tempo) } }),
+      format: (v) => timeText(toTime(v, channel.params.envelope.tempo), channel.params.envelope.tempo),
     }, 'ring blue')));
     const sustain = put(labelled('sustain', knob({
       label: 'sustain', min: 0, max: 100, reset: DEFAULTS.envelope.sustain * 100, hint,
@@ -86,12 +119,13 @@ export function createEnvelopeTab(channel: Channel, hint: Hint, use: (control: C
     const title = document.createElement('h3');
     title.append(div('line', put({ el: led, refresh: () => led.setAttribute('aria-pressed', String(channel.params.envelopeOn)) }),
       tag(document.createElement('span'), 'text', 'envelope.volume')));
-    return div('box', title, put(createEnvelopeGraph(volumeOf(channel), hint)),
+    return div('box', title, drawing(volumeOf(channel), put),
       div('line knobs', time('delay'), time('attack'), time('hold'), time('decay'), sustain, time('release')));
   }
   function other(target: ShapeTarget, put: (c: Control) => HTMLElement): HTMLElement {
-    const el = div('box', tag(document.createElement('h3'), 'text', 'envelope'), put(createEnvelopeGraph(envelopeOf(channel, target), hint)),
-      div('synth-controls', ...['Amount', ...Object.values(STAGES)].map((x) => put(shape(`${target}Env${x}`)))));
+    const el = div('box', tag(document.createElement('h3'), 'text', 'envelope'),
+      drawing(envelopeOf(channel, target), put, (part) => channel.target(`sampler.${target}Env${part}`)),
+      div('synth-controls', ...['Amount', ...Object.values(STAGES)].map((x) => put(stage(target, x)))));
     el.setAttribute('role', 'group');
     return tag(el, 'label', 'envelope');
   }

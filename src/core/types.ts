@@ -16,6 +16,12 @@ export interface Adsr {
 export interface Envelope extends Adsr {
   delay: number;
   hold: number;
+  /** Cuánto se curva cada tramo, de -1 a 1. En positivo va primero deprisa. */
+  attackTension: number;
+  decayTension: number;
+  releaseTension: number;
+  /** Con 1, los tiempos van en negras y siguen el tempo. */
+  tempo: number;
 }
 
 export interface Note {

@@ -29,6 +29,7 @@ export interface WasmEngine extends Engine {
   /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
   setAutomation(sequence: Sequence): void;
   follow(segment: Segment | null): void;
+  setTempo(stepSeconds: number): void;
   /** Pista del mezclador a la que va, si está en uno. */
   route(track: number): void;
 }
@@ -92,6 +93,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     },
     setAutomation: (sequence) => send({ type: 'automation', sequence }),
     follow: (segment) => send({ type: 'transport', segment }),
+    setTempo: (stepSeconds) => send({ type: 'tempo', stepSeconds }),
     route: (track) => send({ type: 'route', track }),
     dispose() {
       // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el canal y su PCM.

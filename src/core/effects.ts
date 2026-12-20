@@ -3,7 +3,7 @@ export const SLOTS = 10;
 /** El delay más largo que hace el motor, en segundos. */
 const LONGEST = 4;
 
-export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
 
 export interface Spec {
   id: string;

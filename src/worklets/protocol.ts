@@ -22,6 +22,8 @@ export type ToProcessor =
   /** Lo que se mueve solo. Ver `core/automation.ts`. */
   | { type: 'automation'; sequence: Sequence }
   | { type: 'transport'; segment: Segment | null }
+  /** El tempo mientras está parado. */
+  | { type: 'tempo'; stepSeconds: number }
   | { type: 'stop' }
   | { type: 'ping' }
   /** Apaga las voces y, cuando ya no suena nada, libera el procesador y contesta 'closed'. */

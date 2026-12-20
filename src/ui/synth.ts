@@ -32,7 +32,7 @@ const NAMES = { level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', res
   sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
   time: 'param.time', hold: 'hold', delay: 'delay', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
   mix: 'effect.mix',
-  output: 'param.output' } as const;
+  output: 'param.output', attackTension: 'tension.attack', decayTension: 'tension.decay', releaseTension: 'tension.release', tempo: 'envelope.tempo' } as const;
 /** Los compases se escriben igual en todos los idiomas. */
 const BEAT_NAMES: Partial<Record<SynthChoice, string>> = {
   hertz: 'Hz', b4: '4/1', b2: '2/1', b1: '1/1', b1_2: '1/2', b1_4: '1/4', b1_8: '1/8', b1_16: '1/16', b1_32: '1/32',

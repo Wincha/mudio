@@ -79,6 +79,7 @@ export class Channel {
   /** La rueda de tono de un teclado, para grabarla. */
   onWheel: (turned: number) => void = () => {};
   private segment: Segment | null = null;
+  private stepSeconds?: number;
   /** Los mandos que se mueven solos, y lo que de eso tiene ya el hilo de audio. */
   private moves: { lanes: ReadonlyMap<string, readonly Point[]>; length: number; offset: number } = { lanes: new Map(), length: STEPS, offset: 0 };
   private automated: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
@@ -120,6 +121,7 @@ export class Channel {
     this.instrument.dispose();
     this.instrument = next;
     next.route(this.track);
+    if (this.stepSeconds !== undefined) next.setTempo(this.stepSeconds);
     this.name = name;
     this.source = source;
     this.synth = undefined;
@@ -386,6 +388,12 @@ export class Channel {
     this.synth = this.synth?.id === id ? { id, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
     this.instrument.setSynth(this.synth);
     this.changed();
+  }
+
+  /** El tempo mientras está parado, para lo que va al compás. */
+  setTempo(bpm: number): void {
+    this.stepSeconds = 15 / bpm;
+    this.instrument.setTempo(this.stepSeconds);
   }
 
   /** Sigue al transporte. `null` para y apaga lo que suene. */

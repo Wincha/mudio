@@ -66,6 +66,8 @@ export interface Instrument {
   setAutomation(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
+  /** Lo que dura un paso, para lo que va al compás. Mientras suena el transporte, manda él. */
+  setTempo(stepSeconds: number): void;
   /** Pista del mezclador a la que va, si la salida es uno. */
   route(track: number): void;
   stopAll(): void;
@@ -73,12 +75,13 @@ export interface Instrument {
   dispose(): void;
 }
 
-const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0 };
+const STRAIGHT = { attackTension: 0, decayTension: 0, releaseTension: 0, tempo: 0 } as const;
+const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0, ...STRAIGHT };
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
   root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
-  envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1 },
+  envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1, ...STRAIGHT },
   shape: DEFAULT_SHAPE,
 };
 /** Hasta dónde llegan los grupos de corte y el límite de voces. */
@@ -157,6 +160,7 @@ export async function createInstrument(
     },
     setAutomation: (next) => engine.setAutomation(next),
     follow: (segment) => engine.follow(segment),
+    setTempo: (stepSeconds) => engine.setTempo(stepSeconds),
     route: (track) => engine.route(track),
     stopAll: () => engine.stopAll(),
     flush: () => engine.flush(),

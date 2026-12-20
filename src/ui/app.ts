@@ -161,6 +161,7 @@ export async function startApp(): Promise<void> {
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
+    channel.setTempo(transport.bpm);
     const entry: Entry = {
       id,
       channel,
@@ -169,7 +170,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm });
         },
         menu(x, y) {
           select(entry);
@@ -300,6 +301,7 @@ export async function startApp(): Promise<void> {
     links.list = state.links;
     restoreSong(song, state, channels, pattern);
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
+    for (const { channel } of entries) channel.setTempo(state.bpm);
     mixer.bpm = state.bpm;
     bpm.value = String(state.bpm);
     if (fresh) {
@@ -917,6 +919,7 @@ export async function startApp(): Promise<void> {
   bpm.oninput = () => {
     if (!bpmValid()) return;
     transport.bpm = mixer.bpm = bpm.valueAsNumber;
+    for (const { channel } of entries) channel.setTempo(transport.bpm);
     exporter.refresh();
     project.touch();
   };

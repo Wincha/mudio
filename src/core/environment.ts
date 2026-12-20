@@ -112,6 +112,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 8: el filtro y los LFO, en los presets de un sample.
   (p) => p,
+  // 9: en ellos, la tensión de las envolventes y los tiempos al compás.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 

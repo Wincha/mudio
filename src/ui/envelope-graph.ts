@@ -1,18 +1,24 @@
+import { curve, STAGES, TENSIONS, toSteps } from '../core/envelope.ts';
 import type { Envelope } from '../core/types.ts';
 import { t } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 
 // Los mandos de tiempo van de 0 a 1000, con más resolución en los tiempos cortos.
 const MAX_SECONDS = 5;
-export const toSeconds = (knob: number) => MAX_SECONDS * (knob / 1000) ** 2;
-export const toKnob = (seconds: number) => Math.round(1000 * Math.sqrt(Math.min(1, seconds / MAX_SECONDS)));
+/** Cinco compases. */
+const MAX_BEATS = 20;
+const longest = (tempo: number) => (tempo ? MAX_BEATS : MAX_SECONDS);
+/** De la posición de un mando a su tiempo, en segundos o, al compás, en negras. */
+export const toTime = (knob: number, tempo = 0) => longest(tempo) * (knob / 1000) ** 2;
+export const toKnob = (time: number, tempo = 0) => Math.round(1000 * Math.sqrt(Math.min(1, time / longest(tempo))));
+export const timeText = (time: number, tempo: number) => (tempo ? t('unit.steps', { n: toSteps(time) }) : `${time.toFixed(3)} s`);
 
 /** Ancho mientras no está en pantalla. */
 const WIDTH = 656;
 const HEIGHT = 116;
 const PAD = 8;
-// Cada tramo ocupa como mucho un quinto del ancho, según lo girado que esté su mando.
-const STAGES = ['delay', 'attack', 'hold', 'decay', 'release'] as const;
+/** Rectas con que se dibuja un tramo curvo. */
+const BENDS = 16;
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -44,8 +50,9 @@ export function createEnvelopeGraph(source: EnvelopeSource, hint: (text: string)
     const e = source.get();
     const levels = { delay: 0, attack: 1, hold: 1, decay: e.sustain, release: 0 };
     let x = PAD;
+    // Cada tramo ocupa como mucho un quinto del ancho, según lo girado que esté su mando.
     return STAGES.map((stage) => {
-      x += (toKnob(e[stage]) / 1000) * span();
+      x += (toKnob(e[stage], e.tempo) / 1000) * span();
       return { x, y: yOf(levels[stage]) };
     });
   }
@@ -53,7 +60,18 @@ export function createEnvelopeGraph(source: EnvelopeSource, hint: (text: string)
   function refresh(): void {
     svg.classList.toggle('off', !source.on());
     const p = points();
-    line.setAttribute('points', [{ x: PAD, y: yOf(0) }, ...p].map(({ x, y }) => `${x},${y}`).join(' '));
+    const e = source.get();
+    let from = { x: PAD, y: yOf(0) };
+    const path = [from];
+    p.forEach((to, i) => {
+      const stage = STAGES[i];
+      const tension = stage in TENSIONS ? e[TENSIONS[stage as keyof typeof TENSIONS]] : 0;
+      const { x, y } = from;
+      for (let k = 1; tension !== 0 && k < BENDS; k++) path.push({ x: x + (to.x - x) * k / BENDS, y: y + (to.y - y) * curve(k / BENDS, tension) });
+      path.push(to);
+      from = to;
+    });
+    line.setAttribute('points', path.map(({ x, y }) => `${x},${y}`).join(' '));
     p.forEach(({ x, y }, i) => {
       nodes[i].setAttribute('cx', String(x));
       nodes[i].setAttribute('cy', String(y));
@@ -73,9 +91,10 @@ export function createEnvelopeGraph(source: EnvelopeSource, hint: (text: string)
       const before = i === 0 ? PAD : points()[i - 1].x;
       const turn = Math.min(1, Math.max(0, (e.clientX - box.left - before) / span()));
       const level = 1 - Math.min(1, Math.max(0, (e.clientY - box.top - PAD) / (HEIGHT - 2 * PAD)));
-      const seconds = toSeconds(Math.round(turn * 1000));
-      source.set({ [stage]: seconds, ...(stage === 'decay' && { sustain: level }) });
-      hint(`${t(stage)}: ${seconds.toFixed(3)} s${stage === 'decay' ? `, ${t('sustain')}: ${Math.round(level * 100)} %` : ''}`);
+      const { tempo } = source.get();
+      const time = toTime(Math.round(turn * 1000), tempo);
+      source.set({ [stage]: time, ...(stage === 'decay' && { sustain: level }) });
+      hint(`${t(stage)}: ${timeText(time, tempo)}${stage === 'decay' ? `, ${t('sustain')}: ${Math.round(level * 100)} %` : ''}`);
     };
     node.onpointerup = () => hint('');
   });

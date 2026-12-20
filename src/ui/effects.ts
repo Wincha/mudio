@@ -4,6 +4,7 @@ import {
 } from '../core/effects.ts';
 import { formatPan } from './channel-controls.ts';
 import { presetsOf } from '../core/effect-presets.ts';
+import { toSteps } from '../core/envelope.ts';
 import { presetTarget, type PresetFile } from '../core/preset-file.ts';
 import type { Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
@@ -25,6 +26,7 @@ const FORMAT: Record<Unit, (value: number) => string> = {
   hertz: (v) => (v < 1000 ? `${v < 10 ? short(v) : Math.round(v)} Hz` : `${short(v / 1000)} kHz`),
   decibels: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`,
   steps: (v) => t('unit.steps', { n: v }),
+  beats: (v) => t('unit.steps', { n: toSteps(v) }),
   // Abreviadas: van debajo de mandos que están muy juntos.
   semitones: (v) => `${v} st`,
   cents: (v) => `${v} ct`,
