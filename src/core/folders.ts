@@ -1,4 +1,5 @@
 import type { UserFolder } from './environment.ts';
+import { isPreset } from './preset-file.ts';
 import { EXTENSION, OLD_EXTENSION } from './project-file.ts';
 
 /** Lo que el programa sabe leer como sonido. */
@@ -23,9 +24,9 @@ export interface FolderNode {
 // «Loop 2» va antes que «Loop 10».
 const { compare } = new Intl.Collator(undefined, { numeric: true });
 const sort = <T extends { name: string }>(all: T[]) => all.sort((a, b) => compare(a.name, b.name));
-const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name));
+const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name) || isPreset(name));
 
-/** Una carpeta del usuario, para recorrerla por niveles. Solo salen sonidos, canciones y las carpetas de dentro. */
+/** Una carpeta del usuario, para recorrerla por niveles. Solo salen sonidos, canciones, presets y las carpetas de dentro. */
 export function browse({ name, handle, files }: UserFolder): FolderNode {
   if (handle) return fromHandle(handle);
   // Los que se eligen sueltos no llevan ruta.

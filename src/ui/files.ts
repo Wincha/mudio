@@ -49,6 +49,19 @@ export async function writeFile(handle: FileSystemFileHandle, content: Blob): Pr
   await file.close();
 }
 
+/** Guarda donde diga el usuario o, si no se puede, descarga. Da el nombre con el que queda. */
+export async function saveAs(kind: FileKind, name: string, content: Promise<Blob>): Promise<string> {
+  // Sin lo que Windows no deja en un nombre de archivo.
+  const clean = name.replace(/[\\/:*?"<>|]/g, '_');
+  if (canSave()) {
+    const to = await pickDestination(kind, clean);
+    await writeFile(to, await content);
+    return to.name;
+  }
+  download(await content, clean + kind.extension);
+  return clean + kind.extension;
+}
+
 export function download(content: Blob, name: string): void {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(content);

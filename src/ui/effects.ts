@@ -4,13 +4,14 @@ import {
 } from '../core/effects.ts';
 import { formatPan } from './channel-controls.ts';
 import { presetsOf } from '../core/effect-presets.ts';
+import { presetTarget, type PresetFile } from '../core/preset-file.ts';
 import type { Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { openMenu } from './popup.ts';
-import { createPresetBar, type PresetGroup } from './presets.ts';
+import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -78,6 +79,19 @@ const factoryOf = (id: EffectId): PresetGroup[] => [
   })),
 ];
 
+/** Pone en esa ranura un preset de archivo. Si es de otro efecto, la ranura pasa a tener ese, como nuevo. */
+async function openPresetIn(mixer: Mixer, track: number, slot: number, preset: PresetFile, hint: Hint): Promise<void> {
+  const target = presetTarget(preset.kind);
+  if (target?.type !== 'effect') throw new Error(t('presets.forChannel', { name: preset.name }));
+  const { effects } = mixer.tracks[track];
+  if (effects[slot]?.id !== target.id) mixer.setEffect(track, slot, target.id);
+  const params = readParams(target.id, preset.values);
+  mixer.changeEffect(track, slot, { params });
+  const effect = effects[slot]!;
+  markOpened(effect, preset.kind, preset.name, params);
+  openEffect(mixer, track, effect, hint);
+}
+
 /** Abre la ventana de un efecto o, si ya lo está, la trae. */
 export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hint): void {
   let id = names.get(effect);
@@ -93,6 +107,9 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
     id, over: 'mixer', title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
     presets: createPresetBar({
       kind: `effect.${effect.id}`, owner: effect, factory: factoryOf(effect.id), listed: true,
+      title: () => t(`effect.${effect.id}`),
+      // Se ha podido quitar mientras se elegía el archivo.
+      async open(preset) { if (slot() >= 0) await openPresetIn(mixer, track, slot(), preset, hint); },
       get: () => readParams(effect.id, effect.params),
       set: (values) => mixer.changeEffect(track, slot(), { params: readParams(effect.id, values) }),
     }),
@@ -224,6 +241,7 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
       const effect = find();
       openMenu(x, y, t('effects'), [[
         EFFECT_IDS.map((id) => ({ label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })),
+        [{ label: t('presets.open'), run: () => { const to = track; pickPreset((preset) => openPresetIn(mixer, to, slot, preset, hint)); } }],
         ...(effect ? [[
           { label: t('effect.up'), disabled: slot === 0, run: () => mixer.moveEffect(track, slot, slot - 1) },
           { label: t('effect.down'), disabled: slot === SLOTS - 1, run: () => mixer.moveEffect(track, slot, slot + 1) },

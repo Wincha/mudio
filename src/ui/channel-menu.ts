@@ -25,6 +25,7 @@ export const kindName = (kind: ChannelKind) => t(kind === 'sample' ? kind : `syn
 
 export interface ChannelActions {
   load(file: File): void;
+  openPreset(): void;
   /** Canal nuevo y vacío, justo antes de este. */
   insert(kind: ChannelKind): void;
   clone(): void;
@@ -62,6 +63,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [{ label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
+      { label: t('presets.open'), run: actions.openPreset },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),

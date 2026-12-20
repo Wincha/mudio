@@ -1,0 +1,81 @@
+import type { Compression } from './codecs.ts';
+import { openContainer, pack, readJson, type Format } from './container.ts';
+import { EFFECT_IDS, number, type EffectId } from './effects.ts';
+import { DEFAULTS } from './instrument.ts';
+import { readPresets, type UserPreset } from './presets.ts';
+import type { StoredSample } from './project-file.ts';
+import { SAMPLER } from './sampler-preset.ts';
+import { SYNTHS, type SynthId } from './synth.ts';
+
+/** El sonido de un preset de sample, y lo que depende de cuál sea. */
+export interface PresetSample {
+  /** Su clave en la biblioteca. */
+  id: string;
+  name: string;
+  size: number;
+  /** Faltan en los de fábrica y en los que no se han encontrado. */
+  bytes?: ArrayBuffer;
+  root: number;
+  fineTune: number;
+  start: number;
+  /** `null` si llega hasta el final. */
+  end: number | null;
+}
+
+/** Un preset de cualquier cosa. Dice de qué es, para poder abrirlo desde cualquier sitio. */
+export interface PresetFile extends UserPreset {
+  kind: string;
+  sample?: PresetSample;
+}
+
+export const PRESET_EXTENSION = '.mdpreset';
+export const PRESET_TYPE = 'application/x-mudio-preset';
+export const isPreset = (name: string) => name.toLowerCase().endsWith(PRESET_EXTENSION);
+const DOCUMENT = 'preset.json';
+/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. */
+const FORMAT: Format = { name: 'mudio-preset', version: 1, compatible: 1 };
+
+export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } | { type: 'effect'; id: EffectId };
+
+/** Qué es lo que toca ese preset. Nada si aquí no se conoce. */
+export function presetTarget(kind: string): PresetTarget | undefined {
+  if (kind === SAMPLER) return { type: 'sampler' };
+  const [type, id, ...rest] = kind.split('.');
+  if (rest.length > 0) return undefined;
+  if (type === 'synth' && Object.hasOwn(SYNTHS, id)) return { type, id: id as SynthId };
+  const effect = EFFECT_IDS.find((e) => e === id);
+  return type === 'effect' && effect ? { type, id: effect } : undefined;
+}
+
+export function encodePreset({ sample, ...preset }: PresetFile, compression: Compression): Promise<Blob> {
+  const { bytes, ...ref } = sample ?? {};
+  // Hay caracteres que Windows no admite en un nombre.
+  const path = bytes && `samples/${sample!.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`;
+  const document = { ...preset, ...(sample && { sample: { ...ref, path } }) };
+  return pack(FORMAT, [
+    { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) },
+    ...(path ? [{ name: path, bytes: new Uint8Array(bytes!) }] : []),
+  ], { compression }, PRESET_TYPE);
+}
+
+/** Lee un archivo de preset. Lanza si no lo es. Que los valores quepan es cosa de quien los use. */
+export async function decodePreset(file: ArrayBuffer): Promise<{ preset: PresetFile; app?: string; newer: boolean }> {
+  const { manifest, files, newer } = await openContainer(file, FORMAT);
+  const { kind, name, values, sample: raw } = await readJson(files, DOCUMENT);
+  const read = typeof kind === 'string' ? readPresets({ [kind]: [{ name, values }] })[kind]?.[0] : undefined;
+  if (typeof kind !== 'string' || !read) throw new Error('El preset está dañado');
+  const preset: PresetFile = { kind, ...read };
+  if (typeof raw === 'object' && raw !== null) {
+    const s = raw as Record<string, unknown>;
+    const data = typeof s.path === 'string' ? await files.get(s.path)?.() : undefined;
+    preset.sample = {
+      id: String(s.id).slice(0, 200), name: String(s.name).slice(0, 500), size: number(s.size, 0, 1e12, 0), bytes: data,
+      root: Math.round(number(s.root, 0, 127, DEFAULTS.root)), fineTune: number(s.fineTune, -100, 100, 0),
+      start: number(s.start, 0, 1e6, 0), end: typeof s.end === 'number' ? number(s.end, 0, 1e6, 1e6) : null,
+    };
+  }
+  return { preset, app: manifest.app, newer };
+}
+
+/** Lo que se guarda en la biblioteca, si trae el audio. */
+export const storedOf = ({ id, name, bytes }: PresetSample): StoredSample | undefined => bytes && { id, name, bytes };

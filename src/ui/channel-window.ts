@@ -1,5 +1,8 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULTS } from '../core/instrument.ts';
+import type { PresetFile, PresetSample } from '../core/preset-file.ts';
+import { defaultSampleFx } from '../core/sample-fx.ts';
+import { readSamplerValues, SAMPLER, samplerValues } from '../core/sampler-preset.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob, type Hint } from './channel-controls.ts';
 import { AUDIO_FILES } from './channel-menu.ts';
@@ -9,6 +12,7 @@ import { trackName } from './names.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPiano, noteName } from './piano.ts';
+import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -43,6 +47,10 @@ export interface ChannelWindowEvents {
   isEmpty(): boolean;
   /** Carga un sonido en el canal. Rechaza con un mensaje legible. */
   load(sound: Sound): Promise<void>;
+  /** Pone un preset de archivo, que puede cambiar el instrumento. Rechaza con un mensaje legible. */
+  openPreset(preset: PresetFile): Promise<void>;
+  /** El sample del canal, para guardarlo en un preset. Nada si está vacío. */
+  presetSample(): PresetSample | undefined;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -193,10 +201,20 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
   };
 
   const kind = channel.synth?.id;
-  const synth = kind && createSynthUi(channel, kind, hint);
+  const synth = kind && createSynthUi(channel, kind, hint, events.openPreset);
+  const presets = synth?.presets ?? createPresetBar({
+    kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
+    factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],
+    get: () => samplerValues(channel.fx, channel.params),
+    set(values) {
+      const { fx, params } = readSamplerValues(values);
+      channel.setFx(fx);
+      channel.setParams(params);
+    },
+  });
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
-    header, tabs: synth?.tabs ?? [sampleTab, envelopeTab], presets: synth?.presets,
+    header, tabs: synth?.tabs ?? [sampleTab, envelopeTab], presets,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {

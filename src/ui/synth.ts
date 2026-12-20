@@ -6,7 +6,7 @@ import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { createPiano, noteName } from './piano.ts';
-import { createPresetBar, type PresetBar, type PresetGroup } from './presets.ts';
+import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createSelect } from './select.ts';
 import type { WindowTab } from './window.ts';
 
@@ -42,7 +42,7 @@ function div(className: string, ...content: Node[]): HTMLElement {
 }
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open']): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);
@@ -108,6 +108,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint): { t
     tabs: { trio, kick }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
+      title: () => channel.name, open,
       get: () => readSynthParams(synth, channel.synth?.params), set: (values) => channel.setSynth(readSynthParams(synth, values)),
     }),
     refresh() { for (const c of controls) c.refresh(); },

@@ -1,7 +1,11 @@
+import type { Compression } from '../core/codecs.ts';
+import { decodePreset, encodePreset, PRESET_EXTENSION, PRESET_TYPE, presetTarget, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { sameValues, withoutPreset, withPreset, type UserPresets, type Values } from '../core/presets.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import { explain, pickFile, saveAs, type FileKind } from './files.ts';
 import { openName } from './forms.ts';
+import { showHint as hint } from './hint.ts';
 import { openMenu, type MenuItem } from './popup.ts';
 
 export interface PresetGroup {
@@ -20,26 +24,66 @@ export interface PresetHost {
   listed: boolean;
   get(): Values;
   set(values: Values): void;
+  /** Cómo se llama en un archivo mientras sea el de fábrica. */
+  title(): string;
+  /** El sonido que va dentro del archivo, si lo hay. */
+  sample?(): PresetSample | undefined;
+  /** Pone el de un archivo, que puede ser de otra cosa. Rechaza con un mensaje legible. */
+  open(preset: PresetFile): Promise<void>;
 }
 
 export interface PresetBar extends Control { destroy(): void }
 
 interface Preset { id: string; label(): string; values: Values; own: boolean }
 
-let store: { presets: UserPresets } = { presets: {} };
+interface Store { presets: UserPresets; compression: Compression }
+let store: Store = { presets: {}, compression: 'deflate' };
 let save = () => {};
 const bars = new Set<() => void>();
 /** El último que se eligió para cada cosa, aunque después se hayan movido sus mandos. */
 const chosen = new WeakMap<object, string>();
+/** El que se abrió de un archivo. No está en ninguna lista, pero se sabe cuál es. */
+const opened = new WeakMap<object, Preset & { kind: string }>();
+
+const FILE: FileKind = { name: () => t('presets.kind'), extension: PRESET_EXTENSION, type: PRESET_TYPE };
 
 /** Dice dónde están los del usuario. Se lee cada vez, así que se pueden cambiar todos de golpe. */
-export function usePresets(where: { presets: UserPresets }, changed: () => void): void {
+export function usePresets(where: Store, changed: () => void): void {
   store = where;
   save = changed;
 }
 
 /** Vuelve a pintar las barras abiertas, si los del usuario han podido cambiar. */
 export function refreshPresets(): void { for (const refresh of bars) refresh(); }
+
+/** Apunta que los ajustes de `owner` son los de ese archivo, que tienen que ser ya los puestos. */
+export function markOpened(owner: object, kind: string, name: string, values: Values): void {
+  const preset = { id: `file:${name}`, label: () => name, values, own: false, kind };
+  opened.set(owner, preset);
+  chosen.set(owner, preset.id);
+  refreshPresets();
+}
+
+/** Lee un archivo de preset de algo que aquí se conozca. Rechaza con un mensaje legible. */
+export async function readPresetFile(file: File): Promise<PresetFile> {
+  let content;
+  try {
+    content = await decodePreset(await file.arrayBuffer());
+  } catch (e) {
+    console.error(e);
+    throw new Error(explain(e, file.name, 'presets.bad'));
+  }
+  if (!presetTarget(content.preset.kind)) throw new Error(t('presets.unknown', { file: file.name }));
+  if (content.newer) hint(t('env.newer', { file: file.name, version: content.app ?? '?' }));
+  return content.preset;
+}
+
+const report = (work: Promise<unknown>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') hint(e.message); });
+
+/** Para un menú: elegir un archivo de preset y ponerlo. Hay que llamarlo desde un gesto del usuario. */
+export function pickPreset(put: (preset: PresetFile) => Promise<void>): void {
+  report(pickFile(FILE).then(async (picked) => { if (picked) await put(await readPresetFile(picked.file)); }));
+}
 
 function button(className: string, icon = ''): HTMLButtonElement {
   const b = document.createElement('button');
@@ -62,7 +106,8 @@ export function createPresetBar(host: PresetHost): PresetBar {
   function current(): { preset?: Preset; moved: boolean } {
     const values = host.get();
     const list = all();
-    const last = list.find((p) => p.id === chosen.get(owner));
+    const file = opened.get(owner);
+    const last = [...list, ...(file?.kind === kind ? [file] : [])].find((p) => p.id === chosen.get(owner));
     const exact = last && sameValues(last.values, values) ? last : list.find((p) => sameValues(p.values, values));
     if (exact) chosen.set(owner, exact.id);
     return { preset: exact ?? last, moved: !exact };
@@ -81,6 +126,14 @@ export function createPresetBar(host: PresetHost): PresetBar {
     store.presets = presets;
     save();
     refreshPresets();
+  }
+
+  /** Lo que hay puesto, también lo que se haya movido. */
+  function exportFile(): void {
+    const { preset } = current();
+    const name = preset && preset.id !== 'preset.default' ? preset.label() : host.title();
+    const content = encodePreset({ kind, name, values: host.get(), sample: host.sample?.() }, store.compression);
+    report(saveAs(FILE, name, content).then((file) => hint(t('file.saved', { file }))));
   }
 
   const previous = button('preset-step', '<svg viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>');
@@ -111,6 +164,10 @@ export function createPresetBar(host: PresetHost): PresetBar {
           ...(preset?.own ? [{
             label: t('presets.remove', { name: preset.label() }), run: () => keep(withoutPreset(store.presets, kind, preset.label())),
           }] : []),
+        ],
+        [
+          { label: t('presets.open'), run: () => pickPreset(host.open) },
+          { label: t('presets.export'), run: exportFile },
         ],
       ]]);
     };

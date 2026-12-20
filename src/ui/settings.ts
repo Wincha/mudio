@@ -10,7 +10,7 @@ import {
   BUILTIN, decodeTheme, encodeTheme, findTheme, idOf, ImageError, isBuiltin, KNOBS, OLD_THEME_EXTENSION, THEME_EXTENSION, THEME_TYPE, type BuiltinId, type Knobs,
 } from '../core/theme.ts';
 import { VERSION } from '../core/version.ts';
-import { canSave, download, explain, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
+import { explain, pickFile, pickFolder, saveAs, type FileKind } from './files.ts';
 import { mergePresets } from '../core/presets.ts';
 import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
@@ -106,17 +106,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
   }
 
   function save(kind: FileKind, name: string, content: Promise<Blob>): void {
-    if (canSave()) {
-      report(pickDestination(kind, name).then(async (to) => {
-        await writeFile(to, await content);
-        hint(t('file.saved', { file: to.name }));
-      }));
-    } else {
-      report(content.then((blob) => {
-        download(blob, name + kind.extension);
-        hint(t('file.saved', { file: name + kind.extension }));
-      }));
-    }
+    report(saveAs(kind, name, content).then((file) => hint(t('file.saved', { file }))));
   }
 
   async function load(): Promise<void> {
@@ -156,8 +146,7 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
 
   function saveTheme(): void {
     const name = themeName(env.theme);
-    // Sin lo que Windows no deja en un nombre de archivo.
-    save(THEME, name.replace(/[\\/:*?"<>|]/g, '_'), encodeTheme({ ...findTheme(env.theme, env.themes), name }, env.compression));
+    save(THEME, name, encodeTheme({ ...findTheme(env.theme, env.themes), name }, env.compression));
   }
 
   async function loadTheme(): Promise<void> {
