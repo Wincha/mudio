@@ -3,6 +3,7 @@ import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
+import { readPresets, type UserPresets } from './presets.ts';
 import { connect, done } from './storage.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
 
@@ -52,6 +53,8 @@ export interface Environment {
   knobs: Knobs;
   /** Los importados. */
   themes: Theme[];
+  /** Los presets que ha guardado el usuario, de efectos y de todo lo que los tenga. */
+  presets: UserPresets;
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
 }
@@ -67,6 +70,8 @@ const STEPS: Step[] = [
   // 3: carpetas de canciones y navegador de archivos.
   (p) => p,
   // 4: tarjeta, frecuencia y búfer.
+  (p) => p,
+  // 5: presets del usuario.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -137,6 +142,7 @@ function readEnvironment(from: object, version: number): Environment {
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',
     themes,
+    presets: readPresets(raw.presets),
     agreement: readAgreement(raw.agreement),
   };
 }

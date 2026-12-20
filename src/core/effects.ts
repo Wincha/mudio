@@ -108,22 +108,26 @@ export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p
 });
 export const followsTempo = (e: Effect) => paramsOf(e.id).some((p) => p.unit === 'steps');
 
+const number = (x: unknown, min: number, max: number, otherwise: number) =>
+  (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
+
+/** Todos los parámetros de un efecto, con los que falten o no valgan como de fábrica. */
+export const readParams = (id: EffectId, raw: Readonly<Record<string, unknown>>): Record<string, number> =>
+  Object.fromEntries(paramsOf(id).map((p) => {
+    const value = number(raw[p.id], p.min, p.max, p.reset);
+    return [p.id, p.choices ? Math.round(value) : value];
+  }));
+
 /** Lee los efectos de una pista, que pueden venir de cualquier sitio. Los desconocidos se descartan. */
 export function readEffects(raw: unknown): EffectState[] {
   const found = new Map<number, EffectState>();
-  const number = (x: unknown, min: number, max: number, otherwise: number) =>
-    (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : otherwise);
   for (const item of Array.isArray(raw) ? raw : []) {
     const { slot, id, on, mix, params } = (item ?? {}) as Record<string, unknown>;
     const known = EFFECT_IDS.find((e) => e === id);
     if (!known || !Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= SLOTS || found.has(slot as number)) continue;
-    const own = (params ?? {}) as Record<string, unknown>;
     found.set(slot as number, {
       slot: slot as number, id: known, on: on === true, mix: number(mix, 0, 1, EFFECTS[known].mix),
-      params: Object.fromEntries(paramsOf(known).map((p) => {
-        const value = number(own[p.id], p.min, p.max, p.reset);
-        return [p.id, p.choices ? Math.round(value) : value];
-      })),
+      params: readParams(known, (params ?? {}) as Record<string, unknown>),
     });
   }
   return [...found.values()];

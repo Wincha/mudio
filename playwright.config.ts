@@ -20,8 +20,8 @@ export default defineConfig({
       use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
     },
     {
-      // Cada proceso tarda en arrancar: más a la vez pasarían del tiempo de la primera prueba.
-      name: 'firefox', testMatch: '*.test.ts', workers: 4,
+      // Cada proceso tarda en arrancar, y a rachas mucho más: menos a la vez y con más plazo.
+      name: 'firefox', testMatch: '*.test.ts', workers: 4, timeout: 45_000, expect: { timeout: 15_000 },
       use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
     },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.

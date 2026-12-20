@@ -11,6 +11,7 @@ import {
 } from '../core/theme.ts';
 import { VERSION } from '../core/version.ts';
 import { canSave, download, explain, pickDestination, pickFile, pickFolder, writeFile, type FileKind } from './files.ts';
+import { mergePresets } from '../core/presets.ts';
 import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
 import { showTheme } from './theme.ts';
@@ -134,6 +135,8 @@ export function createSettings(env: Environment, { hint, onChange, audio }: Sett
     for (const kind of ['folders', 'songFolders'] as const) {
       next[kind] = next[kind].map((f) => env[kind].find((known) => known.name === f.name) ?? f);
     }
+    // Los presets se suman: los de aquí pueden no estar en ningún otro sitio.
+    next.presets = mergePresets(env.presets, next.presets);
     // La tarjeta de otro ordenador no sirve aquí.
     if (env.audio.output) next.audio.output = env.audio.output;
     // El acuerdo del archivo es constancia de quien lo guardó. Aquí vale el que se aceptó aquí.

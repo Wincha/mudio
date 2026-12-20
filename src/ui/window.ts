@@ -24,6 +24,8 @@ export interface WindowSpec {
   subtitle?(): string;
   /** Controles comunes, a la derecha de las pestañas. */
   header?: HTMLElement;
+  /** En la barra del título, si lo que aloja tiene presets. Ver `presets.ts`. */
+  presets?: { el: HTMLElement; refresh(): void; destroy(): void };
   tabs: WindowTab[];
   /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
   over?: string;
@@ -96,7 +98,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const sub = document.createElement('span');
   const minimise = button('window-button minimise', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
   const close = button('window-button', 'close', '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>');
-  const title = div('window-title', name, sub, minimise, close);
+  const title = div('window-title', name, sub, ...(spec.presets ? [spec.presets.el] : []), minimise, close);
   const tabList = div('window-tabs');
   tabList.setAttribute('role', 'tablist');
   const head = div('window-header', tabList, ...(spec.header ? [spec.header] : []));
@@ -111,6 +113,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     name.textContent = spec.title();
     sub.textContent = spec.subtitle ? `(${spec.subtitle()})` : '';
     el.setAttribute('aria-label', spec.title());
+    spec.presets?.refresh();
     for (const { tab, b, page } of tabs) {
       b.title = tab.label();
       for (const e of [b, page]) e.setAttribute('aria-label', tab.label());
@@ -217,6 +220,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       if (!unplaced) places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
+      spec.presets?.destroy();
       spec.onClose?.();
       changed();
     },

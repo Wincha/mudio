@@ -1,13 +1,15 @@
 import {
-  EFFECT_IDS, EFFECTS, paramsOf, positionOf, positionsOf, SLOTS, valueAt,
+  EFFECT_IDS, EFFECTS, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
+import { presetsOf } from '../core/effect-presets.ts';
 import type { Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { openMenu } from './popup.ts';
+import { createPresetBar, type PresetGroup } from './presets.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -62,6 +64,13 @@ function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix
 const names = new WeakMap<Effect, string>();
 let created = 0;
 
+const factoryOf = (id: EffectId): PresetGroup[] => [
+  { presets: [{ name: 'preset.default', values: readParams(id, {}) }] },
+  ...presetsOf(id).map(({ category, presets }): PresetGroup => ({
+    category: `presets.${category}`, presets: presets.map(({ name, params }) => ({ name: `preset.${name}` as const, values: readParams(id, params) })),
+  })),
+];
+
 /** Abre la ventana de un efecto o, si ya lo está, la trae. */
 export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hint): void {
   let id = names.get(effect);
@@ -75,6 +84,11 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
   let stop = () => {};
   openWindow({
     id, over: 'mixer', title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
+    presets: createPresetBar({
+      kind: `effect.${effect.id}`, owner: effect, factory: factoryOf(effect.id), listed: true,
+      get: () => readParams(effect.id, effect.params),
+      set: (values) => mixer.changeEffect(track, slot(), { params: readParams(effect.id, values) }),
+    }),
     tabs: [{
       id, label: () => t(`effect.${effect.id}`), icon: '',
       createGui() {

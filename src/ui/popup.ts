@@ -40,8 +40,11 @@ export interface MenuItem {
   run(): void;
 }
 
+/** Opciones seguidas. Con `title`, su nombre va encima. */
+export type MenuGroup = MenuItem[] | { title?: string; items: MenuItem[] };
+
 /** Menú en columnas; cada columna son grupos separados por una línea. Con `titled`, su nombre se ve arriba. */
-export function openMenu(x: number, y: number, label: string, columns: MenuItem[][][], titled = false): void {
+export function openMenu(x: number, y: number, label: string, columns: MenuGroup[][], titled = false): void {
   const el = document.createElement('div');
   el.className = 'menu';
   el.setAttribute('role', 'menu');
@@ -54,9 +57,14 @@ export function openMenu(x: number, y: number, label: string, columns: MenuItem[
   }
   for (const groups of columns) {
     const column = el.appendChild(document.createElement('div'));
-    for (const items of groups) {
+    for (const each of groups) {
+      const { title, items } = Array.isArray(each) ? { title: undefined, items: each } : each;
       const group = column.appendChild(document.createElement('div'));
       group.setAttribute('role', 'group');
+      if (title) {
+        group.setAttribute('aria-label', title);
+        group.appendChild(document.createElement('small')).textContent = title;
+      }
       for (const item of items) {
         const b = group.appendChild(document.createElement('button'));
         b.type = 'button';

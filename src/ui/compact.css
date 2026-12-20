@@ -113,9 +113,13 @@ html { touch-action: manipulation; }
 [data-compact] .window-title { flex: none; height: 36px; cursor: default; white-space: nowrap; }
 [data-compact] .window-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
+[data-compact] .window-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-compact] .presets { flex: 0 0 min(210px, 52vw); height: 32px; }
+[data-compact] .preset-step { width: 34px; padding: 9px; }
+[data-compact] .window-title .preset-name { line-height: 32px; }
 [data-compact] .window-button.minimise { display: none; }
 /* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
-[data-compact=short] .window:not(:has(.effect)) .window-title { display: none; }
+[data-compact=short] .window:not(:has(.effect, .presets)) .window-title { display: none; }
 /* También si se había minimizado como ventana suelta: aquí no habría forma de abrirla. */
 [data-compact] .window-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 [data-compact] .window-header:not([hidden]) { flex: none; }

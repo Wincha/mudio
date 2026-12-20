@@ -27,6 +27,7 @@ import { showHint as hint } from './hint.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
+import { refreshPresets, usePresets } from './presets.ts';
 import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
 import { makeMovable } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
@@ -242,8 +243,13 @@ export async function startApp(): Promise<void> {
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
   }, library, env);
   mixer.onChange(project.touch);
+  usePresets(env, () => report(saveEnvironment(env)));
   const settings = createSettings(env, {
-    hint, onChange: () => browser?.refresh(),
+    hint,
+    onChange() {
+      browser?.refresh();
+      refreshPresets();
+    },
     audio: {
       ...audio,
       async restart() {

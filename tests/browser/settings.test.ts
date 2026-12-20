@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
+import { environmentHas } from './stored.ts';
 
 async function open(page: Page) {
   await page.goto('/');
@@ -73,6 +74,7 @@ test.describe('con el navegador en inglés', () => {
     await page.keyboard.press('Control+z');
     await expect(page.getByRole('button', { name: 'Pas 1', exact: true }).first()).toHaveAttribute('aria-pressed', 'false');
 
+    await environmentHas(page, '"language":"fr"');
     await open(page);
     await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Explorateur');
     await page.getByRole('button', { name: 'Configuration' }).click();
