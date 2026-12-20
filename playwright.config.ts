@@ -9,7 +9,8 @@ export default defineConfig({
     actionTimeout: 3_000,
     // El idioma sale del navegador, y los tests buscan los controles por su nombre en español.
     locale: 'es-ES',
-    baseURL: 'http://localhost:4173',
+    // Por número: «localhost» puede ser otra dirección, y en Windows Firefox pierde 2 s en probar la que no es.
+    baseURL: 'http://127.0.0.1:4173',
     // Con el acuerdo de uso ya aceptado. Lo que pasa antes lo prueba agreement.test.ts.
     storageState: 'tests/fixtures/accepted.json',
   },
@@ -19,7 +20,8 @@ export default defineConfig({
       use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
     },
     {
-      name: 'firefox', testMatch: '*.test.ts',
+      // Cada proceso tarda en arrancar: más a la vez pasarían del tiempo de la primera prueba.
+      name: 'firefox', testMatch: '*.test.ts', workers: 4,
       use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
     },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.
@@ -29,5 +31,5 @@ export default defineConfig({
       use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] } },
     },
   ],
-  webServer: { command: 'pnpm exec vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: false },
+  webServer: { command: 'pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort', port: 4173, reuseExistingServer: false },
 });

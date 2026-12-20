@@ -21,11 +21,10 @@ test('cada efecto cambia la onda, se deshace, y se guarda con la sesión', async
   for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowUp');
   await expect(pogo).toHaveAttribute('aria-valuetext', '40 %');
   await expect(info).not.toHaveText('mono, 0.45 s');
+  // Otro paso del historial. Para entonces ya se ha calculado con el último valor, y no con uno de en medio.
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   const longer = (await info.textContent())!;
   expect(Number(longer.match(/[\d.]+/)![0])).toBeGreaterThan(0.5);
-
-  // Otro paso del historial.
-  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await win.getByRole('slider', { name: 'Retardo estéreo' }).focus();
   await page.keyboard.press('ArrowUp');
   await expect(info).toContainText('estéreo');
