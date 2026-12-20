@@ -90,18 +90,18 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint): { t
       div('synth-row', group('synth.lfo', ['lfoShape', 'lfoRate', 'lfoFade', 'lfoPitch', 'lfoCutoff', 'lfoLevel']))),
   }];
 
-  const stage = (n: number) => group('synth.stage', ['drive', 'driveShape', 'boost', 'boostFreq'].map((id) => id + n), { n });
+  const stage = (n: number, ...more: string[]) => group('synth.stage', [...['boost', 'boostFreq', 'drive', 'driveShape'].map((id) => id + n), ...more], { n });
   const kick = (): WindowTab[] => [{
     id: 'body', label: () => t('synth.body'), icon: ICONS.body,
     createGui: () => page(
-      div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'drop', 'curve']),
+      div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'drop', 'curve', 'slide']),
         group('envelope.volume', ['hold', 'decay', 'tail', 'length', 'release', 'mode'])),
       div('synth-row', group('synth.click', ['click', 'clickFreq', 'clickTime']), group('choice.noise', ['noise', 'noiseFreq', 'noiseTime']))),
   }, {
     id: 'drive', label: () => t('synth.driving'), icon: ICONS.drive,
     createGui: () => page(
-      div('synth-row', stage(1), stage(2)),
-      div('synth-row', group('param.output', ['sub', 'lowCut', 'tone', 'output']))),
+      div('synth-row', stage(1, 'bias'), stage(2)),
+      div('synth-row', group('synth.filter', ['tone', 'toneTail', 'toneTime', 'lowCut']), group('param.output', ['sub', 'body', 'bodyFreq', 'clip', 'output']))),
   }];
 
   return {

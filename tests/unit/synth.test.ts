@@ -20,7 +20,8 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       FREQ: 'freq', SWEEP: 'sweep', DROP: 'drop', CURVE: 'curve', SHAPE: 'shape', HOLD: 'hold', DECAY: 'decay', TAIL: 'tail',
       LENGTH: 'length', RELEASE: 'release', MODE: 'mode', CLICK: 'click', CLICK_FREQ: 'clickFreq', CLICK_TIME: 'clickTime',
       NOISE: 'noise', NOISE_FREQ: 'noiseFreq', NOISE_TIME: 'noiseTime', STAGE: 'boost1', SUB: 'sub', LOW_CUT: 'lowCut',
-      TONE: 'tone', OUTPUT: 'output',
+      TONE: 'tone', OUTPUT: 'output', TONE_TAIL: 'toneTail', TONE_TIME: 'toneTime', SLIDE: 'slide', BIAS: 'bias',
+      BODY: 'body', BODY_FREQ: 'bodyFreq', CLIP: 'clip',
     },
   },
 };

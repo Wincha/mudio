@@ -12,6 +12,9 @@ export const SYNTH_PRESETS = {
   basses: {
     sub: { shape1: SINE, level1: 1, shape2: TRIANGLE, level2: 0.3, fine2: 0, mono: MONO, glide: 0.03, filter: LOW24, cutoff: 500, ampSustain: 0.9, ampRelease: 0.08 },
     acid: { level1: 0.75, level2: 0, mono: MONO, glide: 0.06, filter: LOW24, cutoff: 260, resonance: 0.72, amount: 3.4, filterDecay: 0.35, ampDecay: 0.5, ampSustain: 0.5, ampRelease: 0.05 },
+    saw303: { level1: 0.85, level2: 0, mono: MONO, glide: 0.06, filter: LOW24, cutoff: 190, resonance: 0.8, amount: 4, filterAttack: 0.001, filterDecay: 0.22, filterSustain: 0, ampAttack: 0.002, ampDecay: 0.9, ampSustain: 0.3, ampRelease: 0.02 },
+    square303: { shape1: PULSE, level1: 0.8, level2: 0, mono: MONO, glide: 0.06, filter: LOW24, cutoff: 170, resonance: 0.82, amount: 3.6, filterAttack: 0.001, filterDecay: 0.28, filterSustain: 0, ampAttack: 0.002, ampDecay: 0.9, ampSustain: 0.3, ampRelease: 0.02 },
+    squelch303: { level1: 0.8, level2: 0, mono: MONO, glide: 0.08, filter: LOW24, cutoff: 320, resonance: 0.9, amount: 4.6, filterAttack: 0.001, filterDecay: 0.5, filterSustain: 0.1, ampAttack: 0.002, ampDecay: 1.2, ampSustain: 0.5, ampRelease: 0.02 },
     reese: { level1: 0.7, fine1: -14, level2: 0.7, fine2: 14, level3: 0.6, random: 1, mono: MONO, filter: LOW24, cutoff: 700, resonance: 0.2, ampRelease: 0.12 },
     wobble: { level1: 0.5, shape2: PULSE, level2: 0.35, coarse2: -12, fine2: 0, level3: 0.4, mono: MONO, filter: LOW24, cutoff: 350, resonance: 0.45, lfoShape: LFO_TRIANGLE, lfoRate: 4.333, lfoCutoff: 2.5 },
   },

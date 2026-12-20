@@ -1,5 +1,6 @@
 //! Sintetizador de bombos: un cuerpo cuyo tono cae, un clic y algo de ruido, que pasan por dos
-//! etapas de saturación con un realce delante de cada una. Solo suena un golpe a la vez.
+//! etapas de saturación con un realce delante de cada una, y un recorte final. La cola se cierra aparte
+//! de la pegada. Solo suena un golpe a la vez.
 
 use crate::fx::distortion::Shaper;
 use crate::fx::filters::{Biquad, HalfBand};
@@ -33,7 +34,15 @@ const SUB: usize = 25;
 const LOW_CUT: usize = 26;
 const TONE: usize = 27;
 const OUTPUT: usize = 28;
-pub const PARAMS: usize = 29;
+/// Tono al que se cierra la cola, y lo que tarda en llegar a él.
+const TONE_TAIL: usize = 29;
+const TONE_TIME: usize = 30;
+const SLIDE: usize = 31;
+const BIAS: usize = 32;
+const BODY: usize = 33;
+const BODY_FREQ: usize = 34;
+const CLIP: usize = 35;
+pub const PARAMS: usize = 36;
 
 /// Los que sonarían a clic si cambiaran de golpe. Los tiempos solo mueven la envolvente, que ya va suavizada.
 const fn is_smooth(param: usize) -> bool {
@@ -74,10 +83,11 @@ struct Voice {
     /// Niveles al final del trozo anterior: cuerpo, clic, ruido y salida.
     levels: [f64; 4],
     noise: Svf,
-    peaks: [Biquad; 2],
-    shapers: [Shaper; 2],
+    /// Los de cada etapa y, detrás, el realce y el recorte de salida.
+    peaks: [Biquad; 3],
+    shapers: [Shaper; 3],
     halves: [HalfBand; 2],
-    ends: [Svf; 2],
+    ends: [Svf; 3],
 }
 
 impl Voice {
@@ -85,7 +95,7 @@ impl Voice {
         Voice {
             active: false, started: false, id: 0.0, order: 0, start_frame: 0.0, key_left: 0.0, cut_left: f64::INFINITY, fade: None,
             released: f64::INFINITY, note: ROOT, gain: [1.0; 2], age: 0.0, body: 0.0, step: 0.0, click: 0.0, seed: 0x9e37_79b9,
-            levels: [0.0; 4], noise: Svf::default(), peaks: [Biquad::new(), Biquad::new()], shapers: Default::default(),
+            levels: [0.0; 4], noise: Svf::default(), peaks: std::array::from_fn(|_| Biquad::new()), shapers: Default::default(),
             halves: Default::default(), ends: Default::default(),
         }
     }
@@ -128,7 +138,13 @@ fn from_db(db: f64) -> f64 {
 fn pitch(p: &[f64; PARAMS], note: f64, age: f64) -> f64 {
     // De recta a muy rápida al principio.
     let fall = left(age, p[DROP]).powf(1.0 + 11.0 * p[CURVE]);
-    (p[FREQ] * 2f64.powf((note - ROOT + p[SWEEP] * fall) / 12.0)).min(18000.0)
+    (p[FREQ] * 2f64.powf((note - ROOT + p[SWEEP] * fall + p[SLIDE] * left(age, p[LENGTH])) / 12.0)).min(18000.0)
+}
+
+/// Hasta dónde deja pasar el filtro: de la pegada a la cola, por proporciones.
+fn tone(p: &[f64; PARAMS], age: f64) -> f64 {
+    let tail = p[TONE_TAIL].min(p[TONE]);
+    tail * (p[TONE] / tail).powf(left(age, p[TONE_TIME]).powi(2))
 }
 
 /// Niveles del cuerpo, el clic, el ruido y la salida a esa edad.
@@ -140,6 +156,15 @@ fn levels(p: &[f64; PARAMS], age: f64, released: f64) -> [f64; 4] {
     let out = left(age - end, p[RELEASE]);
     let out = if out < 1e-4 { 0.0 } else { out };
     [body, p[CLICK] * left(age, p[CLICK_TIME]).powi(3), p[NOISE] * left(age, p[NOISE_TIME]).powi(3), out * out]
+}
+
+/// Con el empuje a cero no toca nada, y entra poco a poco.
+fn saturate(shaper: &mut Shaper, wave: &mut [f32], db: f64, shape: usize) {
+    let drive = from_db(db) as f32;
+    let mix = (db / 3.0).min(1.0) as f32;
+    for x in wave {
+        *x += (shaper.shape(shape, *x * drive) - *x) * mix;
+    }
 }
 
 impl Kick {
@@ -195,7 +220,7 @@ impl Kick {
         }
         let mut wave = [0.0f32; CHUNK * OVER];
         let wave = &mut wave[..n * OVER];
-        let mut clean = [0.0f32; CHUNK];
+        let mut clean = [0.0f32; CHUNK * OVER];
         let shape = p[SHAPE] as usize;
         for (i, (x, hiss)) in wave.iter_mut().zip(hiss).enumerate() {
             let sine = (v.body * TAU).sin();
@@ -206,12 +231,11 @@ impl Kick {
                 // Un cuadrado con las esquinas redondeadas.
                 _ => (4.0 * sine).clamp(-3.0, 3.0) * (27.0 + (4.0 * sine).clamp(-3.0, 3.0).powi(2)) / (27.0 + 9.0 * (4.0 * sine).clamp(-3.0, 3.0).powi(2)),
             };
-            if i % OVER == 0 {
-                clean[i / OVER] = (sine * body) as f32;
-            }
+            clean[i] = (sine * body) as f32;
             let tick = if click > 0.0 { (v.click * TAU).cos() * click } else { 0.0 };
             // El resto diminuto evita los números denormales cuando ya no queda nada.
-            *x = (raw * body + tick) as f32 + 1e-18 + *hiss * (noise * 4.0) as f32;
+            // La asimetría sigue al cuerpo, para no dejar un escalón donde ya no suena.
+            *x = ((raw + p[BIAS]) * body + tick) as f32 + 1e-18 + *hiss * (noise * 4.0) as f32;
             v.step += turn;
             v.body = (v.body + v.step).fract();
             v.click = (v.click + p[CLICK_FREQ] / fast).fract();
@@ -220,30 +244,33 @@ impl Kick {
             noise += noise_step;
         }
 
-        for (stage, (peak, shaper)) in v.peaks.iter_mut().zip(&mut v.shapers).enumerate() {
+        for (stage, (peak, shaper)) in v.peaks[..2].iter_mut().zip(&mut v.shapers).enumerate() {
             let p = &p[STAGE + stage * PER_STAGE..][..PER_STAGE];
             peak.peak(p[1], p[0], fast);
             peak.process(wave, &mut []);
-            let drive = from_db(p[2]) as f32;
-            // Con el mando a cero no toca nada, y entra poco a poco.
-            let mix = (p[2] / 3.0).min(1.0) as f32;
-            for x in wave.iter_mut() {
-                *x += (shaper.shape(p[3] as usize, *x * drive) - *x) * mix;
-            }
+            saturate(shaper, wave, p[2], p[3] as usize);
         }
+        for (x, clean) in wave.iter_mut().zip(clean) {
+            *x += clean * p[SUB] as f32;
+        }
+        let g = |freq: f64| (PI * freq / fast).tan() as f32;
+        let [low, high, steep] = &mut v.ends;
+        low.process([wave, &mut []], g(p[LOW_CUT]), SQRT_2 as f32, Output::High);
+        v.peaks[2].peak(p[BODY_FREQ], p[BODY], fast);
+        v.peaks[2].process(wave, &mut []);
+        // Dos seguidos: 24 dB por octava, sin realzar el corte.
+        let open = g(tone(p, v.age));
+        high.process([wave, &mut []], open, 0.7654, Output::Low);
+        steep.process([wave, &mut []], open, 1.8478, Output::Low);
+        saturate(&mut v.shapers[2], wave, p[CLIP], 0);
 
         let mut out = [0.0f32; CHUNK];
         let out = &mut out[..n];
         let [first, second] = &mut v.halves;
-        for ((out, x), clean) in out.iter_mut().zip(wave.chunks_exact(OVER)).zip(clean) {
+        for (out, x) in out.iter_mut().zip(wave.chunks_exact(OVER)) {
             let half = [first.down([x[0], x[1]]), first.down([x[2], x[3]])];
-            *out = second.down(half) + clean * p[SUB] as f32;
+            *out = second.down(half);
         }
-        let g = |freq: f64| (PI * freq.min(self.rate * 0.45) / self.rate).tan() as f32;
-        let [low, high] = &mut v.ends;
-        low.process([out, &mut []], g(p[LOW_CUT]), SQRT_2 as f32, Output::High);
-        high.process([out, &mut []], g(p[TONE]), SQRT_2 as f32, Output::Low);
-
         // Lo que queda tras un filtro puede ser un número denormal, que gasta cien veces más.
         out.iter_mut().filter(|x| x.abs() < 1e-15).for_each(|x| *x = 0.0);
         let output = from_db(p[OUTPUT]);
@@ -366,7 +393,8 @@ mod tests {
         let mut k = Kick::new(SR);
         let base = [(FREQ, 50.0), (DROP, 0.05), (CURVE, 0.3), (DECAY, 0.3), (LENGTH, 1.0), (RELEASE, 0.02), (CLICK_FREQ, 3000.0),
             (CLICK_TIME, 0.005), (NOISE_FREQ, 5000.0), (NOISE_TIME, 0.02), (STAGE + 1, 200.0), (STAGE + 5, 1000.0),
-            (LOW_CUT, 5.0), (TONE, 20000.0)];
+            (LOW_CUT, 5.0), (TONE, 20000.0),
+            (TONE_TAIL, 20000.0), (TONE_TIME, 0.05), (BODY_FREQ, 300.0)];
         for &(i, x) in base.iter().chain(changes) {
             k.set_param(i, x);
         }
@@ -515,6 +543,38 @@ mod tests {
     }
 
     #[test]
+    fn the_tail_has_its_own_tone() {
+        let high = |x: &[f32]| rms(&x.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()) / rms(x);
+        let hard = [(TAIL, 1.0), (DRIVE, 36.0), (DRIVE_SHAPE, 1.0)];
+        let open = one(&hard, 24000);
+        let dark = one(&[hard[0], hard[1], hard[2], (TONE_TAIL, 400.0)], 24000);
+        // La pegada queda casi igual; la cola, mucho más grave.
+        assert!(high(&dark[..480]) > 0.5 * high(&open[..480]));
+        assert!(high(&dark[4800..]) < 0.35 * high(&open[4800..]), "{} {}", high(&dark[4800..]), high(&open[4800..]));
+        // Nunca la abre más que la pegada.
+        let closed = [hard[0], hard[1], hard[2], (TONE, 300.0)];
+        assert!(high(&one(&closed, 24000)[4800..]) < 0.35 * high(&open[4800..]));
+    }
+
+    #[test]
+    fn the_pitch_can_keep_sliding_to_its_note() {
+        let x = one(&[(TAIL, 1.0), (SLIDE, 12.0)], 48000);
+        assert!((freq(&x[..9600]) - 93.3).abs() < 3.0 && (freq(&x[38400..47000]) - 52.5).abs() < 2.0, "{} {}", freq(&x[..9600]), freq(&x[38400..47000]));
+    }
+
+    #[test]
+    fn bias_body_and_clip_change_what_they_say() {
+        let part = |changes: &[(usize, f64)], freq: f64| tone(&one(&[&[(TAIL, 1.0)], changes].concat(), 48000)[12000..44000], freq);
+        // Sin asimetría solo hay armónicos impares.
+        assert!(part(&[(DRIVE, 24.0)], 100.0) < 1e-3 && part(&[(DRIVE, 24.0), (BIAS, 0.5)], 100.0) > 0.1);
+        let lift = part(&[(BODY, 12.0), (BODY_FREQ, 50.0)], 50.0) / part(&[], 50.0);
+        assert!((20.0 * lift.log10() - 12.0).abs() < 0.5);
+        // El recorte deja el pico en su sitio y llena lo demás.
+        let x = one(&[(TAIL, 1.0), (CLIP, 12.0), (BODY, 12.0), (BODY_FREQ, 50.0)], 48000);
+        assert!(peak(&x[9600..40000]) < 1.15 && rms(&x[9600..40000]) > 0.8);
+    }
+
+    #[test]
     fn drive_does_not_jump_at_the_start() {
         for shape in 0..4 {
             let x = one(&[(DRIVE, 6.0), (DRIVE_SHAPE, shape as f64), (CLICK, 0.25)], 4800);
@@ -549,9 +609,11 @@ mod tests {
     #[test]
     fn extremes_stay_finite() {
         let low = [20.0, 0.0, 0.005, 0.0, 0.0, 0.0, 0.02, 0.0, 0.05, 0.005, 0.0, 0.0, 200.0, 0.001, 0.0, 200.0, 0.005,
-            -18.0, 40.0, 0.0, 0.0, -18.0, 40.0, 0.0, 0.0, 0.0, 10.0, 200.0, -24.0];
+            -18.0, 40.0, 0.0, 0.0, -18.0, 40.0, 0.0, 0.0, 0.0, 10.0, 200.0, -24.0,
+            100.0, 0.005, 0.0, 0.0, -18.0, 40.0, 0.0];
         let high = [200.0, 96.0, 2.0, 1.0, 2.0, 0.5, 3.0, 1.0, 4.0, 2.0, 1.0, 1.0, 10000.0, 0.5, 1.0, 15000.0, 1.0,
-            24.0, 5000.0, 48.0, 3.0, 24.0, 8000.0, 48.0, 3.0, 1.0, 500.0, 20000.0, 12.0];
+            24.0, 5000.0, 48.0, 3.0, 24.0, 8000.0, 48.0, 3.0, 1.0, 500.0, 20000.0, 12.0,
+            20000.0, 1.0, 24.0, 1.0, 18.0, 5000.0, 18.0];
         let mut seed = 7;
         for round in 0..60 {
             let mut k = Kick::new(SR);

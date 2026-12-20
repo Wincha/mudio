@@ -32,6 +32,8 @@ const STEPS: Step[] = [
     if (!Array.isArray(channels)) return p;
     return { ...p, channels: channels.map((c: { synth?: unknown } | null) => (c?.synth ? { ...c, synth: { id: 'trio', params: c.synth } } : c)) };
   },
+  // 9: más mandos en el de bombos. Los que no los traen suenan como estaban.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

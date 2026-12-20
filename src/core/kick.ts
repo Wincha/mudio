@@ -34,4 +34,11 @@ export const KICK_PARAMS: readonly SynthSpec[] = [
   { id: 'lowCut', label: 'lowCut', ...hertz(10, 500), reset: 20 },
   { id: 'tone', label: 'tone', ...hertz(200, 20000), reset: 20000 },
   { id: 'output', label: 'output', min: -24, max: 12, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'toneTail', label: 'toneTail', ...hertz(100, 20000), reset: 20000 },
+  { id: 'toneTime', label: 'time', ...seconds(0.005, 1), reset: 0.08 },
+  { id: 'slide', label: 'slide', min: 0, max: 24, step: 0.1, unit: 'semitones', reset: 0 },
+  { id: 'bias', label: 'bias', ...percent, reset: 0 },
+  { id: 'body', label: 'boost', min: -18, max: 18, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'bodyFreq', label: 'boostFreq', ...hertz(40, 5000), reset: 300 },
+  { id: 'clip', label: 'clip', min: 0, max: 18, step: 0.1, unit: 'decibels', reset: 0 },
 ];
