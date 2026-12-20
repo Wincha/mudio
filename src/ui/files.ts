@@ -7,7 +7,10 @@ import { t, type Key } from '../i18n/index.ts';
 export interface FileKind {
   /** Nombre que enseña el selector. */
   name(): string;
+  /** Con la que se guarda. */
   extension: string;
+  /** Otra con la que también se abre. */
+  older?: string;
   type: string;
 }
 
@@ -26,8 +29,9 @@ interface Pickers {
 }
 const native = window as unknown as Pickers;
 
-const only = ({ name, type, extension }: FileKind) => ({
-  types: [{ description: name(), accept: { [type]: [extension] } }], excludeAcceptAllOption: true,
+const extensions = ({ extension, older }: FileKind) => [extension, ...(older ? [older] : [])];
+const only = ({ name, type }: FileKind, accept: string[]) => ({
+  types: [{ description: name(), accept: { [type]: accept } }], excludeAcceptAllOption: true,
 });
 
 // Todo lo que abre un selector hay que llamarlo directamente desde un gesto: después, el navegador no deja.
@@ -37,7 +41,7 @@ export const canSave = () => native.showSaveFilePicker !== undefined;
 
 /** Pregunta dónde guardar. Rechaza con `AbortError` si el usuario cancela. */
 export const pickDestination = (kind: FileKind, name: string): Promise<FileSystemFileHandle> =>
-  native.showSaveFilePicker!({ ...only(kind), suggestedName: `${name}${kind.extension}` });
+  native.showSaveFilePicker!({ ...only(kind, [kind.extension]), suggestedName: `${name}${kind.extension}` });
 
 export async function writeFile(handle: FileSystemFileHandle, content: Blob): Promise<void> {
   const file = await handle.createWritable();
@@ -69,11 +73,11 @@ export const pickAny = async (accept: string): Promise<File | undefined> => (awa
 export async function pickFile(kind: FileKind): Promise<{ file: File; handle?: FileSystemFileHandle } | undefined> {
   if (!canSave() || !native.showOpenFilePicker) {
     // El iPhone y el iPad no dejan elegir archivos de una extensión que no conocen.
-    const file = await pickAny(matchMedia('(pointer: coarse)').matches ? '' : kind.extension);
+    const file = await pickAny(matchMedia('(pointer: coarse)').matches ? '' : extensions(kind).join(','));
     return file && { file };
   }
   try {
-    const [handle] = await native.showOpenFilePicker(only(kind));
+    const [handle] = await native.showOpenFilePicker(only(kind, extensions(kind)));
     return { file: await handle.getFile(), handle };
   } catch (e) {
     if ((e as Error).name === 'AbortError') return undefined;

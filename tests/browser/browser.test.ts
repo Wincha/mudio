@@ -18,7 +18,7 @@ async function folders(page: Page, song?: number[]) {
     const sounds = await root.getDirectoryHandle('Mis sonidos', { create: true });
     await write(await sounds.getDirectoryHandle('Ondas', { create: true }), 'seno.wav', sound);
     const songs = await root.getDirectoryHandle('Temas', { create: true });
-    if (song) await write(songs, 'uno.wstudio', song);
+    if (song) await write(songs, 'uno.mudio', song);
     Object.assign(window, { showDirectoryPicker: async ({ id }: { id: string }) => root.getDirectoryHandle(id === 'songs' ? 'Temas' : 'Mis sonidos') });
   }, { sound: [...await readFile('tests/fixtures/sine.wav')], song });
 }
@@ -112,7 +112,7 @@ test('abre canciones de su carpeta, avisando si hay cambios sin guardar', async 
   await expect(page.locator('.step[aria-pressed=true]')).toHaveCount(0);
   await page.locator('.channel').first().locator('.step').nth(5).click();
   await panel(page).getByRole('button', { name: 'Añadir carpeta…' }).last().click();
-  await entry(page, 'uno.wstudio').click();
+  await entry(page, 'uno.mudio').click();
   await page.getByRole('button', { name: 'Descartar' }).click();
   await expect(page).toHaveTitle('mudio · uno');
   await expect(page.locator('.channel').first().locator('.step').nth(2)).toHaveAttribute('aria-pressed', 'true');

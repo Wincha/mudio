@@ -1,6 +1,6 @@
 import { History } from '../core/history.ts';
 import { isCurrent } from '../core/agreement.ts';
-import { decodeProject, encodeProject, EXTENSION, FILE_TYPE } from '../core/project-file.ts';
+import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION } from '../core/project-file.ts';
 import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
@@ -45,7 +45,7 @@ export interface ProjectHost {
   hint(text: string): void;
 }
 
-const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, type: FILE_TYPE };
+const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, older: OLD_EXTENSION, type: FILE_TYPE };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
@@ -205,12 +205,12 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }, (e: Error) => host.hint(e.message));
   }
 
-  function markSaved(state: string, as: string): void {
+  function markSaved(state: string, file: string): void {
     saved = state;
-    name = as;
+    name = withoutExtension(file);
     show();
     store();
-    host.hint(t('file.saved', { file: as + EXTENSION }));
+    host.hint(t('file.saved', { file }));
   }
 
   async function encode(state: string): Promise<Blob> {
@@ -240,12 +240,12 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
           throw new Error(t('file.saveFailed', { file: to.name }));
         }
         handle = to;
-        markSaved(state, withoutExtension(to.name));
+        markSaved(state, to.name);
       });
     }
     const done = (as: string) => enqueue(async () => {
       download(await encode(state), as + EXTENSION);
-      markSaved(state, as);
+      markSaved(state, as + EXTENSION);
     });
     if (name && !as) done(name);
     else openName(proposed, t('file.save'), ...place(), done);

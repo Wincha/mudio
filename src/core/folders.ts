@@ -1,11 +1,11 @@
 import type { UserFolder } from './environment.ts';
-import { EXTENSION } from './project-file.ts';
+import { EXTENSION, OLD_EXTENSION } from './project-file.ts';
 
 /** Lo que el programa sabe leer como sonido. */
 export const AUDIO_EXTENSIONS = ['.wav', '.ogg', '.mp3', '.flac'];
 const endsWith = (name: string, ...extensions: string[]) => extensions.some((x) => name.toLowerCase().endsWith(x));
 export const isSound = (name: string) => endsWith(name, ...AUDIO_EXTENSIONS);
-export const isSong = (name: string) => endsWith(name, EXTENSION);
+export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION);
 
 export interface FileNode {
   name: string;

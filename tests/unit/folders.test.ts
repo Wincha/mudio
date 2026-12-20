@@ -29,9 +29,9 @@ test('los archivos sueltos, sin ruta, salen en la propia carpeta', async () => {
 test('una carpeta con permiso se lee de su sitio', async () => {
   const f = (name: string) => ({ kind: 'file', name, getFile: async () => new File(['x'], name) });
   const d = (name: string, ...inside: object[]) => ({ kind: 'directory', name, async* values() { yield* inside; } });
-  const handle = d('Canciones', f('una.wstudio'), d('Viejas', f('otra.wstudio')), f('portada.png')) as unknown as FileSystemDirectoryHandle;
+  const handle = d('Canciones', f('una.mudio'), d('Viejas', f('otra.wstudio')), f('portada.png')) as unknown as FileSystemDirectoryHandle;
   const root = browse({ name: 'Canciones', handle });
-  expect(await names(root)).toEqual([['Viejas'], ['una.wstudio']]);
+  expect(await names(root)).toEqual([['Viejas'], ['una.mudio']]);
   // Con su permiso, para poder guardar encima.
   expect((await root.list()).files[0].handle).toBeDefined();
 });

@@ -109,7 +109,7 @@ test('guarda el proyecto en un archivo, empieza uno nuevo y lo vuelve a abrir', 
   await page.getByLabel('Nombre').fill('mi tema');
   await page.keyboard.press('Enter');
   const file = await download;
-  expect(file.suggestedFilename()).toBe('mi tema.wstudio');
+  expect(file.suggestedFilename()).toBe('mi tema.mudio');
   const path = await file.path();
   // Un ZIP con el sonido dentro, tal como era.
   const inside = openZip(new Uint8Array(await readFile(path)));
@@ -141,8 +141,8 @@ test('abrir algo que no es un proyecto avisa y no toca nada', async ({ page }) =
   await step(page, 0, 1).click();
   const chooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Control+o');
-  await (await chooser).setFiles({ name: 'x.wstudio', mimeType: 'application/octet-stream', buffer: Buffer.from('nada de nada, de verdad') });
-  await expect(page.locator('#hint')).toContainText('x.wstudio');
+  await (await chooser).setFiles({ name: 'x.mudio', mimeType: 'application/octet-stream', buffer: Buffer.from('nada de nada, de verdad') });
+  await expect(page.locator('#hint')).toContainText('x.mudio');
   expect(await on(page, 0)).toEqual([1]);
 });
 
@@ -150,7 +150,9 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.asked = 0;
-    w.showSaveFilePicker = async () => {
+    // Un proyecto de antes se sigue guardando en su propio archivo.
+    w.showSaveFilePicker = async (options: unknown) => {
+      w.saveOptions = options;
       w.asked = (w.asked as number) + 1;
       return (await navigator.storage.getDirectory()).getFileHandle('tema.wstudio', { create: true });
     };
@@ -160,6 +162,8 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
   await step(page, 0, 1).click();
   await page.keyboard.press('Control+s');
   await expect(page).toHaveTitle(/^mudio · tema/);
+  await expect(page.locator('#hint')).toHaveText('Guardado: tema.wstudio');
+  expect(await page.evaluate('saveOptions')).toMatchObject({ suggestedName: 'Sin título.mudio', types: [{ accept: { 'application/x-web-studio': ['.mudio'] } }] });
   await step(page, 0, 2).click();
   await expect(page).toHaveTitle(/^• mudio · tema/);
   await page.keyboard.press('Control+s');
@@ -183,7 +187,7 @@ test('con el selector nativo, guardar otra vez escribe en el mismo archivo, tamb
   // Con un tipo genérico, Chrome ofrecería también .exe y .bin.
   const { types, excludeAcceptAllOption } = await page.evaluate('options') as
     { types: { accept: object }[]; excludeAcceptAllOption: boolean };
-  expect(types.map((x) => x.accept)).toEqual([{ 'application/x-web-studio': ['.wstudio'] }]);
+  expect(types.map((x) => x.accept)).toEqual([{ 'application/x-web-studio': ['.mudio', '.wstudio'] }]);
   expect(excludeAcceptAllOption).toBe(true);
 });
 

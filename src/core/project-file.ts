@@ -17,7 +17,9 @@ export interface StoredSample {
   bytes: ArrayBuffer;
 }
 
-export const EXTENSION = '.wstudio';
+export const EXTENSION = '.mudio';
+/** La de los proyectos de antes. El contenido es el mismo: se abren y se guardan encima igual. */
+export const OLD_EXTENSION = '.wstudio';
 /** Propio: con uno genérico, el selector de Chrome ofrecería también ejecutables. */
 export const FILE_TYPE = 'application/x-web-studio';
 const DOCUMENT = 'project.json';
