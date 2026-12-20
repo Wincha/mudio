@@ -1,6 +1,7 @@
 import { STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
 import { onLongPress, SLACK } from './long-press.ts';
+import { createFling } from './fling.ts';
 import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
 
 /** Dónde está y cuánto ocupa algo en la rejilla, en pasos y filas. */
@@ -68,6 +69,7 @@ export interface GridEditor<T> extends Timeline {
 type Drag<T> =
   // El dedo acaba de apoyarse: aún puede ser un toque, un arrastre, una pulsación larga o el primero de dos.
   | { kind: 'wait'; down: PointerEvent; hit: T | undefined }
+  | { kind: 'pan'; x: number; y: number }
   | { kind: 'move'; item: T; from: Map<T, Place>; step: number; row: number }
   | { kind: 'resize'; item: T; from: Map<T, Place>; grab: number }
   | { kind: 'paint'; start: number; row: number; length: number }
@@ -104,14 +106,15 @@ function button(label: Key, content: string, onclick: () => void): HTMLButtonEle
 
 /**
  * La rejilla donde se edita, común al piano roll y al playlist. Con ratón: clic crea, arrastrar mueve, el
- * borde estira, el botón derecho borra, Ctrl elige y Mayús copia. Con el dedo: un toque crea o elige, el
- * tirador estira, mantener borra y dos dedos amplían y desplazan.
+ * borde estira, el botón derecho borra, Ctrl elige y Mayús copia. Con el dedo: un toque crea o elige,
+ * arrastrar desplaza salvo sobre lo elegido, que se mueve, el tirador estira, mantener borra y dos dedos amplían.
  */
 export function createGridEditor<T extends object>(view: View, o: GridOptions<T>): GridEditor<T> {
   const { model } = o;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const timeline = createTimeline(view, { ...o, rowHeight: coarse ? o.rowHeight.touch : o.rowHeight.mouse, onZoom: o.refresh });
   const { scroll, lanes, playhead, at, grid } = timeline;
+  const fling = createFling(scroll);
   const selection = new Set<T>();
   /** El último que se tocó: lleva el tirador. */
   let anchor: T | undefined;
@@ -295,10 +298,21 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     const { step, row } = at(e);
     if (drag?.kind === 'wait') {
       const { down, hit } = drag;
-      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <= SLACK) return;
-      begin(down, hit);
+      const [x, y] = [e.clientX - down.clientX, e.clientY - down.clientY];
+      const away = Math.hypot(x, y);
+      if (away <= SLACK) return;
+      // Con el dedo, moverse por la rejilla no puede cambiar nada: solo se mueve lo que ya estaba elegido.
+      if (touching && !many && !(hit && selection.has(hit))) {
+        // Desde donde deja de ser un toque: ni da un salto, ni pierde un arranque brusco.
+        drag = { kind: 'pan', x: down.clientX + (x / away) * SLACK, y: down.clientY + (y / away) * SLACK };
+      } else begin(down, hit);
     }
     if (!drag) return;
+    if (drag.kind === 'pan') {
+      fling.move(drag.x - e.clientX, drag.y - e.clientY, e.timeStamp);
+      Object.assign(drag, { x: e.clientX, y: e.clientY });
+      return;
+    }
     if (drag.kind === 'erase') {
       erase(e);
     } else if (drag.kind === 'move') {
@@ -395,14 +409,18 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   lanes.oncontextmenu = (e) => e.preventDefault();
   // Si no, el navegador toma un arrastre brusco por un lanzamiento y se come el toque siguiente, p. ej. en la barra.
   lanes.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  // Tocar cualquier parte para lo que siga moviéndose.
+  scroll.addEventListener('pointerdown', () => { fling.stop(); });
   lanes.onpointerdown = (e) => {
     if (e.button !== 0 && e.button !== 2) return;
+    const flying = fling.stop();
     if (touching !== (e.pointerType !== 'mouse')) {
       touching = !touching;
       o.refresh();
     }
     if (e.pointerType === 'touch') {
-      if (fingers.size === 0) spent = false;
+      // El toque que lo para no hace nada más.
+      if (fingers.size === 0) spent = flying;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       lanes.setPointerCapture(e.pointerId);
       if (fingers.size === 2) return startPinch(e.timeStamp);
@@ -429,7 +447,8 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     }
     drag = { kind: 'wait', down: e, hit };
     if (hit) {
-      o.moving?.(hit, e);
+      // Al ir a desplazar no tiene que sonar: si no está elegida, suena con el toque.
+      if (selection.has(hit)) o.moving?.(hit, e);
       stopHold = onLongPress(e, () => {
         drag = { kind: 'erase' };
         o.released?.(performance.now());
@@ -453,10 +472,14 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     }
   };
   lanes.onpointerup = (e) => {
-    if (owner !== e.pointerId || drag?.kind !== 'wait') return;
+    if (owner !== e.pointerId) return;
+    if (drag?.kind === 'pan') fling.release(e.timeStamp);
+    if (drag?.kind !== 'wait') return;
     const { down, hit } = drag;
-    if (hit) toggle(hit);
-    else begin(down, undefined);
+    if (hit) {
+      if (touching && !selection.has(hit)) o.moving?.(hit, down);
+      toggle(hit);
+    } else begin(down, undefined);
   };
   lanes.onlostpointercapture = (e) => {
     fingers.delete(e.pointerId);

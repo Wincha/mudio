@@ -135,6 +135,61 @@ for (const { name, button, root, item, px } of [
       await expect(items(page)).toHaveCount(1);
     });
 
+    const scrolled = (page: Page) => page.locator(`${root} .timeline`).evaluate((e) => [e.scrollLeft, e.scrollTop]);
+
+    test('con un dedo se desplaza, sin crear ni mover nada', async ({ page }) => {
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 300, 110);
+      const before = await scrolled(page);
+      await finger(page, x, y, 120, [[-20, -10], [-60, -30], [-90, -50], [-90, -50]]);
+      await expect(items(page)).toHaveCount(0);
+      const after = await scrolled(page);
+      expect(after[0] - before[0]).toBeGreaterThan(60);
+      expect(after[1] - before[1]).toBeGreaterThan(30);
+
+      // Lo que no está elegido tampoco se mueve: la primera de dos.
+      await finger(page, x - 120, y, 30);
+      await expect(items(page)).toHaveCount(1);
+      await finger(page, x, y, 30);
+      await expect(items(page)).toHaveCount(2);
+      const starts = await data(page, 'start');
+      await finger(page, x - 116, y, 120, [[40, 0], [80, 0], [80, 0]]);
+      expect(await data(page, 'start')).toEqual(starts);
+      expect((await scrolled(page))[0]).toBeLessThan(after[0] - 50);
+    });
+
+    test('al soltar de golpe sigue un poco, y el toque que lo para no crea nada', async ({ page }) => {
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 300, 60);
+      await finger(page, x, y, 0, [[-30, 0], [-60, 0], [-90, 0], [-120, 0]]);
+      const [left] = await scrolled(page);
+      await expect.poll(async () => (await scrolled(page))[0]).toBeGreaterThan(left + 5);
+      await finger(page, x, y, 20);
+      const [stopped] = await scrolled(page);
+      await page.waitForTimeout(150);
+      expect((await scrolled(page))[0]).toBe(stopped);
+      await expect(items(page)).toHaveCount(0);
+    });
+
+    test('las barras de desplazamiento se cogen con el dedo', async ({ page }) => {
+      const across = (await page.locator(`${root} .scroll-x`).boundingBox())!;
+      const down = (await page.locator(`${root} .scroll-y`).boundingBox())!;
+      expect(across.height).toBeGreaterThanOrEqual(22);
+      expect(down.width).toBeGreaterThanOrEqual(22);
+      const before = await scrolled(page);
+      const thumb = (await page.locator(`${root} .scroll-x i`).boundingBox())!;
+      expect(thumb.width).toBeGreaterThanOrEqual(40);
+      await finger(page, thumb.x + 20, across.y + across.height / 2, 30, [[30, 0], [60, 0]]);
+      const right = await scrolled(page);
+      expect(right[0]).toBeGreaterThan(before[0] + 60);
+      expect(right[1]).toBe(before[1]);
+      // El mando va con el dedo.
+      expect(Math.abs((await page.locator(`${root} .scroll-x i`).boundingBox())!.x - thumb.x - 60)).toBeLessThan(3);
+      // Tocar en la barra lleva ahí.
+      await finger(page, down.x + down.width / 2, down.y + down.height - 4, 30);
+      const end = await page.locator(`${root} .timeline`).evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop);
+      expect(end).toBeLessThan(2);
+      await expect(items(page)).toHaveCount(0);
+    });
+
     test('los botones de zoom y el de elegir varias sirven también con el ratón', async ({ page }) => {
       await page.locator(root).getByRole('button', { name: 'Ampliar' }).click();
       expect(await zoom(page)).toBe(px * 2);

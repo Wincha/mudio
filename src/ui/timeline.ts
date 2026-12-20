@@ -1,5 +1,6 @@
 import { STEPS } from '../core/notes.ts';
 import { tag } from '../i18n/index.ts';
+import { addScrollBars } from './scroll-bars.ts';
 import { createSelect, type Choice } from './select.ts';
 
 /** Lo que se recuerda de una rejilla al cerrar su ventana y volver a abrirla. */
@@ -56,6 +57,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
   const lanes = div('lanes');
   const playhead = div('playhead');
   scroll.append(div('corner'), ruler, heads, lanes);
+  const refreshBars = matchMedia('(pointer: coarse)').matches ? addScrollBars(scroll) : () => {};
   scroll.style.setProperty('--row', String(rowHeight));
   lanes.style.height = `${rows * rowHeight}px`;
 
@@ -82,6 +84,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
       return number;
     }));
     setPosition(position);
+    refreshBars();
   }
 
   function zoomTo(px: number, clientX?: number): void {
