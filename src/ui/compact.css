@@ -263,3 +263,7 @@ html { touch-action: manipulation; }
   .lfo-point { r: 9px; }
   .lfo-bend { r: 7px; }
 }
+[data-compact] .link-bar { bottom: 68px; flex-wrap: wrap; justify-content: flex-end; }
+[data-compact=short] .link-bar { bottom: 8px; flex-wrap: nowrap; }
+[data-compact] .link-bar > span { flex: 1 1 200px; }
+[data-compact] .link-bar .key { min-height: 40px; }

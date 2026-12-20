@@ -437,3 +437,12 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .event-graph path { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .event-graph .area { fill: color-mix(in srgb, var(--accent) 22%, #0000); stroke: none; }
 .event-list.playing .event-graph::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; background: var(--record); pointer-events: none; }
+
+/* Enlazar mandos de un equipo MIDI: se señala lo que se puede elegir. */
+[data-linking] [data-target] { outline: 2px dashed var(--accent); outline-offset: 2px; cursor: pointer; }
+[data-linking] [data-chosen] { outline: 3px solid var(--hot); }
+.link-bar { position: fixed; z-index: 900000; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px); padding: 10px 12px 10px 16px;
+  transform: translateX(-50%); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px var(--shade); }
+.link-bar .key { flex: none; padding: 6px 14px; }
+.link-bar [hidden] { display: none; }
+.link-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

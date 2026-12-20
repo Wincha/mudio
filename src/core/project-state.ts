@@ -1,6 +1,7 @@
 import type { ChannelSettings } from './channel.ts';
 import { DEFAULTS, type SamplerParams } from './instrument.ts';
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
+import { readLinks, type Link } from './midi/links.ts';
 import type { Pattern, Player, Song } from './song.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
@@ -39,7 +40,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 11: el sintetizador de tablas de ondas, con sus tablas propias. Las versiones anteriores ven vacíos sus canales.
   (p) => p,
-  // 12: los movimientos de los mandos, de cada patrón y de la canción. Los proyectos que no los traen no tienen ninguno.
+  // 12: los movimientos de los mandos, de cada patrón y de la canción, y los enlaces con los de equipos MIDI. Los
+  // proyectos que no los traen no tienen ninguno.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -84,6 +86,8 @@ export interface ProjectState {
   lanes: PackedLanes;
   /** Solo las pistas que se han tocado. */
   mixer: TrackState[];
+  /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
+  links: Link[];
 }
 
 export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
@@ -118,7 +122,7 @@ export function defaultProject(): ProjectState {
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, end: null },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
-    lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [],
+    lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [], links: [],
   };
 }
 
@@ -187,6 +191,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),
+    links: readLinks(p.links),
   };
 }
 

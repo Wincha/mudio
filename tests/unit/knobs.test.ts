@@ -51,9 +51,11 @@ function setup() {
 
 test('grabando, lo que se mueve queda en el patrón y el mando vuelve a como estaba', () => {
   const { song, values, knobs, at } = setup();
-  knobs.move('a', 0.3);
+  knobs.move('a', 0.25);
   knobs.release('a');
-  expect([values.a, song.current.lanes.size, knobs.last]).toEqual([0.3, 0, 'a']);
+  expect([values.a, song.current.lanes.size, knobs.last]).toEqual([0.25, 0, 'a']);
+  // Uno que se acaba de mover y todavía no se ha dado por suelto se queda donde está.
+  knobs.move('a', 0.3);
   knobs.record(0);
   at(4);
   knobs.move('a', 0.8);

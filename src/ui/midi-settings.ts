@@ -2,6 +2,7 @@ import type { Environment } from '../core/environment.ts';
 import type { Midi, MidiPort } from '../core/midi/midi.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import type { Linking } from './linking.ts';
 import { button, make, text } from './settings.ts';
 
 const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -10,9 +11,11 @@ const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.te
 const LIGHT = 150;
 
 /** Conectar teclados y equipos MIDI, por cable y por Bluetooth. */
-export function createMidiSettings(env: Environment, midi: Midi, changed: () => void, report: (work: Promise<unknown>) => void): Control {
+export function createMidiSettings(env: Environment, midi: Midi, linking: Linking, changed: () => void, report: (work: Promise<unknown>) => void): Control {
   const { supports } = midi;
   const list = make('ul', 'midi-list');
+  const links = make('ul', 'midi-list');
+  const link = button('links.start', linking.start);
   const cable = button('midi.connect', () => report((async () => {
     try {
       await midi.connectCable();
@@ -76,6 +79,10 @@ export function createMidiSettings(env: Environment, midi: Midi, changed: () => 
     const rows = [...midi.inputs.map((p) => device(p, false)), ...midi.reconnecting.map((p) => device(p, true))];
     list.replaceChildren(...rows);
     list.hidden = rows.length === 0;
+    const linked = linking.rows();
+    links.replaceChildren(...linked);
+    links.hidden = linked.length === 0;
+    link.disabled = midi.inputs.length === 0;
   }
 
   const row = (label: Key, ...controls: HTMLElement[]) => make('div', 'audio-row', text(label), make('div', 'line', ...controls));
@@ -84,7 +91,8 @@ export function createMidiSettings(env: Environment, midi: Midi, changed: () => 
   return {
     el: make('section', 'box midi', make('h3', '', text('midi')), text('midi.tip', 'dim'),
       row('midi.cable', ...(supports.cable ? [cable, nothing, ready] : [text(why('midi.cable.no'), 'dim')])),
-      row('midi.bluetooth', ...(supports.bluetooth ? [search] : [text(why('midi.bluetooth.no'), 'dim')])), list),
+      row('midi.bluetooth', ...(supports.bluetooth ? [search] : [text(why('midi.bluetooth.no'), 'dim')])), list,
+      ...(supports.cable || supports.bluetooth ? [row('links', link, text('links.tip', 'dim')), links] : [])),
     refresh,
   };
 }

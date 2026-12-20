@@ -4,6 +4,7 @@ import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isSong } from '../core/folders.ts';
 import { audibleTime } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
+import { Links } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
@@ -32,7 +33,9 @@ import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
+import { SETTLED } from './drag-value.ts';
 import { connectKnobs } from './knobs.ts';
+import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
 import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
@@ -118,7 +121,13 @@ export async function startApp(): Promise<void> {
     for (const { id, channel } of entries) channel.setAutomation(channels.get(id) ?? new Map(), length, offset);
     mixer.setAutomation(rest, length, offset);
   };
-  mixer.onRename = (to) => song.renameLanes(to);
+  const links = new Links();
+  /** Unos mandos cambian de identificador, o se van con quien los tenía. */
+  const rename = (to: (id: string) => string | undefined) => {
+    song.renameLanes(to);
+    links.rename(to);
+  };
+  mixer.onRename = rename;
   const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf) });
   connectKnobs(knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
@@ -203,7 +212,7 @@ export async function startApp(): Promise<void> {
     entries.splice(at, 1);
     entry.row.el.remove();
     song.removeChannel(entry.channel);
-    song.renameLanes((id) => {
+    rename((id) => {
       const target = parseTarget(id);
       return target && 'channel' in target && target.channel === entry.id ? undefined : id;
     });
@@ -258,6 +267,7 @@ export async function startApp(): Promise<void> {
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
       lanes: packLanes(song.lanes),
       mixer: mixer.state,
+      links: links.list,
     };
   }
 
@@ -283,6 +293,7 @@ export async function startApp(): Promise<void> {
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
     mixer.restore(state.mixer);
+    links.list = state.links;
     restoreSong(song, state, channels, pattern);
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
     mixer.bpm = state.bpm;
@@ -305,18 +316,39 @@ export async function startApp(): Promise<void> {
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
   const player = new LivePlayer(() => selected?.channel);
+  const resting = new Map<string, ReturnType<typeof setTimeout>>();
+  links.onMove = (id, value) => {
+    knobs.move(id, value);
+    hint(`${describe(id)}: ${Math.round(value * 100)} %`);
+    // Un mando MIDI no dice cuándo se suelta: se da por suelto cuando deja de moverse.
+    clearTimeout(resting.get(id));
+    resting.set(id, setTimeout(() => knobs.release(id), SETTLED));
+  };
+  links.onChange = () => {
+    project.touch();
+    settings.refresh();
+  };
+  const linking = createLinking({ links, describe });
   midi.onMessage = ({ message, time }) => {
     // Tocar un teclado MIDI no cuenta como gesto: el sonido sigue parado hasta el primero en la página.
     if (message.type === 'on' && ctx.state !== 'running') {
       wake();
       hint(t('midi.click'));
     }
-    player.receive(message, time);
+    if (!links.receive(message)) player.receive(message, time);
   };
   midi.onLost = () => player.reset();
   midi.onChange = () => settings.refresh();
   const settings = createSettings(env, {
     hint, midi,
+    linking: {
+      ...linking,
+      start() {
+        // Taparía los mandos.
+        findWindow('settings')?.close();
+        linking.start();
+      },
+    },
     onChange() {
       browser?.refresh();
       refreshPresets();

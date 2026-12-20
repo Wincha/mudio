@@ -5,6 +5,7 @@ import {
 import { repository } from './agreement.ts';
 import type { Midi } from '../core/midi/midi.ts';
 import { createAudioSettings, type AudioOutput } from './audio-settings.ts';
+import type { Linking } from './linking.ts';
 import { createMidiSettings } from './midi-settings.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
@@ -66,10 +67,12 @@ export interface SettingsHost {
   onChange(): void;
   audio: AudioOutput;
   midi: Midi;
+  /** Para enlazar los mandos de los equipos con los de aquí. */
+  linking: Linking;
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, { hint, onChange, audio, midi }: SettingsHost): Settings {
+export function createSettings(env: Environment, { hint, onChange, audio, midi, linking }: SettingsHost): Settings {
   let refresh = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
@@ -239,7 +242,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi }
     const version = make('strong', '');
     version.textContent = `mudio ${VERSION}`;
     const sound = createAudioSettings(env, audio, changed, report);
-    const devices = createMidiSettings(env, midi, changed, report);
+    const devices = createMidiSettings(env, midi, linking, changed, report);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
     refresh = () => {

@@ -33,7 +33,7 @@ export interface PaintedOptions extends ValueOptions {
 // Si no se dice otro, recorrido del ratón, en píxeles, para ir de un extremo al otro.
 const TRAVEL = 160;
 /** Lo que se espera, en ms, para dar por acabado un giro con la rueda o con las flechas. */
-const SETTLED = 500;
+export const SETTLED = 500;
 
 /** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
 export function dragValue(el: HTMLElement, options: PaintedOptions): Control {

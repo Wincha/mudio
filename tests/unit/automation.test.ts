@@ -178,3 +178,19 @@ test('si el reloj retrocede un poco, lo último que se mueve sigue siendo lo úl
   recorder.release('x', 4.9);
   expect(points()).toEqual([[0, 0.5], [5, 0.1]]);
 });
+
+test('lo recién apuntado no se borra al seguir', () => {
+  const { recorder, points } = take();
+  recorder.write('x', 0.3, 5.0006, 0.5);
+  recorder.tick(5.5);
+  recorder.release('x', 6);
+  expect(points()).toEqual([[0, 0.5], [5.001, 0.3]]);
+  // Da igual por qué vuelta se vaya, aunque los decimales no salgan exactos.
+  for (let at = 16.001; at < 400; at += 1.237) {
+    const b = take();
+    b.recorder.write('x', 0.3, at, 0.5);
+    b.recorder.tick(at + 0.1);
+    b.recorder.release('x', at + 0.2);
+    expect(b.points()!.at(-1)![1], String(at)).toBe(0.3);
+  }
+});

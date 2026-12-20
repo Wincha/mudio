@@ -133,6 +133,8 @@ export class Knobs {
   /** Empieza a apuntar lo que se mueva, desde ese paso del transporte. */
   record(from: number): void {
     const { song } = this.host;
+    // Uno que se mueve ya de antes cuenta desde aquí, y se queda como esté ahora.
+    for (const id of [...this.held.keys()]) this.release(id);
     this.from = from;
     this.recorder = new KnobRecorder({ get lanes() { return song.editedLanes; }, index: (step) => song.indexAt(step), length: () => song.length });
   }

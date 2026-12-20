@@ -220,7 +220,7 @@ export class KnobRecorder {
   /** `before`: cómo estaba antes de tocarlo. */
   write(id: string, value: number, at: number, before: number): void {
     // El reloj de lo que se oye puede retroceder un pelo.
-    const step = Math.max(at, this.held.get(id)?.last ?? at);
+    const step = round(Math.max(at, this.held.get(id)?.last ?? at), 1e3);
     if (!this.o.lanes.get(id)?.length) this.o.lanes.set(id, [[0, round(before, 1e4)]]);
     this.advance(id, step);
     const held = { last: step, value: round(value, 1e4) };
@@ -242,12 +242,14 @@ export class KnobRecorder {
     for (const id of [...this.held.keys()]) this.release(id, step);
   }
 
-  private advance(id: string, step: number): void {
+  private advance(id: string, at: number): void {
+    const step = round(at, 1e3);
     const held = this.held.get(id);
     const points = this.o.lanes.get(id);
     // Ya no están si se ha cambiado de patrón a medias.
     if (!held || !points || step <= held.last) return;
-    const [from, to] = [this.o.index(held.last), this.o.index(step)];
+    // Redondeados como los puntos: si no, el que se acaba de apuntar podría quedar delante y borrarse.
+    const [from, to] = [held.last, step].map((x) => round(this.o.index(x), 1e3));
     const whole = step - held.last >= this.o.length();
     held.last = step;
     const wraps = whole || to < from;
