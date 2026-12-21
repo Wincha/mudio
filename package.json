@@ -24,7 +24,7 @@
     "build": "pnpm wasm && tsc && vite build",
     "test:unit": "vitest run",
     "test:rust": "cargo test",
-    "test:browser": "pnpm build && playwright test --project=exactitud && playwright test --project=firefox",
+    "test:browser": "pnpm build && playwright test --project=\"tiempo real\" && playwright test --project=firefox",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
     "bench": "pnpm build && playwright test --project=banco"
   }

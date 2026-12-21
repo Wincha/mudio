@@ -11,6 +11,11 @@ export interface FakeMidi {
   unplug(name: string): void;
   /** Lo que se toca en él, en bytes. */
   play(name: string, ...data: number[]): void;
+  /**
+   * Lo mismo, con la hora a la que llegó (como `performance.now()`): la que da un equipo de verdad aunque el
+   * navegador lo entregue tarde. Solo por cable.
+   */
+  playAt(name: string, time: number, ...data: number[]): void;
   /** Lo que ha recibido, y a qué hora tiene que sonar, como `performance.now()`. */
   received: { name: string; data: number[]; time: number }[];
   /** El que hay cerca por Bluetooth. Es el que se elige en la ventana del navegador. */
@@ -38,9 +43,11 @@ export function installFakeMidi(target?: object): FakeMidi {
   const loose = (fields: object) => Object.assign(new EventTarget(), fields) as EventTarget & Record<string, unknown>;
   const event = (type: string, fields: object) => Object.assign(new Event(type), fields);
   /** Avisa a los `addEventListener` y al `on…`. */
-  const tell = (to: (EventTarget & Record<string, unknown>) | undefined, type: string, fields: object) => {
+  const tell = (to: (EventTarget & Record<string, unknown>) | undefined, type: string, fields: object, time?: number) => {
     if (!to) return;
     const e = event(type, fields);
+    // Es de solo lectura: no vale con `Object.assign`.
+    if (time !== undefined) Object.defineProperty(e, 'timeStamp', { value: time });
     (to[`on${type}`] as ((e: Event) => void) | null | undefined)?.(e);
     to.dispatchEvent(e);
   };
@@ -151,6 +158,9 @@ export function installFakeMidi(target?: object): FakeMidi {
       if (input) return tell(input, 'midimessage', { data: Uint8Array.from(data) });
       const ms = Math.round(performance.now()) & 0x1fff;
       notify(name, [0x80 | (ms >> 7), 0x80 | (ms & 0x7f), ...data]);
+    },
+    playAt(name, time, ...data) {
+      tell(inputs.get(`in-${name}`), 'midimessage', { data: Uint8Array.from(data) }, time);
     },
     nearby(name) { if (!radio.has(name)) radio.set(name, makeDevice(name)); },
     packet(name, ...bytes) { notify(name, bytes); },

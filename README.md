@@ -376,6 +376,8 @@ pnpm test
 
 - Para probar el MIDI no hace falta ningún equipo: `tests/midi/fake-midi.ts` simula uno, por cable y por Bluetooth.
   > Testing MIDI needs no hardware: `tests/midi/fake-midi.ts` simulates a USB and Bluetooth device.
+- Las pruebas que tocan en tiempo real (grabar) van solas y al final: con la máquina cargada, el audio se queda atrás.
+  > Tests that play in real time (recording) run alone and last: on a busy machine, audio falls behind.
 - `/bench.html` es una página de desarrollo que compara motores de audio; `pnpm bench` hace las mismas medidas desde la consola.
   > `/bench.html` is a development page that compares audio engines; `pnpm bench` runs the same measurements from the command line.
 

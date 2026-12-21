@@ -1,5 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
+/**
+ * Lo que se toca en tiempo real y se mide al paso. Con la máquina cargada, el audio se queda atrás y las notas caen
+ * antes en la canción (como las oiría quien toca), así que va solo, después de lo demás.
+ */
+const LIVE = ['recording.test.ts'];
+const chromium = { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } };
+
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
@@ -15,10 +22,8 @@ export default defineConfig({
     storageState: 'tests/fixtures/accepted.json',
   },
   projects: [
-    {
-      name: 'exactitud', testMatch: '*.test.ts',
-      use: { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } },
-    },
+    { name: 'exactitud', testMatch: '*.test.ts', testIgnore: LIVE, use: chromium },
+    { name: 'tiempo real', testMatch: LIVE, dependencies: ['exactitud'], workers: 1, fullyParallel: false, use: chromium },
     {
       // Cada proceso tarda en arrancar, y a rachas mucho más: menos a la vez y con más plazo.
       name: 'firefox', testMatch: '*.test.ts', workers: 4, timeout: 45_000, expect: { timeout: 15_000 },

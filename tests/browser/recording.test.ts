@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
 
 const level = async (page: Page) => Number(await page.getByRole('meter').getAttribute('aria-valuenow'));
@@ -16,19 +16,24 @@ async function open(page: Page) {
   await page.locator('#settings').click();
 }
 
-/** Toca una melodía: nota, fuerza, cuándo y cuánto, en pasos desde ahora. */
-const play = (page: Page, notes: [number, number, number, number][]) => page.evaluate(async (notes) => {
+/**
+ * Toca una melodía: nota, fuerza, cuándo y cuánto, en pasos desde ahora. Con `start`, lo pulsa justo antes. Cada
+ * nota lleva la hora a la que se toca, como las de un teclado de verdad: con la máquina cargada, los temporizadores
+ * de la página se retrasan.
+ */
+const play = async (page: Page, notes: [number, number, number, number][], start?: Locator) => page.evaluate(async ([notes, button]) => {
   const { fakeMidi } = window as unknown as { fakeMidi: FakeMidi };
   const step = 15000 / Number((document.getElementById('bpm') as HTMLInputElement).value);
+  (button as HTMLElement | null)?.click();
   const from = performance.now();
   const at = (steps: number) => new Promise((done) => setTimeout(done, from + steps * step - performance.now()));
   await Promise.all(notes.map(async ([note, velocity, start, length]) => {
     await at(start);
-    fakeMidi.play('Teclado', 0x90, note, velocity);
+    fakeMidi.playAt('Teclado', from + start * step, 0x90, note, velocity);
     await at(start + length);
-    fakeMidi.play('Teclado', 0x80, note, 0);
+    fakeMidi.playAt('Teclado', from + (start + length) * step, 0x80, note, 0);
   }));
-}, notes);
+}, [notes, start ? await start.elementHandle() : null] as const);
 
 /** Las notas que enseña el piano roll. */
 async function notes(page: Page) {
@@ -78,11 +83,11 @@ test('el metrónomo toca cada tiempo en su frame, más fuerte el primero, y la c
 test('se graba lo que se toca, con cuenta atrás, en su sitio y con su fuerza, y se deshace de una vez', async ({ page }) => {
   await open(page);
   await record(page).click();
-  await panel(page).getByRole('button', { name: 'Empezar a grabar' }).click();
+  // Una nota en la cuenta atrás, que no cuenta, y tres después. Medio compás de margen: con la máquina cargada, la
+  // música puede tardar en arrancar.
+  await play(page, [[40, 100, 2, 1], [60, 127, 24, 2], [64, 64, 28, 1], [67, 99, 32, 2]], panel(page).getByRole('button', { name: 'Empezar a grabar' }));
   await expect(record(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
-  // Tres notas en la cuenta atrás, que no cuentan, y tres después.
-  await play(page, [[40, 100, 2, 1], [60, 127, 19, 2], [64, 64, 23, 1], [67, 99, 27, 2]]);
   await record(page).click();
   await expect(record(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
@@ -93,7 +98,7 @@ test('se graba lo que se toca, con cuenta atrás, en su sitio y con su fuerza, y
   expect(Math.abs(all[1].start - all[0].start - 4)).toBeLessThan(0.6);
   expect(Math.abs(all[2].start - all[1].start - 4)).toBeLessThan(0.6);
   expect(all[0].start).toBeGreaterThan(1);
-  expect(all[0].start).toBeLessThan(5);
+  expect(all[0].start).toBeLessThan(9);
   expect(Math.abs(all[0].length - 2)).toBeLessThan(0.6);
   await page.locator('#undo').click();
   await expect(page.locator('.roll .note')).toHaveCount(0);
