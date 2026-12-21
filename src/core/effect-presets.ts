@@ -137,6 +137,40 @@ export const EFFECT_PRESETS = {
       highSweep: { type: 2, cutoff: 1000, resonance: 0.4, depth: 3, cycle: 6, shape: 0 },
     },
   },
+  gate: {
+    clean: {
+      tightDrums: { threshold: -30, attack: 0.0002, hold: 0.02, release: 0.06, range: -80 },
+      noiseOff: { threshold: -50, attack: 0.001, hold: 0.1, release: 0.3, range: -24 },
+      vocalGate: { threshold: -45, attack: 0.002, hold: 0.15, release: 0.25, range: -18 },
+    },
+    // Escuchan la pista 1, donde va el bombo en un proyecto nuevo.
+    keyed: {
+      kickGate: { threshold: -30, attack: 0.0002, hold: 0.05, release: 0.08, range: -80, sidechain: 1 },
+      softKeyed: { threshold: -30, attack: 0.002, hold: 0.02, release: 0.2, range: -12, sidechain: 1 },
+    },
+  },
+  deEsser: {
+    voice: {
+      softEss: { frequency: 6000, threshold: -28, range: 6 },
+      strongEss: { frequency: 5500, threshold: -36, range: 12 },
+      harshVoice: { frequency: 4000, threshold: -32, range: 10 },
+    },
+    special: {
+      brightHats: { frequency: 8000, threshold: -24, range: 6 },
+      wholeEss: { frequency: 6500, threshold: -30, range: 8, mode: 1 },
+    },
+  },
+  limiter: {
+    master: {
+      safe: { gain: 0, ceiling: -1, release: 0.1 },
+      loud: { gain: 6, ceiling: -0.3, release: 0.08 },
+      louder: { gain: 10, ceiling: -0.3, release: 0.05 },
+    },
+    mix: {
+      smash: { gain: 12, ceiling: -3, release: 0.03 },
+      bassLimit: { gain: 4, ceiling: -6, release: 0.2 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

@@ -1,10 +1,8 @@
 //! Compresor: baja lo que pasa del umbral según la proporción, con rodilla, ataque, caída y ganancia de salida.
 //! Puede escuchar otra pista (cadena lateral): entonces lo que manda es esa, como el bombo que hace bombear un bajo.
 
-use super::Effect;
+use super::{Effect, Side};
 
-/// Lo más largo que puede ser un bloque.
-const MAX_BLOCK: usize = 4096;
 /// Por debajo, silencio: no se calcula la curva.
 const FLOOR: f32 = 1e-6;
 
@@ -16,11 +14,7 @@ pub struct Compressor {
     makeup: f32,
     attack: f64,
     release: f64,
-    /// La pista que escucha; 0, la propia.
-    source: usize,
-    /// Lo que llegó de ella en este bloque, si llegó.
-    key: [Vec<f32>; 2],
-    keyed: usize,
+    side: Side,
     /// Cuánto se baja ahora, en dB.
     reduction: f64,
 }
@@ -28,8 +22,8 @@ pub struct Compressor {
 impl Compressor {
     pub fn new(rate: f64) -> Self {
         let mut c = Compressor {
-            rate, threshold: -18.0, ratio: 4.0, knee: 6.0, makeup: 1.0, attack: 0.0, release: 0.0, source: 0,
-            key: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]], keyed: 0, reduction: 0.0,
+            rate, threshold: -18.0, ratio: 4.0, knee: 6.0, makeup: 1.0, attack: 0.0, release: 0.0, side: Side::new(),
+            reduction: 0.0,
         };
         c.set(2, 0.01);
         c.set(3, 0.15);
@@ -64,32 +58,21 @@ impl Effect for Compressor {
             3 => self.release = coef(value),
             4 => self.knee = value.max(0.0),
             5 => self.makeup = 10f64.powf(value / 20.0) as f32,
-            _ => self.source = value.round().max(0.0) as usize,
+            _ => self.side.track = value.round().max(0.0) as usize,
         }
     }
 
     fn key(&self) -> usize {
-        self.source
+        self.side.track
     }
 
     fn listen(&mut self, l: &[f32], r: &[f32]) {
-        let n = l.len().min(MAX_BLOCK);
-        self.key[0][..n].copy_from_slice(&l[..n]);
-        self.key[1][..n].copy_from_slice(&r[..n]);
-        self.keyed = n;
+        self.side.listen(l, r);
     }
 
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
-        let outside = self.source > 0;
         for i in 0..l.len() {
-            // Si la pista que escucha no ha sonado en este bloque, es silencio.
-            let level = if !outside {
-                l[i].abs().max(r[i].abs())
-            } else if i < self.keyed {
-                self.key[0][i].abs().max(self.key[1][i].abs())
-            } else {
-                0.0
-            };
+            let level = self.side.level(i, l[i], r[i]);
             let wanted = self.wanted(level);
             // Sin nada que bajar no hace falta la cuenta.
             if wanted == 0.0 && self.reduction < 1e-6 {
@@ -104,12 +87,12 @@ impl Effect for Compressor {
             l[i] *= gain;
             r[i] *= gain;
         }
-        self.keyed = 0;
+        self.side.done();
     }
 
     fn reset(&mut self) {
         self.reduction = 0.0;
-        self.keyed = 0;
+        self.side.done();
     }
 }
 

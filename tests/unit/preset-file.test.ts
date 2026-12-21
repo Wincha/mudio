@@ -47,7 +47,7 @@ test('un archivo ajeno no cuela nada raro, y lo que no es un preset lanza', asyn
   await expect(decodePreset(await handmade({ name: 'sin clase', values: {} }))).rejects.toThrow();
   await expect(decodePreset(await handmade({ kind: 'sampler', name: '', values: {} }, { format: 'mudio-theme' }))).rejects.toThrow();
   await expect(decodePreset(text({}).buffer as ArrayBuffer)).rejects.toThrow();
-  expect((await decodePreset(await handmade({ kind: 'sampler', name: 'a', values: {} }, { version: 9, app: '9.0.0' }))).newer).toBe(true);
+  expect((await decodePreset(await handmade({ kind: 'sampler', name: 'a', values: {} }, { version: 999, app: '999.0.0' }))).newer).toBe(true);
 });
 
 test('se sabe dónde va cada uno, y cuáles no se conocen', () => {

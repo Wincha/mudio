@@ -173,15 +173,19 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
       const b = el.getBoundingClientRect();
       return b.left >= 0 && b.right <= innerWidth;
     }));
-    for (const item of ['Reverb', 'Distorsión', 'Delay', 'Ecualizador', 'Repetidor', 'Compresor', 'Chorus', 'Flanger', 'Phaser', 'Filtro con LFO']) {
-      const i = await page.locator('.slot:not(.empty)').count();
-      await add(page, i, item);
+    const all = ['Reverb', 'Distorsión', 'Delay', 'Ecualizador', 'Repetidor', 'Compresor', 'Chorus', 'Flanger', 'Phaser',
+      'Filtro con LFO', 'Puerta de ruido', 'De-esser', 'Limitador'];
+    for (const [n, item] of all.entries()) {
+      // Llenas las 10 ranuras de la pista, lo que queda va a otra.
+      if (n === 10) await strip(page, 5).locator('.strip-name').click();
+      await add(page, n % 10, item);
       expect(await fits('.effect *')).toBe(true);
       await expect(tab).toHaveAttribute('aria-pressed', 'true');
       await tab.click();
       await slot(page, 0).locator('.slot-name').click({ trial: true });
     }
     expect(await fits('.slot *')).toBe(true);
+    await strip(page, 1).locator('.strip-name').click();
     await page.getByRole('tab', { name: 'Salida' }).click();
     for (let i = 0; i < 2; i++) {
       await page.getByRole('button', { name: 'Enviar también a…' }).click();

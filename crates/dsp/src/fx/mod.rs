@@ -3,10 +3,13 @@
 mod auto_filter;
 mod chorus;
 mod compressor;
+mod de_esser;
 mod delay;
 pub(crate) mod distortion;
 mod eq;
 pub(crate) mod filters;
+mod gate;
+mod limiter;
 mod phaser;
 mod repeater;
 mod reverb;
@@ -45,6 +48,48 @@ pub trait Effect {
     fn reset(&mut self);
 }
 
+/// Lo más largo que puede ser un bloque de la cadena lateral.
+const MAX_BLOCK: usize = 4096;
+
+/// Lo que oye por la cadena lateral un efecto que puede escuchar otra pista.
+struct Side {
+    /// La pista que escucha; 0, la propia.
+    track: usize,
+    key: [Vec<f32>; 2],
+    /// Las muestras que llegaron de ella en este bloque.
+    heard: usize,
+}
+
+impl Side {
+    fn new() -> Self {
+        Side { track: 0, key: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]], heard: 0 }
+    }
+
+    fn listen(&mut self, l: &[f32], r: &[f32]) {
+        let n = l.len().min(MAX_BLOCK);
+        self.key[0][..n].copy_from_slice(&l[..n]);
+        self.key[1][..n].copy_from_slice(&r[..n]);
+        self.heard = n;
+    }
+
+    /// El nivel que manda en esa muestra: el de la otra pista si escucha una (si no ha sonado en el bloque, es
+    /// silencio), y si no, el de lo que entra.
+    fn level(&self, i: usize, l: f32, r: f32) -> f32 {
+        if self.track == 0 {
+            l.abs().max(r.abs())
+        } else if i < self.heard {
+            self.key[0][i].abs().max(self.key[1][i].abs())
+        } else {
+            0.0
+        }
+    }
+
+    /// Acabado el bloque, lo que oyó ya no vale.
+    fn done(&mut self) {
+        self.heard = 0;
+    }
+}
+
 fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
     Some(match kind {
         1 => Box::new(reverb::Reverb::new(rate)),
@@ -57,6 +102,9 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         8 => Box::new(chorus::Flanger::new(rate)),
         9 => Box::new(phaser::Phaser::new(rate)),
         10 => Box::new(auto_filter::AutoFilter::new(rate)),
+        11 => Box::new(gate::Gate::new(rate)),
+        12 => Box::new(de_esser::DeEsser::new(rate)),
+        13 => Box::new(limiter::Limiter::new(rate)),
         _ => return None,
     })
 }

@@ -140,6 +140,33 @@ export const EFFECTS = {
       { id: 'spread', ...percent, reset: 0 },
     ],
   },
+  // Con «Cadena lateral», se abre cuando suena esa otra pista. A -80 dB de rango, cerrada no deja pasar nada.
+  gate: {
+    kind: 11, mix: 1, params: [
+      { id: 'threshold', min: -80, max: 0, reset: -40, unit: 'decibels', step: 0.1 },
+      { id: 'attack', min: 0.0001, max: 0.05, reset: 0.0005, unit: 'seconds', exp: true },
+      { id: 'hold', min: 0, max: 0.5, reset: 0.05, unit: 'seconds', step: 0.001 },
+      { id: 'release', min: 0.005, max: 2, reset: 0.1, unit: 'seconds', exp: true },
+      { id: 'range', min: -80, max: 0, reset: -80, unit: 'decibels', step: 0.1 },
+      { id: 'sidechain', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
+    ],
+  },
+  deEsser: {
+    kind: 12, mix: 1, params: [
+      { id: 'frequency', min: 2000, max: 12000, reset: 6000, ...hertz },
+      { id: 'threshold', min: -60, max: 0, reset: -30, unit: 'decibels', step: 0.1 },
+      { id: 'range', min: 0, max: 24, reset: 8, unit: 'decibels', step: 0.1 },
+      { id: 'mode', min: 0, max: 1, reset: 0, step: 1, choices: ['highs', 'all'] },
+    ],
+  },
+  // Sin mirar hacia delante: no retrasa la pista.
+  limiter: {
+    kind: 13, mix: 1, params: [
+      { id: 'gain', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
+      { id: 'ceiling', min: -24, max: 0, reset: -0.3, unit: 'decibels', step: 0.1 },
+      { id: 'release', min: 0.005, max: 1, reset: 0.1, unit: 'seconds', exp: true },
+    ],
+  },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;
 
 export type EffectId = keyof typeof EFFECTS;

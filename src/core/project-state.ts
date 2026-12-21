@@ -82,6 +82,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 28: chorus, flanger, phaser y filtro con LFO. Las versiones de antes los quitan al abrirlo.
   (p) => p,
+  // 29: puerta de ruido, de-esser y limitador.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
