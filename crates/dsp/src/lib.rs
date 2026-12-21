@@ -329,6 +329,12 @@ pub extern "C" fn take_track_peak(track: usize, channel: usize) -> f32 {
     engine().mixer.take_peak(track, channel)
 }
 
+/// Volumen general de la salida, de 0 a 1.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_main_volume(volume: f32) {
+    engine().limiter.set_volume(volume);
+}
+
 /// Pico de un lado antes de limitar, desde la última vez que se preguntó.
 #[unsafe(no_mangle)]
 pub extern "C" fn take_peak(channel: usize) -> f32 {

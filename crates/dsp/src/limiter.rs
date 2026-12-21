@@ -2,6 +2,8 @@
 
 const CEILING: f32 = 0.99;
 const RELEASE: f64 = 0.1;
+/// Lo que tarda el volumen general en ir de 0 a 1, en segundos: sin saltos que suenen.
+const GLIDE: f64 = 0.02;
 
 /// Por debajo del techo no toca la señal. Por encima, baja al instante y se recupera poco a poco.
 /// No mira hacia delante, así que no añade latencia.
@@ -12,15 +14,33 @@ pub struct Limiter {
     decay: f32,
     /// Lo más alto que ha llegado a cada lado, antes de limitar, desde la última lectura.
     peaks: [f32; 2],
+    /// Volumen general: el de ahora, al que va y cuánto se mueve por muestra.
+    volume: f32,
+    target: f32,
+    glide: f32,
 }
 
 impl Limiter {
     pub fn new(out_rate: f64) -> Self {
-        Limiter { reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32, peaks: [0.0; 2] }
+        Limiter {
+            reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32, peaks: [0.0; 2],
+            volume: 1.0, target: 1.0, glide: (1.0 / (GLIDE * out_rate)) as f32,
+        }
+    }
+
+    /// Volumen general, antes de limitar: bajarlo también evita que limite.
+    pub fn set_volume(&mut self, volume: f32) {
+        self.target = volume.max(0.0);
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         for (l, r) in l.iter_mut().zip(r) {
+            if self.volume != self.target {
+                let step = (self.target - self.volume).clamp(-self.glide, self.glide);
+                self.volume += step;
+            }
+            *l *= self.volume;
+            *r *= self.volume;
             let (left, right) = (l.abs(), r.abs());
             self.peaks = [self.peaks[0].max(left), self.peaks[1].max(right)];
             let peak = left.max(right);
@@ -34,7 +54,7 @@ impl Limiter {
         }
     }
 
-    /// Pico de un lado desde la última vez que se preguntó.
+    /// Pico de un lado, ya con el volumen general, desde la última vez que se preguntó.
     pub fn take_peak(&mut self, channel: usize) -> f32 {
         std::mem::take(&mut self.peaks[channel])
     }
@@ -71,6 +91,20 @@ mod tests {
         limiter.process(&mut [1.0], &mut [0.1]);
         assert_eq!([limiter.take_peak(0), limiter.take_peak(1)], [3.0, 0.5]);
         assert_eq!([limiter.take_peak(0), limiter.take_peak(1)], [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_main_volume_lowers_everything_without_a_jump() {
+        let mut limiter = Limiter::new(48000.0);
+        limiter.set_volume(0.5);
+        let (mut l, mut r) = (vec![0.8; 4800], vec![0.8; 4800]);
+        limiter.process(&mut l, &mut r);
+        assert!(l.windows(2).all(|w| (w[0] - w[1]).abs() < 0.001));
+        assert_eq!([l[4799], r[4799]], [0.4, 0.4]);
+        // Lo que mide el medidor ya es con el volumen.
+        limiter.take_peak(0);
+        limiter.process(&mut [0.8], &mut [0.8]);
+        assert_eq!(limiter.take_peak(0), 0.4);
     }
 
     #[test]

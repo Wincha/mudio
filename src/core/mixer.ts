@@ -51,7 +51,9 @@ export type ToMixer =
   /** Contesta 'pong' cuando ha recibido todo lo anterior. */
   | { type: 'ping' }
   /** Mandar también el nivel de cada pista, y no solo el general. */
-  | { type: 'watch'; on: boolean };
+  | { type: 'watch'; on: boolean }
+  /** Volumen general, de 0 a 1. */
+  | { type: 'volume'; volume: number };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 
@@ -114,6 +116,7 @@ export class Mixer {
   /** Pista en solo y, para cuando se quite, cuáles estaban calladas. */
   private alone?: { track: number; muted: boolean[] };
   private tempo = 130;
+  private main = 1;
   private moves: { lanes: Lanes; length: number; offset: number } = { lanes: new Map(), length: 16, offset: 0 };
   private automated: Float64Array = new Float64Array();
   /** Avisa de que unos mandos han cambiado de identificador, por mover o quitar un efecto. */
@@ -121,10 +124,12 @@ export class Mixer {
   private readonly pings: (() => void)[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly levels = new Set<(levels: Levels) => void>();
+  private readonly loads = new Set<(load: number) => void>();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong'>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number }>) => {
       if (data === 'pong') this.pings.shift()?.();
+      else if ('load' in data) for (const listener of this.loads) listener(data.load);
       else for (const listener of this.levels) listener(data);
     };
   }
@@ -148,8 +153,23 @@ export class Mixer {
     return () => this.levels.delete(listener);
   }
 
+  /** Lo que tarda en calcularse el audio, sobre lo que tiene, cada medio segundo. */
+  onLoad(listener: (load: number) => void): () => void {
+    this.loads.add(listener);
+    return () => this.loads.delete(listener);
+  }
+
   /** Pide también el nivel de cada pista. Solo mientras se estén viendo. */
   watch(on: boolean): void { this.post({ type: 'watch', on }); }
+
+  /** Volumen general, de 0 a 1: el último paso antes de la salida, también al exportar. Va con el proyecto. */
+  get volume(): number { return this.main; }
+  set volume(volume: number) {
+    if (volume === this.main) return;
+    this.main = volume;
+    this.post({ type: 'volume', volume });
+    for (const listener of this.listeners) listener();
+  }
 
   /** Tempo del proyecto, para los efectos que lo siguen. */
   set bpm(bpm: number) {

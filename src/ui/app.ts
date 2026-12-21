@@ -35,12 +35,13 @@ import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
-import { SETTLED } from './drag-value.ts';
+import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs } from './knobs.ts';
 import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
 import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
+import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showHint as hint } from './hint.ts';
 import { isCompact, onLayout } from './layout.ts';
@@ -104,6 +105,13 @@ export async function startApp(): Promise<void> {
 
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
+  const mainVolume = knob({
+    label: 'main.volume', min: 0, max: 100, reset: 100, hint,
+    get: () => Math.round(mixer.volume * 100),
+    change: (v) => { mixer.volume = v / 100; },
+    format: (v) => `${v} %`,
+  }, 'main-volume');
+  $('console').insertBefore(mainVolume.el, $('mode-pattern').parentElement);
   const metronome = await Metronome.create(ctx, master);
   let recording: Recording | undefined;
   let mixerView: MixerView | undefined;
@@ -256,6 +264,7 @@ export async function startApp(): Promise<void> {
     return {
       version: PROJECT_VERSION,
       bpm: transport.bpm,
+      volume: mixer.volume,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
@@ -298,12 +307,15 @@ export async function startApp(): Promise<void> {
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
     mixer.restore(state.mixer);
+    mixer.volume = state.volume;
+    mainVolume.refresh();
     links.list = state.links;
     restoreSong(song, state, channels, pattern);
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
     for (const { channel } of entries) channel.setTempo(state.bpm);
     mixer.bpm = state.bpm;
     bpm.value = String(state.bpm);
+    showClock();
     if (fresh) {
       song.start = 0;
       playlist?.setPosition(0);
@@ -332,7 +344,8 @@ export async function startApp(): Promise<void> {
       const opened = findWindow('settings');
       if (opened) opened.raise();
       else settings.toggle();
-      document.querySelector('.box.midi')?.scrollIntoView({ block: 'center' });
+      // Cuando la ventana ya tiene su tamaño: antes no hay nada que desplazar.
+      requestAnimationFrame(() => document.querySelector('.box.midi')?.scrollIntoView({ block: 'center' }));
     },
   };
   // En segundo plano el navegador solo despierta la página una vez por segundo: se manda con más adelanto.
@@ -387,6 +400,8 @@ export async function startApp(): Promise<void> {
     },
     onChange() {
       sender.clock = env.midi.clock;
+      clock.refresh();
+      visualizer.refresh();
       browser?.refresh();
       refreshPresets();
     },
@@ -631,6 +646,19 @@ export async function startApp(): Promise<void> {
   addEventListener('resize', layOut);
 
   const play = $<HTMLButtonElement>('play');
+  const clock = createClock($<HTMLButtonElement>('clock'), env, () => {
+    settings.refresh();
+    report(saveEnvironment(env));
+  });
+  const visualizer = createVisualizer($<HTMLButtonElement>('visualizer'), master, mixer, env, () => {
+    settings.refresh();
+    report(saveEnvironment(env));
+  });
+  createLoad($('cpu'), mixer);
+  /** Dónde empieza lo que va a sonar, dentro de la vuelta. */
+  const startIndex = () => (song.mode === 'song' && song.start < song.length ? song.start : 0);
+  /** El reloj, en ese paso de la vuelta. */
+  const showClock = (index = startIndex()) => clock.show((index * 15) / transport.bpm, (song.length * 15) / transport.bpm);
   let playlist: Playlist | undefined;
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
@@ -644,7 +672,7 @@ export async function startApp(): Promise<void> {
   };
   function start(delay = 0): void {
     recording?.stop();
-    const from = song.mode === 'song' && song.start < song.length ? song.start : 0;
+    const from = startIndex();
     if (transport.playing) transport.stop();
     song.rewind();
     transport.play(from, delay);
@@ -655,6 +683,7 @@ export async function startApp(): Promise<void> {
     if (transport.playing) {
       recording?.stop();
       transport.stop();
+      showClock();
     } else {
       await ctx.resume();
       start();
@@ -681,6 +710,7 @@ export async function startApp(): Promise<void> {
     playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
     roll?.setPosition(song.mode === 'pattern' ? exact : undefined);
     events?.setPosition(exact);
+    showClock(exact ?? startIndex());
     shown = heard;
     if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
@@ -893,6 +923,7 @@ export async function startApp(): Promise<void> {
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
     exporter.refresh();
+    if (!transport.playing) showClock();
     project.touch();
   };
 
@@ -921,6 +952,7 @@ export async function startApp(): Promise<void> {
     transport.bpm = mixer.bpm = bpm.valueAsNumber;
     for (const { channel } of entries) channel.setTempo(transport.bpm);
     exporter.refresh();
+    if (!transport.playing) showClock();
     project.touch();
   };
   bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };

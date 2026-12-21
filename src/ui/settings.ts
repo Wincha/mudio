@@ -17,6 +17,7 @@ import { explain, pickFile, pickFolder, saveAs, type FileKind } from './files.ts
 import { mergePresets } from '../core/presets.ts';
 import type { Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
+import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from '../core/console.ts';
 import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -218,6 +219,14 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       env.knobs = value;
       themeChanged();
     });
+    const clock = createSelect('clock', CLOCK_MODES.map((value): Choice<ClockMode> => ({ value, label: `clock.${value}` })), () => env.console.clock, (value) => {
+      env.console.clock = value;
+      changed();
+    });
+    const visualizer = createSelect('visualizer', VISUALIZERS.map((value): Choice<Visualizer> => ({ value, label: `visualizer.${value}` })), () => env.console.visualizer, (value) => {
+      env.console.visualizer = value;
+      changed();
+    });
     const removeTheme = button('remove', () => {
       env.themes = env.themes.filter((x) => idOf(x) !== env.theme);
       env.theme = 'plum';
@@ -251,6 +260,8 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
         ...env.themes.map((x): Choice<string> => ({ value: idOf(x), label: 'theme', name: x.name })));
       theme.refresh();
       knobs.refresh();
+      clock.refresh();
+      visualizer.refresh();
       removeTheme.disabled = isBuiltin(env.theme);
       language.refresh();
       embed.checked = env.embedSamples;
@@ -266,6 +277,8 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       make('section', 'box', make('h3', '', text('theme')),
         make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
         text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
+      make('section', 'box', make('h3', '', text('console')),
+        make('div', 'line', text('clock'), clock.el), make('div', 'line', text('visualizer'), visualizer.el)),
       sound.el, devices.el, folders.el, songFolders.el,
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),

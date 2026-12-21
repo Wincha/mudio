@@ -1,5 +1,6 @@
 import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
+import { LoadMeter } from '../core/console.ts';
 import { SLOTS } from '../core/effects.ts';
 import { TRACKS, type Levels, type ToMixer } from '../core/mixer.ts';
 import { ChannelProcessor } from './channel.ts';
@@ -20,6 +21,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   private channels: ChannelProcessor[] = [];
   private reported = 0;
   private watched = false;
+  private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
   /** Los mandos del mezclador que se mueven solos. */
@@ -60,6 +62,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.automation.again();
     } else if (data.type === 'swap') {
       dsp.swap_effects(data.track, data.a, data.b);
+    } else if (data.type === 'volume') {
+      dsp.set_main_volume(data.volume);
     } else if (data.type === 'ping') {
       this.port.postMessage('pong');
     } else {
@@ -68,6 +72,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   }
 
   process([input]: Float32Array[][], [out]: Float32Array[][]): boolean {
+    const began = Date.now();
     const { engine } = this;
     const frames = out[0].length;
     this.automation.process(currentFrame, frames);
@@ -89,6 +94,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.reported = currentTime;
       this.report();
     }
+    const load = this.load.block(Date.now() - began);
+    if (load !== undefined) this.port.postMessage({ load });
     return true;
   }
 

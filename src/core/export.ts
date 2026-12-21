@@ -172,6 +172,7 @@ export async function renderProject(
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
   mixer.restore(state.mixer);
+  mixer.volume = state.volume;
   mixer.setAutomation(split.mixer, moves.length, 0);
   mixer.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));

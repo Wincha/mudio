@@ -5,6 +5,7 @@ import { migrate, openContainer, pack, readJson, type Format, type Step } from '
 import type { SampleRef } from './project-file.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPresets } from './presets.ts';
+import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from './console.ts';
 import { connect, done } from './storage.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
 
@@ -79,6 +80,8 @@ export interface Environment {
   audio: AudioOptions;
   midi: MidiOptions;
   record: RecordOptions;
+  /** Cómo se ve la consola de arriba. */
+  console: ConsoleOptions;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -88,6 +91,11 @@ export interface Environment {
   presets: UserPresets;
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
+}
+
+export interface ConsoleOptions {
+  clock: ClockMode;
+  visualizer: Visualizer;
 }
 
 export const ENVIRONMENT_EXTENSION = '.mdenv';
@@ -113,6 +121,8 @@ const STEPS: Step[] = [
   // 8: el filtro y los LFO, en los presets de un sample.
   (p) => p,
   // 9: en ellos, la tensión de las envolventes y los tiempos al compás.
+  (p) => p,
+  // 10: la consola: el reloj y el visualizador.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -184,6 +194,11 @@ function readRecord(raw: unknown): RecordOptions {
   };
 }
 
+function readConsole(raw: unknown): ConsoleOptions {
+  const { clock, visualizer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return { clock: CLOCK_MODES.find((v) => v === clock) ?? 'elapsed', visualizer: VISUALIZERS.find((v) => v === visualizer) ?? 'spectrum' };
+}
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
@@ -200,6 +215,7 @@ function readEnvironment(from: object, version: number): Environment {
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),
     record: readRecord(raw.record),
+    console: readConsole(raw.console),
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',

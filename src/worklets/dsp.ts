@@ -46,6 +46,7 @@ export interface Dsp {
   mix_track(track: number, frames: number): void;
   mix_end(frames: number): void;
   take_peak(side: number): number;
+  set_main_volume(volume: number): void;
   take_track_peak(track: number, side: number): number;
 }
 

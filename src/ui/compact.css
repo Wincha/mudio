@@ -24,7 +24,7 @@ html { touch-action: manipulation; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
-[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-roll, #open-mixer, #settings, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-roll, #open-mixer, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
 [data-compact] .console .key { width: 44px; height: 38px; }
 [data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-compact] .capsule.history button { width: 38px; padding: 9px; }
@@ -42,14 +42,19 @@ html { touch-action: manipulation; }
 [data-compact] .meter { position: absolute; left: 0; right: 0; bottom: 0; }
 [data-compact] .meter-scale { flex: 1; width: auto; padding: 0; }
 [data-compact] .meter-bar { height: 2px; margin: 0; border-radius: 0; }
-[data-compact=tall] .console { display: grid; grid-template: "mode mode mode bpm rec play" "undo undo pattern pattern pattern pattern" / 44px 38px minmax(0, 1fr) auto auto auto; }
+[data-compact=tall] .console { display: grid; grid-template: "mode mode mode bpm rec play" "undo clock pattern pattern pattern pattern" / 60px 48px minmax(0, 1fr) auto auto auto; }
 [data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
 [data-compact=tall] .tempo { grid-area: bpm; }
 [data-compact=tall] #play { grid-area: play; }
 [data-compact=tall] #record { grid-area: rec; }
 [data-compact=tall] .history { grid-area: undo; }
 [data-compact=tall] .pattern-box { grid-area: pattern; }
-[data-compact=tall] .capsule.history button { width: auto; }
+[data-compact=tall] .capsule.history button { width: auto; padding: 9px 4px; }
+[data-compact] .clock { height: 38px; }
+/* Sin centésimas: mientras suena no se leen. */
+[data-compact=tall] .clock { grid-area: clock; min-width: 0; padding: 0; font-size: 13px; text-align: center; }
+[data-compact=tall] .clock small { display: none; }
+[data-compact=tall] .pattern-box button { width: 32px; }
 
 /* La ayuda, encima de la consola y solo mientras dice algo. Espera un poco: un toque no la enciende. */
 [data-compact] .hint { position: absolute; z-index: 1; left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; height: 38px; line-height: 38px; pointer-events: none;

@@ -53,6 +53,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 15: la tensión de las envolventes de un sample, y sus tiempos al compás. Sin ellas, rectas y en segundos.
   (p) => p,
+  // 16: el volumen general. Sin él, al máximo, como sonaba.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -86,6 +88,8 @@ export interface PatternState {
 export interface ProjectState {
   version: number;
   bpm: number;
+  /** Volumen general, de 0 a 1. */
+  volume: number;
   channels: ChannelState[];
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
@@ -126,7 +130,7 @@ export function settingsOf({ id: _, sample: __, params, ...settings }: ChannelSt
 /** Los cuatro canales de fábrica y un patrón vacío. */
 export function defaultProject(): ProjectState {
   return {
-    version: PROJECT_VERSION, bpm: 130,
+    version: PROJECT_VERSION, bpm: 130, volume: 1,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, ...packCut(DEFAULTS) },
@@ -186,6 +190,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
   return {
     version: PROJECT_VERSION,
     bpm: number(p.bpm, 10, 522, 130),
+    volume: number(p.volume, 0, 1, 1),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
     clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number)).map((c) => ({
