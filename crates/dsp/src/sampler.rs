@@ -7,7 +7,7 @@ use crate::shape::{curve, Motion, Shape, CHUNK as SHAPED, TAIL};
 const FADING_VOICES: usize = 32;
 /// Muestras que se copian de una vez al cambiar de sample. Es lo que cabe de sobra en un bloque de audio.
 pub const CHUNK: usize = 65536;
-/// Rampa de entrada, en segundos, cuando el sonido empieza a mitad de onda.
+/// Rampa de entrada mínima, en segundos, cuando el sonido empieza a mitad de onda.
 const DECLICK_IN: f64 = 0.001;
 /// Muestras que una envolvente con tensión va en línea recta.
 const BEND: f64 = 32.0;
@@ -49,6 +49,10 @@ pub struct Note {
     pub release: f64,
     /// Fundido mínimo en curva S, en segundos, al soltar, robar, parar o llegar a un fin recortado.
     pub declick: f64,
+    /// Rampa mínima de entrada, en segundos, también al principio del sample.
+    pub declick_in: f64,
+    /// El fundido de un fin recortado empieza en él y sigue leyendo el sample, en vez de acabar ahí.
+    pub bleed: bool,
 }
 
 /// Lo que se puede cambiar mientras una nota suena. Tiempos en segundos.
@@ -108,6 +112,7 @@ struct Voice {
     sustain: f64,
     release: f64,
     declick: f64,
+    bleed: bool,
     /// Lo que se deja sonar el filtro al acabarse el sample, y si ya está en ello.
     tail: f64,
     ring: bool,
@@ -153,8 +158,8 @@ impl Voice {
             end_pos: 0.0, trimmed: false, note: 60.0, rate: 1.0, gain: [1.0; 2], gate_left: 0.0, key_left: 0.0, gated: true,
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, from: 0.0, to: 0.0, bend: 0.0,
             tension: [0.0; 3], smooth: false, peak: 1.0,
-            min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, tail: 0.0, ring: false,
-            lap: Lap::default(),
+            min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, bleed: false, tail: 0.0,
+            ring: false, lap: Lap::default(),
         }
     }
 
@@ -384,6 +389,11 @@ impl Voice {
     }
 }
 
+/// Hasta dónde se lee el sample: sangrando, lo que dura el fundido más allá del fin, si queda sample.
+fn bled(end: f64, length: f64, bleed: bool, fade: f64) -> f64 {
+    if bleed { (end + fade).min(length) } else { end }
+}
+
 /// PCM de un sample: canales seguidos, no entrelazados.
 #[derive(Default)]
 struct Bank {
@@ -584,9 +594,10 @@ impl Sampler {
         for v in self.voices.iter_mut().filter(|v| v.active && !v.fading) {
             let Bank { frames, sample_rate, .. } = self.banks[v.bank];
             let frames = frames as f64;
-            let end_pos = (p.end * sample_rate).round().min(frames);
+            let end = (p.end * sample_rate).round().min(frames);
             let rate = playback_rate(v.note, p.root, sample_rate, out);
-            v.set_params(p, self.tension, rate, end_pos, end_pos < frames, out);
+            let end_pos = bled(end, frames, v.bleed, v.declick * rate);
+            v.set_params(p, self.tension, rate, end_pos, end < frames, out);
             v.set_loop(&self.looping, sample_rate);
         }
     }
@@ -608,11 +619,13 @@ impl Sampler {
         let out = self.out_rate;
         let frames = |seconds: f64| (seconds * out).round();
         let Bank { frames: length, sample_rate, .. } = self.banks[self.current];
-        let end_pos = (n.end * sample_rate).round().min(length as f64);
+        let length = length as f64;
+        let end = (n.end * sample_rate).round().min(length);
         let declick = frames(n.declick);
+        let rate = playback_rate(n.note, n.root, sample_rate, out);
         let pos = (n.start * sample_rate).round().max(0.0);
         let mid_wave = pos > 0.0 || n.delay > 0.0;
-        let min_attack = if declick > 0.0 && mid_wave { frames(DECLICK_IN) } else { 0.0 };
+        let min_attack = frames(if declick > 0.0 && mid_wave { n.declick_in.max(DECLICK_IN) } else { n.declick_in });
         *v = Voice {
             active: true,
             bank: self.current,
@@ -620,10 +633,10 @@ impl Sampler {
             order: self.counter,
             start_frame: frames(n.when),
             pos,
-            end_pos,
-            trimmed: end_pos < length as f64,
+            end_pos: bled(end, length, n.bleed, declick * rate),
+            trimmed: end < length,
             note: n.note,
-            rate: playback_rate(n.note, n.root, sample_rate, out),
+            rate,
             gain: [n.velocity * (1.0 - n.pan).min(1.0), n.velocity * (1.0 + n.pan).min(1.0)].map(|g| g as f32),
             gate_left: frames(n.duration),
             key_left: frames(n.key),
@@ -636,6 +649,7 @@ impl Sampler {
             release: frames(n.release),
             tension: self.tension,
             declick,
+            bleed: n.bleed,
             ..Voice::idle()
         };
         v.set_loop(&self.looping, sample_rate);
@@ -962,7 +976,7 @@ mod tests {
 
     fn note() -> Note {
         Note {
-            id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, pan: 0.0, start: 0.0,
+            id: 0.0, delay: 0.0, hold: 0.0, declick: 0.0, declick_in: 0.0, bleed: false, when: 0.0, duration: 0.5, note: 60.0, root: 60.0, velocity: 1.0, pan: 0.0, start: 0.0,
             end: f64::INFINITY, attack: 0.0, decay: 0.0, sustain: 1.0, release: 0.0,
             key: f64::INFINITY, gated: true,
         }
@@ -1332,6 +1346,44 @@ mod tests {
         let cut = entry(Note { start: 0.1, declick, ..note() });
         assert!(cut[0] == 0.0 && max_step(&cut) < 0.03 && cut[60] == 1.0);
         assert!(max_step(&entry(Note { delay: 0.01, declick, ..note() })) < 0.03);
+    }
+
+    #[test]
+    fn the_entry_ramp_can_soften_the_sample_start_too() {
+        let n = Note { declick: DECLICK, declick_in: 0.02, ..note() };
+        let (l, _) = render(&[1.0; 48000], &[n], 1280, 8);
+        assert!(l[0] < 0.01 && (l[480] - 0.5).abs() < 0.01 && l[960] == 1.0, "{} {} {}", l[0], l[480], l[960]);
+        assert!(max_step(&l) < 0.003);
+        // A mitad de onda, nunca menos que la rampa propia.
+        let n = Note { start: 0.1, declick: DECLICK, declick_in: 0.0001, ..note() };
+        let (l, _) = render(&[1.0; 48000], &[n], 1280, 8);
+        assert!(max_step(&l) < 0.03 && l[60] == 1.0);
+    }
+
+    #[test]
+    fn bleeding_fades_after_a_trimmed_end() {
+        // Sin sangrar, el fundido acaba en el fin; sangrando, empieza ahí y sigue leyendo el sample.
+        let n = || Note { end: 0.02, declick: DECLICK, bleed: true, ..note() };
+        let (l, _) = render(&[1.0; 48000], &[n()], 1920, 8);
+        assert!(l[959] == 1.0 && l[1200] > 0.4 && l[1200] < 0.6 && l[1440] == 0.0, "{} {} {}", l[959], l[1200], l[1440]);
+        assert!(max_step(&l) < 0.01);
+        // Si el sample se acaba antes, el fundido cabe en lo que queda.
+        let (l, _) = render(&[1.0; 1200], &[n()], 1920, 8);
+        assert!(l[700] == 1.0 && l[1200] == 0.0 && max_step(&l) < 0.01);
+        // El fin que no recorta nada no se funde.
+        let (l, _) = render(&[1.0; 960], &[Note { end: 0.03, ..n() }], 1280, 8);
+        assert_eq!((l[959], l[960]), (1.0, 0.0));
+    }
+
+    #[test]
+    fn bleeding_follows_the_end_moved_live() {
+        let mut s = dc(1);
+        s.note_on(&Note { end: 1.0, bleed: true, ..held(1.0) });
+        run(&mut s, 0, 1280);
+        s.set_params(&Params { end: 0.04, ..params() });
+        let l = run(&mut s, 1280, 1920);
+        // Fin en 1920: suena entero hasta ahí y se funde en los 480 de después.
+        assert!(l[639] == 1.0 && l[1120] == 0.0 && max_step(&l) < 0.01, "{} {}", l[639], l[1120]);
     }
 
     #[test]

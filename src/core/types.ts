@@ -65,6 +65,10 @@ export interface LiveNote extends Note {
   adsr: Envelope;
   /** Fundido mínimo al soltar, robar, parar o llegar a un fin recortado. */
   declick: number;
+  /** Rampa mínima de entrada, también al principio del sample. */
+  declickIn?: number;
+  /** El fundido de un fin recortado sigue leyendo el sample en vez de acabar en él. */
+  bleed?: boolean;
 }
 
 export const MAX_VOICES = 512;

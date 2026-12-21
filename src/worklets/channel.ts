@@ -95,7 +95,8 @@ export class ChannelProcessor {
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
     const { attack, decay, sustain, release, delay = 0, hold = 0 } = inSeconds<LiveNote['adsr'] | Partial<LiveNote['adsr']> & Note['adsr']>(n.adsr, this.stepSeconds);
     this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
-      delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true));
+      delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true),
+      live?.declickIn ?? 0, Number(live?.bleed ?? false));
   }
 
   /** Calla desde ese instante si es de ese grupo. Lo que empiece a la vez, no. */

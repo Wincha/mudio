@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { DEFAULTS } from '../core/instrument.ts';
+import { DECLICK_MODES, DEFAULTS } from '../core/instrument.ts';
 import type { PresetFile, PresetSample } from '../core/preset-file.ts';
 import { LOOPS } from '../core/sample-loop.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
@@ -157,12 +157,17 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
       loop.onpointerleave = () => hint('');
       const wave = use(createWaveform(channel, hint));
       destroyWave = wave.destroy;
+      const declick = make('span', 'line', text('declick'), put(createSelect('declick',
+        DECLICK_MODES.map((value) => ({ value, label: `declick.${value}` as const })),
+        () => channel.params.declick, (value) => channel.setParams({ declick: value }))));
+      declick.onpointerenter = () => hint(t('declick.tip'));
+      declick.onpointerleave = () => hint('');
       const file = use({ el: name, refresh: () => { name.classList.toggle('empty', isEmpty()); name.textContent = isEmpty() ? t('channel.empty') : channel.name; } });
       file.refresh();
       const gui = make('div', 'tab-sample',
         make('div', 'columns sample-columns',
           make('div', 'stack',
-            panel(text('file'), make('div', 'line', name, picker), status),
+            panel(text('file'), make('div', 'line', name, picker), declick, status),
             panel(text('section'), make('div', 'line', start.el, end.el)), loop),
           use(createSampleFx(channel, hint)).el),
         wave.el);

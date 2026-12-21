@@ -179,3 +179,14 @@ test('la información del proyecto es opcional: solo se guarda lo que tenga text
   expect(read(undefined)).toEqual({});
   expect(read('nada')).toEqual({});
 });
+
+test('el antichasquido de cada sample se guarda, y sin él solo se suaviza el final, como sonaba', () => {
+  const state = defaultProject();
+  expect(state.channels[0].params.declick).toBe('out');
+  state.channels[0].params = { ...state.channels[0].params, declick: 'smooth' };
+  state.channels[1].params = { ...state.channels[1].params, declick: 'otro' as never };
+  const { declick: _, ...old } = state.channels[2].params;
+  state.channels[2].params = old as never;
+  const { channels } = readProject(JSON.parse(JSON.stringify(state)));
+  expect(channels.slice(0, 3).map((c) => c.params.declick)).toEqual(['smooth', 'out', 'out']);
+});

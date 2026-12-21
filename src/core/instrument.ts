@@ -21,6 +21,8 @@ export interface SamplerParams extends SampleCut {
   cutBy: number;
   /** Voces que pueden sonar a la vez. Al pasarse, calla la más antigua. Cero, sin límite. */
   polyphony: number;
+  /** Cómo se suavizan la entrada y la salida de cada nota, para que no chasquee. */
+  declick: DeclickMode;
   envelope: Envelope;
   /** El filtro, los LFO y las demás envolventes. */
   shape: SamplerShape;
@@ -78,17 +80,31 @@ export interface Instrument {
 const STRAIGHT = { attackTension: 0, decayTension: 0, releaseTension: 0, tempo: 0 } as const;
 const FLAT: Envelope = { delay: 0, attack: 0, hold: 0, decay: 0, sustain: 1, release: 0, ...STRAIGHT };
 
+/** Modos de antichasquido. Se guardan por nombre: solo se añade. */
+export const DECLICK_MODES = ['out', 'transient', 'transientBleed', 'generic', 'smooth', 'crossfade'] as const;
+export type DeclickMode = (typeof DECLICK_MODES)[number];
+/**
+ * Rampa de entrada y fundido de salida, en segundos, y si el fundido de un fin recortado sigue leyendo
+ * el sample (`bleed`) o acaba en él. El de fábrica solo suaviza el final, para no tocar el golpe.
+ */
+export const DECLICKING: Record<DeclickMode, { in: number; out: number; bleed: boolean }> = {
+  out: { in: 0, out: 0.01, bleed: false },
+  transient: { in: 0.0005, out: 0.01, bleed: false },
+  transientBleed: { in: 0.0005, out: 0.02, bleed: true },
+  generic: { in: 0.02, out: 0.02, bleed: true },
+  smooth: { in: 0.1, out: 0.1, bleed: true },
+  crossfade: { in: 0.2, out: 0.2, bleed: true },
+};
+
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0,
+  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0, declick: 'out',
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1, ...STRAIGHT },
   shape: DEFAULT_SHAPE,
 };
 /** Hasta dónde llegan los grupos de corte y el límite de voces. */
 export const MAX_GROUP = 99;
 export const MAX_POLYPHONY = 64;
-/** Solo se suaviza el final; el ataque queda intacto. */
-const DECLICK = 0.01;
 const SCHEDULED = -1;
 
 /** De `performance.now()` a `Date.now()`, el único reloj que hay también en el hilo de audio. */
@@ -118,10 +134,13 @@ export async function createInstrument(
   const sendShape = () => engine.setShape(shapeToDsp(params.shape));
   if (changes.shape) sendShape();
 
-  const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => ({
-    id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
-    key: Infinity, gated: params.envelopeOn, adsr: envelope(), declick: DECLICK,
-  });
+  const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => {
+    const { in: declickIn, out: declick, bleed } = DECLICKING[params.declick];
+    return {
+      id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
+      key: Infinity, gated: params.envelopeOn, adsr: envelope(), declick, declickIn, bleed,
+    };
+  };
   const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.cutSelf);
 
   return {

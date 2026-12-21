@@ -1,5 +1,5 @@
 import type { ChannelSettings } from './channel.ts';
-import { DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instrument.ts';
+import { DECLICK_MODES, DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instrument.ts';
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
@@ -69,6 +69,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 22: mandos grabados del volumen general (`main.volume`), del swing (`main.swing`) y del tiempo, el arpegio y el eco
   // de cada canal (`c1.time.swing`, `c1.arp.gate`…). Las versiones de antes los quitan al abrirlo.
+  (p) => p,
+  // 23: el modo de antichasquido de cada sample (`params.declick`). Sin él, solo se suaviza el final, como sonaba.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -236,6 +238,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
         cutSelf: params.cutSelf === true,
         cutGroup: Math.round(number(params.cutGroup, 0, MAX_GROUP, 0)), cutBy: Math.round(number(params.cutBy, 0, MAX_GROUP, 0)),
         polyphony: Math.round(number(params.polyphony, 0, MAX_POLYPHONY, 0)),
+        declick: DECLICK_MODES.find((mode) => mode === params.declick) ?? DEFAULTS.declick,
         envelope: readEnvelope(object(params.envelope), DEFAULTS.envelope),
         shape: readShape(params.shape === undefined ? {} : object(params.shape)),
       },

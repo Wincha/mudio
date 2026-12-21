@@ -131,11 +131,11 @@ pub extern "C" fn commit_sample() {
 pub extern "C" fn note_on(
     id: f64, when: f64, duration: f64, note: f64, root: f64, velocity: f64, start: f64, end: f64,
     delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64, pan: f64,
-    key: f64, gated: f64,
+    key: f64, gated: f64, declick_in: f64, bleed: f64,
 ) {
     channel().sampler.note_on(&Note {
         id, when, duration, note, root, velocity, pan, start, end,
-        delay, attack, hold, decay, sustain, release, declick, key, gated: gated != 0.0,
+        delay, attack, hold, decay, sustain, release, declick, declick_in, bleed: bleed != 0.0, key, gated: gated != 0.0,
     });
 }
 
