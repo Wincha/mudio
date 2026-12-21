@@ -11,12 +11,14 @@ test.beforeEach(async ({ page }) => {
 /** Un dedo que se apoya en `x`, `y`, pasa por `path`, espera y se levanta. */
 async function finger(page: Page, x: number, y: number, hold: number, path: [number, number][] = []) {
   const cdp = await page.context().newCDPSession(page);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-  await touch('touchStart', [{ x, y }]);
+  // Cada toque con su hora, a 16 ms del anterior como un dedo de verdad: con la máquina cargada, los mensajes llegan más espaciados.
+  let time = Date.now() / 1000;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[], after = 0.016) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points, timestamp: (time += after) });
+  await touch('touchStart', [{ x, y }], 0);
   for (const [dx, dy] of path) await touch('touchMove', [{ x: x + dx, y: y + dy }]);
   await page.waitForTimeout(hold);
-  await touch('touchEnd', []);
+  await touch('touchEnd', [], Math.max(0.016, hold / 1000));
 }
 
 /** Centro de la celda que está a esa distancia de la esquina visible de la rejilla. */
@@ -159,9 +161,10 @@ for (const { name, button, root, item, px } of [
 
     test('al soltar de golpe sigue un poco, y el toque que lo para no crea nada', async ({ page }) => {
       const [x, y] = await cell(page.locator(`${root} .lanes`), 300, 60);
+      const [before] = await scrolled(page);
       await finger(page, x, y, 0, [[-30, 0], [-60, 0], [-90, 0], [-120, 0]]);
-      const [left] = await scrolled(page);
-      await expect.poll(async () => (await scrolled(page))[0]).toBeGreaterThan(left + 5);
+      // Más de lo que movió el dedo, aunque la inercia ya haya acabado al mirar.
+      await expect.poll(async () => (await scrolled(page))[0]).toBeGreaterThan(before + 125);
       await finger(page, x, y, 20);
       const [stopped] = await scrolled(page);
       await page.waitForTimeout(150);
