@@ -477,6 +477,15 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .midi-clock { margin: 12px 0; }
 
 /* Con qué canales se corta y cuántas voces tiene. */
+.tab-melody { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: min(720px, 100vw - 34px); padding: 10px 12px 12px; }
+.tab-melody .dim { margin: 12px 0 0; contain: inline-size; }
+.melody-line { flex-wrap: wrap; align-items: flex-end; gap: 12px 22px; margin-top: 10px; }
+.melody-seed { gap: 6px; }
+.melody-seed .seed-step { width: 28px; height: 28px; padding: 0; }
+.melody-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.melody-foot .key { padding: 6px 16px; }
+.melody-foot .key:first-child { margin-right: auto; }
+.melody-foot .primary { background: var(--accent); color: var(--on-accent); }
 .tab-misc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
 .tab-misc .dim { margin: 12px 0 0; contain: inline-size; }
 .misc-line { flex-wrap: wrap; gap: 12px 28px; }

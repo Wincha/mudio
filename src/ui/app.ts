@@ -63,6 +63,7 @@ import { synthParamName } from './synth.ts';
 import { onTheme, showTheme } from './theme.ts';
 import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
+import { DICE, openMelody } from './melody.ts';
 import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -846,7 +847,16 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'piano-roll', label: () => t('roll'), icon: '',
         createGui() {
-          roll = createPianoRoll(selected!.channel, hint, recording!.rollTools());
+          const generator = document.createElement('button');
+          generator.type = 'button';
+          generator.className = 'tool melody-tool';
+          generator.innerHTML = DICE;
+          tag(tag(generator, 'label', 'melody.open'), 'title', 'melody.open');
+          generator.onclick = () => {
+            generator.blur();
+            if (selected) openMelody(selected.channel, { hint, hold: project.hold });
+          };
+          roll = createPianoRoll(selected!.channel, hint, recording!.rollTools(), generator);
           roll.setPosition(undefined);
           return roll.el;
         },
