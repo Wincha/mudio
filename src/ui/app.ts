@@ -1,7 +1,7 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
 import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
-import { isSong } from '../core/folders.ts';
+import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { audibleTime } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
 import { Links } from '../core/midi/links.ts';
@@ -48,6 +48,7 @@ import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { markOpened, pickPreset, readPresetFile, refreshPresets, usePresets } from './presets.ts';
+import { createMixerFiles } from './mixer-files.ts';
 import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
 import { makeMovable, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
@@ -645,12 +646,21 @@ export async function startApp(): Promise<void> {
   }
 
   dropSound($('workspace'), (sound) => report(insertSound(sound)));
-  // Una canción se puede soltar en cualquier parte. Nada de lo que se suelte debe sacar al navegador de la página.
+  // Una canción, una mezcla, un tema o un entorno se pueden soltar en cualquier parte.
+  // Nada de lo que se suelte debe sacar al navegador de la página.
+  const mixerFiles = createMixerFiles(mixer, () => env.compression, hint);
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => {
     const file = e.dataTransfer?.files[0];
-    if (!e.defaultPrevented && file && isSong(file.name)) project.openFile(async () => file);
+    const done = e.defaultPrevented;
     e.preventDefault();
+    if (done || !file) return;
+    const { name } = file;
+    if (isSong(name)) project.openFile(async () => file);
+    // Una pista va a la elegida en el mixer, o a la del canal elegido si está cerrado.
+    else if (isMixer(name)) mixerFiles.open(file, mixerView?.current() ?? selected?.channel.mixerTrack ?? MASTER);
+    else if (isTheme(name)) settings.openTheme(file);
+    else if (isEnvironment(name)) settings.openEnvironment(file);
   });
 
   $('foot').append(createStepScroll((to) => {

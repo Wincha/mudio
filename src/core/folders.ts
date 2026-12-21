@@ -1,12 +1,20 @@
 import type { UserFolder } from './environment.ts';
+import { ENVIRONMENT_EXTENSION, OLD_ENVIRONMENT_EXTENSION } from './environment.ts';
+import { MIXER_EXTENSION } from './mixer-file.ts';
 import { isPreset } from './preset-file.ts';
 import { EXTENSION, OLD_EXTENSION } from './project-file.ts';
+import { OLD_THEME_EXTENSION, THEME_EXTENSION } from './theme.ts';
 
 /** Lo que el programa sabe leer como sonido. */
 export const AUDIO_EXTENSIONS = ['.wav', '.ogg', '.mp3', '.flac'];
 const endsWith = (name: string, ...extensions: string[]) => extensions.some((x) => name.toLowerCase().endsWith(x));
 export const isSound = (name: string) => endsWith(name, ...AUDIO_EXTENSIONS);
 export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION);
+export const isMixer = (name: string) => endsWith(name, MIXER_EXTENSION);
+export const isTheme = (name: string) => endsWith(name, THEME_EXTENSION, OLD_THEME_EXTENSION);
+export const isEnvironment = (name: string) => endsWith(name, ENVIRONMENT_EXTENSION, OLD_ENVIRONMENT_EXTENSION);
+/** Lo que no va a un canal: se abre soltándolo en cualquier parte. */
+export const opensAnywhere = (name: string) => isSong(name) || isMixer(name) || isTheme(name) || isEnvironment(name);
 
 export interface FileNode {
   name: string;

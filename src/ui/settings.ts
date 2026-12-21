@@ -34,6 +34,10 @@ export interface Settings {
   allow(kind: FolderKind, folder: UserFolder): Promise<void>;
   /** Enseña lo que haya cambiado por otro lado. */
   refresh(): void;
+  /** Un entorno soltado: como «Cargar entorno…». */
+  openEnvironment(file: File): void;
+  /** Un tema soltado: como «Importar tema…». */
+  openTheme(file: File): void;
 }
 
 export function make<K extends keyof HTMLElementTagNameMap>(tagName: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
@@ -122,11 +126,13 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
 
   async function load(): Promise<void> {
     const picked = await pickFile(KIND);
-    if (!picked) return;
-    const { name } = picked.file;
+    if (picked) await loadEnvironment(picked.file);
+  }
+  async function loadEnvironment(file: File): Promise<void> {
+    const { name } = file;
     let content;
     try {
-      content = await decodeEnvironment(await picked.file.arrayBuffer());
+      content = await decodeEnvironment(await file.arrayBuffer());
     } catch (e) {
       console.error(e);
       throw new Error(explain(e, name, 'env.bad'));
@@ -162,11 +168,13 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
 
   async function loadTheme(): Promise<void> {
     const picked = await pickFile(THEME);
-    if (!picked) return;
-    const { name } = picked.file;
+    if (picked) await openTheme(picked.file);
+  }
+  async function openTheme(file: File): Promise<void> {
+    const { name } = file;
     let content;
     try {
-      content = await decodeTheme(await picked.file.arrayBuffer());
+      content = await decodeTheme(await file.arrayBuffer());
     } catch (e) {
       console.error(e);
       throw new Error(e instanceof ImageError ? t('theme.image', { file: name, image: e.image }) : explain(e, name, 'theme.bad'));
@@ -298,6 +306,8 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
     addFolder: (kind) => addFolder(kind),
     allow,
     refresh: () => refresh(),
+    openEnvironment: (file) => report(loadEnvironment(file)),
+    openTheme: (file) => report(openTheme(file)),
     toggle() {
       const opened = findWindow('settings');
       if (opened) {

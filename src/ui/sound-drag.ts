@@ -1,4 +1,4 @@
-import { isSong } from '../core/folders.ts';
+import { opensAnywhere } from '../core/folders.ts';
 
 /** Un sonido que todavía no está en el proyecto. */
 export interface Sound {
@@ -40,8 +40,8 @@ export function dropSound(el: HTMLElement, drop: (sound: Sound) => void): void {
     if (e.defaultPrevented) return;
     const file = e.dataTransfer?.files[0];
     const sound = dragged ?? (file && soundOf(file));
-    // Una canción no se carga en un canal: la recoge quien la abra.
-    if (!sound || isSong(sound.name)) return;
+    // Una canción, una mezcla, un tema o un entorno no van a un canal: los recoge quien los abra.
+    if (!sound || opensAnywhere(sound.name)) return;
     e.preventDefault();
     drop(sound);
   });

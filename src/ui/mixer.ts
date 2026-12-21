@@ -1,6 +1,7 @@
 import { trackTarget } from '../core/automation.ts';
 import type { Channel } from '../core/channel.ts';
 import type { Compression } from '../core/codecs.ts';
+import { isMixer } from '../core/folders.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
 import { gainOf, MASTER, MAX_VOLUME, TRACKS, type Mixer } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
@@ -28,6 +29,8 @@ export interface MixerHost {
 export interface MixerView {
   el: HTMLElement;
   refresh(): void;
+  /** La pista elegida, la de los efectos que se ven. */
+  current(): number;
   destroy(): void;
 }
 
@@ -180,6 +183,13 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     });
     const strip = div('strip', name, div('strip-row', led, pan.el), div('strip-body', fader, div('strip-meter', ...sides.map((s) => s.bar))), value);
     strip.setAttribute('role', 'group');
+    // Una pista guardada se pone en la tira donde se suelte.
+    strip.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files[0];
+      if (e.defaultPrevented || !file || !isMixer(file.name)) return;
+      e.preventDefault();
+      files.open(file, i);
+    });
 
     const controls: Control[] = [on, pan, volume];
     const refresh = () => {
@@ -257,6 +267,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
 
   return {
     el, refresh: later,
+    current: () => current,
     destroy() {
       mixer.watch(false);
       cancelAnimationFrame(frame);
