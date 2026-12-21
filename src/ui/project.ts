@@ -1,3 +1,4 @@
+import { describeChange, type ChangeName } from '../core/change-names.ts';
 import { History } from '../core/history.ts';
 import { keepTables } from '../core/own-tables.ts';
 import { isCurrent } from '../core/agreement.ts';
@@ -9,9 +10,21 @@ import type { Environment } from '../core/environment.ts';
 import { t, type Key } from '../i18n/index.ts';
 import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
+import { onMenu } from './long-press.ts';
+import { patternName, trackName } from './names.ts';
+import { openMenu } from './popup.ts';
 
 /** Sin cambios durante este tiempo, se anota el paso en el historial y se guarda la sesión. */
 const REST = 500;
+
+/** Lo que dice la lista del historial de un paso. */
+const stepName = ({ kind, channel = '', pattern, track }: ChangeName) => t(`history.${kind}`, {
+  channel, pattern: pattern ? patternName(pattern) : '', track: track ? trackName(track.id, track.name) : '',
+});
+const clockTime = (time: number) => {
+  const at = new Date(time);
+  return [at.getHours(), at.getMinutes(), at.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+};
 
 /** Algo que se hace con el archivo del proyecto. */
 export interface FileAction {
@@ -130,7 +143,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       return;
     }
     dirty = false;
-    history.push(JSON.stringify(host.capture()), host.pattern());
+    const next = JSON.stringify(host.capture());
+    if (next !== history.state) history.push(next, host.pattern(), describeChange(JSON.parse(history.state), JSON.parse(next)));
     show();
     store();
   }
@@ -154,11 +168,12 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }
   }
 
-  const travel = (way: 'undo' | 'redo') => enqueue(async () => {
+  /** Va a otro paso del historial: `'undo'`, `'redo'` o su número. */
+  const travel = (way: 'undo' | 'redo' | number) => enqueue(async () => {
     host.settle();
     if (pointerDown) return;
     flush();
-    const entry = history[way]();
+    const entry = typeof way === 'number' ? history.goTo(way) : history[way]();
     if (!entry) return;
     await apply(JSON.parse(entry.state) as ProjectState, entry.pattern, false);
     show();
@@ -271,6 +286,17 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   undoButton.onclick = () => travel('undo');
   redoButton.onclick = () => travel('redo');
+  /** Todos los pasos, el último arriba; el que se ve, marcado. */
+  function openHistory(x: number, y: number): void {
+    host.settle();
+    flush();
+    const items = history.steps.map(({ name, time }, i) => ({
+      label: stepName(name), shortcut: clockTime(time), checked: i === history.position, run: () => travel(i),
+    }));
+    openMenu(x, y, t('history'), [[items.reverse()]]);
+  }
+  onMenu(undoButton, openHistory);
+  onMenu(redoButton, openHistory);
   const files: FileAction[] = [
     { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
     { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
