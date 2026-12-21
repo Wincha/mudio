@@ -400,6 +400,13 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     },
     /** Abre ese archivo. Con `from`, se podrá guardar encima. */
     openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
+    /** Abre un proyecto ya hecho, como una canción de fábrica: como un archivo, pero guardar pregunta dónde. */
+    openState: (state: ProjectState, title: string, after?: () => void) => discard(async () => {
+      await replace(state, { name: title });
+      store();
+      host.opened();
+      after?.();
+    }),
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */
     get name() { return name; },
     /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */

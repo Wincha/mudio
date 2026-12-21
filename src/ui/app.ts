@@ -1,5 +1,6 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
+import { buildDemo, DEMOS } from '../core/demos.ts';
 import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { audibleTime } from '../core/live-clock.ts';
@@ -697,6 +698,14 @@ export async function startApp(): Promise<void> {
     files: project.files, factory: createKit().map(({ name }) => ({ name, source: `kit:${name}` })),
     preview: (sound) => report(preview(sound)), use, hint,
     openSong: ({ open, handle }) => project.openFile(open, handle),
+    demos: DEMOS.map((id) => ({
+      name: `demo.${id}` as const,
+      open: () => project.openState(buildDemo(id, kitNames), t(`demo.${id}`), () => {
+        // Se oye entera: en modo canción y con el playlist a la vista.
+        setMode('song');
+        if (!findWindow('playlist')) $('open-playlist').click();
+      }),
+    })),
     addFolder: settings.addFolder, allow: settings.allow,
     moved() {
       const { left } = $('workspace').getBoundingClientRect();

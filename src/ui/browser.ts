@@ -13,6 +13,8 @@ export interface BrowserHost {
   files: FileAction[];
   /** Sonidos que vienen con el programa. */
   factory: Sound[];
+  /** Canciones que vienen con el programa, antes que las de las carpetas. */
+  demos: { name: Key; open(): void }[];
   /** Lo hace sonar, en lugar de lo que sonara. */
   preview(sound: Sound): void;
   /** Carga en el canal elegido. El punto es donde preguntar, si hace falta. */
@@ -80,6 +82,12 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const name = label(make('div', 'entry'), 'song', plain(file.name));
     tag(name, 'title', 'browser.song.tip', { name: file.name });
     name.onclick = () => host.openSong(file);
+    return row(name);
+  }
+  function demoRow(demo: BrowserHost['demos'][number]): HTMLElement {
+    const name = label(make('div', 'entry'), 'song', known(demo.name));
+    tag(name, 'title', 'browser.song.tip', { name: t(demo.name) });
+    name.onclick = () => demo.open();
     return row(name);
   }
   function soundRow(sound: Sound): HTMLElement {
@@ -164,13 +172,15 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
 
   const factory = branch(label(make('button', 'entry'), 'folder', known('browser.factory')),
     async () => host.factory.map(soundRow));
+  const demos = branch(label(make('button', 'entry'), 'folder', known('browser.demos')),
+    async () => host.demos.map(demoRow));
 
   const sections = (['folders', 'songFolders'] as const).map((kind) => {
     const add = label(make('button', 'entry add'), 'add', known('folders.add'));
     add.type = 'button';
     add.onclick = () => report(host.addFolder(kind).then((folder) => { if (folder) root(kind, folder, true).open(); }));
     const own = make('div', '');
-    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [factory.el] : []), own, add);
+    const el = make('section', '', tag(make('h3', ''), 'text', kind), (kind === 'folders' ? factory : demos).el, own, add);
     return { kind, own, el };
   });
   const tree = make('div', 'tree', ...sections.map(({ el }) => el));

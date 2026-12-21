@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { buildDemo, DEMOS } from '../../src/core/demos.ts';
+import { patternLength } from '../../src/core/notes.ts';
+import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
+
+const KIT = ['Kick', 'Clap', 'Hat', 'Snare'];
+const build = (id: (typeof DEMOS)[number]) => buildDemo(id, KIT);
+const notesOf = (state: ProjectState, channel: string, pattern: number) => {
+  const id = state.channels.find((c) => c.name === channel)!.id;
+  return (state.patterns.find((p) => p.id === pattern)!.notes[id] ?? []).map(unpackNote).sort((a, b) => a.start - b.start);
+};
+const lengthOf = (state: ProjectState, pattern: number) => {
+  const p = state.patterns.find((x) => x.id === pattern)!;
+  return p.length ?? patternLength(Object.values(p.notes).map((all) => all.map(unpackNote)));
+};
+
+describe('canciones de fábrica', () => {
+  it.each(DEMOS)('«%s» se abre como un archivo, con varios patrones colocados uno detrás de otro', (id) => {
+    const state = build(id);
+    expect(readProject(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    expect(state.channels.length).toBeGreaterThanOrEqual(5);
+    expect(state.patterns.length).toBeGreaterThanOrEqual(2);
+    // Cada canal suena en algún patrón, y por su propia pista del mixer.
+    for (const c of state.channels) expect(state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
+    expect(new Set(state.channels.map((c) => c.mixerTrack)).size).toBe(state.channels.length);
+    // El playlist, sin huecos ni solapes: cada clip empieza donde acaba el anterior.
+    const clips = state.clips.toSorted((a, b) => a.start - b.start);
+    expect(clips.length).toBeGreaterThanOrEqual(3);
+    expect(clips[0].start).toBe(0);
+    for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern));
+    // Siempre lo mismo.
+    expect(build(id)).toEqual(state);
+  });
+
+  it('la melodía de la Oda empieza mi, mi, fa, sol, sol, fa, mi, re', () => {
+    const state = build('ode');
+    const a = state.patterns.find((p) => p.name === 'A')!;
+    const lead = notesOf(state, 'Lead', a.id).slice(0, 8);
+    expect(lead.map((n) => n.note % 12)).toEqual([4, 4, 5, 7, 7, 5, 4, 2]);
+    expect(lead.map((n) => n.start)).toEqual([0, 4, 8, 12, 16, 20, 24, 28]);
+  });
+
+  it('el tema de Grieg sube una quinta la segunda vez', () => {
+    const state = build('mountain');
+    const theme = state.patterns.find((p) => p.name === 'Drop')!;
+    const lead = notesOf(state, 'Hoover', theme.id);
+    const half = lead.length / 2;
+    expect(lead.slice(half).map((n) => n.note)).toEqual(lead.slice(0, half).map((n) => n.note + 7));
+    expect(lead.slice(half)[0].start).toBe(64);
+  });
+});
