@@ -812,6 +812,10 @@ export async function startApp(): Promise<void> {
   let frame = 0;
   /** Dónde se dejó en pausa, dentro de la vuelta. Parado del todo, nada. */
   let paused: number | undefined;
+  /** Lo más lejos que se ha oído desde que se pulsó play: el cabezal no vuelve atrás aunque el reloj del audio baile. */
+  let heardStep = -Infinity;
+  /** El paso del transporte que se está oyendo ahora, con la hora exacta de la salida (`currentTime` va a saltos). */
+  const heardPosition = () => (heardStep = Math.max(heardStep, transport.positionAt(audibleTime(ctx, performance.now()))));
   transport.onSegment = (segment) => {
     metronome.follow(segment);
     entries.forEach(({ channel }) => channel.follow(segment));
@@ -825,6 +829,7 @@ export async function startApp(): Promise<void> {
     song.rewind();
     transport.play(from, delay);
     paused = undefined;
+    heardStep = -Infinity;
     shown = from;
     frame ||= requestAnimationFrame(showPosition);
     play.setAttribute('aria-pressed', 'true');
@@ -844,9 +849,7 @@ export async function startApp(): Promise<void> {
     start(0, paused ?? startIndex());
   }
   function pause(): void {
-    // Lo que se oye ahora salió del grafo hace `outputLatency`.
-    const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
-    halt(song.indexAt(Math.max(transport.segment?.step ?? 0, position)));
+    halt(song.indexAt(Math.max(transport.segment?.step ?? 0, heardPosition())));
   }
   /** La barra espaciadora: reproduce o para del todo. */
   async function togglePlay(): Promise<void> {
@@ -856,8 +859,7 @@ export async function startApp(): Promise<void> {
   function showPosition(): void {
     frame = 0;
     recording?.tick();
-    // Lo que se oye ahora salió del grafo hace `outputLatency`.
-    const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
+    const position = heardPosition();
     const last = transport.playing ? Math.floor(position) : -1;
     const heard = transport.playing ? Math.max(shown, position) : shown;
     // Antes del primer paso todavía no suena nada.
