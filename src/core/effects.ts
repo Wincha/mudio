@@ -196,7 +196,17 @@ export const EFFECTS = {
       { id: 'fill', min: 0, max: 3, reset: 0, step: 1, choices: ['silence', 'repeat', 'reverse', 'glitch'] },
     ],
   },
-} as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true }>;
+  // Deja pasar todo tal cual: su ventana pinta el espectro, la onda o el estéreo de lo que pasa por ese punto de la
+  // pista. Sus parámetros son de la ventana, y no tiene mando de mezcla.
+  analyzer: {
+    scope: true, kind: 16, mix: 1, params: [
+      { id: 'view', min: 0, max: 2, reset: 0, step: 1, choices: ['spectrum', 'wave', 'stereo'] },
+      { id: 'floor', min: -120, max: -30, reset: -90, step: 1, unit: 'decibels' },
+      { id: 'smoothing', ...percent, reset: 0.6 },
+      { id: 'span', min: 0.002, max: 0.04, reset: 0.01, unit: 'seconds', exp: true },
+    ],
+  },
+} as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true; scope?: true }>;
 
 export type EffectId = keyof typeof EFFECTS;
 type AnyParam = (typeof EFFECTS)[EffectId]['params'][number];
@@ -209,6 +219,8 @@ export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
 /** Los que bajan la señal enseñan cuánto en su ventana. */
 export const hasMeter = (id: EffectId) => 'meter' in EFFECTS[id];
+/** Los que enseñan lo que pasa por ellos (el analizador) lo pintan en su ventana, en vez del mando de mezcla. */
+export const hasScope = (id: EffectId) => 'scope' in EFFECTS[id];
 
 export interface Effect {
   id: EffectId;

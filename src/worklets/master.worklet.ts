@@ -1,3 +1,4 @@
+import { SCOPE } from '../core/analyzer.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
 import { LoadMeter } from '../core/console.ts';
@@ -24,6 +25,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   private watched = false;
   /** Los medidores de efectos que se ven: pista y ranura, seguidas. */
   private meters: number[] = [];
+  private scopes: number[] = [];
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
@@ -76,6 +78,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.port.postMessage('pong');
     } else if (data.type === 'meters') {
       this.meters = data.slots;
+    } else if (data.type === 'scopes') {
+      this.scopes = data.slots;
     } else {
       this.watched = data.on;
     }
@@ -142,6 +146,13 @@ class MasterProcessor extends AudioWorkletProcessor {
         meters.push(track, slot, dsp.take_meter(track, slot));
       }
       this.port.postMessage({ meters });
+    }
+    for (let i = 0; i < this.scopes.length; i += 2) {
+      const [track, slot] = [this.scopes[i], this.scopes[i + 1]];
+      const at = dsp.take_scope(track, slot);
+      if (!at) continue;
+      const samples = new Float32Array(dsp.memory.buffer, at, 2 * SCOPE).slice();
+      this.port.postMessage({ scope: [track, slot], samples }, [samples.buffer]);
     }
   }
 }

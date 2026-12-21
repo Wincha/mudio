@@ -116,6 +116,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
 - Compresor, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
   > Compressor, gate, de-esser and limiter show in their window how much they reduce the signal as it plays.
+- **Analizador** en cualquier punto de una pista: el espectro (con la frecuencia que más suena y su nota), la onda o el campo estéreo con la correlación entre los lados.
+  > **Analyzer** anywhere on a track: the spectrum (with the loudest frequency and its note), the waveform, or the stereo field with the correlation between sides.
 - **Vocoder** de 4 a 32 bandas: la voz de la pista da forma a otra pista (un pad con los acordes) o a su propia sierra, con formantes, ruido para las consonantes, ataque y caída.
   > **Vocoder** with 4 to 32 bands: the track's voice shapes another track (a pad playing the chords) or its own saw, with formant shift, noise for consonants, attack and release.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.

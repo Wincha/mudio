@@ -88,6 +88,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 31: el corte al compás.
   (p) => p,
+  // 32: el analizador.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

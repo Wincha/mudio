@@ -195,6 +195,19 @@ export const EFFECT_PRESETS = {
       reverseChops: { grid: 2, pattern: 0, fill: 2 },
     },
   },
+  analyzer: {
+    mix: {
+      fastSpectrum: { smoothing: 0.2 },
+      slowSpectrum: { smoothing: 0.9 },
+      deepFloor: { floor: -120 },
+      shortWave: { view: 1, span: 0.004 },
+      longWave: { view: 1, span: 0.04 },
+    },
+    master: {
+      masterSpectrum: { floor: -60, smoothing: 0.75 },
+      stereoField: { view: 2 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

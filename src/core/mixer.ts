@@ -54,12 +54,16 @@ export type ToMixer =
   | { type: 'watch'; on: boolean }
   /** Los medidores de efectos que se ven: pista y ranura de cada uno, seguidas. */
   | { type: 'meters'; slots: number[] }
+  /** Los analizadores que se ven, igual. */
+  | { type: 'scopes'; slots: number[] }
   /** Volumen general, de 0 a 1. */
   | { type: 'volume'; volume: number };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 /** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
 export interface Meters { meters: number[] }
+/** Lo último que ha pasado por un analizador: `SCOPE` muestras de la izquierda y otras tantas de la derecha. */
+export interface Scope { scope: [track: number, slot: number]; samples: Float32Array }
 
 const plain = (track: number) => ({
   name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false,
@@ -131,11 +135,13 @@ export class Mixer {
   private readonly loads = new Set<(load: number) => void>();
   /** Por pista y ranura (`track * SLOTS + slot`). */
   private readonly meters = new Map<number, Set<(db: number) => void>>();
+  private readonly scopes = new Map<number, Set<(samples: Float32Array) => void>>();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number } | Meters>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number } | Meters | Scope>) => {
       if (data === 'pong') this.pings.shift()?.();
       else if ('load' in data) for (const listener of this.loads) listener(data.load);
+      else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples);
       else if ('meters' in data) {
         const { meters } = data;
         for (let i = 0; i < meters.length; i += 3) {
@@ -170,19 +176,26 @@ export class Mixer {
    * cambia de ranura, hay que escuchar la nueva.
    */
   onMeter(track: number, slot: number, listener: (db: number) => void): () => void {
-    const key = track * SLOTS + slot;
-    const all = this.meters.get(key) ?? new Set();
-    this.meters.set(key, all.add(listener));
-    this.sendMeters();
-    return () => {
-      all.delete(listener);
-      if (all.size === 0) this.meters.delete(key);
-      this.sendMeters();
-    };
+    return this.listen(this.meters, 'meters', track, slot, listener);
   }
 
-  private sendMeters(): void {
-    this.post({ type: 'meters', slots: [...this.meters.keys()].flatMap((key) => [Math.floor(key / SLOTS), key % SLOTS]) });
+  /** Lo último que ha pasado por el analizador de esa ranura, unas 60 veces por segundo mientras alguien escuche. */
+  onScope(track: number, slot: number, listener: (samples: Float32Array) => void): () => void {
+    return this.listen(this.scopes, 'scopes', track, slot, listener);
+  }
+
+  /** Apunta lo que escucha alguien en una ranura, y le dice al hilo de audio todas las que tiene que mandar. */
+  private listen<T>(all: Map<number, Set<T>>, type: 'meters' | 'scopes', track: number, slot: number, listener: T): () => void {
+    const key = track * SLOTS + slot;
+    const these = all.get(key) ?? new Set();
+    all.set(key, these.add(listener));
+    const send = () => this.post({ type, slots: [...all.keys()].flatMap((key) => [Math.floor(key / SLOTS), key % SLOTS]) });
+    send();
+    return () => {
+      these.delete(listener);
+      if (these.size === 0) all.delete(key);
+      send();
+    };
   }
 
   /** Lo que tarda en calcularse el audio, sobre lo que tiene, cada medio segundo. */

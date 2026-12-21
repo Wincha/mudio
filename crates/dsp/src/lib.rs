@@ -37,6 +37,8 @@ struct Engine {
     limiter: Limiter,
     mixer: Mixer,
     out: [Vec<f32>; 2],
+    /// Lo que se lee del analizador de una ranura.
+    scope: Vec<f32>,
 }
 
 struct Global(UnsafeCell<Option<Engine>>);
@@ -64,6 +66,7 @@ pub extern "C" fn init(out_rate: f64) {
         limiter: Limiter::new(out_rate),
         mixer: Mixer::new(out_rate, MAX_BLOCK),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
+        scope: vec![0.0; 2 * fx::SCOPE],
     };
     // SAFETY: igual que en `engine`.
     unsafe { *ENGINE.0.get() = Some(engine) };
@@ -333,6 +336,14 @@ pub extern "C" fn mix_end(frames: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn take_meter(track: usize, slot: usize) -> f32 {
     engine().mixer.take_meter(track, slot)
+}
+
+/// Lo último que ha pasado por el analizador de esa ranura: `SCOPE` muestras de la izquierda y otras tantas de la
+/// derecha. Si en esa ranura no hay un analizador, 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_scope(track: usize, slot: usize) -> *const f32 {
+    let e = engine();
+    if e.mixer.take_scope(track, slot, &mut e.scope) { e.scope.as_ptr() } else { std::ptr::null() }
 }
 
 /// Pico de un lado de una pista, desde la última vez que se preguntó.

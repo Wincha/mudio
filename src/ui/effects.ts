@@ -1,7 +1,8 @@
 import {
-  EFFECT_IDS, EFFECTS, hasMeter, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
+  EFFECT_IDS, EFFECTS, hasMeter, hasScope, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
+import { analyzerView } from './analyzer.ts';
 import { formatPan } from './channel-controls.ts';
 import { noteName } from './piano.ts';
 import { presetsOf } from '../core/effect-presets.ts';
@@ -139,20 +140,25 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       createGui() {
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
+        const scope = hasScope(effect.id) ? analyzerView(effect, mixer.node.context.sampleRate) : undefined;
         const controls = [
           ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id),
             { ...tracks, own: track })),
-          withValue(mix, 'big ring orange'),
+          // El analizador deja pasar todo: la mezcla no cambia nada.
+          ...(scope ? [] : [withValue(mix, 'big ring orange')]),
         ];
         const meter = hasMeter(effect.id) ? reductionMeter() : undefined;
         const watch = () => {
-          if (!meter || slot() === watched) return;
+          if ((!meter && !scope) || slot() === watched) return;
           unwatch();
           watched = slot();
-          unwatch = watched < 0 ? () => {} : mixer.onMeter(track, watched, meter.show);
+          if (watched < 0) unwatch = () => {};
+          else if (meter) unwatch = mixer.onMeter(track, watched, meter.show);
+          else if (scope) unwatch = mixer.onScope(track, watched, scope.show);
         };
         watch();
         if (meter) controls.push(meter);
+        if (scope) controls.push(scope);
         stop = mixer.onChange(() => {
           watch();
           if (slot() < 0) return findWindow(id)?.close();
@@ -161,7 +167,8 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           findWindow(id)?.refresh();
         });
         refresh();
-        return div('effect', led, ...controls.map((c) => c.el));
+        // El dibujo del analizador va arriba, a todo lo ancho.
+        return div('effect', ...(scope ? [scope.el] : []), led, ...controls.filter((c) => c !== scope).map((c) => c.el));
       },
       destroyGui: () => {
         stop();

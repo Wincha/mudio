@@ -52,6 +52,8 @@ export interface Dsp {
   take_track_peak(track: number, side: number): number;
   /** Lo más que ha bajado la señal el efecto de esa ranura desde que se preguntó, en dB. */
   take_meter(track: number, slot: number): number;
+  /** Lo último que ha pasado por el analizador de esa ranura (`SCOPE` muestras de cada lado), o 0 si no hay uno. */
+  take_scope(track: number, slot: number): number;
 }
 
 /** Lo más largo que puede ser un bloque. Es `MAX_BLOCK` de `lib.rs`. */

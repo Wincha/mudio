@@ -220,6 +220,9 @@ html { touch-action: manipulation; }
 [data-compact=tall] .slots { width: auto; max-height: 50%; border-left: 0; border-top: 2px solid var(--edge); }
 [data-compact] .slots-list { overscroll-behavior: contain; }
 [data-compact] .effect { max-width: none; }
+/* El dibujo del analizador, a lo ancho de la pantalla. */
+[data-compact] .effect:has(> .analyzer) { width: auto; }
+[data-compact=short] .analyzer-view { height: 96px; }
 [data-compact=tall] .effect { justify-content: center; gap: 22px 8px; }
 [data-compact] .effect .select-box { height: 38px; }
 [data-compact] .strip { width: 72px; }

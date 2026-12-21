@@ -1,5 +1,6 @@
 //! Efectos de las pistas del mezclador. Los parámetros llegan en sus unidades (Hz, dB, segundos…).
 
+mod analyzer;
 mod auto_filter;
 mod chorus;
 mod compressor;
@@ -9,6 +10,7 @@ mod delay;
 pub(crate) mod distortion;
 mod eq;
 pub(crate) mod filters;
+pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
 mod phaser;
@@ -47,6 +49,11 @@ pub trait Effect {
     /// Para su medidor: lo más que ha bajado la señal desde la última vez que se preguntó, en dB.
     fn meter(&mut self) -> f32 {
         0.0
+    }
+    /// Para la ventana del analizador: lo último que ha pasado, `SCOPE` muestras de cada lado (la izquierda y
+    /// después la derecha), de la más vieja a la más nueva. Los demás contestan `false`.
+    fn scope(&mut self, _out: &mut [f32]) -> bool {
+        false
     }
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
@@ -113,6 +120,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         13 => Box::new(limiter::Limiter::new(rate)),
         14 => Box::new(vocoder::Vocoder::new(rate)),
         15 => Box::new(cutter::Cutter::new(rate)),
+        16 => Box::new(analyzer::Analyzer::new()),
         _ => return None,
     })
 }
@@ -181,6 +189,10 @@ impl Slot {
 
     pub fn meter(&mut self) -> f32 {
         self.effect.meter()
+    }
+
+    pub fn scope(&mut self, out: &mut [f32]) -> bool {
+        self.effect.scope(out)
     }
 
     pub fn set_wet(&mut self, wet: f32, snap: bool) {

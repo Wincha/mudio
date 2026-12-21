@@ -354,6 +354,12 @@ impl Mixer {
         slot.map_or(0.0, |s| s.meter())
     }
 
+    /// Lo último que ha pasado por el analizador de esa ranura, en `out` (`SCOPE` de cada lado). Si no hay uno, `false`.
+    pub fn take_scope(&mut self, track: usize, slot: usize, out: &mut [f32]) -> bool {
+        let slot = self.tracks.get_mut(track).and_then(|t| t.slots.get_mut(slot)).and_then(|s| s.as_mut());
+        slot.is_some_and(|s| s.scope(out))
+    }
+
     /// Pico de un lado de una pista desde la última vez que se preguntó.
     pub fn take_peak(&mut self, track: usize, channel: usize) -> f32 {
         std::mem::take(&mut self.tracks[track].peaks[channel])
@@ -673,6 +679,20 @@ mod tests {
         assert_eq!(m.take_meter(2, 0), 0.0);
         // Sin efecto, o fuera de la lista: nada.
         assert_eq!([m.take_meter(2, 1), m.take_meter(3, 0), m.take_meter(999, 0), m.take_meter(2, 99)], [0.0; 4]);
+    }
+
+    #[test]
+    fn an_analyzer_slot_gives_what_went_through_it() {
+        let mut m = Mixer::new(48000.0, 4096);
+        m.set_effect(2, 1, 16);
+        m.set_effect_wet(2, 1, 1.0);
+        m.set_effect(3, 0, 6);
+        run(&mut m, &[(2, 0.25, -0.5)]);
+        let mut out = vec![9.0; 2 * crate::fx::SCOPE];
+        assert!(m.take_scope(2, 1, &mut out));
+        assert_eq!([out[crate::fx::SCOPE - 1], out[2 * crate::fx::SCOPE - 1]], [0.25, -0.5]);
+        // Sin analizador, o fuera de la lista: nada.
+        assert!(![(2, 0), (3, 0), (999, 0), (2, 99)].iter().any(|&(t, s)| m.take_scope(t, s, &mut out)));
     }
 
     #[test]
