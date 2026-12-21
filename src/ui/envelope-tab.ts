@@ -8,7 +8,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, timeText, toKnob, toTime, type EnvelopeSource } from './envelope-graph.ts';
-import { createPiano, noteName } from './piano.ts';
+import { createPiano, followsMain, noteName } from './piano.ts';
 import { paramLabel, synthControl } from './synth.ts';
 import type { WindowTab } from './window.ts';
 
@@ -202,7 +202,7 @@ export function createEnvelopeTab(channel: Channel, hint: Hint, use: (control: C
 
       return div('tab-envelope', list, shown, lfoBox, div('shape-row',
         group('synth.filter', div('synth-controls', ...['filter', 'cutoff', 'resonance'].map((id) => use(shape(id))))),
-        div('box root-box', div('line root-line', title, reset, fineLabel), use(piano))));
+        div('box root-box', div('line root-line', title, reset, use(followsMain(channel)), fineLabel), use(piano))));
     },
   };
 }

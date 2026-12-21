@@ -187,6 +187,7 @@ export async function renderProject(
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
   const channels = await Promise.all(playing.map(async ({ settings, sequence, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master);
+    channel.mainPitch = state.pitch;
     channel.restore(settings);
     channel.setSequence(sequence);
     channel.setAutomation(own, moves.length, 0);

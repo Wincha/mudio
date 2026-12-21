@@ -79,6 +79,7 @@ export class Channel {
   private bend = 0;
   private range = 2;
   private cents = 0;
+  private main = 0;
   private turned = 0;
   private readonly listeners = new Set<() => void>();
   /** Avisa de cada nota tocada en vivo. Las de los pasos salen del hilo de audio y no pasan por aquí. */
@@ -232,6 +233,8 @@ export class Channel {
     this.sendGains();
     if (muted) this.sendSteps();
     this.setParams(to.params);
+    // El afinado guardado lleva el tono general de entonces.
+    this.applyTune();
   }
 
   dispose(): void {
@@ -277,6 +280,14 @@ export class Channel {
   get pitchRange(): number { return this.range; }
   set pitchRange(v: number) {
     this.range = v;
+    this.applyTune();
+  }
+
+  /** El tono general del proyecto, en centésimas. Lo sigue si `params.mainPitch`. No se guarda con el canal. */
+  get mainPitch(): number { return this.main; }
+  set mainPitch(v: number) {
+    if (v === this.main) return;
+    this.main = v;
     this.applyTune();
   }
 
@@ -410,8 +421,10 @@ export class Channel {
   }
 
   setParams(changes: ParamChanges): void {
+    const followed = this.params.mainPitch;
     this.params = mergeParams(this.params, changes);
     this.instrument.setParams(changes);
+    if (this.params.mainPitch !== followed && this.main !== 0) this.applyTune();
     this.changed();
   }
 
@@ -483,7 +496,8 @@ export class Channel {
   }
 
   private applyTune(): void {
-    this.setParams({ tune: this.bend * this.range + this.cents / 100 });
+    const main = this.params.mainPitch ? this.main : 0;
+    this.setParams({ tune: this.bend * this.range + (this.cents + main) / 100 });
   }
 
   private changed(): void {

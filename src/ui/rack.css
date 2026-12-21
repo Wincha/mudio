@@ -29,7 +29,8 @@ button, input { font: inherit; color: inherit; }
 .rack { position: absolute; width: max-content; box-sizing: border-box; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--img-panel), var(--panel); user-select: none;
   box-shadow: 0 12px 32px var(--shade); }
 .rack-title { border-radius: var(--radius) var(--radius) 0 0; font-weight: 600; }
-.rack-title .swing { margin-left: auto; }
+.rack-title .main-pitch { margin-left: auto; }
+.rack-title .main-pitch + .swing { margin-left: 4px; }
 .rack-title .swing + button { margin-left: 8px; }
 .rack-title button { width: 26px; height: 22px; margin-left: auto; padding: 4px; border: 1px solid #0000; border-radius: var(--control-radius); background: none; color: var(--dim); cursor: pointer; }
 .rack-title button:hover { color: var(--ink); }

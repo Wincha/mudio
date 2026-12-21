@@ -74,6 +74,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 24: la zona de teclas de cada canal (`params.keyFrom`, `params.keyTo`). Sin ella, todas.
   (p) => p,
+  // 25: el tono general (`pitch`) y si cada canal lo sigue (`params.mainPitch`). Sin ellos, a cero y siguiéndolo.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -113,6 +115,8 @@ export interface ProjectState {
   volume: number;
   /** De 0 a 1. */
   swing: number;
+  /** Tono general, en centésimas de semitono: mueve los canales que lo siguen. */
+  pitch: number;
   channels: ChannelState[];
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
@@ -204,7 +208,7 @@ export function settingsOf({ id: _, sample: __, params, ...settings }: ChannelSt
 /** Los cuatro canales de fábrica y un patrón vacío. */
 export function defaultProject(): ProjectState {
   return {
-    version: PROJECT_VERSION, bpm: 130, volume: 1, swing: 0,
+    version: PROJECT_VERSION, bpm: 130, volume: 1, swing: 0, pitch: 0,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, noteFx: NO_NOTE_FX, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
@@ -242,6 +246,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
         polyphony: Math.round(number(params.polyphony, 0, MAX_POLYPHONY, 0)),
         declick: DECLICK_MODES.find((mode) => mode === params.declick) ?? DEFAULTS.declick,
         ...readZone(params),
+        mainPitch: params.mainPitch !== false,
         envelope: readEnvelope(object(params.envelope), DEFAULTS.envelope),
         shape: readShape(params.shape === undefined ? {} : object(params.shape)),
       },
@@ -270,6 +275,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     bpm: number(p.bpm, 10, 522, 130),
     volume: number(p.volume, 0, 1, 1),
     swing: number(p.swing, 0, 1, 0),
+    pitch: Math.round(number(p.pitch, -MAIN_PITCH, MAIN_PITCH, 0)),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
     clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number)).map((c) => ({
@@ -314,6 +320,9 @@ function id(x: unknown): number {
   if (!Number.isSafeInteger(x) || (x as number) < 1) throw new Error('El proyecto está dañado');
   return x as number;
 }
+
+/** Lo que llega el tono general, en centésimas, hacia arriba y hacia abajo. */
+export const MAIN_PITCH = 1200;
 
 /** La zona de teclas. Al revés, todas. */
 function readZone(params: Readonly<Record<string, unknown>>): Pick<SamplerParams, 'keyFrom' | 'keyTo'> {

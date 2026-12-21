@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { t } from '../i18n/index.ts';
+import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 
@@ -9,6 +9,20 @@ export const noteName = (n: number) => `${NAMES[n % 12]}${Math.floor(n / 12)}`;
 
 const WHITE = 16;
 const KEYS_HEIGHT = 76;
+
+/** Interruptor de si el canal sigue el tono general. */
+export function followsMain(channel: Channel): Control {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'check';
+  const led = document.createElement('i');
+  led.className = 'option';
+  el.append(led, tag(document.createElement('span'), 'text', 'main.pitch.follow'));
+  el.onclick = () => channel.setParams({ mainPitch: !channel.params.mainPitch });
+  const refresh = () => { for (const x of [el, led]) x.setAttribute('aria-pressed', String(channel.params.mainPitch)); };
+  refresh();
+  return { el, refresh };
+}
 
 export interface Piano extends Control {
   /** Lleva la nota base al centro. Hay que llamarlo con el teclado ya en pantalla. */

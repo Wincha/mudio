@@ -6,7 +6,7 @@ import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
-import { createPiano, noteName } from './piano.ts';
+import { createPiano, followsMain, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createWaveTabs } from './wave.ts';
 import type { WindowTab } from './window.ts';
@@ -109,7 +109,9 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     const show = () => { root.textContent = t('root', { note: noteName(channel.params.root) }); };
     show();
     controls.add({ el: root, refresh: show });
-    return div('tab-synth', ...rows, div('synth-keys', root, piano.el));
+    const follows = followsMain(channel);
+    controls.add(follows);
+    return div('tab-synth', ...rows, div('synth-keys', div('line', root, follows.el), piano.el));
   };
 
   const trio = (): WindowTab[] => [{

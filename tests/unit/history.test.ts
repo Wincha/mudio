@@ -58,6 +58,7 @@ describe('describeChange', () => {
     expect(change((p) => { p.bpm = 140; })).toEqual({ kind: 'tempo' });
     expect(change((p) => { p.volume = 0.5; })).toEqual({ kind: 'volume' });
     expect(change((p) => { p.swing = 0.3; })).toEqual({ kind: 'swing' });
+    expect(change((p) => { p.pitch = -200; })).toEqual({ kind: 'pitch' });
     expect(change((p) => { p.channels[1].volume = 0.2; })).toEqual({ kind: 'channel', channel: 'Clap' });
     expect(change((p) => { p.channels.push({ ...p.channels[0], id: 9, name: 'Bajo' }); })).toEqual({ kind: 'added', channel: 'Bajo' });
     expect(change((p) => { p.channels.splice(2, 1); })).toEqual({ kind: 'removed', channel: 'Hat' });

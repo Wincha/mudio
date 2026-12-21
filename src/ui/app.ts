@@ -12,7 +12,7 @@ import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
-import { packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
+import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
@@ -123,6 +123,19 @@ export async function startApp(): Promise<void> {
     target: () => mainTarget('volume'),
   }, 'main-volume');
   $('console').insertBefore(mainVolume.el, $('mode-pattern').parentElement);
+  let pitch = 0;
+  const setPitch = (cents: number) => {
+    pitch = cents;
+    for (const { channel } of entries) channel.mainPitch = cents;
+  };
+  const mainPitch = knob({
+    label: 'main.pitch', min: -MAIN_PITCH, max: MAIN_PITCH, reset: 0, hint,
+    get: () => pitch,
+    change: setPitch,
+    // Abreviado, como en los efectos: no depende del idioma.
+    format: (v) => `${v > 0 ? '+' : ''}${v} ct`,
+  }, 'main-pitch');
+  tag(mainPitch.el, 'title', 'main.pitch.tip');
   const metronome = await Metronome.create(ctx, master);
   let recording: Recording | undefined;
   let mixerView: MixerView | undefined;
@@ -180,15 +193,16 @@ export async function startApp(): Promise<void> {
   /** Primer paso a la vista. */
   let first = 0;
 
-  /** El swing va junto al botón del graph editor: en el título del rack o, en pantallas pequeñas, al pie. */
+  /** El tono general y el swing van junto al botón del graph editor: en el título del rack o, en pantallas pequeñas, al pie. */
   function placeSwing(): void {
     const el = document.querySelector('.knob.swing');
-    if (el) $('open-graph').before(el);
+    if (el) $('open-graph').before(mainPitch.el, el);
   }
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
     channel.setTempo(transport.bpm);
+    channel.mainPitch = pitch;
     const entry: Entry = {
       id,
       channel,
@@ -295,6 +309,7 @@ export async function startApp(): Promise<void> {
       bpm: transport.bpm,
       volume: mixer.volume,
       swing: song.swing,
+      pitch,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
@@ -342,6 +357,8 @@ export async function startApp(): Promise<void> {
     mixer.restore(state.mixer);
     mixer.volume = state.volume;
     mainVolume.refresh();
+    setPitch(state.pitch);
+    mainPitch.refresh();
     links.list = state.links;
     info = state.info;
     infoEditor.refresh();
@@ -770,7 +787,7 @@ export async function startApp(): Promise<void> {
     target: () => mainTarget('swing'),
   }, 'swing');
   tag(swing.el, 'title', 'swing.tip');
-  $('open-graph').before(swing.el);
+  $('open-graph').before(mainPitch.el, swing.el);
   const clock = createClock($<HTMLButtonElement>('clock'), env, () => {
     settings.refresh();
     report(saveEnvironment(env));

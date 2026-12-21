@@ -202,3 +202,17 @@ test('la zona de teclas se guarda, y sin ella o al revés suenan todas', () => {
   const { channels } = readProject(JSON.parse(JSON.stringify(state)));
   expect(channels.map((c) => [c.params.keyFrom, c.params.keyTo])).toEqual([[48, 72], [0, 127], [0, 127], [0, 127]]);
 });
+
+test('el tono general y si cada canal lo sigue se guardan; sin ellos, a cero y siguiéndolo', () => {
+  const state = defaultProject();
+  expect([state.pitch, state.channels[0].params.mainPitch]).toEqual([0, true]);
+  state.pitch = -300;
+  state.channels[0].params = { ...state.channels[0].params, mainPitch: false };
+  const { mainPitch: _, ...old } = state.channels[1].params;
+  state.channels[1].params = old as never;
+  const back = readProject(JSON.parse(JSON.stringify(state)));
+  expect([back.pitch, back.channels[0].params.mainPitch, back.channels[1].params.mainPitch]).toEqual([-300, false, true]);
+  const { pitch: __, ...before } = state;
+  expect(readProject({ ...before }).pitch).toBe(0);
+  expect(readProject({ ...state, pitch: 5000 }).pitch).toBe(1200);
+});

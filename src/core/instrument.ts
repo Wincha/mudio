@@ -26,6 +26,8 @@ export interface SamplerParams extends SampleCut {
   /** Zona de teclas: la primera y la última nota en las que suena el canal. Fuera de ella, nada. */
   keyFrom: number;
   keyTo: number;
+  /** Sigue el tono general del proyecto. */
+  mainPitch: boolean;
   envelope: Envelope;
   /** El filtro, los LFO y las demás envolventes. */
   shape: SamplerShape;
@@ -101,7 +103,7 @@ export const DECLICKING: Record<DeclickMode, { in: number; out: number; bleed: b
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0, declick: 'out', keyFrom: 0, keyTo: 127,
+  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0, declick: 'out', keyFrom: 0, keyTo: 127, mainPitch: true,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1, ...STRAIGHT },
   shape: DEFAULT_SHAPE,
 };
