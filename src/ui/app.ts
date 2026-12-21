@@ -698,6 +698,14 @@ export async function startApp(): Promise<void> {
     },
   });
   $('open-browser').onclick = browser.toggle;
+  /** Abre o cierra el rack de canales. */
+  function toggleRack(): void {
+    // En el móvil es una pestaña.
+    if (isCompact()) return;
+    const closed = $('rack').classList.toggle('closed');
+    $('open-rack').setAttribute('aria-pressed', String(!closed));
+  }
+  $('open-rack').onclick = toggleRack;
   layOut();
   addEventListener('resize', layOut);
 
@@ -1135,6 +1143,10 @@ export async function startApp(): Promise<void> {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'F6') {
+      e.preventDefault();
+      return toggleRack();
+    }
     if (e.code === 'F7') {
       e.preventDefault();
       return toggleRoll();

@@ -128,6 +128,7 @@ export const es = {
   'meter.max': 'Pico máximo: {n} dB',
 
   rack: 'Rack de canales',
+  'rack.tip': 'Abrir o cerrar el rack de canales',
   'channel.add': 'Añadir canal',
   'channel.samples': 'Samples',
   'channel.synths': 'Sintetizadores',

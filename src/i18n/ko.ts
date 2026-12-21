@@ -125,6 +125,7 @@ export const messages: Messages = {
   'meter.max': '최대 피크: {n} dB',
 
   rack: '채널 랙',
+  'rack.tip': '채널 랙 열기/닫기',
   'channel.add': '채널 추가',
   'channel.samples': '샘플',
   'channel.synths': '신시사이저',

@@ -125,6 +125,7 @@ export const messages: Messages = {
   'meter.max': '最大峰值:{n} dB',
 
   rack: '通道机架',
+  'rack.tip': '打开或关闭通道架',
   'channel.add': '添加通道',
   'channel.samples': '采样',
   'channel.synths': '合成器',

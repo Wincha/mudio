@@ -125,6 +125,7 @@ export const messages: Messages = {
   'meter.max': 'Gailurrik altuena: {n} dB',
 
   rack: 'Kanalen racka',
+  'rack.tip': 'Kanalen racka ireki edo itxi',
   'channel.add': 'Gehitu kanala',
   'channel.samples': 'Sampleak',
   'channel.synths': 'Sintetizadoreak',

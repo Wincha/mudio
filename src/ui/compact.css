@@ -24,7 +24,7 @@ html { touch-action: manipulation; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
-[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-roll, #open-mixer, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-rack, #open-roll, #open-mixer, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
 [data-compact] .console .key { width: 44px; height: 38px; }
 [data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-compact] .capsule.history button { width: 38px; padding: 9px; }

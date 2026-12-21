@@ -125,6 +125,7 @@ export const messages: Messages = {
   'meter.max': 'Crête maximale : {n} dB',
 
   rack: 'Rack de canaux',
+  'rack.tip': 'Ouvrir ou fermer le rack de canaux',
   'channel.add': 'Ajouter un canal',
   'channel.samples': 'Samples',
   'channel.synths': 'Synthétiseurs',

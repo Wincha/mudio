@@ -125,6 +125,7 @@ export const messages: Messages = {
   'meter.max': '最大ピーク:{n} dB',
 
   rack: 'チャンネルラック',
+  'rack.tip': 'チャンネルラックを開く・閉じる',
   'channel.add': 'チャンネルを追加',
   'channel.samples': 'サンプル',
   'channel.synths': 'シンセサイザー',
