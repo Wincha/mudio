@@ -8,6 +8,8 @@ export const messages: Messages = {
   file: 'Fitxer',
   'file.new': 'Nou',
   'file.open': 'Obre…',
+  'file.recent': 'Recents',
+  'file.gone': '«{file}» ja no és on era: es treu de la llista',
   'file.save': 'Desa',
   'file.saveAs': 'Anomena i desa…',
   'file.untitled': 'Sense títol',

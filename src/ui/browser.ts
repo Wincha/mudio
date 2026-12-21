@@ -70,7 +70,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     if (action.keys) b.dataset.keys = action.keys;
     tag(tag(b, 'label', action.label), 'title', action.label);
     b.append(known(action.label));
-    b.onclick = action.run;
+    b.onclick = () => action.run(b);
     return b;
   }));
   tag(bar, 'label', 'file').setAttribute('role', 'group');

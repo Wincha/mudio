@@ -8,6 +8,8 @@ export const messages: Messages = {
   file: '파일',
   'file.new': '새로 만들기',
   'file.open': '열기…',
+  'file.recent': '최근 항목',
+  'file.gone': '“{file}”이(가) 원래 위치에 없습니다. 목록에서 뺐습니다',
   'file.save': '저장',
   'file.saveAs': '다른 이름으로 저장…',
   'file.untitled': '제목 없음',

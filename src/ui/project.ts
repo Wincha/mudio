@@ -1,5 +1,6 @@
 import { describeChange, type ChangeName } from '../core/change-names.ts';
 import { History } from '../core/history.ts';
+import { forgetRecent, loadRecent, rememberRecent, type Recent } from '../core/recent.ts';
 import { keepTables } from '../core/own-tables.ts';
 import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn } from '../core/project-file.ts';
@@ -35,7 +36,8 @@ export interface FileAction {
   keys?: string;
   /** Si ahora no viene al caso. */
   disabled?(): boolean;
-  run(): void;
+  /** `from`, el botón, para abrir un menú debajo. */
+  run(from: HTMLElement): void;
 }
 
 /** Lo que la aplicación pone de su parte. */
@@ -57,6 +59,8 @@ export interface ProjectHost {
   /** Enseña los samples que faltan. */
   showMissing(): void;
   exportAudio(): void;
+  /** Ha cambiado algo de lo que dice si se ve una acción de archivo. */
+  filesChanged(): void;
   /** Dónde están las ventanas y el rack. Va en el archivo y en la sesión, pero no en el historial. */
   layout(): Record<string, Place>;
   isTyping(e: KeyboardEvent): boolean;
@@ -85,6 +89,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Mientras se graba, todo es el mismo paso. */
   let held = false;
   let queue = Promise.resolve();
+  /** Proyectos abiertos o guardados hace poco, el último primero. */
+  let recent: Recent[] = [];
   let storing = Promise.resolve();
   let lastStore = 0;
   let warned = false;
@@ -224,6 +230,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       library.store(content.samples, content.external);
       await replace(content.project, { name: withoutExtension(file.name), handle: content.newer ? undefined : from });
       store();
+      if (from && !content.newer) remember(from);
       host.opened();
       // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
       if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
@@ -274,6 +281,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
         }
         handle = to;
         markSaved(state, to.name);
+        remember(to);
       });
     }
     const done = (as: string) => enqueue(async () => {
@@ -282,6 +290,40 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     });
     if (name && !as) done(name);
     else openName(proposed, t('file.save'), ...place(), done);
+  }
+
+  function remember(file: FileSystemFileHandle): void {
+    rememberRecent(recent, file).then((next) => {
+      recent = next;
+      host.filesChanged();
+    }, (e: Error) => console.error(e));
+  }
+
+  /** Vuelve a abrir uno de los recientes. El permiso hay que pedirlo antes de nada más, aún dentro del gesto. */
+  async function reopen({ name, handle: file }: Recent): Promise<void> {
+    const asked = file as FileSystemFileHandle & {
+      queryPermission?(options: object): Promise<PermissionState>;
+      requestPermission?(options: object): Promise<PermissionState>;
+    };
+    if (asked.requestPermission && await asked.queryPermission!({ mode: 'read' }) !== 'granted'
+      && await asked.requestPermission({ mode: 'read' }) !== 'granted') return;
+    let content: File;
+    try {
+      content = await file.getFile();
+    } catch (e) {
+      console.error(e);
+      recent = await forgetRecent(recent, file);
+      host.filesChanged();
+      throw new Error(t('file.gone', { file: withoutExtension(name) }));
+    }
+    enqueue(() => read(content, file));
+  }
+  function openRecent(from: HTMLElement): void {
+    const { left, bottom } = from.getBoundingClientRect();
+    openMenu(left, bottom, t('file.recent'), [[recent.map((r) => ({
+      label: withoutExtension(r.name),
+      run: () => void reopen(r).catch((e: Error) => host.hint(e.message)),
+    }))]]);
   }
 
   undoButton.onclick = () => travel('undo');
@@ -300,6 +342,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   const files: FileAction[] = [
     { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
     { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
+    {
+      label: 'file.recent', run: openRecent, disabled: () => recent.length === 0,
+      icon: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2"/></svg>',
+    },
     { label: 'file.save', keys: 'Ctrl+S', run: () => save(), icon: '<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>' },
     { label: 'file.saveAs', keys: 'Ctrl+Shift+S', run: () => save(true), icon: '<svg viewBox="0 0 24 24"><path d="M20 10V7l-3-3H4v16h6M8 4v5h7V4M13 20l1-3.5 6-6 2.5 2.5-6 6z"/></svg>' },
     { label: 'export.menu', run: host.exportAudio, icon: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 15v5h16v-5"/></svg>' },
@@ -391,6 +437,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }),
     /** Sigue donde se dejó o, si no hay nada guardado, empieza un proyecto nuevo. */
     async start(): Promise<void> {
+      loadRecent().then((list) => {
+        recent = list;
+        host.filesChanged();
+      }, (e: Error) => console.error(e));
       try {
         const last = await loadSession();
         if (last) {

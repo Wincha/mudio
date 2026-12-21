@@ -11,6 +11,8 @@ export const es = {
   file: 'Archivo',
   'file.new': 'Nuevo',
   'file.open': 'Abrir…',
+  'file.recent': 'Recientes',
+  'file.gone': '«{file}» ya no está donde estaba: se quita de la lista',
   'file.save': 'Guardar',
   'file.saveAs': 'Guardar como…',
   'file.untitled': 'Sin título',

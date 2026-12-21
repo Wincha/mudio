@@ -8,6 +8,8 @@ export const messages: Messages = {
   file: 'Fichier',
   'file.new': 'Nouveau',
   'file.open': 'Ouvrir…',
+  'file.recent': 'Récents',
+  'file.gone': '« {file} » n’est plus là où il était : retiré de la liste',
   'file.save': 'Enregistrer',
   'file.saveAs': 'Enregistrer sous…',
   'file.untitled': 'Sans titre',

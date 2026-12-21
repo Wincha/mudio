@@ -8,6 +8,8 @@ export const messages: Messages = {
   file: '文件',
   'file.new': '新建',
   'file.open': '打开…',
+  'file.recent': '最近',
+  'file.gone': '“{file}”已不在原来的位置，已从列表中移除',
   'file.save': '保存',
   'file.saveAs': '另存为…',
   'file.untitled': '未命名',

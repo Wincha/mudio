@@ -8,6 +8,8 @@ export const messages: Messages = {
   file: 'ファイル',
   'file.new': '新規',
   'file.open': '開く…',
+  'file.recent': '最近使ったもの',
+  'file.gone': '「{file}」は元の場所にありません。一覧から外しました',
   'file.save': '保存',
   'file.saveAs': '名前を付けて保存…',
   'file.untitled': '無題',

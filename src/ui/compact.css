@@ -169,10 +169,12 @@ html { touch-action: manipulation; }
 [data-compact] .settings label.line { flex-wrap: nowrap; }
 /* Sin ratón no hay ayuda que diga qué es cada icono: llevan su nombre. */
 [data-compact] .browser { height: auto; }
-[data-compact] .file-bar { position: sticky; z-index: 1; top: 0; gap: 6px; }
-[data-compact] .file-bar .key { display: flex; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 7px 2px 5px; }
+/* En lo estrecho, en dos filas: así los nombres caben con sus palabras enteras. */
+[data-compact] .file-bar { position: sticky; z-index: 1; top: 0; flex-wrap: wrap; gap: 6px; }
+[data-compact] .file-bar .key { display: flex; flex: 1 1 64px; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 7px 2px 5px; }
+[data-compact] .file-bar .key[hidden] { display: none; }
 [data-compact] .file-bar svg { margin: 0; }
-[data-compact] .file-bar span { display: block; max-width: 100%; font-size: 10px; line-height: 12px; text-align: center; overflow-wrap: anywhere; }
+[data-compact] .file-bar span { display: block; max-width: 100%; font-size: 10px; line-height: 12px; text-align: center; overflow-wrap: break-word; }
 [data-compact] .entry { min-height: 44px; font-size: 15px; }
 [data-compact] .use { width: 48px; height: 44px; padding: 14px 16px; }
 [data-compact] :is(.folder-list, .midi-list) li { min-height: 44px; }
