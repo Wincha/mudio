@@ -1,4 +1,5 @@
 import type { PatternNote } from './notes.ts';
+import { burnNotes, NO_NOTE_FX, type ArpMode } from './note-fx.ts';
 
 // Herramientas del piano roll sobre un grupo de notas: las elegidas o, si no hay, todas.
 // Las que cambian notas lo hacen sobre las mismas; las que crean, las devuelven.
@@ -64,4 +65,64 @@ export type ChordName = keyof typeof CHORDS;
 /** Las notas que hacen de cada una un acorde: encima, a la vez, iguales en todo lo demás. */
 export function chord(notes: readonly PatternNote[], intervals: readonly number[]): PatternNote[] {
   return notes.flatMap((n) => intervals.filter((i) => n.note + i <= HIGHEST).map((i) => ({ ...n, note: n.note + i })));
+}
+
+/** Las notas de cada tecla, por orden. */
+const byKey = (notes: readonly PatternNote[]) =>
+  Map.groupBy(notes.toSorted((a, b) => a.start - b.start || b.length - a.length), (n) => n.note).values();
+
+/** Cada nota acaba donde empieza la siguiente de su tecla. De las que empiezan a la vez en la misma, se queda la más larga: devuelve las otras. */
+export function unoverlap(notes: PatternNote[]): PatternNote[] {
+  const gone: PatternNote[] = [];
+  for (const key of byKey(notes)) {
+    let last: PatternNote | undefined;
+    for (const n of key) {
+      if (last && Math.abs(n.start - last.start) < SAME) {
+        gone.push(n);
+        continue;
+      }
+      if (last && last.length > 0 && last.start + last.length > n.start + SAME) last.length = n.start - last.start;
+      last = n;
+    }
+  }
+  return gone;
+}
+
+/** Junta en una las notas de la misma tecla que acaban justo donde empieza la siguiente. Devuelve las que sobran. */
+export function glue(notes: PatternNote[]): PatternNote[] {
+  const gone: PatternNote[] = [];
+  for (const key of byKey(notes)) {
+    let held: PatternNote | undefined;
+    for (const n of key) {
+      if (held && n.length > 0 && Math.abs(held.start + held.length - n.start) < SAME) {
+        held.length += n.length;
+        gone.push(n);
+      } else {
+        // Un paso del rack no dura: no se pega a nada.
+        held = n.length > 0 ? n : undefined;
+      }
+    }
+  }
+  return gone;
+}
+
+/** Una copia de las notas justo detrás de ellas, contando lo que ocupan redondeado a la rejilla de `snap` pasos (sin ella, tal cual). */
+export function duplicate(notes: readonly PatternNote[], snap: number): PatternNote[] {
+  if (notes.length === 0) return [];
+  const from = Math.min(...notes.map((n) => n.start));
+  // Un paso del rack ocupa uno.
+  const span = Math.max(...notes.map((n) => n.start + (n.length || 1))) - from;
+  const shift = snap > 0 ? Math.ceil(span / snap - SAME) * snap : span;
+  return notes.map((n) => ({ ...n, start: n.start + shift }));
+}
+
+/** Delante de cada nota, `gap` pasos antes, otra igual con la mitad de fuerza que dura eso. La que no cabe antes del principio, no. */
+export function flam(notes: readonly PatternNote[], gap: number): PatternNote[] {
+  return notes.filter((n) => n.start - gap > -SAME).map((n) => ({ ...n, start: Math.max(0, n.start - gap), length: gap, velocity: n.velocity / 2 }));
+}
+
+/** Cada acorde, nota a nota, cada `time` pasos mientras dura, como el arpegiador del canal pero escrito en las notas. */
+export function arpeggiate(notes: readonly PatternNote[], time: number, mode: Exclude<ArpMode, 'off'>): PatternNote[] {
+  const fx = { ...NO_NOTE_FX, arp: { mode, time, gate: 1, range: 1, repeat: 1 } };
+  return burnNotes([...notes], fx, Infinity).notes.map((n) => ({ ...n, velocity: Math.round(n.velocity * 1e6) / 1e6 }));
 }

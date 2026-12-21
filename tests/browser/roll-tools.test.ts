@@ -89,3 +89,33 @@ test('cuantizar, legato, acordes, rasgueo, voltear y trocear, sobre lo elegido o
   await page.keyboard.press('Control+z');
   expect((await notes()).map((n) => n[2])).toEqual([60, 64, 67, 64, 68, 71]);
 });
+
+test('unir, duplicar detrás, arpegiar, flam y quitar solapes, con sus atajos', async ({ page }) => {
+  const { win, at, notes } = await openRoll(page, 0);
+  await page.mouse.click(...await at(0.5, 60));
+  await page.mouse.click(...await at(4.5, 60));
+  expect(await notes()).toEqual([[0, 4, 60], [4, 4, 60]]);
+  await win.locator('.lanes').focus();
+  await page.keyboard.press('Control+g');
+  expect(await notes()).toEqual([[0, 8, 60]]);
+  await page.keyboard.press('Control+b');
+  expect(await notes()).toEqual([[0, 8, 60], [8, 8, 60]]);
+
+  await tool(page, 'Acorde', 'Mayor');
+  await tool(page, 'Arpegiar', 'Hacia arriba');
+  // Un paso cada una, mientras dura cada acorde.
+  const arp = await notes();
+  expect(arp).toHaveLength(16);
+  expect(arp.slice(0, 4)).toEqual([[0, 1, 60], [1, 1, 64], [2, 1, 67], [3, 1, 60]]);
+  await page.keyboard.press('Control+z');
+  expect(await notes()).toHaveLength(6);
+
+  await win.getByRole('button', { name: 'Herramientas' }).click();
+  await page.getByRole('menu', { name: 'Herramientas' }).getByText('Flam', { exact: true }).click();
+  // Las del principio no caben antes.
+  expect((await notes()).filter((n) => n[0] < 8).map((n) => Math.round(n[0] * 24))).toEqual([0, 0, 0, 186, 186, 186]);
+  await win.getByRole('button', { name: 'Herramientas' }).click();
+  await page.getByRole('menu', { name: 'Herramientas' }).getByText('Quitar solapes', { exact: true }).click();
+  // Las del flam cortan las de antes de su tecla.
+  expect((await notes()).filter((n) => n[0] === 0).map((n) => Math.round(n[1] * 24))).toEqual([186, 186, 186]);
+});

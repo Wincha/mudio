@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { chop, chord, CHORDS, flip, legato, quantize, strum, type ChordName } from '../core/note-tools.ts';
+import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { createGridEditor } from './grid-editor.ts';
@@ -31,6 +31,8 @@ export interface RollHost {
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
 const STRUM = 4 * TICK;
+/** Lo que se adelanta la nota que pone el flam, en pasos. */
+const FLAM = 6 * TICK;
 const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2 2l5.4-5.4a3.5 3.5 0 0 0 4.6-3.3l-2 2-2-.6-.6-2z"/>';
 
 export interface PianoRoll {
@@ -133,8 +135,25 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     }
     channel.edited();
   }
+  /** Quita esas notas, también de lo elegido. */
+  function drop(gone: readonly PatternNote[]): void {
+    const out = new Set(gone);
+    channel.notes.splice(0, Infinity, ...channel.notes.filter((n) => !out.has(n)));
+    for (const n of gone) selection.delete(n);
+    channel.edited();
+  }
+  /** Añade notas sin quitar ninguna; si había algo elegido, sigue elegido con lo nuevo. */
+  function more(added: PatternNote[]): void {
+    const all = targets();
+    replace([], added);
+    if (selection.size > 0) for (const n of all) selection.add(n);
+    refresh();
+  }
   const quantizeNow = () => change((notes) => quantize(notes, view.snap));
   const legatoNow = () => change(legato);
+  const glueNow = () => drop(glue(targets()));
+  // Las copias quedan elegidas, para seguir duplicando.
+  const duplicateNow = () => replace([], duplicate(targets(), view.snap));
   function openTools(): void {
     const { left, bottom } = toolsButton.getBoundingClientRect();
     const ghosts = host.ghosts.get();
@@ -142,6 +161,10 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
       [
         { label: t('roll.quantize'), shortcut: 'Ctrl+Q', run: quantizeNow },
         { label: t('roll.legato'), shortcut: 'Ctrl+L', run: legatoNow },
+        { label: t('roll.glue'), shortcut: 'Ctrl+G', run: glueNow },
+        { label: t('roll.unoverlap'), run: () => drop(unoverlap(targets())) },
+        { label: t('roll.duplicate'), shortcut: 'Ctrl+B', run: duplicateNow },
+        { label: t('roll.flam'), run: () => more(flam(targets(), FLAM)) },
       ],
       // Trocear a algo más fino que un cuarto de paso daría cientos de notas.
       { title: t('roll.chop'), items: [{ label: t('roll.toGrid'), run: () => { const all = targets(); replace(all, chop(all, Math.max(view.snap, 0.25))); } }] },
@@ -153,11 +176,12 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         { label: t('roll.strumUp'), run: () => change((notes) => strum(notes, STRUM, 'up')) },
         { label: t('roll.strumDown'), run: () => change((notes) => strum(notes, STRUM, 'down')) },
       ] },
+      { title: t('roll.arpeggiate'), items: ([['up', 'roll.strumUp'], ['down', 'roll.strumDown'], ['upDown', 'nfx.mode.upDown']] as const).map(([mode, label]) => ({
+        label: t(label), run: () => { const all = targets(); replace(all, arpeggiate(all, Math.max(view.snap, 0.25), mode)); },
+      })) },
       [{ label: t('roll.ghosts'), checked: ghosts, run: () => { host.ghosts.set(!ghosts); refresh(); } }],
     ];
-    const chords = (Object.keys(CHORDS) as ChordName[]).map((name) => ({
-      label: t(`chord.${name}`), run: () => { const all = targets(); replace([], chord(all, CHORDS[name])); if (selection.size > 0) for (const n of all) selection.add(n); refresh(); },
-    }));
+    const chords = (Object.keys(CHORDS) as ChordName[]).map((name) => ({ label: t(`chord.${name}`), run: () => more(chord(targets(), CHORDS[name])) }));
     openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('roll.chord'), items: chords }]]);
   }
   const toolsButton = document.createElement('button');
@@ -174,7 +198,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   tools.append(toolsButton, ...extra);
   el.append(tools, scroll, values, bar);
   el.onkeydown = (e) => {
-    const quick = e.ctrlKey && !e.shiftKey && !e.altKey && { KeyQ: quantizeNow, KeyL: legatoNow }[e.code];
+    const quick = e.ctrlKey && !e.shiftKey && !e.altKey && { KeyQ: quantizeNow, KeyL: legatoNow, KeyG: glueNow, KeyB: duplicateNow }[e.code];
     if (!quick) return onkeydown(e);
     e.preventDefault();
     e.stopPropagation();
