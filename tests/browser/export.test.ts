@@ -156,3 +156,33 @@ test('con selector de archivos escribe donde se elige; si se cancela, no deja un
   await expect.poll(log).toEqual(['escrito', 'quitado']);
   await expect(win(page).getByRole('status')).toBeEmpty();
 });
+
+test('lo exportado lleva la información del proyecto, y se sigue abriendo', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Información del proyecto…' }).click();
+  const info = page.getByRole('dialog', { name: 'Información del proyecto' });
+  await info.getByLabel('Título').fill('Mi tema');
+  await info.getByLabel('Autor').fill('Yo');
+  await info.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Exportar audio…' }).click();
+  const save = async (format: string) => {
+    await win(page).getByRole('button', { name: 'Formato' }).click();
+    await page.getByRole('menu').getByText(format).click();
+    const next = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    return [...await readFile(await (await next).path())];
+  };
+  const [wav, flac] = [await save('WAV de 16 bits'), await save('FLAC de 16 bits')];
+  const text = (bytes: number[]) => Buffer.from(bytes).toString('latin1');
+  expect(text(wav)).toMatch(/INAM[\s\S]{4}Mi tema\0/);
+  expect(text(wav)).toMatch(/IART[\s\S]{4}Yo\0/);
+  expect(text(flac)).toContain('TITLE=Mi tema');
+  expect(text(flac)).toContain('ARTIST=Yo');
+  const lengths = await page.evaluate(async (files) => Promise.all(files.map(async (f) =>
+    (await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)).length)), [wav, flac]);
+  expect(lengths[0]).toBeGreaterThan(0);
+  expect(lengths[1]).toBe(lengths[0]);
+});

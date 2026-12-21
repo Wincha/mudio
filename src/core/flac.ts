@@ -1,3 +1,5 @@
+import type { ProjectInfo } from './project-state.ts';
+import { flacTags } from './tags.ts';
 import type { SampleData } from './types.ts';
 
 interface Flac {
@@ -17,7 +19,8 @@ async function load(): Promise<Flac> {
 }
 
 /** FLAC: sin pérdida, y bastante más pequeño que un WAV. El codificador está en `crates/flac` y se descarga al usarlo. */
-export async function encodeFlac({ channels, sampleRate }: SampleData, bits: 16 | 24): Promise<Blob> {
+/** Con `info`, la información del proyecto va en comentarios Vorbis. */
+export async function encodeFlac({ channels, sampleRate }: SampleData, bits: 16 | 24, info?: ProjectInfo): Promise<Blob> {
   const wasm = await load();
   const session = wasm.start(sampleRate, channels.length, bits);
   const take = (result: bigint) => {
@@ -35,5 +38,5 @@ export async function encodeFlac({ channels, sampleRate }: SampleData, bits: 16 
     // La página sigue respondiendo.
     await new Promise((done) => setTimeout(done));
   }
-  return new Blob([take(wasm.header(session)), ...parts], { type: 'audio/flac' });
+  return new Blob([flacTags(take(wasm.header(session)), info), ...parts], { type: 'audio/flac' });
 }

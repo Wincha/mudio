@@ -1,3 +1,5 @@
+import type { ProjectInfo } from './project-state.ts';
+import { wavInfo } from './tags.ts';
 import type { SampleData } from './types.ts';
 
 /** Enteros de 16 o 24 bits, o coma flotante de 32. */
@@ -14,7 +16,7 @@ export const wavSize = (frames: number, channels: number, format: WavFormat) => 
   return headerSize(format) + data + (data % 2);
 };
 
-function header(frames: number, channels: number, sampleRate: number, format: WavFormat): DataView<ArrayBuffer> {
+function header(frames: number, channels: number, sampleRate: number, format: WavFormat, extra = 0): DataView<ArrayBuffer> {
   const v = new DataView(new ArrayBuffer(headerSize(format)));
   const bytes = BYTES[format];
   let at = 0;
@@ -22,7 +24,7 @@ function header(frames: number, channels: number, sampleRate: number, format: Wa
   const u32 = (x: number) => { v.setUint32(at, x, true); at += 4; };
   const u16 = (x: number) => { v.setUint16(at, x, true); at += 2; };
   text('RIFF');
-  u32(wavSize(frames, channels, format) - 8);
+  u32(wavSize(frames, channels, format) + extra - 8);
   text('WAVEfmt ');
   u32(16);
   u16(format === 'float' ? 3 : 1);
@@ -54,11 +56,13 @@ const WRITE: Record<WavFormat, (v: DataView, at: number, x: number) => void> = {
   float: (v, at, x) => v.setFloat32(at, x, true),
 };
 
-export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat): Promise<Blob> {
+/** Con `info`, la información del proyecto va al final, donde la leen los reproductores. */
+export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo): Promise<Blob> {
   const frames = channels[0].length;
   const bytes = BYTES[format];
   const write = WRITE[format];
-  const parts: BlobPart[] = [header(frames, channels.length, sampleRate, format)];
+  const tags = wavInfo(info);
+  const parts: BlobPart[] = [header(frames, channels.length, sampleRate, format, tags?.length ?? 0)];
   for (let from = 0; from < frames; from += CHUNK) {
     const count = Math.min(CHUNK, frames - from);
     const v = new DataView(new ArrayBuffer(count * channels.length * bytes));
@@ -69,5 +73,6 @@ export async function encodeWav({ channels, sampleRate }: SampleData, format: Wa
     await new Promise((done) => setTimeout(done));
   }
   if ((frames * channels.length * bytes) % 2) parts.push(new Uint8Array(1));
+  if (tags) parts.push(tags);
   return new Blob(parts, { type: 'audio/wav' });
 }

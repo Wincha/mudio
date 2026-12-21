@@ -128,7 +128,7 @@ export function createExport(host: ExportHost) {
           pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, progress: (done) => { bar.value = done; },
         });
         bar.removeAttribute('value');
-        const file = await (bits ? encodeFlac(audio, bits) : encodeWav(audio, format as WavFormat));
+        const file = await (bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
         signal.throwIfAborted();
         if (to) await writeFile(to, file);
         else download(file, name + kind.extension);

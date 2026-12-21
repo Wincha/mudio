@@ -54,3 +54,12 @@ test('a 16 bits lleva ruido de una unidad, que deja oír lo que no llega a ella'
   expect(sum / (size / 2)).toBeCloseTo(0.3, 1);
   expect(top).toBeLessThanOrEqual(2);
 });
+
+test('con información del proyecto, el WAV la lleva al final y el tamaño la cuenta', async () => {
+  const v = await read(await encodeWav(audio([0, 0.5, -0.5]), '16', { title: 'Mi tema' }));
+  expect(v.getUint32(4, true)).toBe(v.byteLength - 8);
+  const { LIST: [at], data: [data] } = chunks(v);
+  expect(at).toBeGreaterThan(data);
+  expect(text(v, at)).toBe('INFO');
+  expect(chunks(await read(await encodeWav(audio([0]), '16'))).LIST).toBeUndefined();
+});
