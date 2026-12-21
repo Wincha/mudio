@@ -1,6 +1,7 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
+import type { Place } from '../core/project-state.ts';
 
 /**
  * Ventana flotante genérica. No sabe qué aloja: cada pestaña entrega su interfaz como un
@@ -42,9 +43,33 @@ export interface WindowHandle {
   close(): void;
 }
 
-/** Dónde estaba cada ventana al cerrarla, hasta que se recarga la página. */
-const places = new Map<string, { left: number; top: number; width: number }>();
-const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void; uncover(): void }>();
+/** Dónde estaba cada ventana al cerrarla. Va con el proyecto. */
+const places = new Map<string, Place>();
+const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void; uncover(): void; place(): Place | undefined; moveTo(p: Place): void }>();
+const placedListeners = new Set<() => void>();
+/** Avisa al acabar de mover una ventana. */
+export const onPlaced = (listener: () => void) => void placedListeners.add(listener);
+const placed = () => { for (const listener of placedListeners) listener(); };
+
+/** Dónde está o estuvo cada ventana suelta. */
+export function windowPlaces(): Record<string, Place> {
+  const out = Object.fromEntries(places);
+  for (const [id, w] of open) {
+    const p = w.place();
+    if (p) out[id] = p;
+  }
+  return out;
+}
+
+/** Las ventanas, donde estaban en otro proyecto: las abiertas se mueven y las demás saldrán ahí. */
+export function setWindowPlaces(saved: Record<string, Place>): void {
+  places.clear();
+  for (const [id, p] of Object.entries(saved)) places.set(id, p);
+  for (const [id, w] of open) {
+    const p = saved[id];
+    if (p) w.moveTo(p);
+  }
+}
 const positions = new Set<Movable>();
 const frontListeners = new Set<() => void>();
 const changed = () => { for (const listener of frontListeners) listener(); };
@@ -119,7 +144,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       for (const e of [b, page]) e.setAttribute('aria-label', tab.label());
     }
   };
-  const position = makeMovable(el, title);
+  const position = makeMovable(el, title, placed);
   let closed = false;
   /** Todavía no tiene sitio como ventana suelta. */
   let unplaced = isCompact();
@@ -187,6 +212,13 @@ export function openWindow(spec: WindowSpec): WindowHandle {
 
   const handle = {
     el, refresh,
+    place: () => (unplaced ? undefined : { left: position.left, top: position.top, width: el.offsetWidth }),
+    moveTo(p: Place) {
+      if (unplaced) return;
+      position.put(p.left, p.top);
+      if (!reachable(el.offsetWidth)) placeDefault();
+      handle.uncover();
+    },
     relocate() {
       if (!unplaced || isCompact()) return;
       unplaced = false;

@@ -11,7 +11,7 @@ import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
-import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
+import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type Place, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
@@ -49,7 +49,7 @@ import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { markOpened, pickPreset, readPresetFile, refreshPresets, usePresets } from './presets.ts';
 import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
-import { makeMovable } from './movable.ts';
+import { makeMovable, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
@@ -64,7 +64,7 @@ import { onTheme, showTheme } from './theme.ts';
 import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
-import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
+import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -338,14 +338,25 @@ export async function startApp(): Promise<void> {
       select(entries[0]);
       // En pantallas pequeñas, lo abierto se enseña.
       if (isCompact()) findWindow('browser')?.close();
+      if (state.windows) placeWindows(state.windows);
     }
     markSilent();
+  }
+  /** Las ventanas y el rack, donde estaban en ese proyecto. */
+  function placeWindows({ rack: at, ...windows }: Record<string, Place>): void {
+    setWindowPlaces(windows);
+    if (!at) return;
+    rack.place(workspace().left + at.left, at.top);
+    placed = true;
   }
   const missingNow = () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source)));
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
+    // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
+    layout: () => ({ ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) }),
   }, library, env);
+  onPlaced(project.keepLayout);
   mixer.onChange(project.touch);
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
@@ -650,7 +661,7 @@ export async function startApp(): Promise<void> {
   const play = $<HTMLButtonElement>('play');
   /** Donde no cabe el botón de parar, reproducir para. */
   const noStop = () => getComputedStyle($('stop')).display === 'none';
-  const rack = makeMovable($('rack'), $('rack-title'));
+  const rack = makeMovable($('rack'), $('rack-title'), () => project.keepLayout());
   let placed = false;
   function layOut(): void {
     // Sin título, el botón del graph editor va en el pie.

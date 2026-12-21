@@ -29,7 +29,7 @@ function snap(at: number, size: number, low: number, high: number): number {
 }
 
 /** Hace que `el` se arrastre por su título, se pegue a los bordes y pase delante al pulsarlo. */
-export function makeMovable(el: HTMLElement, title: HTMLElement): Movable {
+export function makeMovable(el: HTMLElement, title: HTMLElement, moved?: () => void): Movable {
   let left = 0;
   let top = 0;
   const put = (x: number, y: number) => {
@@ -57,7 +57,10 @@ export function makeMovable(el: HTMLElement, title: HTMLElement): Movable {
     const { width, height } = el.getBoundingClientRect();
     place(snap(e.clientX - grab.x, width, w.left, w.right), snap(e.clientY - grab.y, height, w.top, w.bottom));
   });
-  title.addEventListener('lostpointercapture', () => { grab = undefined; });
+  title.addEventListener('lostpointercapture', () => {
+    if (grab) moved?.();
+    grab = undefined;
+  });
   el.addEventListener('pointerdown', raise, true);
 
   return { get left() { return left; }, get top() { return top; }, place, put, raise };

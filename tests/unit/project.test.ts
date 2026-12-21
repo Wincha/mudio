@@ -120,3 +120,13 @@ test('el arpegiador, el eco y el seguimiento de cada canal se guardan, y sin ell
   expect(p.channels[0].noteFx.echo.count).toBe(0);
   expect(p.channels[1].noteFx).toEqual(NO_NOTE_FX);
 });
+
+test('la posición de las ventanas y del rack va con el proyecto, y lo que no valga se queda fuera', () => {
+  const base = defaultProject();
+  expect(readProject(base).windows).toBeUndefined();
+  const windows = { rack: { left: 24, top: 80, width: 0 }, mixer: { left: 300, top: 120.5, width: 705 } };
+  expect(readProject({ ...base, windows }).windows).toEqual(windows);
+  const bad = { ...windows, roto: { left: 'x', top: 1, width: 2 }, lejos: { left: 1e9, top: 0, width: 0 }, nada: null };
+  expect(readProject({ ...base, windows: bad }).windows).toEqual(windows);
+  expect(readProject({ ...base, windows: 'no' }).windows).toBeUndefined();
+});

@@ -2,7 +2,7 @@ import { History } from '../core/history.ts';
 import { keepTables } from '../core/own-tables.ts';
 import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn } from '../core/project-file.ts';
-import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
+import { defaultProject, readProject, type Place, type ProjectState } from '../core/project-state.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
@@ -44,6 +44,8 @@ export interface ProjectHost {
   /** Enseña los samples que faltan. */
   showMissing(): void;
   exportAudio(): void;
+  /** Dónde están las ventanas y el rack. Va en el archivo y en la sesión, pero no en el historial. */
+  layout(): Record<string, Place>;
   isTyping(e: KeyboardEvent): boolean;
   hint(text: string): void;
 }
@@ -89,7 +91,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     const { state } = history;
     const mine = ++lastStore;
     delete document.documentElement.dataset.session;
-    const session = { state, tables: tablesIn(JSON.parse(state) as ProjectState), name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
+    const session = { state: withLayout(state), tables: tablesIn(JSON.parse(state) as ProjectState), name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
     storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
       // Si hay otro guardado en cola, todavía falta lo último.
       if (!dirty && mine === lastStore) document.documentElement.dataset.session = 'guardada';
@@ -99,6 +101,14 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       if (!warned) host.hint(t('session.failed'));
       warned = true;
     });
+  }
+
+  const withLayout = (state: string) => JSON.stringify({ ...(JSON.parse(state) as ProjectState), windows: host.layout() });
+  let layoutTimer = 0;
+  /** Se ha movido una ventana: la sesión lo guarda, sin que sea un cambio que deshacer. */
+  function keepLayout(): void {
+    clearTimeout(layoutTimer);
+    layoutTimer = window.setTimeout(() => { if (!dirty) store(); }, REST);
   }
 
   /** Algo ha podido cambiar. Se puede llamar muchas veces por gesto. */
@@ -222,7 +232,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   async function encode(state: string): Promise<Blob> {
     if (!isCurrent(env.agreement)) throw new Error(t('agreement.needed'));
-    const project = JSON.parse(state) as ProjectState;
+    const project = JSON.parse(withLayout(state)) as ProjectState;
     const samples = samplesOf(state);
     const missing = missingOf(state);
     if (env.embedSamples) return encodeProject(project, samples, missing, env);
@@ -309,7 +319,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   });
 
   return {
-    touch, files,
+    touch, files, keepLayout,
     /** Con `true`, lo que cambie desde ahora es un solo paso del historial, hasta que se llame con `false`. */
     hold(on: boolean): void {
       if (on) flush();

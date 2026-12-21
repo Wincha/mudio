@@ -60,6 +60,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 18: arpegiador, eco y seguimiento de las notas de cada canal. Sin ellos, apagados.
   (p) => p,
+  // 19: dónde estaban las ventanas y el rack. Sin ello, donde caigan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -109,6 +111,28 @@ export interface ProjectState {
   mixer: TrackState[];
   /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
   links: Link[];
+  /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */
+  windows?: Record<string, Place>;
+}
+
+export interface Place {
+  left: number;
+  top: number;
+  width: number;
+}
+
+/** Lo más lejos que puede estar una ventana, y cuántas se recuerdan. */
+const [FARTHEST, MAX_PLACES] = [1e5, 500];
+
+function readPlaces(raw: unknown): Record<string, Place> | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const fine = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= FARTHEST;
+  const places = Object.entries(raw).slice(0, MAX_PLACES).flatMap(([id, p]): [string, Place][] => {
+    if (typeof p !== 'object' || p === null || id.length > 100) return [];
+    const { left, top, width } = p as Record<string, unknown>;
+    return fine(left) && fine(top) && fine(width) ? [[id, { left: left as number, top: top as number, width: width as number }]] : [];
+  });
+  return Object.fromEntries(places);
 }
 
 export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
@@ -222,6 +246,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),
     links: readLinks(p.links),
+    ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
   };
 }
 
