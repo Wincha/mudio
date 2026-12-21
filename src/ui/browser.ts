@@ -1,6 +1,7 @@
 import { isReadable, saveEnvironment, type Environment, type FolderKind, type UserFolder } from '../core/environment.ts';
 import { isPreset } from '../core/preset-file.ts';
 import { browse, isSong, type FileNode, type FolderNode } from '../core/folders.ts';
+import { songInfo } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
 import type { FileAction } from './project.ts';
@@ -77,18 +78,27 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   }));
   tag(bar, 'label', 'file').setAttribute('role', 'group');
 
+  const genreOf = (text: string) => {
+    const genre = make('small', 'entry-genre');
+    genre.textContent = text;
+    return genre;
+  };
   function fileRow(file: FileNode): HTMLElement {
     if (!isSong(file.name)) return soundRow({ name: file.name, source: file.open });
     const name = label(make('div', 'entry'), 'song', plain(file.name));
     tag(name, 'title', 'browser.song.tip', { name: file.name });
     name.onclick = () => host.openSong(file);
+    // Lo que dice de sí, en cuanto se lea. Se lee solo el principio del archivo.
+    void file.open().then(songInfo).then(({ title, author, genre }) => {
+      if (genre) name.append(genreOf(genre));
+      const about = [title, author, genre].filter(Boolean).join(' · ');
+      if (about) tag(name, 'title', 'browser.song.tip', { name: `${file.name} · ${about}` });
+    }, () => {});
     return row(name);
   }
   function demoRow(demo: BrowserHost['demos'][number]): HTMLElement {
     const name = label(make('div', 'entry'), 'song', known(demo.name));
-    const genre = make('small', 'entry-genre');
-    genre.textContent = demo.genre;
-    name.append(genre);
+    name.append(genreOf(demo.genre));
     tag(name, 'title', 'browser.song.tip', { name: `${t(demo.name)} · ${demo.genre}` });
     name.onclick = () => demo.open();
     return row(name);

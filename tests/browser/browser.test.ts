@@ -119,6 +119,23 @@ test('abre canciones de su carpeta, avisando si hay cambios sin guardar', async 
   await expect(page.locator('.step[aria-pressed=true]')).toHaveCount(1);
 });
 
+test('las canciones de las carpetas enseñan su género, que se lee sin abrirlas', async ({ page }) => {
+  await page.locator('#open-browser').click();
+  await panel(page).getByRole('button', { name: 'Información del proyecto…' }).click();
+  const info = page.getByRole('dialog', { name: 'Información del proyecto' });
+  await info.getByLabel('Título').fill('Mi tema');
+  await info.getByLabel('Género').fill('Techno');
+  await info.getByLabel('Género').blur();
+  const download = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Enter');
+  const song = [...await readFile(await (await download).path())];
+  await folders(page, song);
+  await panel(page).getByRole('button', { name: 'Añadir carpeta…' }).last().click();
+  await expect(entry(page, 'uno.mudio').locator('.entry-genre')).toHaveText('Techno');
+  await expect(entry(page, 'uno.mudio')).toHaveAttribute('title', /uno\.mudio · Mi tema · Techno/);
+});
+
 test('las carpetas y el panel abierto se recuerdan, y el rack se aparta y vuelve', async ({ page }) => {
   const rack = async () => (await page.locator('.rack').boundingBox())!.x;
   expect(await rack()).toBe(24);

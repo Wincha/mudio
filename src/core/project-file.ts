@@ -1,7 +1,7 @@
 import type { Agreement } from './agreement.ts';
-import { openContainer, pack, readJson, type Format, type PackOptions } from './container.ts';
+import { openContainer, pack, peekManifest, readJson, type Format, type PackOptions } from './container.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
-import { PROJECT_COMPATIBLE, PROJECT_VERSION, readProject, type ProjectState } from './project-state.ts';
+import { PROJECT_COMPATIBLE, PROJECT_VERSION, readInfo, readProject, type ProjectInfo, type ProjectState } from './project-state.ts';
 
 /** Lo que hace falta para volver a encontrar un sample. */
 export interface SampleRef {
@@ -51,10 +51,23 @@ export function encodeProject(
     project, external, tables: tablesIn(project),
     samples: samples.map(({ id, name, bytes }, i) => ({ id, name, size: bytes.byteLength, path: paths[i] })),
   };
+  // Lo que enseña el navegador de archivos va también delante, donde se lee sin abrir lo demás.
+  const { title, author, genre } = project.info;
+  const info = Object.fromEntries(Object.entries({ title, author, genre }).filter(([, v]) => v)) as Record<string, string>;
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document)) },
     ...samples.map(({ bytes }, i) => ({ name: paths[i], bytes: new Uint8Array(bytes) })),
-  ], options, FILE_TYPE);
+  ], { ...options, info }, FILE_TYPE);
+}
+
+/** Lo que hay que leer de un proyecto para saber su título, su autor y su género. */
+export const SONG_HEAD = 8192;
+
+/** Título, autor y género de un proyecto, leyendo solo su principio. Los de antes no lo dicen. */
+export async function songInfo(file: Blob): Promise<Pick<ProjectInfo, 'title' | 'author' | 'genre'>> {
+  const head = new Uint8Array(await file.slice(0, SONG_HEAD).arrayBuffer());
+  const { title, author, genre } = readInfo(peekManifest(head, FORMAT)?.info);
+  return { ...(title && { title }), ...(author && { author }), ...(genre && { genre }) };
 }
 
 /** Las tablas de ondas propias que suenan en un proyecto. */

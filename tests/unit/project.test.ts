@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { History } from '../../src/core/history.ts';
 import { accept } from '../../src/core/agreement.ts';
-import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
+import { decodeProject, encodeProject, SONG_HEAD, songInfo } from '../../src/core/project-file.ts';
 import { defaultProject, PROJECT_VERSION, readProject } from '../../src/core/project-state.ts';
 import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { openZip, zip } from '../../src/core/zip.ts';
@@ -52,6 +52,18 @@ test('un proyecto se guarda en un archivo con sus samples y vuelve igual', async
   // Es un ZIP normal: se puede abrir con cualquier programa y sacar los sonidos.
   expect([...openZip(new Uint8Array(file)).keys()])
     .toEqual(['manifest.json', 'project.json', 'samples/1 caja ñ.wav', 'samples/2 caja ñ.wav', 'samples/3 .._a_b.wav']);
+});
+
+test('el título, el autor y el género se leen del principio del archivo, sin abrir lo demás', async () => {
+  const info = { title: 'Mi tema', author: 'Yo', genre: 'Techno', comments: 'Largo', url: 'https://ejemplo.org' };
+  const big = [{ id: 's', name: 'grande.wav', bytes: new ArrayBuffer(200000) }];
+  const song = await encodeProject({ ...project(), info }, big, [], { compression: 'deflate' });
+  expect(await songInfo(song.slice(0, SONG_HEAD))).toEqual({ title: 'Mi tema', author: 'Yo', genre: 'Techno' });
+  expect((await decodeProject(await song.arrayBuffer())).project.info).toEqual(info);
+  // Sin información, de antes del contenedor o que no es un proyecto: nada.
+  expect(await songInfo(await encodeProject(project(), [], [], { compression: 'store' }))).toEqual({});
+  expect(await songInfo(new Blob(['WSTUDIO1', new Uint8Array(40)]))).toEqual({});
+  expect(await songInfo(new Blob([]))).toEqual({});
 });
 
 test('los proyectos de antes, que no eran un ZIP, se siguen abriendo', async () => {

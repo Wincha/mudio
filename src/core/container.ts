@@ -1,7 +1,7 @@
 import { readAgreement, type Agreement } from './agreement.ts';
 import type { Compression } from './codecs.ts';
 import { VERSION } from './version.ts';
-import { openZip, zip, type ZipFile } from './zip.ts';
+import { firstEntry, openZip, zip, type ZipFile } from './zip.ts';
 
 /** Una clase de archivo y la versión en que se guarda ahora. */
 export interface Format {
@@ -21,6 +21,8 @@ interface Manifest {
   /** Versión de mudio que lo guardó. */
   app?: string;
   agreement?: Agreement;
+  /** Lo que el archivo dice de sí, para enseñarlo sin abrirlo: en un proyecto, título, autor y género. */
+  info?: Record<string, string>;
 }
 const MANIFEST = 'manifest.json';
 
@@ -37,14 +39,16 @@ export interface PackOptions {
   /** Con qué se guarda. Es una elección de cada archivo, y no depende de la versión. */
   compression: Compression;
   agreement?: Agreement;
+  /** Va en el manifiesto. Vacío, no se apunta. */
+  info?: Record<string, string>;
 }
 
 /** Un archivo de mudio: un ZIP que empieza diciendo qué es. */
 export function pack(
-  { name, version, compatible }: Format, files: ZipFile[], { compression, agreement }: PackOptions, type?: string,
+  { name, version, compatible }: Format, files: ZipFile[], { compression, agreement, info }: PackOptions, type?: string,
 ): Promise<Blob> {
   // `compression` es informativa. La que vale es la que el ZIP apunta en cada pieza.
-  const manifest = { format: name, version, compatible, app: VERSION, compression, agreement };
+  const manifest = { format: name, version, compatible, app: VERSION, compression, agreement, ...(info && Object.keys(info).length > 0 && { info }) };
   const bytes = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
   return zip([{ name: MANIFEST, bytes, compression: 'store' }, ...files], compression, type);
 }
@@ -61,6 +65,18 @@ export async function openContainer(file: ArrayBuffer, format: Format): Promise<
   const app = typeof raw.app === 'string' ? raw.app.slice(0, 50) : undefined;
   if (compatible > format.version) throw new NewerFileError(app ?? '?');
   return { manifest: { version, compatible, app, agreement: readAgreement(raw.agreement) }, files, newer: version > format.version };
+}
+
+/** El manifiesto de un archivo de ese formato, leyendo solo su principio. Si no está entero o no es de ese formato, nada. */
+export function peekManifest(head: Uint8Array<ArrayBuffer>, format: Format): Record<string, unknown> | undefined {
+  const first = firstEntry(head);
+  if (first?.name !== MANIFEST) return undefined;
+  try {
+    const raw = JSON.parse(new TextDecoder().decode(first.bytes)) as unknown;
+    return typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).format === format.name ? raw as Record<string, unknown> : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function readJson(files: Files, name: string): Promise<Record<string, unknown>> {

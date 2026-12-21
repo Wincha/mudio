@@ -133,3 +133,20 @@ async function extract(data: Uint8Array<ArrayBuffer>, method: number, crc: numbe
   if (bytes.length !== size || crc32(bytes) !== crc) throw new Error('El ZIP está dañado');
   return bytes.buffer;
 }
+
+/**
+ * La primera pieza, leyendo solo el principio del archivo: sirve si se guardó sin comprimir y cabe en lo leído.
+ * Si no, nada.
+ */
+export function firstEntry(head: Uint8Array<ArrayBuffer>): { name: string; bytes: Uint8Array<ArrayBuffer> } | undefined {
+  if (head.length < LOCAL_SIZE) return undefined;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  if (view.getUint32(0, true) !== LOCAL || view.getUint16(8, true) !== 0) return undefined;
+  const size = view.getUint32(18, true);
+  const nameSize = view.getUint16(26, true);
+  const from = LOCAL_SIZE + nameSize + view.getUint16(28, true);
+  if (from + size > head.length) return undefined;
+  const bytes = head.slice(from, from + size);
+  if (crc32(bytes) !== view.getUint32(14, true)) return undefined;
+  return { name: new TextDecoder().decode(head.subarray(LOCAL_SIZE, LOCAL_SIZE + nameSize)), bytes };
+}
