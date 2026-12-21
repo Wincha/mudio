@@ -347,6 +347,13 @@ impl Mixer {
         }
     }
 
+    /// Lo más que ha bajado la señal el efecto de esa ranura desde la última vez que se preguntó, en dB. Sin
+    /// efecto, o si no es de los que bajan, 0.
+    pub fn take_meter(&mut self, track: usize, slot: usize) -> f32 {
+        let slot = self.tracks.get_mut(track).and_then(|t| t.slots.get_mut(slot)).and_then(|s| s.as_mut());
+        slot.map_or(0.0, |s| s.meter())
+    }
+
     /// Pico de un lado de una pista desde la última vez que se preguntó.
     pub fn take_peak(&mut self, track: usize, channel: usize) -> f32 {
         std::mem::take(&mut self.tracks[track].peaks[channel])
@@ -651,6 +658,21 @@ mod tests {
         }
         let own = run(&mut m, &[(2, 0.1, 0.1), (9, 0.9, 0.9)])[0][127];
         assert!((own - 0.1 * 10f32.powf(-9.5 / 20.0)).abs() < 1e-4, "{own}");
+    }
+
+    #[test]
+    fn the_meter_of_a_slot_says_how_much_its_effect_went_down() {
+        let mut m = Mixer::new(48000.0, 4096);
+        ducking(&mut m, 2, 0);
+        for _ in 0..100 {
+            run(&mut m, &[(2, 0.1, 0.1)]);
+        }
+        // A -20 dB, 10 por encima del umbral: con 20:1 baja 9,5.
+        let meter = m.take_meter(2, 0);
+        assert!((meter - 9.5).abs() < 0.01, "{meter}");
+        assert_eq!(m.take_meter(2, 0), 0.0);
+        // Sin efecto, o fuera de la lista: nada.
+        assert_eq!([m.take_meter(2, 1), m.take_meter(3, 0), m.take_meter(999, 0), m.take_meter(2, 99)], [0.0; 4]);
     }
 
     #[test]

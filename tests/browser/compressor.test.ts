@@ -55,10 +55,28 @@ test('la pista que escucha se elige entre las que tienen algo, y se guarda', asy
   await expect(source).toHaveText('Ninguna (la propia)');
   await page.keyboard.press('Control+y');
   await expect(source).toHaveText('Pista 1 · Kick');
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.strip').nth(2).locator('.strip-name').click();
   await page.locator('.slot').first().locator('.slot-name').click();
   await expect(page.getByRole('dialog', { name: 'Compresor', exact: true }).getByRole('button', { name: 'Cadena lateral' })).toHaveText('Pista 1 · Kick');
+});
+
+test('la ventana enseña cuánto baja mientras suena, y vuelve a cero', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#open-mixer').click();
+  // En la pista 1, la del bombo, que es el canal elegido.
+  await page.locator('.slot.empty .slot-name').first().click();
+  await page.getByRole('menu').getByText('Compresor', { exact: true }).click();
+  const win = page.getByRole('dialog', { name: 'Compresor', exact: true });
+  const meter = win.getByRole('meter', { name: 'Reducción' });
+  await expect(meter).toHaveAttribute('aria-valuenow', '0.0');
+  await win.locator('.preset-name').click();
+  await page.getByRole('menu').getByText('Voz clara', { exact: true }).click();
+  await page.keyboard.press('KeyZ');
+  await expect.poll(async () => Number(await meter.getAttribute('aria-valuenow')), { intervals: [10] }).toBeGreaterThan(3);
+  await expect(meter).toHaveAttribute('aria-valuenow', '0.0');
 });

@@ -329,6 +329,12 @@ pub extern "C" fn mix_end(frames: usize) {
     e.limiter.process(l, r);
 }
 
+/// Lo más que ha bajado la señal el efecto de esa ranura desde la última vez que se preguntó, en dB.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_meter(track: usize, slot: usize) -> f32 {
+    engine().mixer.take_meter(track, slot)
+}
+
 /// Pico de un lado de una pista, desde la última vez que se preguntó.
 #[unsafe(no_mangle)]
 pub extern "C" fn take_track_peak(track: usize, channel: usize) -> f32 {

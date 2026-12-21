@@ -50,6 +50,8 @@ export interface Dsp {
   take_peak(side: number): number;
   set_main_volume(volume: number): void;
   take_track_peak(track: number, side: number): number;
+  /** Lo más que ha bajado la señal el efecto de esa ranura desde que se preguntó, en dB. */
+  take_meter(track: number, slot: number): number;
 }
 
 /** Lo más largo que puede ser un bloque. Es `MAX_BLOCK` de `lib.rs`. */

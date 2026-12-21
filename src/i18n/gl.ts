@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Premer: abrir os seus axustes. Botón dereito ou manter premido: cambialo, movelo ou quitalo',
   'effect.on': 'Acender ou apagar o efecto',
   'effect.mix': 'Mestura',
+  'effect.reduction': 'Redución',
   'effect.move': 'Arrastrar para cambiar a orde',
   'effect.up': 'Subir',
   'effect.down': 'Baixar',

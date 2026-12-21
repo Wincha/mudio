@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}。クリック:設定を開く。右クリックまたは長押し:変更、移動、削除',
   'effect.on': 'エフェクトのオン/オフ',
   'effect.mix': 'ミックス',
+  'effect.reduction': 'リダクション',
   'effect.move': 'ドラッグして順番を変更',
   'effect.up': '上へ',
   'effect.down': '下へ',

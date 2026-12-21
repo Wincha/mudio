@@ -15,15 +15,16 @@ pub struct Compressor {
     attack: f64,
     release: f64,
     side: Side,
-    /// Cuánto se baja ahora, en dB.
+    /// Cuánto se baja ahora, en dB, y lo más desde que se preguntó.
     reduction: f64,
+    most: f64,
 }
 
 impl Compressor {
     pub fn new(rate: f64) -> Self {
         let mut c = Compressor {
             rate, threshold: -18.0, ratio: 4.0, knee: 6.0, makeup: 1.0, attack: 0.0, release: 0.0, side: Side::new(),
-            reduction: 0.0,
+            reduction: 0.0, most: 0.0,
         };
         c.set(2, 0.01);
         c.set(3, 0.15);
@@ -70,6 +71,10 @@ impl Effect for Compressor {
         self.side.listen(l, r);
     }
 
+    fn meter(&mut self) -> f32 {
+        std::mem::take(&mut self.most) as f32
+    }
+
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         for i in 0..l.len() {
             let level = self.side.level(i, l[i], r[i]);
@@ -83,6 +88,7 @@ impl Effect for Compressor {
             }
             let coef = if wanted > self.reduction { self.attack } else { self.release };
             self.reduction = wanted + (self.reduction - wanted) * coef;
+            self.most = self.most.max(self.reduction);
             let gain = (10f64.powf(-self.reduction / 20.0) as f32) * self.makeup;
             l[i] *= gain;
             r[i] *= gain;
@@ -171,6 +177,16 @@ mod tests {
         let out = run(&mut c, |_| 0.05, None, 9600);
         let held = db(0.05) - db(out[4799]);
         assert!((held - full * (-1f64).exp()).abs() < 0.02, "{held}");
+    }
+
+    #[test]
+    fn the_meter_shows_the_most_it_went_down_since_it_was_read() {
+        let mut c = compressor(&BASE);
+        run(&mut c, |i| if i < 24000 { 0.5 } else { 0.25 }, None, 48000);
+        // Lo más fue con 0,5, aunque ahora baje menos.
+        let meter = c.meter() as f64;
+        assert!((meter - 0.75 * (db(0.5) + 18.0)).abs() < 0.01, "{meter}");
+        assert_eq!(c.meter(), 0.0);
     }
 
     #[test]

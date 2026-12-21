@@ -26,13 +26,15 @@ pub struct Gate {
     held: usize,
     /// De 0, cerrada, a 1, abierta.
     openness: f32,
+    /// La ganancia más baja desde que se preguntó.
+    lowest: f32,
 }
 
 impl Gate {
     pub fn new(rate: f64) -> Self {
         let mut g = Gate {
             rate, open_at: 0.0, close_at: 0.0, attack: 1.0, release: 1.0, hold: 0, floor: 0.0, side: Side::new(), level: 0.0,
-            decay: (-1.0 / (MEMORY * rate)).exp() as f32, open: false, held: 0, openness: 0.0,
+            decay: (-1.0 / (MEMORY * rate)).exp() as f32, open: false, held: 0, openness: 0.0, lowest: 1.0,
         };
         for (param, value) in [-40.0, 0.0005, 0.05, 0.1, -80.0].into_iter().enumerate() {
             g.set(param, value);
@@ -67,6 +69,12 @@ impl Effect for Gate {
         self.side.listen(l, r);
     }
 
+    /// Del todo cerrada, el fondo de la escala: 80 dB.
+    fn meter(&mut self) -> f32 {
+        let gain = std::mem::replace(&mut self.lowest, 1.0);
+        if gain >= 1.0 { 0.0 } else { (-20.0 * gain.max(1e-4).log10()).min(80.0) }
+    }
+
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         for i in 0..l.len() {
             self.level = self.side.level(i, l[i], r[i]).max(self.level * self.decay);
@@ -81,6 +89,7 @@ impl Effect for Gate {
             self.openness = if self.open { (self.openness + self.attack).min(1.0) } else { (self.openness - self.release).max(0.0) };
             if self.openness < 1.0 {
                 let gain = self.floor + (1.0 - self.floor) * self.openness;
+                self.lowest = self.lowest.min(gain);
                 l[i] *= gain;
                 r[i] *= gain;
             }
@@ -105,12 +114,20 @@ mod tests {
     /// Umbral, ataque, espera, caída, rango y pista.
     const BASE: [f64; 6] = [-20.0, 0.0001, 0.0, 0.01, -80.0, 0.0];
 
-    /// Pasa `input` en bloques de 128; con `key`, eso es lo que oye por la cadena lateral.
-    fn run(params: &[f64], input: impl Fn(usize) -> f32, key: Option<&dyn Fn(usize) -> f32>, frames: usize) -> Vec<f32> {
+    fn gate(params: &[f64]) -> Gate {
         let mut g = Gate::new(RATE);
         for (i, v) in params.iter().enumerate() {
             g.set(i, *v);
         }
+        g
+    }
+
+    /// Pasa `input` en bloques de 128; con `key`, eso es lo que oye por la cadena lateral.
+    fn run(params: &[f64], input: impl Fn(usize) -> f32, key: Option<&dyn Fn(usize) -> f32>, frames: usize) -> Vec<f32> {
+        run_on(&mut gate(params), input, key, frames)
+    }
+
+    fn run_on(g: &mut Gate, input: impl Fn(usize) -> f32, key: Option<&dyn Fn(usize) -> f32>, frames: usize) -> Vec<f32> {
         let mut l: Vec<f32> = (0..frames).map(&input).collect();
         let mut r = l.clone();
         for (b, (l, r)) in l.chunks_mut(128).zip(r.chunks_mut(128)).enumerate() {
@@ -147,6 +164,23 @@ mod tests {
         assert_eq!(out[8100], 0.02);
         let floor = 10f32.powf(-12.0 / 20.0);
         assert!((out[9200] - 0.02 * floor).abs() < 1e-7, "{}", out[9200]);
+    }
+
+    #[test]
+    fn the_meter_shows_how_closed_it_went() {
+        let mut g = gate(&[-20.0, 0.0001, 0.0, 0.01, -12.0, 0.0]);
+        run_on(&mut g, |_| 0.01, None, 4800);
+        let closed = g.meter();
+        assert!((closed - 12.0).abs() < 1e-4, "{closed}");
+        // Abierta del todo, nada; al abrirse, algo.
+        run_on(&mut g, |_| 0.5, None, 4800);
+        assert!(g.meter() > 0.0);
+        run_on(&mut g, |_| 0.5, None, 4800);
+        assert_eq!(g.meter(), 0.0);
+        // Del todo cerrada, el fondo de la escala.
+        let mut g = gate(&BASE);
+        run_on(&mut g, |_| 0.01, None, 4800);
+        assert_eq!(g.meter(), 80.0);
     }
 
     #[test]

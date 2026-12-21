@@ -354,6 +354,10 @@ button.preset-name { cursor: pointer; }
 .effect .control { height: auto; min-width: 76px; gap: 9px; }
 .effect .select-box { height: 36px; }
 .effect-value { margin-top: -3px; font-size: 12px; line-height: 14px; font-variant-numeric: tabular-nums; }
+/* La reducción cae desde arriba, como en los compresores de siempre. */
+.effect .reduction { min-width: 60px; }
+.reduction-bar { position: relative; width: 12px; height: 52px; overflow: hidden; border-radius: 3px; background: var(--sunk); box-shadow: var(--well); }
+.reduction-fill { position: absolute; inset: 0; background: var(--hot); transform: scaleY(0); transform-origin: 50% 0; }
 
 /* --- exportar --- */
 .window:has(.export) { min-width: 0; }

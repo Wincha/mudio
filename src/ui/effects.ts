@@ -1,5 +1,5 @@
 import {
-  EFFECT_IDS, EFFECTS, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
+  EFFECT_IDS, EFFECTS, hasMeter, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { formatPan } from './channel-controls.ts';
@@ -116,6 +116,9 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
   }
   const slot = () => mixer.tracks[track].effects.indexOf(effect);
   let stop = () => {};
+  // El medidor escucha su ranura, y otra si el efecto cambia de sitio.
+  let watched = -1;
+  let unwatch = () => {};
   openWindow({
     id, over: 'mixer', title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
     presets: createPresetBar({
@@ -136,7 +139,17 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
             { ...tracks, own: track })),
           withValue(mix, 'big ring orange'),
         ];
+        const meter = hasMeter(effect.id) ? reductionMeter() : undefined;
+        const watch = () => {
+          if (!meter || slot() === watched) return;
+          unwatch();
+          watched = slot();
+          unwatch = watched < 0 ? () => {} : mixer.onMeter(track, watched, meter.show);
+        };
+        watch();
+        if (meter) controls.push(meter);
         stop = mixer.onChange(() => {
+          watch();
           if (slot() < 0) return findWindow(id)?.close();
           refresh();
           for (const c of controls) c.refresh();
@@ -145,9 +158,42 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
         refresh();
         return div('effect', led, ...controls.map((c) => c.el));
       },
-      destroyGui: () => stop(),
+      destroyGui: () => {
+        stop();
+        unwatch();
+        watched = -1;
+      },
     }],
   });
+}
+
+/** Lo más que enseña el medidor de reducción, en dB. */
+const REDUCTION = 24;
+/** Lo que baja por mensaje (unos 60 por segundo): sin esto, los números cambiarían demasiado rápido para leerlos. */
+const FALL = 0.4;
+
+/** Cuánto baja la señal un efecto de dinámica: una barra que cae desde arriba, y el número. */
+function reductionMeter(): Control & { show(db: number): void } {
+  const fill = div('reduction-fill');
+  const bar = tag(div('reduction-bar', fill), 'label', 'effect.reduction');
+  bar.setAttribute('role', 'meter');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', String(REDUCTION));
+  const value = div('effect-value');
+  const { el, refresh } = labelled('effect.reduction', { el: bar, refresh: () => {} });
+  el.classList.add('reduction');
+  el.append(value);
+  let shown = -1;
+  const show = (db: number) => {
+    const next = Math.max(0, db, shown - FALL);
+    if (next === shown) return;
+    shown = next;
+    fill.style.transform = `scaleY(${Math.min(1, shown / REDUCTION)})`;
+    bar.setAttribute('aria-valuenow', shown.toFixed(1));
+    value.textContent = `${shown >= 0.05 ? '-' : ''}${shown.toFixed(1)} dB`;
+  };
+  show(0);
+  return { el, refresh, show };
 }
 
 /** Mando grande con su valor siempre a la vista. */

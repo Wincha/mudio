@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. 클릭: 설정 열기. 오른쪽 클릭 또는 길게 누르기: 변경, 이동, 제거',
   'effect.on': '이펙트 켜기/끄기',
   'effect.mix': '믹스',
+  'effect.reduction': '리덕션',
   'effect.move': '드래그하여 순서 변경',
   'effect.up': '위로',
   'effect.down': '아래로',

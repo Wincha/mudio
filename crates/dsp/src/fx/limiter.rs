@@ -8,13 +8,14 @@ pub struct Limiter {
     gain: f32,
     ceiling: f32,
     decay: f32,
-    /// Cuánto se baja, como en el limitador de la salida: 1 menos la ganancia.
+    /// Cuánto se baja, como en el limitador de la salida: 1 menos la ganancia. Y lo más desde que se preguntó.
     reduction: f32,
+    most: f32,
 }
 
 impl Limiter {
     pub fn new(rate: f64) -> Self {
-        let mut l = Limiter { rate, gain: 1.0, ceiling: 1.0, decay: 0.0, reduction: 0.0 };
+        let mut l = Limiter { rate, gain: 1.0, ceiling: 1.0, decay: 0.0, reduction: 0.0, most: 0.0 };
         for (param, value) in [0.0, -0.3, 0.1].into_iter().enumerate() {
             l.set(param, value);
         }
@@ -40,6 +41,7 @@ impl Effect for Limiter {
             self.reduction = if self.reduction > 1e-6 { self.reduction * self.decay } else { 0.0 };
             if peak * (1.0 - self.reduction) > self.ceiling {
                 self.reduction = 1.0 - self.ceiling / peak;
+                self.most = self.most.max(self.reduction);
             }
             if self.reduction > 0.0 {
                 let gain = 1.0 - self.reduction;
@@ -47,6 +49,11 @@ impl Effect for Limiter {
                 *r *= gain;
             }
         }
+    }
+
+    fn meter(&mut self) -> f32 {
+        let most = std::mem::take(&mut self.most);
+        if most > 0.0 { -20.0 * (1.0 - most).log10() } else { 0.0 }
     }
 
     fn reset(&mut self) {
@@ -61,11 +68,19 @@ mod tests {
 
     const RATE: f64 = 48000.0;
 
-    fn run(params: &[f64], input: impl Fn(usize) -> f32, frames: usize) -> Vec<f32> {
+    fn limiter(params: &[f64]) -> Limiter {
         let mut lim = Limiter::new(RATE);
         for (i, v) in params.iter().enumerate() {
             lim.set(i, *v);
         }
+        lim
+    }
+
+    fn run(params: &[f64], input: impl Fn(usize) -> f32, frames: usize) -> Vec<f32> {
+        run_on(&mut limiter(params), input, frames)
+    }
+
+    fn run_on(lim: &mut Limiter, input: impl Fn(usize) -> f32, frames: usize) -> Vec<f32> {
         let mut l: Vec<f32> = (0..frames).map(input).collect();
         let mut r = l.clone();
         for (l, r) in l.chunks_mut(128).zip(r.chunks_mut(128)) {
@@ -98,6 +113,14 @@ mod tests {
         let out = run(&[12.0, -6.0, 0.1], sine(0.9), 48000);
         assert!(peak(&out) <= ceiling * 1.000001, "{}", peak(&out));
         assert!(peak(&out[43200..]) > ceiling * 0.99);
+    }
+
+    #[test]
+    fn the_meter_shows_the_most_it_went_down() {
+        let mut lim = limiter(&[0.0, 0.0, 0.1]);
+        run_on(&mut lim, |i| if i == 100 { 2.0 } else { 0.01 }, 4800);
+        assert!((lim.meter() - 6.0206).abs() < 1e-3);
+        assert_eq!(lim.meter(), 0.0);
     }
 
     #[test]

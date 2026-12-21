@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Clique: abrir os ajustes. Botão direito ou manter premido: trocar, mover ou remover',
   'effect.on': 'Ligar ou desligar o efeito',
   'effect.mix': 'Mistura',
+  'effect.reduction': 'Redução',
   'effect.move': 'Arrastar para mudar a ordem',
   'effect.up': 'Subir',
   'effect.down': 'Descer',

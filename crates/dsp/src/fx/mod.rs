@@ -42,6 +42,10 @@ pub trait Effect {
     }
     /// Lo que suena en esa pista en este bloque, antes de `process`. Si no llega, es que está callada.
     fn listen(&mut self, _l: &[f32], _r: &[f32]) {}
+    /// Para su medidor: lo más que ha bajado la señal desde la última vez que se preguntó, en dB.
+    fn meter(&mut self) -> f32 {
+        0.0
+    }
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
     /// Olvida lo que estuviera sonando.
@@ -169,6 +173,10 @@ impl Slot {
 
     pub fn listen(&mut self, l: &[f32], r: &[f32]) {
         self.effect.listen(l, r);
+    }
+
+    pub fn meter(&mut self) -> f32 {
+        self.effect.meter()
     }
 
     pub fn set_wet(&mut self, wet: f32, snap: bool) {

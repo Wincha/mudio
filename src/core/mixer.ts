@@ -52,10 +52,14 @@ export type ToMixer =
   | { type: 'ping' }
   /** Mandar también el nivel de cada pista, y no solo el general. */
   | { type: 'watch'; on: boolean }
+  /** Los medidores de efectos que se ven: pista y ranura de cada uno, seguidas. */
+  | { type: 'meters'; slots: number[] }
   /** Volumen general, de 0 a 1. */
   | { type: 'volume'; volume: number };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
+/** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
+export interface Meters { meters: number[] }
 
 const plain = (track: number) => ({
   name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false,
@@ -125,11 +129,19 @@ export class Mixer {
   private readonly listeners = new Set<() => void>();
   private readonly levels = new Set<(levels: Levels) => void>();
   private readonly loads = new Set<(load: number) => void>();
+  /** Por pista y ranura (`track * SLOTS + slot`). */
+  private readonly meters = new Map<number, Set<(db: number) => void>>();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number }>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number } | Meters>) => {
       if (data === 'pong') this.pings.shift()?.();
       else if ('load' in data) for (const listener of this.loads) listener(data.load);
+      else if ('meters' in data) {
+        const { meters } = data;
+        for (let i = 0; i < meters.length; i += 3) {
+          for (const listener of this.meters.get(meters[i] * SLOTS + meters[i + 1]) ?? []) listener(meters[i + 2]);
+        }
+      }
       else for (const listener of this.levels) listener(data);
     };
   }
@@ -151,6 +163,26 @@ export class Mixer {
   onLevels(listener: (levels: Levels) => void): () => void {
     this.levels.add(listener);
     return () => this.levels.delete(listener);
+  }
+
+  /**
+   * Cuánto baja la señal el efecto de esa ranura, unas 60 veces por segundo mientras alguien escuche. Si el efecto
+   * cambia de ranura, hay que escuchar la nueva.
+   */
+  onMeter(track: number, slot: number, listener: (db: number) => void): () => void {
+    const key = track * SLOTS + slot;
+    const all = this.meters.get(key) ?? new Set();
+    this.meters.set(key, all.add(listener));
+    this.sendMeters();
+    return () => {
+      all.delete(listener);
+      if (all.size === 0) this.meters.delete(key);
+      this.sendMeters();
+    };
+  }
+
+  private sendMeters(): void {
+    this.post({ type: 'meters', slots: [...this.meters.keys()].flatMap((key) => [Math.floor(key / SLOTS), key % SLOTS]) });
   }
 
   /** Lo que tarda en calcularse el audio, sobre lo que tiene, cada medio segundo. */

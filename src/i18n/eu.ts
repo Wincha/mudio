@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}. Klik: ireki ezarpenak. Eskuineko botoia edo luze sakatu: aldatu, mugitu edo kendu',
   'effect.on': 'Piztu edo itzali efektua',
   'effect.mix': 'Nahasketa',
+  'effect.reduction': 'Murrizketa',
   'effect.move': 'Arrastatu ordena aldatzeko',
   'effect.up': 'Gora',
   'effect.down': 'Behera',

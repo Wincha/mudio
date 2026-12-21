@@ -649,6 +649,7 @@ export const messages: Messages = {
   'effect.tip': '{name}。单击：打开设置。右键或长按：更换、移动或移除',
   'effect.on': '开启或关闭效果器',
   'effect.mix': '混合',
+  'effect.reduction': '衰减量',
   'effect.move': '拖动以更改顺序',
   'effect.up': '上移',
   'effect.down': '下移',

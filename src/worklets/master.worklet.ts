@@ -22,6 +22,8 @@ class MasterProcessor extends AudioWorkletProcessor {
   private channels: ChannelProcessor[] = [];
   private reported = 0;
   private watched = false;
+  /** Los medidores de efectos que se ven: pista y ranura, seguidas. */
+  private meters: number[] = [];
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
@@ -72,6 +74,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       dsp.set_main_volume(data.volume);
     } else if (data.type === 'ping') {
       this.port.postMessage('pong');
+    } else if (data.type === 'meters') {
+      this.meters = data.slots;
     } else {
       this.watched = data.on;
     }
@@ -130,6 +134,15 @@ class MasterProcessor extends AudioWorkletProcessor {
       }
     }
     if (any) this.port.postMessage(levels);
+    // Siempre, aunque no suene nada: así vuelven a cero.
+    if (this.meters.length > 0) {
+      const meters: number[] = [];
+      for (let i = 0; i < this.meters.length; i += 2) {
+        const [track, slot] = [this.meters[i], this.meters[i + 1]];
+        meters.push(track, slot, dsp.take_meter(track, slot));
+      }
+      this.port.postMessage({ meters });
+    }
   }
 }
 

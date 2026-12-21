@@ -114,6 +114,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Compressor** with sidechain: it can listen to another track, like the kick that makes the bass pump, even if that track isn't heard in the master.
 - **Puerta de ruido**, también con cadena lateral (un fondo que solo suena con cada golpe de otra pista), **de-esser** para las eses de la voz y **limitador** con techo para el final del Master.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
+- Compresor, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
+  > Compressor, gate, de-esser and limiter show in their window how much they reduce the signal as it plays.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
   > **Beat repeater**: in the part of each bar you choose, it repeats the incoming slice, with decay, pitch, direction and chance. Rolls, stutters and tape stops, in exports too.
 - **Modulación**: chorus de hasta 4 voces, flanger con realimentación positiva o negativa y phaser de 2 a 12 etapas, todos con los lados separables.

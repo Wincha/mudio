@@ -85,7 +85,7 @@ export const EFFECTS = {
   // Con «Cadena lateral» en otra pista, lo que manda es esa: el bombo que hace bombear el bajo. La pista que escucha va
   // antes que esta en el motor, aunque no vaya a la general.
   compressor: {
-    kind: 6, mix: 1, params: [
+    meter: true, kind: 6, mix: 1, params: [
       { id: 'threshold', min: -60, max: 0, reset: -18, unit: 'decibels', step: 0.1 },
       { id: 'ratio', min: 1, max: 20, reset: 4, unit: 'ratio', exp: true },
       { id: 'attack', min: 0.0005, max: 0.2, reset: 0.01, unit: 'seconds', exp: true },
@@ -142,7 +142,7 @@ export const EFFECTS = {
   },
   // Con «Cadena lateral», se abre cuando suena esa otra pista. A -80 dB de rango, cerrada no deja pasar nada.
   gate: {
-    kind: 11, mix: 1, params: [
+    meter: true, kind: 11, mix: 1, params: [
       { id: 'threshold', min: -80, max: 0, reset: -40, unit: 'decibels', step: 0.1 },
       { id: 'attack', min: 0.0001, max: 0.05, reset: 0.0005, unit: 'seconds', exp: true },
       { id: 'hold', min: 0, max: 0.5, reset: 0.05, unit: 'seconds', step: 0.001 },
@@ -152,7 +152,7 @@ export const EFFECTS = {
     ],
   },
   deEsser: {
-    kind: 12, mix: 1, params: [
+    meter: true, kind: 12, mix: 1, params: [
       { id: 'frequency', min: 2000, max: 12000, reset: 6000, ...hertz },
       { id: 'threshold', min: -60, max: 0, reset: -30, unit: 'decibels', step: 0.1 },
       { id: 'range', min: 0, max: 24, reset: 8, unit: 'decibels', step: 0.1 },
@@ -161,13 +161,13 @@ export const EFFECTS = {
   },
   // Sin mirar hacia delante: no retrasa la pista.
   limiter: {
-    kind: 13, mix: 1, params: [
+    meter: true, kind: 13, mix: 1, params: [
       { id: 'gain', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
       { id: 'ceiling', min: -24, max: 0, reset: -0.3, unit: 'decibels', step: 0.1 },
       { id: 'release', min: 0.005, max: 1, reset: 0.1, unit: 'seconds', exp: true },
     ],
   },
-} as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;
+} as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true }>;
 
 export type EffectId = keyof typeof EFFECTS;
 type AnyParam = (typeof EFFECTS)[EffectId]['params'][number];
@@ -178,6 +178,8 @@ export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: 
 export type Range = Pick<Spec, 'min' | 'max' | 'reset' | 'step' | 'exp'>;
 export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
+/** Los que bajan la señal enseñan cuánto en su ventana. */
+export const hasMeter = (id: EffectId) => 'meter' in EFFECTS[id];
 
 export interface Effect {
   id: EffectId;

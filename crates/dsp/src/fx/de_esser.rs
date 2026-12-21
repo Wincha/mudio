@@ -27,15 +27,16 @@ pub struct DeEsser {
     shelf: [[f32; 2]; 2],
     attack: f64,
     release: f64,
-    /// Cuánto se baja ahora, en dB.
+    /// Cuánto se baja ahora, en dB, y lo más desde que se preguntó.
     reduction: f64,
+    most: f64,
 }
 
 impl DeEsser {
     pub fn new(rate: f64) -> Self {
         let mut d = DeEsser {
             rate, tan: 0.0, threshold: -30.0, range: 8.0, all: false, detector: Svf::default(), high: [[0.0; CHUNK]; 2], shelf: [[0.0; 2]; 2],
-            attack: (-1.0 / (ATTACK * rate)).exp(), release: (-1.0 / (RELEASE * rate)).exp(), reduction: 0.0,
+            attack: (-1.0 / (ATTACK * rate)).exp(), release: (-1.0 / (RELEASE * rate)).exp(), reduction: 0.0, most: 0.0,
         };
         d.set(0, 6000.0);
         d
@@ -92,6 +93,7 @@ impl Effect for DeEsser {
                 }
                 let coef = if wanted > self.reduction { self.attack } else { self.release };
                 self.reduction = wanted + (self.reduction - wanted) * coef;
+                self.most = self.most.max(self.reduction);
                 if self.all {
                     let gain = 10f64.powf(-self.reduction / 20.0) as f32;
                     l[i] *= gain;
@@ -103,6 +105,10 @@ impl Effect for DeEsser {
                 self.shelf([l, r], 10f64.powf(-self.reduction / 20.0));
             }
         }
+    }
+
+    fn meter(&mut self) -> f32 {
+        std::mem::take(&mut self.most) as f32
     }
 
     fn reset(&mut self) {
@@ -124,6 +130,10 @@ mod tests {
         for (i, v) in params.iter().enumerate() {
             d.set(i, *v);
         }
+        run_on(&mut d, input, frames)
+    }
+
+    fn run_on(d: &mut DeEsser, input: impl Fn(f64) -> f64, frames: usize) -> (Vec<f32>, Vec<f32>) {
         let dry: Vec<f32> = (0..frames).map(|i| input(i as f64 / RATE) as f32).collect();
         let (mut l, mut r) = (dry.clone(), dry.clone());
         for (l, r) in l.chunks_mut(128).zip(r.chunks_mut(128)) {
@@ -166,6 +176,19 @@ mod tests {
         // Solo los agudos: también baja, y mucho.
         let (dry, wet) = run(&SPLIT, ess, 9600);
         assert!(amplitude(&wet, 8000.0) / amplitude(&dry, 8000.0) < 0.5);
+    }
+
+    #[test]
+    fn the_meter_shows_the_most_it_went_down() {
+        let mut d = DeEsser::new(RATE);
+        for (i, v) in SPLIT.iter().enumerate() {
+            d.set(i, *v);
+        }
+        run_on(&mut d, |t| 0.5 * (TAU * 8000.0 * t).sin(), 9600);
+        let most = d.meter();
+        // Los pasos por cero lo sueltan un poco cada vez.
+        assert!((most - 12.0).abs() < 0.1, "{most}");
+        assert_eq!(d.meter(), 0.0);
     }
 
     #[test]
