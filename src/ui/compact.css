@@ -45,6 +45,7 @@ html { touch-action: manipulation; }
 [data-compact=tall] .console { display: grid; grid-template: "mode mode mode bpm rec play" "undo clock pattern pattern pattern pattern" / 60px 48px minmax(0, 1fr) auto auto auto; }
 [data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
 [data-compact=tall] .tempo { grid-area: bpm; }
+[data-compact] #stop { display: none; }
 [data-compact=tall] #play { grid-area: play; }
 [data-compact=tall] #record { grid-area: rec; }
 [data-compact=tall] .history { grid-area: undo; }

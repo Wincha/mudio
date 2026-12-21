@@ -13,7 +13,7 @@ test('el reloj cuenta lo que ha pasado o lo que queda, y se acuerda', async ({ p
   await page.locator('#play').click();
   await expect.poll(() => clock.textContent()).toMatch(/^0:0[01]:\d\d$/);
   await expect.poll(() => clock.textContent()).not.toBe('0:00:00');
-  await page.locator('#play').click();
+  await page.locator('#stop').click();
   await expect(clock).toHaveText('0:00:00');
 
   // Un patrón de 16 pasos a 130: 1,84 s.
@@ -32,6 +32,66 @@ test('el reloj cuenta lo que ha pasado o lo que queda, y se acuerda', async ({ p
   await expect(mode).toHaveText('El que queda');
   await mode.click();
   await page.getByRole('menuitemcheckbox', { name: 'El que ha pasado' }).click();
+  await expect(clock).toHaveText('0:00:00');
+});
+
+/** Centésimas que marca el reloj. */
+const hundredths = (text: string | null) => {
+  const [m, s, c] = text!.split(':').map(Number);
+  return (m * 60 + s) * 100 + c;
+};
+
+test('reproducir pausa y sigue donde iba, parar vuelve al principio y el espacio reproduce o para', async ({ page }) => {
+  const clock = page.locator('#console').getByRole('button', { name: 'Tiempo de la canción' });
+  const play = page.locator('#play');
+  await expect(play).toHaveAttribute('title', 'Reproducir o pausar (Ctrl+espacio)');
+  // Una vuelta de 4 s: las comprobaciones no la cruzan.
+  await page.locator('#bpm').fill('60');
+  await page.locator('#bpm').press('Enter');
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => hundredths(await clock.textContent())).toBeGreaterThan(30);
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  const paused = hundredths(await clock.textContent());
+  await page.waitForTimeout(300);
+  expect(hundredths(await clock.textContent())).toBe(paused);
+  // Sigue desde ahí, no desde el principio.
+  await play.click();
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  expect(hundredths(await clock.textContent())).toBeGreaterThanOrEqual(paused - 5);
+  await expect.poll(async () => hundredths(await clock.textContent())).toBeGreaterThan(paused);
+
+  await page.locator('#stop').click();
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await expect(clock).toHaveText('0:00:00');
+  // Parado del todo, volver a reproducir empieza por el principio.
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => hundredths(await clock.textContent())).toBeGreaterThan(20);
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await expect(clock).toHaveText('0:00:00');
+  // Ctrl+espacio pausa, como el botón; en pausa, el espacio sigue.
+  await play.click();
+  await expect.poll(async () => hundredths(await clock.textContent())).toBeGreaterThan(30);
+  await page.keyboard.press('Control+Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  expect(hundredths(await clock.textContent())).toBeGreaterThan(30);
+  const again = hundredths(await clock.textContent());
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  expect(hundredths(await clock.textContent())).toBeGreaterThanOrEqual(again - 5);
+});
+
+test('en el móvil no hay botón de parar: reproducir para y vuelve al principio', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const clock = page.locator('#console').getByRole('button', { name: 'Tiempo de la canción' });
+  await expect(page.locator('#stop')).toBeHidden();
+  await expect(page.locator('#play')).toHaveAttribute('title', 'Reproducir o parar (espacio)');
+  await page.locator('#play').click();
+  await expect.poll(async () => hundredths(await clock.textContent())).toBeGreaterThan(20);
+  await page.locator('#play').click();
   await expect(clock).toHaveText('0:00:00');
 });
 

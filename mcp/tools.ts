@@ -121,8 +121,8 @@ export const TOOLS: readonly ToolSpec[] = [
     },
     replace: { type: 'boolean', description: 'false to add to the clips there are. Default true.' },
   }, ['clips']),
-  tool('play', 'Play the selected pattern or the song from the start point.', { mode: { type: 'string', enum: ['pattern', 'song'] } }),
-  tool('stop', 'Stop playing.'),
+  tool('play', 'Play the selected pattern or the song: from where the user paused it, or else from the start point.', { mode: { type: 'string', enum: ['pattern', 'song'] } }),
+  tool('stop', 'Stop playing and go back to the start.'),
   tool('undo', 'Undo the last change, made by the assistant or by the user.'),
   tool('export_audio', 'Open the window to export the song or the pattern to an audio file. The user chooses and saves.'),
 ];

@@ -117,8 +117,8 @@ test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se 
     return hidden();
   }, { timeout: 12_000, intervals: [300] }).toBeLessThan(0);
   // Un texto que cabe se queda quieto y entero.
-  await page.locator('#play').hover();
-  await expect(page.locator('#hint')).toHaveText('Reproducir o parar (espacio)');
+  await page.locator('#undo').hover();
+  await expect(page.locator('#hint')).toHaveText('Deshacer (Ctrl+Z)');
   expect(await hidden()).toBeLessThan(0);
 });
 

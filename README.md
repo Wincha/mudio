@@ -22,7 +22,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Mixer** de 125 pistas y Master, con volumen, balance, separación estéreo, fase, solo y nivel en cada una, y limitador en la salida general. Una pista se puede enviar a varias, cada una con su nivel: para agrupar una batería o compartir una reverb. Una pista, o el mixer entero, se exporta a un archivo y se importa en otra canción.
 - **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb** (que puede volver a contratiempo y cortarse tras cada golpe), **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
 - **Presets** en el título de cada sintetizador y de cada efecto, ordenados por categorías. Los que guardes tú quedan en tu entorno y sirven en todos tus proyectos. Cualquiera se exporta a un archivo `.mdpreset`, también el de un canal de sample, que lleva su sonido dentro. Se abre desde cualquier canal o ranura, que pasa a ser el instrumento o el efecto del preset; también se puede soltar en el rack o abrir desde el navegador de archivos.
-- **Consola** arriba, con el tiempo de la canción, que ha pasado o que queda, el nivel de la salida general con su pico, y en pantallas anchas el volumen general, un visualizador de espectro o de onda y la carga del audio. El reloj y el visualizador cambian de modo al pulsarlos o en la configuración.
+- **Consola** arriba, con reproducir y pausar, parar y volver al principio (en pantallas estrechas, reproducir para), el tiempo de la canción, que ha pasado o que queda, el nivel de la salida general con su pico, y en pantallas anchas el volumen general, un visualizador de espectro o de onda y la carga del audio. El reloj y el visualizador cambian de modo al pulsarlos o en la configuración.
 - **Proyectos** en un solo archivo `.mudio`, con deshacer y rehacer. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador.
 - **Exportar a audio**: la canción o un patrón, en WAV de 16, 24 o 32 bits o en FLAC de 16 o 24, que suena igual y ocupa menos. Se calcula con el mismo motor con el que suena, más deprisa que en tiempo real, y puede dejar acabar los sonidos, cortarlos o unir el final con el principio para hacer bucles.
 - **Teclados MIDI** por cable y por Bluetooth: tocan el canal elegido, con su fuerza, el pedal de sostenido y la rueda de tono. Se enchufan y desenchufan en marcha, y uno de Bluetooth que se corta se vuelve a conectar solo.
@@ -43,6 +43,8 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 
 | Para | Cómo |
 |---|---|
+| Reproducir o parar | `Espacio` |
+| Reproducir o pausar | `Ctrl` + `Espacio` |
 | Empezar o terminar de grabar | `Alt` + `R` |
 | Metrónomo | `Ctrl` + `M` |
 | Retocar los mandos grabados | «Ver los eventos grabados», en el panel de grabar, y dibujar encima |

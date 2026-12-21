@@ -307,7 +307,7 @@ export async function startApp(): Promise<void> {
     await Promise.all(channels.map((channel, i) =>
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 
-    if (fresh && transport.playing) await togglePlay();
+    if (fresh) halt();
     for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
     channels.forEach((channel, i) => {
       const { id } = state.channels[i];
@@ -622,6 +622,9 @@ export async function startApp(): Promise<void> {
     graph?.scrollTo(to);
   }, hint));
 
+  const play = $<HTMLButtonElement>('play');
+  /** Donde no cabe el botón de parar, reproducir para. */
+  const noStop = () => getComputedStyle($('stop')).display === 'none';
   const rack = makeMovable($('rack'), $('rack-title'));
   let placed = false;
   function layOut(): void {
@@ -629,6 +632,9 @@ export async function startApp(): Promise<void> {
     if (isCompact()) $('add').after($('open-graph'));
     else $('rack-title').append($('open-graph'));
     placeSwing();
+    // Sin botón de parar, reproducir para: su ayuda lo dice.
+    play.dataset.keys = noStop() ? 'Space' : 'Ctrl+Space';
+    tag(play, 'title', noStop() ? 'play.alone' : 'play.tip');
     if (!isCompact()) {
       const area = $('workspace').getBoundingClientRect();
       // Si el navegador encoge, el rack no tiene otra forma de volver a la vista.
@@ -658,7 +664,6 @@ export async function startApp(): Promise<void> {
   layOut();
   addEventListener('resize', layOut);
 
-  const play = $<HTMLButtonElement>('play');
   const swing = knob({
     label: 'swing', min: 0, max: 100, reset: 0, hint,
     get: () => Math.round(song.swing * 100),
@@ -684,6 +689,8 @@ export async function startApp(): Promise<void> {
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
   let frame = 0;
+  /** Dónde se dejó en pausa, dentro de la vuelta. Parado del todo, nada. */
+  let paused: number | undefined;
   transport.onSegment = (segment) => {
     metronome.follow(segment);
     entries.forEach(({ channel }) => channel.follow(segment));
@@ -691,25 +698,39 @@ export async function startApp(): Promise<void> {
     sender.follow(segment);
     sendAhead();
   };
-  function start(delay = 0): void {
+  function start(delay = 0, from = startIndex()): void {
     recording?.stop();
-    const from = startIndex();
     if (transport.playing) transport.stop();
     song.rewind();
     transport.play(from, delay);
+    paused = undefined;
     shown = from;
     frame ||= requestAnimationFrame(showPosition);
+    play.setAttribute('aria-pressed', 'true');
   }
+  /** Para. Con `at`, en pausa ahí; si no, vuelve al principio. */
+  function halt(at?: number): void {
+    recording?.stop();
+    if (transport.playing) transport.stop();
+    paused = at;
+    play.setAttribute('aria-pressed', 'false');
+    cancelAnimationFrame(frame);
+    showPosition();
+  }
+  /** Sigue donde se dejó, o empieza. */
+  async function resume(): Promise<void> {
+    await ctx.resume();
+    start(0, paused ?? startIndex());
+  }
+  function pause(): void {
+    // Lo que se oye ahora salió del grafo hace `outputLatency`.
+    const position = transport.positionAt(ctx.currentTime - (ctx.outputLatency || 0));
+    halt(song.indexAt(Math.max(transport.segment?.step ?? 0, position)));
+  }
+  /** La barra espaciadora: reproduce o para del todo. */
   async function togglePlay(): Promise<void> {
-    if (transport.playing) {
-      recording?.stop();
-      transport.stop();
-      showClock();
-    } else {
-      await ctx.resume();
-      start();
-    }
-    play.setAttribute('aria-pressed', String(transport.playing));
+    if (transport.playing) halt();
+    else await resume();
   }
   function showPosition(): void {
     frame = 0;
@@ -725,17 +746,19 @@ export async function startApp(): Promise<void> {
       row.setNow(song.mode === 'pattern' ? index : -1);
       if (channel.soundsIn(shown, heard) && (knobs.movingTo(channel.target('muted')) ?? 0) < 0.5) row.flash();
     }
-    // El cabezal avanza sin saltar de paso en paso.
-    const exact = index >= 0 ? song.indexAt(position) : undefined;
+    // El cabezal avanza sin saltar de paso en paso. En pausa, se queda donde se paró.
+    const exact = index >= 0 ? song.indexAt(position) : transport.playing ? undefined : paused;
     knobs.show(exact);
     playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
     roll?.setPosition(song.mode === 'pattern' ? exact : undefined);
     events?.setPosition(exact);
-    showClock(exact ?? startIndex());
+    // Hasta que suena el primer paso, el reloj se queda donde empieza.
+    showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
     shown = heard;
     if (transport.playing) frame = requestAnimationFrame(showPosition);
   }
-  play.onclick = () => void togglePlay();
+  play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
+  $('stop').onclick = () => halt();
 
   const modes = { pattern: $('mode-pattern'), song: $('mode-song') };
   function setMode(mode: 'pattern' | 'song'): void {
@@ -744,6 +767,7 @@ export async function startApp(): Promise<void> {
     recording?.stop();
     // Parado antes de cambiar: un modo no sigue por donde iba el otro.
     if (playing) transport.stop();
+    paused = undefined;
     song.mode = mode;
     if (playing) start();
   }
@@ -763,11 +787,11 @@ export async function startApp(): Promise<void> {
         // Sin un gesto en la página, el navegador puede no dejar que suene.
         const woke = await Promise.race([ctx.resume().then(() => true), new Promise<boolean>((r) => { setTimeout(() => r(false), 1500); })]);
         if (!woke) throw new Error('The browser does not let mudio play sound yet: ask the user to click anywhere in mudio once.');
-        await togglePlay();
+        await resume();
         break;
       }
       case 'stop':
-        if (transport.playing) await togglePlay();
+        halt();
         break;
       case 'undo':
         await project.undo();
@@ -930,6 +954,7 @@ export async function startApp(): Promise<void> {
             seek(step) {
               song.start = step;
               if (transport.playing && song.mode === 'song') start();
+              else if (song.mode === 'song' && paused !== undefined) halt(step);
               else playlist?.setPosition(step);
             },
           });
@@ -967,7 +992,6 @@ export async function startApp(): Promise<void> {
     selected: () => selected?.channel,
     play(delay) {
       start(delay);
-      play.setAttribute('aria-pressed', 'true');
     },
     patternMode: () => setMode('pattern'),
     hold: project.hold,
@@ -985,7 +1009,7 @@ export async function startApp(): Promise<void> {
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
     exporter.refresh();
-    if (!transport.playing) showClock();
+    if (!transport.playing) showClock(paused);
     project.touch();
   };
 
@@ -1014,7 +1038,7 @@ export async function startApp(): Promise<void> {
     transport.bpm = mixer.bpm = bpm.valueAsNumber;
     for (const { channel } of entries) channel.setTempo(transport.bpm);
     exporter.refresh();
-    if (!transport.playing) showClock();
+    if (!transport.playing) showClock(paused);
     project.touch();
   };
   bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };
@@ -1048,6 +1072,12 @@ export async function startApp(): Promise<void> {
     if (e.altKey && e.code === 'F8' && !e.repeat) {
       e.preventDefault();
       return browser?.toggle();
+    }
+    // Como el botón: reproduce o pausa.
+    if (e.ctrlKey && e.code === 'Space' && !e.shiftKey && !e.altKey && !isTyping(e)) {
+      e.preventDefault();
+      if (!e.repeat) void (transport.playing ? pause() : resume());
+      return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'F7') {
