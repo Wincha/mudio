@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { chop, chord, CHORDS, flip, legato, quantize, strum } from '../../src/core/note-tools.ts';
+import type { PatternNote } from '../../src/core/notes.ts';
+
+const n = (start: number, note = 60, length = 1): PatternNote => ({ start, length, note, fine: 0, velocity: 0.5, pan: 0.2 });
+const starts = (all: PatternNote[]) => all.map((x) => x.start);
+
+describe('herramientas del piano roll', () => {
+  it('cuantizar lleva cada inicio a la rejilla, sin tocar la duración', () => {
+    const notes = [n(0.3), n(1.6, 62, 2), n(3.49)];
+    quantize(notes, 1);
+    expect(starts(notes)).toEqual([0, 2, 3]);
+    expect(notes[1].length).toBe(2);
+    const quarter = [n(0.3)];
+    quantize(quarter, 0.25);
+    expect(quarter[0].start).toBe(0.25);
+  });
+
+  it('legato alarga cada nota hasta la siguiente; las de un acorde, juntas; la última se queda', () => {
+    const notes = [n(0, 60), n(0, 64), n(2, 62), n(6, 65, 1)];
+    legato(notes);
+    expect(notes.map((x) => x.length)).toEqual([2, 2, 4, 1]);
+  });
+
+  it('trocear parte cada nota en trozos de ese tamaño, con lo que sobra más corto; un paso del rack se queda', () => {
+    const out = chop([n(0, 60, 2.5), n(4, 62, 0)], 1);
+    expect(out.map((x) => [x.start, x.length, x.note])).toEqual([[0, 1, 60], [1, 1, 60], [2, 0.5, 60], [4, 0, 62]]);
+    expect(out[1]).toMatchObject({ velocity: 0.5, pan: 0.2 });
+  });
+
+  it('rasguear retrasa cada nota de un acorde un poco más, hacia arriba o hacia abajo', () => {
+    const up = [n(0, 64), n(0, 60), n(0, 67), n(4, 60)];
+    strum(up, 0.25, 'up');
+    expect(starts(up)).toEqual([0.25, 0, 0.5, 4]);
+    const down = [n(0, 64), n(0, 60), n(0, 67)];
+    strum(down, 0.25, 'down');
+    expect(starts(down)).toEqual([0.25, 0.5, 0]);
+  });
+
+  it('voltear invierte el orden en el tiempo o las alturas, dentro de lo elegido', () => {
+    const time = [n(0, 60, 1), n(2, 62, 2)];
+    flip(time, 'time');
+    expect(time.map((x) => [x.start, x.note])).toEqual([[3, 60], [0, 62]]);
+    const pitch = [n(0, 60), n(1, 64), n(2, 67)];
+    flip(pitch, 'pitch');
+    expect(pitch.map((x) => x.note)).toEqual([67, 63, 60]);
+  });
+
+  it('un acorde añade sus notas encima de cada una, con su duración y su fuerza; fuera del teclado, no', () => {
+    const added = chord([n(0, 60, 2)], CHORDS.major);
+    expect(added.map((x) => [x.start, x.note, x.length, x.velocity])).toEqual([[0, 64, 2, 0.5], [0, 67, 2, 0.5]]);
+    expect(chord([n(0, 125)], CHORDS.major).map((x) => x.note)).toEqual([]);
+    expect(chord([n(0, 120)], CHORDS.major).map((x) => x.note)).toEqual([124, 127]);
+  });
+});

@@ -1,0 +1,91 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
+const row = (page: Page, i: number) => page.locator('.channel').nth(i);
+const step = (page: Page, i: number, label: number) => row(page, i).getByRole('button', { name: `Paso ${label}`, exact: true });
+const tool = async (page: Page, group: string, name: string) => {
+  await page.getByRole('dialog', { name: 'Piano roll' }).getByRole('button', { name: 'Herramientas' }).click();
+  const menu = page.getByRole('menu', { name: 'Herramientas' });
+  await menu.getByRole('group', { name: group }).getByText(name, { exact: true }).click();
+};
+
+async function openRoll(page: Page, i: number) {
+  await row(page, i).locator('.name').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Piano roll' }).click();
+  const win = page.getByRole('dialog', { name: 'Piano roll' });
+  const lanes = win.locator('.lanes');
+  await expect(lanes).toBeVisible();
+  const css = (name: string) => lanes.evaluate((e, n) => Number(getComputedStyle(e).getPropertyValue(n)), name);
+  const [px, height] = [await css('--px'), await css('--row')];
+  const at = async (s: number, note: number) => {
+    const box = (await lanes.boundingBox())!;
+    return [box.x + s * px, box.y + (127 - note + 0.5) * height] as const;
+  };
+  /** Las notas, ordenadas: inicio, duración y nota. */
+  const notes = () => win.locator('.note').evaluateAll((all) => all.map((e) => {
+    const { start, length, note } = (e as HTMLElement).dataset;
+    return [Number(start), Number(length), Number(note)];
+  }).sort((a, b) => a[0] - b[0] || a[2] - b[2]));
+  return { win, at, notes };
+}
+
+test('las notas de los otros canales se ven detrás, sin cogerse, y se pueden quitar', async ({ page }) => {
+  await step(page, 1, 1).click();
+  await step(page, 1, 5).click();
+  await step(page, 3, 9).click();
+  const { win, at, notes } = await openRoll(page, 0);
+  const ghosts = win.locator('.ghost');
+  await expect(ghosts).toHaveCount(3);
+  // Encima de una no se coge: se crea una nota del canal.
+  await page.mouse.click(...await at(4.5, 60));
+  expect(await notes()).toEqual([[4, 4, 60]]);
+
+  await win.getByRole('button', { name: 'Herramientas' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Notas de otros canales' }).click();
+  await expect(ghosts).toHaveCount(0);
+  // Se recuerda: es del programa.
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  const again = await openRoll(page, 0);
+  await expect(again.win.locator('.ghost')).toHaveCount(0);
+  await again.win.getByRole('button', { name: 'Herramientas' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Notas de otros canales' }).click();
+  await expect(again.win.locator('.ghost')).toHaveCount(3);
+});
+
+test('cuantizar, legato, acordes, rasgueo, voltear y trocear, sobre lo elegido o todo, y cada uno se deshace', async ({ page }) => {
+  const { win, at, notes } = await openRoll(page, 0);
+  await page.mouse.click(...await at(0.5, 60));
+  await page.mouse.click(...await at(8.5, 64));
+  expect(await notes()).toEqual([[0, 4, 60], [8, 4, 64]]);
+
+  await win.locator('.lanes').focus();
+  await page.keyboard.press('Control+l');
+  expect(await notes()).toEqual([[0, 8, 60], [8, 4, 64]]);
+
+  await tool(page, 'Acorde', 'Mayor');
+  expect(await notes()).toEqual([[0, 8, 60], [0, 8, 64], [0, 8, 67], [8, 4, 64], [8, 4, 68], [8, 4, 71]]);
+  await tool(page, 'Rasgueo', 'Hacia arriba');
+  // De cuatro en cuatro «ticks», de 24 por paso.
+  expect((await notes()).map((n) => Math.round(n[0] * 24))).toEqual([0, 4, 8, 192, 196, 200]);
+  await win.locator('.lanes').focus();
+  await page.keyboard.press('Control+q');
+  expect((await notes()).map((n) => n[0])).toEqual([0, 0, 0, 8, 8, 8]);
+  await tool(page, 'Voltear', 'En altura');
+  expect((await notes()).map((n) => n[2])).toEqual([64, 67, 71, 60, 63, 67]);
+
+  // Solo lo elegido: la nota de abajo del primer acorde.
+  await page.mouse.click(...await at(0.5, 64));
+  await tool(page, 'Trocear', 'A la rejilla');
+  expect((await notes()).filter((n) => n[2] === 64)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => [s, 1, 64]));
+  expect(await notes()).toHaveLength(13);
+
+  await page.keyboard.press('Control+z');
+  expect(await notes()).toHaveLength(6);
+  await page.keyboard.press('Control+z');
+  expect((await notes()).map((n) => n[2])).toEqual([60, 64, 67, 64, 68, 71]);
+});

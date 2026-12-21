@@ -78,6 +78,8 @@ export interface Environment {
   songFolders: UserFolder[];
   /** Si el navegador de archivos está a la vista. */
   browser: boolean;
+  /** Si el piano roll enseña detrás las notas de los otros canales. */
+  ghosts: boolean;
   audio: AudioOptions;
   midi: MidiOptions;
   record: RecordOptions;
@@ -134,6 +136,8 @@ const STEPS: Step[] = [
   // 10: la consola: el reloj y el visualizador.
   (p) => p,
   // 11: el asistente de IA: si se conecta y a qué puerto. Sin él, apagado.
+  (p) => p,
+  // 12: si el piano roll enseña las notas de los otros canales. Sin ello, sí.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -228,6 +232,7 @@ function readEnvironment(from: object, version: number): Environment {
     folders: readFolders(raw.folders),
     songFolders: readFolders(raw.songFolders),
     browser: raw.browser !== false,
+    ghosts: raw.ghosts !== false,
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),
     record: readRecord(raw.record),

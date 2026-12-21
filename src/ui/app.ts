@@ -255,10 +255,9 @@ export async function startApp(): Promise<void> {
 
   /** Piano roll y graph editor llevan el color del canal elegido, que sin uno propio depende de su sitio. */
   function tint(): void {
-    if (!selected) return;
-    const color = selected.channel.color ?? `var(--channel-${entries.indexOf(selected) % 5 + 1})`;
-    document.documentElement.style.setProperty('--channel', color);
+    if (selected) document.documentElement.style.setProperty('--channel', colorOf(selected));
   }
+  const colorOf = (entry: Entry) => entry.channel.color ?? `var(--channel-${entries.indexOf(entry) % 5 + 1})`;
 
   function select(entry: Entry | undefined): void {
     releaseKeys();
@@ -948,7 +947,17 @@ export async function startApp(): Promise<void> {
             generator.blur();
             if (selected) openMelody(selected.channel, { hint, hold: project.hold });
           };
-          roll = createPianoRoll(selected!.channel, hint, recording!.rollTools(), generator);
+          roll = createPianoRoll(selected!.channel, {
+            hint,
+            channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
+            ghosts: {
+              get: () => env.ghosts,
+              set(on) {
+                env.ghosts = on;
+                report(saveEnvironment(env));
+              },
+            },
+          }, recording!.rollTools(), generator);
           roll.setPosition(undefined);
           return roll.el;
         },

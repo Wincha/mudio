@@ -212,6 +212,10 @@ button.preset-name { cursor: pointer; }
 [data-scheme=light] .note { color: #fff; }
 .note.chosen { outline: 1.5px solid var(--ink); outline-offset: -1px; background: linear-gradient(#ffffff40, #fff0 50%, #00000026) var(--hot); }
 .frame { border: 1px solid var(--hot); background: color-mix(in srgb, var(--hot) 19%, #0000); }
+/* Las notas de los otros canales: detrás de las del canal, con su color y sin cogerse. */
+.ghosts { display: contents; }
+.ghost { position: absolute; box-sizing: border-box; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: calc(var(--length) * var(--px) * 1px); height: calc(var(--row) * 1px - 1px);
+  border: 1px solid color-mix(in srgb, var(--tint) 50%, #0000); border-radius: min(6px, var(--radius)); background: color-mix(in srgb, var(--tint) 22%, #0000); pointer-events: none; }
 .values { display: flex; flex: none; height: 84px; border-top: 2px solid var(--line); background: var(--title); font-size: 11px; }
 .values .select-box { flex: none; box-sizing: border-box; width: var(--heads); padding-left: 6px; border-radius: 0; font-size: 11px; }
 .values-area { position: relative; flex: 1; overflow: hidden; background: var(--sunk); touch-action: none; cursor: crosshair; }

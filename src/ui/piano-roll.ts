@@ -1,9 +1,11 @@
 import type { Channel } from '../core/channel.ts';
+import { chop, chord, CHORDS, flip, legato, quantize, strum, type ChordName } from '../core/note-tools.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
-import { t } from '../i18n/index.ts';
+import { t, tag } from '../i18n/index.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
 import { noteName } from './piano.ts';
+import { openMenu, type MenuGroup } from './popup.ts';
 import { createSelect } from './select.ts';
 import type { View } from './timeline.ts';
 
@@ -15,6 +17,19 @@ const view: View & { centred: boolean } = { px: 16, snap: 1, left: 0, top: 0, ce
 /** La próxima nota sale como la última que se tocó. */
 const last = { length: 4, velocity: DEFAULT_VELOCITY, pan: 0 };
 const clipboard: { items: PatternNote[] } = { items: [] };
+
+/** Lo que el piano roll necesita de la aplicación. */
+export interface RollHost {
+  hint(text: string): void;
+  /** Todos los canales, con el color con que se ven. Las notas de los demás salen detrás. */
+  channels(): readonly { channel: Channel; color: string }[];
+  /** Si se enseñan las de los demás. Es del programa: se guarda en el entorno. */
+  ghosts: { get(): boolean; set(on: boolean): void };
+}
+
+/** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
+const STRUM = 4 * TICK;
+const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2 2l5.4-5.4a3.5 3.5 0 0 0 4.6-3.3l-2 2-2-.6-.6-2z"/>';
 
 export interface PianoRoll {
   el: HTMLElement;
@@ -29,7 +44,8 @@ const isBlack = (note: number) => noteName(note).includes('#');
 const shownLength = (n: PatternNote) => n.length || 1;
 
 /** Piano roll, sobre las notas del canal en el patrón elegido. */
-export function createPianoRoll(start: Channel, hint: (text: string) => void, ...extra: HTMLElement[]): PianoRoll {
+export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLElement[]): PianoRoll {
+  const { hint } = host;
   const el = document.createElement('div');
   el.className = 'roll';
   const values = document.createElement('div');
@@ -98,9 +114,70 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void, ..
     moving: (n, e) => sound(e, n.note, true),
     released: (time) => silence(time),
   });
-  tools.append(...extra);
+  // --- herramientas: sobre las notas elegidas o, si no hay, todas ---
+  const targets = () => (selection.size > 0 ? channel.notes.filter((n) => selection.has(n)) : [...channel.notes]);
+  function change(work: (notes: PatternNote[]) => void): void {
+    work(targets());
+    channel.edited();
+  }
+  /** Las nuevas sustituyen a `gone` y, si había algo elegido, quedan elegidas. */
+  function replace(gone: readonly PatternNote[], added: PatternNote[]): void {
+    const chosen = selection.size > 0;
+    const out = new Set(gone);
+    channel.notes.splice(0, Infinity, ...channel.notes.filter((n) => !out.has(n)), ...added);
+    if (chosen) {
+      selection.clear();
+      for (const n of added) selection.add(n);
+    }
+    channel.edited();
+  }
+  const quantizeNow = () => change((notes) => quantize(notes, view.snap));
+  const legatoNow = () => change(legato);
+  function openTools(): void {
+    const { left, bottom } = toolsButton.getBoundingClientRect();
+    const ghosts = host.ghosts.get();
+    const left_: MenuGroup[] = [
+      [
+        { label: t('roll.quantize'), shortcut: 'Ctrl+Q', run: quantizeNow },
+        { label: t('roll.legato'), shortcut: 'Ctrl+L', run: legatoNow },
+      ],
+      // Trocear a algo más fino que un cuarto de paso daría cientos de notas.
+      { title: t('roll.chop'), items: [{ label: t('roll.toGrid'), run: () => { const all = targets(); replace(all, chop(all, Math.max(view.snap, 0.25))); } }] },
+      { title: t('roll.flip'), items: [
+        { label: t('roll.flipTime'), run: () => change((notes) => flip(notes, 'time')) },
+        { label: t('roll.flipPitch'), run: () => change((notes) => flip(notes, 'pitch')) },
+      ] },
+      { title: t('roll.strum'), items: [
+        { label: t('roll.strumUp'), run: () => change((notes) => strum(notes, STRUM, 'up')) },
+        { label: t('roll.strumDown'), run: () => change((notes) => strum(notes, STRUM, 'down')) },
+      ] },
+      [{ label: t('roll.ghosts'), checked: ghosts, run: () => { host.ghosts.set(!ghosts); refresh(); } }],
+    ];
+    const chords = (Object.keys(CHORDS) as ChordName[]).map((name) => ({
+      label: t(`chord.${name}`), run: () => { const all = targets(); replace([], chord(all, CHORDS[name])); if (selection.size > 0) for (const n of all) selection.add(n); refresh(); },
+    }));
+    openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('roll.chord'), items: chords }]]);
+  }
+  const toolsButton = document.createElement('button');
+  toolsButton.type = 'button';
+  toolsButton.className = 'tool';
+  toolsButton.innerHTML = `<svg viewBox="0 0 16 16">${TOOLS}</svg>`;
+  toolsButton.setAttribute('aria-haspopup', 'menu');
+  tag(tag(toolsButton, 'label', 'roll.tools'), 'title', 'roll.tools');
+  toolsButton.onclick = () => {
+    openTools();
+    toolsButton.blur();
+  };
+
+  tools.append(toolsButton, ...extra);
   el.append(tools, scroll, values, bar);
-  el.onkeydown = onkeydown;
+  el.onkeydown = (e) => {
+    const quick = e.ctrlKey && !e.shiftKey && !e.altKey && { KeyQ: quantizeNow, KeyL: legatoNow }[e.code];
+    if (!quick) return onkeydown(e);
+    e.preventDefault();
+    e.stopPropagation();
+    quick();
+  };
 
   // Filas más oscuras para las teclas negras; el dibujo se repite cada octava.
   const stripes = Array.from({ length: 12 }, (_, i) => {
@@ -142,10 +219,25 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void, ..
   heads.onpointermove = (e) => { if (heads.hasPointerCapture(e.pointerId)) playKey(e); };
   heads.onlostpointercapture = (e) => silence(e.timeStamp);
 
+  // --- las notas de los demás canales, detrás y sin cogerse ---
+  const ghostLayer = document.createElement('div');
+  ghostLayer.className = 'ghosts';
+  lanes.prepend(ghostLayer);
+  function drawGhosts(): void {
+    const others = host.ghosts.get() ? host.channels().filter((c) => c.channel !== channel) : [];
+    ghostLayer.replaceChildren(...others.flatMap(({ channel: other, color }) => other.notes.map((n) => {
+      const ghost = document.createElement('div');
+      ghost.className = 'ghost';
+      ghost.style.cssText = `--start:${n.start};--length:${shownLength(n)};--track:${ROWS - 1 - n.note};--tint:${color}`;
+      return ghost;
+    })));
+  }
+
   // --- notas ---
   function refresh(): void {
     setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     draw();
+    drawGhosts();
     stems.replaceChildren(...channel.notes.map((n) => {
       const stem = document.createElement('div');
       stem.className = 'stem';
@@ -193,7 +285,10 @@ export function createPianoRoll(start: Channel, hint: (text: string) => void, ..
     stop();
     channel = next;
     selection.clear();
-    stop = channel.onChange(refresh);
+    // Lo que cambie en los demás canales se ve detrás.
+    const others = host.channels().map((c) => c.channel).filter((c) => c !== channel);
+    const stops = [channel.onChange(refresh), ...others.map((c) => c.onChange(drawGhosts))];
+    stop = () => { for (const s of stops) s(); };
     refresh();
   }
   show(start);
