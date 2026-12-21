@@ -295,8 +295,11 @@ export async function startApp(): Promise<void> {
         })),
       })),
       lastPattern: song.lastPattern,
-      clips: song.clips.map(({ pattern, track, start, length }) => ({ pattern: pattern.id, track, start, length })),
+      clips: song.clips.map(({ pattern, track, start, length, offset, muted }) => ({
+        pattern: pattern.id, track, start, length, ...(offset && { offset }), ...(muted && { muted }),
+      })),
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
+      tracks: [...song.tracks].sort(([a], [b]) => a - b).map(([track, look]) => ({ track, ...look })),
       lanes: packLanes(song.lanes),
       mixer: mixer.state,
       links: links.list,

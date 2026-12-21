@@ -129,7 +129,7 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
       steps: p.length ?? patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
       notes: Object.fromEntries(Object.entries(p.notes).map(([id, notes]) => [nameOf.get(id) ?? id, notes.length])),
     })),
-    playlist: state.clips.map((c) => ({ pattern: c.pattern, track: c.track + 1, start: c.start, ...(c.length !== undefined && { length: c.length }) })),
+    playlist: state.clips.map(({ track, ...c }) => ({ ...c, track: track + 1 })),
   };
 }
 
@@ -245,7 +245,12 @@ function setPlaylist(ctx: AssistantContext, args: Args): ToolOutcome {
     if (!ids.has(pattern)) fail(`clips[${i}].pattern ${JSON.stringify(c.pattern)} does not exist`);
     const track = number(c, 'track', 1, PLAYLIST_TRACKS) ?? fail(`clips[${i}].track is missing`);
     const start = number(c, 'start', 0, Infinity) ?? fail(`clips[${i}].start is missing`);
-    return { pattern, track: Math.round(track) - 1, start };
+    const length = number(c, 'length', 1, Infinity);
+    const offset = Math.round(number(c, 'offset', 0, Infinity) ?? 0);
+    return {
+      pattern, track: Math.round(track) - 1, start,
+      ...(length !== undefined && { length }), ...(offset > 0 && { offset }), ...(boolean(c, 'muted') && { muted: true }),
+    };
   });
   state.clips = boolean(args, 'replace') === false ? [...state.clips, ...clips] : clips;
   return { state: checked(state), result: { clips: state.clips.length } };

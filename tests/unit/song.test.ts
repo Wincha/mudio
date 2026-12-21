@@ -238,3 +238,57 @@ test('un patrón con duración fija la usa: lo que pasa de ella no suena, y su c
   s.setLength(s.current, undefined);
   expect(s.patternLength(s.current)).toBe(16);
 });
+
+test('un clip silenciado no suena; cortado en dos, el segundo empieza dentro del patrón', () => {
+  const { s, kick } = song();
+  kick.on(0, 4, 8, 12);
+  const clip = s.place(s.current, 0, 0);
+  s.mode = 'song';
+  s.change(clip, { muted: true });
+  expect(heard(kick)).toEqual([[], 16]);
+  s.change(clip, { muted: false });
+  // Cortado en el paso 6: el segundo trozo sigue por el 6 del patrón y suena igual.
+  const rest = s.split(clip, 6)!;
+  expect([clip.start, s.clipLength(clip), rest.start, rest.offset, s.clipLength(rest), rest.track]).toEqual([0, 6, 6, 6, 10, 0]);
+  expect(heard(kick)).toEqual([[0, 4, 8, 12], 16]);
+  // Lo suyo va con él al moverlo; cada trozo se silencia aparte.
+  s.change(rest, { start: 32 });
+  expect(heard(kick)).toEqual([[0, 4, 34, 38], 48]);
+  s.change(clip, { muted: true });
+  expect(heard(kick)).toEqual([[34, 38], 48]);
+  // Cortar otra vez un trozo suma lo que ya llevaba dentro.
+  const last = s.split(rest, 36)!;
+  expect([s.clipLength(rest), last.start, last.offset, s.clipLength(last)]).toEqual([4, 36, 10, 6]);
+  expect(heard(kick)).toEqual([[34, 38], 48]);
+  // En un borde o fuera del clip no se corta nada.
+  expect(s.split(rest, 32)).toBeUndefined();
+  expect(s.split(rest, 36)).toBeUndefined();
+  expect(s.split(rest, 50)).toBeUndefined();
+  expect(s.clips).toHaveLength(3);
+});
+
+test('las notas que empiezan antes del trozo no suenan en él, y los mandos del patrón se mueven con su parte', () => {
+  const { s, kick } = song();
+  kick.notes.push({ start: 4, length: 6, note: 60, fine: 0, velocity: 0.78, pan: 0 });
+  kick.onNotesChange();
+  s.current.lanes.set('kick.volume', [[0, 0], [8, 1]]);
+  let moves = new Map();
+  s.onAutomation = (lanes) => { moves = lanes; };
+  const clip = s.place(s.current, 0, 0);
+  s.mode = 'song';
+  const rest = s.split(clip, 8)!;
+  s.change(rest, { start: 16 });
+  // La nota se corta al final del primer trozo y no vuelve a empezar en el segundo.
+  expect(timed(kick)).toEqual([4, 4]);
+  expect(moves.get('kick.volume')).toEqual([[0, 0], [16, 1]]);
+});
+
+test('cada pista del playlist puede tener nombre y color', () => {
+  const { s } = song();
+  s.nameTrack(2, { name: 'Bajos', color: '#336699' });
+  s.nameTrack(5, { name: 'Voces' });
+  expect([...s.tracks]).toEqual([[2, { name: 'Bajos', color: '#336699' }], [5, { name: 'Voces' }]]);
+  // Sin nombre ni color, vuelve a ser una pista cualquiera.
+  s.nameTrack(5, { name: '' });
+  expect([...s.tracks.keys()]).toEqual([2]);
+});

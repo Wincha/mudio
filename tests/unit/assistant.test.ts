@@ -97,6 +97,11 @@ describe('herramientas para un asistente de IA', () => {
     expect(runTool('select_pattern', { pattern: 2 }, context(out.state!)).pattern).toBe(2);
     const song = after('set_playlist', { clips: [{ pattern: 1, track: 1, start: 0 }, { pattern: 2, track: 2, start: 16 }] }, out.state!);
     expect(song.clips).toEqual([{ pattern: 1, track: 0, start: 0 }, { pattern: 2, track: 1, start: 16 }]);
+    // Un trozo del patrón, silenciado: se ve igual al leer el proyecto.
+    const part = after('set_playlist', { clips: [{ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true }], replace: false }, song);
+    expect(part.clips.at(-1)).toEqual({ pattern: 1, track: 2, start: 32, length: 8, offset: 4, muted: true });
+    const { result } = runTool('get_project', {}, context(part)) as { result: { playlist: object[] } };
+    expect(result.playlist.at(-1)).toEqual({ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true });
   });
 
   it('play, stop, undo y export_audio piden a la aplicación que lo haga', () => {

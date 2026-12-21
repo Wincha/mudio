@@ -142,3 +142,15 @@ test('la duración fijada de un patrón se guarda, y la que no vale se queda en 
   expect(read(6.5)).toBeUndefined();
   expect(read('16')).toBeUndefined();
 });
+
+test('los clips silenciados o cortados y las pistas con nombre se guardan, y lo que no vale se queda fuera', () => {
+  const base = defaultProject();
+  const read = (clip: object) => readProject({ ...base, clips: [{ pattern: 1, track: 0, start: 0, ...clip }] }).clips[0];
+  expect(read({ muted: true, offset: 6, length: 10 })).toEqual({ pattern: 1, track: 0, start: 0, muted: true, offset: 6, length: 10 });
+  expect(read({ muted: 'sí', offset: -3 })).toEqual({ pattern: 1, track: 0, start: 0 });
+  expect(read({ offset: 0 })).toEqual({ pattern: 1, track: 0, start: 0 });
+  const tracks = (tracks: unknown) => readProject({ ...base, tracks } as never).tracks;
+  expect(tracks([{ track: 2, name: 'Bajos', color: '#336699' }, { track: 4, name: '', color: 'rojo' }, { track: 300, name: 'x' }, { track: 1, name: 'Voces' }]))
+    .toEqual([{ track: 2, name: 'Bajos', color: '#336699' }, { track: 1, name: 'Voces' }]);
+  expect(tracks(undefined)).toEqual([]);
+});

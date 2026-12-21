@@ -60,8 +60,19 @@ export interface Clip {
   readonly pattern: Pattern;
   track: number;
   start: number;
-  /** Sin valor, dura lo que el patrón, aunque este cambie. */
+  /** Sin valor, dura lo que el patrón desde `offset`, aunque este cambie. */
   length?: number;
+  /** Pasos del patrón que se salta: los trozos de un clip cortado. */
+  offset?: number;
+  /** Silenciado: está, pero no suena. */
+  muted?: boolean;
+}
+
+/** Nombre y color de una pista del playlist. */
+export interface TrackLook {
+  name: string;
+  /** Como `#rrggbb`. */
+  color?: string;
 }
 
 /** El contenido de una canción, para cambiarlo entero. */
@@ -71,6 +82,8 @@ export interface SongContent {
   clips: Clip[];
   lanes: Lanes;
   mutedTracks: Iterable<number>;
+  /** Las pistas con nombre o color. */
+  tracks: Iterable<[number, TrackLook]>;
   lastPattern: number;
   current: Pattern;
 }
@@ -90,6 +103,8 @@ export class Song {
   /** Los movimientos de los mandos a lo largo de la canción. Mandan sobre los de los patrones. */
   readonly lanes: Lanes = new Map();
   readonly mutedTracks = new Set<number>();
+  /** Solo las pistas del playlist con nombre o color. */
+  readonly tracks = new Map<number, TrackLook>();
   current: Pattern;
   /** Paso desde el que se reproduce la canción. */
   start = 0;
@@ -207,13 +222,15 @@ export class Song {
   }
 
   /** Cambia todo el contenido. Si está sonando, sigue por donde iba. */
-  restore({ patterns, clips, lanes, mutedTracks, lastPattern, current }: SongContent): void {
+  restore({ patterns, clips, lanes, mutedTracks, tracks, lastPattern, current }: SongContent): void {
     this.patterns.splice(0, Infinity, ...patterns);
     this.clips.splice(0, Infinity, ...clips);
     this.lanes.clear();
     for (const [id, points] of lanes) this.lanes.set(id, points);
     this.mutedTracks.clear();
     for (const t of mutedTracks) this.mutedTracks.add(t);
+    this.tracks.clear();
+    for (const [track, look] of tracks) this.tracks.set(track, look);
     this.created = lastPattern;
     this.select(current);
   }
@@ -251,6 +268,21 @@ export class Song {
   change(clip: Clip, to: Partial<Omit<Clip, 'pattern'>>): void {
     Object.assign(clip, to);
     this.update();
+  }
+
+  /**
+   * Corta el clip en ese paso de la canción: él se queda con lo de antes y devuelve el que sigue, que empieza
+   * dentro del patrón. Nada si el paso no cae dentro.
+   */
+  split(clip: Clip, at: number): Clip | undefined {
+    const length = this.clipLength(clip);
+    const by = at - clip.start;
+    if (by <= 0 || by >= length) return undefined;
+    const rest: Clip = { ...clip, start: at, offset: (clip.offset ?? 0) + by, length: length - by };
+    clip.length = by;
+    this.clips.splice(this.clips.indexOf(clip) + 1, 0, rest);
+    this.update();
+    return rest;
   }
 
   removeClip(clip: Clip): void {
@@ -302,13 +334,20 @@ export class Song {
     this.update();
   }
 
+  /** Sin nombre ni color, la pista vuelve a ser una cualquiera. No cambia lo que suena. */
+  nameTrack(track: number, look: TrackLook): void {
+    if (look.name || look.color) this.tracks.set(track, look);
+    else this.tracks.delete(track);
+    this.onChange();
+  }
+
   patternLength(pattern: Pattern): number {
     if (pattern.length !== undefined) return pattern.length;
     let last = 0;
     for (const points of pattern.lanes.values()) last = Math.max(last, points.at(-1)?.[0] ?? 0);
     return Math.max(patternLength(pattern.notes.values()), (Math.floor(last / STEPS) + 1) * STEPS);
   }
-  clipLength(clip: Clip): number { return clip.length ?? this.patternLength(clip.pattern); }
+  clipLength(clip: Clip): number { return clip.length ?? Math.max(1, this.patternLength(clip.pattern) - (clip.offset ?? 0)); }
 
   /** Lugar dentro de la vuelta de un paso contado desde que se pulsó play. */
   indexAt(step: number): number { return mod(step - this.offset, this.length); }
@@ -350,17 +389,18 @@ export class Song {
   }
 
   /** Los movimientos de lo que suena, ya colocados en la vuelta. */
-  private movesOf(clips: Required<Clip>[]): Lanes {
+  private movesOf(clips: (Clip & { length: number })[]): Lanes {
     const moves: Lanes = new Map();
-    const add = (id: string, points: readonly Point[], start: number, length: number) => {
+    const add = (id: string, points: readonly Point[], start: number, length: number, offset = 0) => {
       if (this.suspended.has(id)) return;
-      const inside = points.filter(([step]) => step < length && step + start < this.length).map(([step, value]): Point => [step + start, value]);
+      const inside = points.filter(([step]) => step >= offset && step < offset + length && step - offset + start < this.length)
+        .map(([step, value]): Point => [step - offset + start, value]);
       if (inside.length > 0) moves.set(id, [...moves.get(id) ?? [], ...inside].sort((a, b) => a[0] - b[0]));
     };
     if (this.mode === 'pattern') {
       for (const [id, points] of this.current.lanes) add(id, points, 0, Infinity);
     } else {
-      for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!this.lanes.has(id)) add(id, points, c.start, c.length);
+      for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!this.lanes.has(id)) add(id, points, c.start, c.length, c.offset);
       for (const [id, points] of this.lanes) add(id, points, 0, Infinity);
     }
     return moves;
@@ -370,7 +410,7 @@ export class Song {
     const { offset } = this;
     const patternSteps = this.patternLength(this.current);
     const clips = this.clips
-      .filter((c) => !this.mutedTracks.has(c.track))
+      .filter((c) => !c.muted && !this.mutedTracks.has(c.track))
       .map((c) => ({ ...c, length: this.clipLength(c) }));
     for (const channel of this.channels) {
       channel.length = patternSteps;
@@ -386,10 +426,12 @@ export class Song {
         }
       } else {
         for (const c of clips) {
+          const skip = c.offset ?? 0;
           for (const n of c.pattern.notes.get(channel) ?? []) {
-            if (n.start >= c.length) continue;
-            // Lo que se sale del clip no suena.
-            events.push({ ...noteEvent(n), start: c.start + n.start, length: Math.min(n.length, c.length - n.start) });
+            // Lo que empieza fuera del clip no suena, y lo que se sale se corta.
+            const at = n.start - skip;
+            if (at < 0 || at >= c.length) continue;
+            events.push({ ...noteEvent(n), start: c.start + at, length: Math.min(n.length, c.length - at) });
           }
         }
       }

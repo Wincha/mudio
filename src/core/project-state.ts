@@ -64,6 +64,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 20: la duración fijada a mano de cada patrón. Sin ella, automática.
   (p) => p,
+  // 21: clips silenciados o cortados (`muted`, `offset`) y el nombre y el color de las pistas del playlist. Sin ellos, como estaban.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -107,8 +109,10 @@ export interface ProjectState {
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
   lastPattern: number;
-  clips: { pattern: number; track: number; start: number; length?: number }[];
+  clips: { pattern: number; track: number; start: number; length?: number; offset?: number; muted?: boolean }[];
   mutedTracks: number[];
+  /** Solo las pistas del playlist con nombre o color. */
+  tracks: { track: number; name: string; color?: string }[];
   /** Los movimientos de los mandos a lo largo de la canción. */
   lanes: PackedLanes;
   /** Solo las pistas que se han tocado. */
@@ -152,6 +156,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
   const find = (id: number) => patterns.find((p) => p.id === id);
   song.restore({
     patterns, lanes: unpackLanes(state.lanes), mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
+    tracks: state.tracks.map(({ track, ...look }) => [track, look]),
     clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
@@ -182,7 +187,7 @@ export function defaultProject(): ProjectState {
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, noteFx: NO_NOTE_FX, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
-    lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [], links: [],
+    lastPattern: 1, clips: [], mutedTracks: [], tracks: [], lanes: {}, mixer: [], links: [],
   };
 }
 
@@ -247,8 +252,13 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       track: Math.round(number(c.track, 0, 99, 0)),
       start: Math.round(number(c.start, 0, 1e5, 0)),
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
+      ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }),
+      ...(c.muted === true && { muted: true }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
+    tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)
+      .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
+      .filter((t) => t.name || t.color),
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),
     links: readLinks(p.links),
