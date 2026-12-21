@@ -185,8 +185,9 @@ html { touch-action: manipulation; }
 /* --- piano roll, playlist y mixer --- */
 [data-compact] :is(.roll, .playlist, .mixer) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
 [data-compact] .roll { --heads: 52px; }
-[data-compact=tall] .timeline-tools > div > span { display: none; }
-[data-compact=tall] .timeline-tools:has(.record-tools) { flex-wrap: wrap; }
+[data-compact] .timeline-tools > div > span { display: none; }
+/* En una pantalla pequeña no caben todas las herramientas en una fila. */
+[data-compact] .timeline-tools { flex-wrap: wrap; row-gap: 4px; }
 [data-compact] .record-tools { min-width: 0; }
 [data-compact] .record-tools > span { display: none; }
 [data-compact] .record-tools .select-box { min-width: 0; }

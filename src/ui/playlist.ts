@@ -1,7 +1,7 @@
 import type { Clip, Pattern, Song } from '../core/song.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
-import { isLight } from './forms.ts';
+import { isLight, openRename } from './forms.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
@@ -13,6 +13,15 @@ const TRACKS = 100;
 const view: View = { px: 4, snap: 4, left: 0, top: 0 };
 const clipboard: { items: Clip[] } = { items: [] };
 
+/** Lo que hace pulsar un clip: lo de siempre, silenciarlo o cortarlo. Se recuerda hasta recargar, como el zoom. */
+type Tool = 'draw' | 'mute' | 'cut';
+let tool: Tool = 'draw';
+const TOOLS: { tool: Tool; key: string; icon: string }[] = [
+  { tool: 'draw', key: 'KeyP', icon: '<path d="M2 14l1-4 8-8 3 3-8 8zM9.5 3.5l3 3"/>' },
+  { tool: 'mute', key: 'KeyT', icon: '<path d="M2 6h3l4-3.5v11L5 10H2zM11 6l4 4M15 6l-4 4"/>' },
+  { tool: 'cut', key: 'KeyC', icon: '<circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><path d="M5.5 10.5 11 2M10.5 10.5 5 2"/>' },
+];
+
 /** El canal con más notas, que es el que mejor distingue a un patrón de otro. */
 const busiest = (pattern: Pattern) =>
   [...pattern.notes.values()].reduce((most, notes) => (notes.length > most.length ? notes : most), []);
@@ -22,6 +31,8 @@ export interface PlaylistEvents {
   /** Lleva la reproducción de la canción a ese paso. */
   seek(step: number): void;
   patternMenu(pattern: Pattern, x: number, y: number): void;
+  /** Si sigue la reproducción. Es del programa: se guarda en el entorno. */
+  follow: { get(): boolean; set(on: boolean): void };
 }
 
 export interface Playlist {
@@ -60,12 +71,12 @@ export function preview(channels: Iterable<readonly PatternNote[]>, from: number
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: PlaylistEvents): Playlist {
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown } = createGridEditor<Clip>(view, {
-    rows: TRACKS, rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
+  const { scroll, ruler, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
+    rows: TRACKS, follow, rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: STEPS }, clipboard,
     model: {
@@ -74,7 +85,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
       set(c, { start, length, row }) {
         if (start !== undefined) c.start = start;
         // Con su duración natural vuelve a seguir al patrón.
-        if (length !== undefined) c.length = length === song.patternLength(c.pattern) ? undefined : length;
+        if (length !== undefined) c.length = length === song.patternLength(c.pattern) - (c.offset ?? 0) ? undefined : length;
         if (row !== undefined) c.track = row;
       },
       clone: (c) => ({ ...c }),
@@ -98,19 +109,68 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
         const length = song.clipLength(c);
         const color = c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
-        clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], 0, length));
+        clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
         clip.classList.toggle('light', isLight(color));
-        clip.classList.toggle('off', song.mutedTracks.has(c.track));
+        clip.classList.toggle('off', song.mutedTracks.has(c.track) || c.muted === true);
+        clip.classList.toggle('muted', c.muted === true);
         clip.style.setProperty('--tint', color);
         return clip;
       },
     },
     refresh: () => refresh(),
     picked: (c) => { if (c.pattern !== song.current) song.select(c.pattern); },
+    press(hit, step) {
+      if (tool === 'draw') return false;
+      if (hit && tool === 'mute') {
+        // Lo elegido va junto: todo como quede el pulsado.
+        const muted = hit.muted !== true;
+        for (const c of selection.has(hit) ? selection : [hit]) {
+          if (muted) c.muted = true;
+          else delete c.muted;
+        }
+        song.edited();
+      } else if (hit && tool === 'cut') {
+        song.split(hit, grid(step, Math.round));
+      }
+      return true;
+    },
+    cursor: () => ({ draw: undefined, mute: 'pointer', cut: 'crosshair' })[tool],
   });
+
+  const toolButtons = TOOLS.map(({ tool: which, icon }) => {
+    const b = make('button', 'tool');
+    b.type = 'button';
+    b.innerHTML = `<svg viewBox="0 0 16 16">${icon}</svg>`;
+    tag(tag(b, 'label', `playlist.tool.${which}`), 'title', `playlist.tool.${which}`);
+    b.onclick = () => {
+      choose(which);
+      b.blur();
+    };
+    return b;
+  });
+  const toolGroup = make('div', 'tool-group');
+  toolGroup.setAttribute('role', 'group');
+  tag(toolGroup, 'label', 'playlist.tools');
+  toolGroup.append(...toolButtons);
+  tools.prepend(toolGroup);
+  function choose(next: Tool): void {
+    tool = next;
+    TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
+    lanes.style.cursor = '';
+    hint(t(`playlist.tool.${tool}`));
+  }
+  TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
+
   main.append(tools, scroll, bar);
-  main.onkeydown = onkeydown;
+  main.onkeydown = (e) => {
+    // Como en el teclado de notas, sin nada más pulsado: con el playlist delante, ganan las herramientas.
+    const picked = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && TOOLS.find((x) => x.key === e.code);
+    if (!picked) return onkeydown(e);
+    e.preventDefault();
+    e.stopPropagation();
+    choose(picked.tool);
+  };
   el.append(picker, main);
 
   const leds = Array.from({ length: TRACKS }, (_, track) => {
@@ -119,10 +179,16 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
     led.type = 'button';
     tag(led, 'title', 'playlist.track', { n: track + 1 });
     led.onclick = () => song.toggleTrack(track);
-    head.append(tag(make('span'), 'text', 'track', { n: track + 1 }), led);
+    head.append(make('span', 'track-name'), led);
+    tag(head, 'title', 'playlist.track.tip');
+    // Nombre y color, como los de un canal.
+    onMenu(head, (x, y) => openRename({ name: trackName(track), color: song.tracks.get(track)?.color }, x, y, (name, color) => {
+      song.nameTrack(track, { name: name === t('track', { n: track + 1 }) ? '' : name, ...(color && { color }) });
+    }));
     heads.append(head);
     return led;
   });
+  const trackName = (track: number) => song.tracks.get(track)?.name || t('track', { n: track + 1 });
 
   function refresh(): void {
     picker.replaceChildren(...song.patterns.map((p) => {
@@ -137,7 +203,13 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu }: Playlist
     leds.forEach((led, track) => {
       const on = !song.mutedTracks.has(track);
       led.setAttribute('aria-pressed', String(on));
-      led.parentElement!.classList.toggle('off', !on);
+      const head = led.parentElement!;
+      head.classList.toggle('off', !on);
+      head.firstElementChild!.textContent = trackName(track);
+      const color = song.tracks.get(track)?.color;
+      head.classList.toggle('tinted', color !== undefined);
+      if (color) head.style.setProperty('--tint', color);
+      else head.style.removeProperty('--tint');
     });
 
     const end = song.clips.reduce((m, c) => Math.max(m, c.start + song.clipLength(c)), 0);

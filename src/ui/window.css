@@ -161,6 +161,8 @@ button.preset-name { cursor: pointer; }
 .heads { position: sticky; z-index: 2; left: 0; background: var(--title); }
 .head { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: calc(var(--row) * 1px); padding: 0 4px 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .head.off { opacity: 0.6; }
+.head.tinted { box-shadow: inset 3px 0 0 var(--tint); }
+.track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Línea por tiempo, por compás y por pista; cada cuatro compases cambia el tono. */
 .lanes { --bar: calc(var(--px) * 16px); --bar-color: color-mix(in srgb, var(--ink) 30%, var(--line)); position: relative; width: var(--width); overflow: hidden; touch-action: none; background:
   repeating-linear-gradient(#0000 0 calc(var(--row) * 1px - 1px), var(--line) 0 calc(var(--row) * 1px)),
@@ -174,6 +176,7 @@ button.preset-name { cursor: pointer; }
 .clip.chosen { outline: 2px solid var(--ink); outline-offset: -1px; }
 .clip.light { color: #14191c; }
 .clip.off { opacity: 0.4; }
+.clip.muted { filter: grayscale(1); }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
 .clip svg { display: block; width: 100%; height: calc(var(--row) * 1px - 18px); fill: currentColor; }
 .tool { min-width: 26px; height: 24px; padding: 0 6px; font-size: 13px; line-height: 1; }

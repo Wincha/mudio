@@ -25,6 +25,8 @@ export interface RollHost {
   channels(): readonly { channel: Channel; color: string }[];
   /** Si se enseñan las de los demás. Es del programa: se guarda en el entorno. */
   ghosts: { get(): boolean; set(on: boolean): void };
+  /** Si sigue la reproducción. También es del programa. */
+  follow: { get(): boolean; set(on: boolean): void };
 }
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
@@ -65,7 +67,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   });
   values.append(picker.el, valuesArea);
   const { scroll, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown } = createGridEditor<PatternNote>(view, {
-    rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64],
+    rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow,
     snaps: [
       { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
       ...[2, 3, 4].map((n) => ({ value: 1 / n, label: 'snap.fraction' as const, args: { n: `1/${n}` } })),

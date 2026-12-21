@@ -1,0 +1,119 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
+const step = (page: Page, i: number, label: number) =>
+  page.locator('.channel').nth(i).getByRole('button', { name: `Paso ${label}`, exact: true });
+const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
+const tool = (page: Page, name: RegExp) => playlist(page).getByRole('group', { name: 'Herramientas' }).getByRole('button', { name });
+
+async function openPlaylist(page: Page) {
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  const lanes = playlist(page).locator('.lanes');
+  await expect(lanes).toBeVisible();
+  const box = (await lanes.boundingBox())!;
+  const px = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
+  const row = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--row')));
+  return (at: number, track: number) => [box.x + at * px, box.y + (track + 0.5) * row] as const;
+}
+
+const clips = (page: Page) => playlist(page).locator('.clip').evaluateAll((all) => all.map((e) => {
+  const { start, length, track } = (e as HTMLElement).dataset;
+  return [Number(track), Number(start), Number(length), e.classList.contains('muted')];
+}));
+
+test('las herramientas del playlist silencian y cortan clips, también con sus teclas', async ({ page }) => {
+  await step(page, 0, 1).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  expect(await clips(page)).toEqual([[0, 0, 16, false]]);
+  await expect(tool(page, /^Dibujar/)).toHaveAttribute('aria-pressed', 'true');
+
+  // Silenciar: un clic lo calla y otro lo devuelve. No crea nada en un hueco.
+  await tool(page, /^Silenciar/).click();
+  await expect(tool(page, /^Silenciar/)).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.click(...at(4, 0));
+  expect(await clips(page)).toEqual([[0, 0, 16, true]]);
+  await page.mouse.click(...at(4, 2));
+  expect(await clips(page)).toEqual([[0, 0, 16, true]]);
+  await page.mouse.click(...at(4, 0));
+  expect(await clips(page)).toEqual([[0, 0, 16, false]]);
+
+  // Cortar, donde se pulsa, ajustado a la rejilla (un tiempo).
+  await tool(page, /^Cortar/).click();
+  await page.mouse.click(...at(8.6, 0));
+  expect(await clips(page)).toEqual([[0, 0, 8, false], [0, 8, 8, false]]);
+  // Cada trozo es un paso del historial.
+  await page.keyboard.press('Control+z');
+  expect(await clips(page)).toEqual([[0, 0, 16, false]]);
+  await page.keyboard.press('Control+y');
+  expect(await clips(page)).toEqual([[0, 0, 8, false], [0, 8, 8, false]]);
+
+  // Con el playlist delante, las teclas cambian de herramienta y no tocan notas.
+  await playlist(page).locator('.lanes').focus();
+  await page.keyboard.press('t');
+  await expect(tool(page, /^Silenciar/)).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.click(...at(12, 0));
+  expect(await clips(page)).toEqual([[0, 0, 8, false], [0, 8, 8, true]]);
+  await page.keyboard.press('p');
+  await expect(tool(page, /^Dibujar/)).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.click(...at(20, 0));
+  expect(await clips(page)).toHaveLength(3);
+});
+
+test('cada pista del playlist puede llevar nombre y color', async ({ page }) => {
+  await openPlaylist(page);
+  const head = playlist(page).locator('.head').nth(2);
+  await expect(head).toContainText('Pista 3');
+  await head.click({ button: 'right' });
+  await page.getByLabel('Nombre').fill('Bajos');
+  await page.getByLabel('Color').fill('#336699');
+  await page.getByLabel('Nombre').press('Enter');
+  await expect(head).toContainText('Bajos');
+  await expect(head).toHaveClass(/tinted/);
+  await expect(head).toHaveAttribute('style', /--tint: #336699/);
+  await page.keyboard.press('Control+z');
+  await expect(head).toContainText('Pista 3');
+  await page.keyboard.press('Control+y');
+  await expect(head).toContainText('Bajos');
+  // Se guarda con el proyecto.
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  if (!await playlist(page).isVisible()) await page.getByRole('button', { name: 'Playlist' }).click();
+  await expect(playlist(page).locator('.head').nth(2)).toContainText('Bajos');
+});
+
+test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ page }) => {
+  await step(page, 0, 1).click();
+  const at = await openPlaylist(page);
+  // Varios clips seguidos, arrastrando desde un hueco.
+  await page.mouse.move(...at(1, 0));
+  await page.mouse.down();
+  await page.mouse.move(...at(150, 0), { steps: 10 });
+  await page.mouse.up();
+  expect((await clips(page)).length).toBeGreaterThan(4);
+  const follow = playlist(page).getByRole('button', { name: 'Seguir la reproducción' });
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await playlist(page).getByRole('button', { name: 'Ampliar' }).click();
+  await playlist(page).getByRole('button', { name: 'Ampliar' }).click();
+  const scroll = playlist(page).locator('.timeline');
+  await scroll.evaluate((e) => { e.scrollLeft = 0; });
+  await page.locator('#bpm').fill('400');
+  await page.locator('#bpm').press('Enter');
+  await page.locator('#mode-song').click();
+
+  await page.keyboard.press('Space');
+  await expect.poll(() => scroll.evaluate((e) => e.scrollLeft), { timeout: 10000 }).toBeGreaterThan(100);
+  await page.keyboard.press('Space');
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await scroll.evaluate((e) => { e.scrollLeft = 0; });
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(2500);
+  expect(await scroll.evaluate((e) => e.scrollLeft)).toBe(0);
+  await page.keyboard.press('Space');
+});

@@ -294,8 +294,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     else openName(proposed, t('file.save'), ...place(), done);
   }
 
+  /** Lo último que se ha apuntado: la lista no está al día hasta que acaba. */
+  let remembering: Promise<void> = Promise.resolve();
   function remember(file: FileSystemFileHandle): void {
-    rememberRecent(recent, file).then((next) => {
+    remembering = rememberRecent(recent, file).then((next) => {
       recent = next;
       host.filesChanged();
     }, (e: Error) => console.error(e));
@@ -320,7 +322,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }
     enqueue(() => read(content, file));
   }
-  function openRecent(from: HTMLElement): void {
+  async function openRecent(from: HTMLElement): Promise<void> {
+    // Recién abierto uno, tiene que salir el primero.
+    await remembering;
     const { left, bottom } = from.getBoundingClientRect();
     openMenu(left, bottom, t('file.recent'), [[recent.map((r) => ({
       label: withoutExtension(r.name),
@@ -345,7 +349,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
     { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
     {
-      label: 'file.recent', run: openRecent, disabled: () => recent.length === 0,
+      label: 'file.recent', run: (from) => void openRecent(from), disabled: () => recent.length === 0,
       icon: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2"/></svg>',
     },
     { label: 'file.save', keys: 'Ctrl+S', run: () => save(), icon: '<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>' },

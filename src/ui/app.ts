@@ -435,6 +435,14 @@ export async function startApp(): Promise<void> {
     }
   };
   const kitNames = createKit().map(({ name }) => name);
+  /** Si el playlist y el piano roll siguen la reproducción. Es del programa: va en el entorno. */
+  const follow = {
+    get: () => env.follow,
+    set(on: boolean) {
+      env.follow = on;
+      report(saveEnvironment(env));
+    },
+  };
   const assistant = createAssistant(env, useTool);
   const settings = createSettings(env, {
     hint, midi, assistant,
@@ -983,6 +991,7 @@ export async function startApp(): Promise<void> {
                 report(saveEnvironment(env));
               },
             },
+            follow,
           }, recording!.rollTools(), generator);
           roll.setPosition(undefined);
           return roll.el;
@@ -1053,7 +1062,7 @@ export async function startApp(): Promise<void> {
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
           playlist = createPlaylist(song, {
-            hint, patternMenu,
+            hint, patternMenu, follow,
             seek(step) {
               song.start = step;
               if (transport.playing && song.mode === 'song') start();

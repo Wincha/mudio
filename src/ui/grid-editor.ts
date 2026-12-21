@@ -54,6 +54,12 @@ export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZ
   /** Se está moviendo, o acaba de crearse. */
   moving?(item: T, e: PointerEvent): void;
   released?(at: number): void;
+  /** Una herramienta que no es dibujar: si se queda la pulsación (con el dedo, el toque), devuelve `true`. */
+  press?(hit: T | undefined, step: number, row: number): boolean;
+  /** El cursor que pone la herramienta, si no es el de siempre. */
+  cursor?(): string | undefined;
+  /** Seguir la reproducción: si se activa, al salirse de lo que se ve la rejilla salta a donde va. */
+  follow?: { get(): boolean; set(on: boolean): void };
 }
 
 export interface GridEditor<T> extends Timeline {
@@ -81,6 +87,7 @@ const ICONS = {
   zoomOut: '<circle cx="7" cy="7" r="5"/><path d="M11 11l4 4M4.5 7h5"/>',
   zoomIn: '<circle cx="7" cy="7" r="5"/><path d="M11 11l4 4M4.5 7h5M7 4.5v5"/>',
   many: '<path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11"/><path d="M5 8l2 2 4-4"/>',
+  follow: '<path d="M2 3v10M6 8h8M11 5l3 3-3 3"/>',
   duplicate: '<rect x="1.5" y="1.5" width="9" height="9" rx="1"/><path d="M13 5.5h1.5v9h-9V13"/>',
   remove: '<path d="M2 4h12M6 4V2h4v2M3.5 4l1 10.5h7l1-10.5M6.5 7v5M9.5 7v5"/>',
 };
@@ -139,6 +146,25 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   manyButton.setAttribute('aria-pressed', 'false');
   tools.append(timeline.snap, button('zoom.out', ICONS.zoomOut, () => timeline.zoom(-1)),
     button('zoom.in', ICONS.zoomIn, () => timeline.zoom(1)), manyButton);
+  if (o.follow) {
+    const { follow } = o;
+    const followButton = button('follow', ICONS.follow, () => {
+      follow.set(!follow.get());
+      followButton.setAttribute('aria-pressed', String(follow.get()));
+    });
+    followButton.setAttribute('aria-pressed', String(follow.get()));
+    tools.append(followButton);
+  }
+
+  /** Lleva la rejilla a donde está sonando si se ha salido de lo que se ve, dejándolo cerca del borde izquierdo. */
+  function setPosition(step: number): void {
+    timeline.setPosition(step);
+    if (!o.follow?.get()) return;
+    const x = step * view.px;
+    const left = scroll.scrollLeft;
+    const width = scroll.clientWidth - timeline.heads.offsetWidth;
+    if (width > 0 && (x < left || x > left + width - 8)) scroll.scrollLeft = Math.max(0, x - 8);
+  }
 
   const bar = div('item-bar');
   bar.hidden = true;
@@ -440,6 +466,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
       return;
     }
     const hit = e.ctrlKey ? undefined : itemAt(step, row);
+    if (!touching && o.press?.(hit, step, row)) return;
     if (!touching) {
       if (hit && many) drag = { kind: 'wait', down: e, hit };
       else begin(e, hit);
@@ -467,7 +494,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     } else if (owner === undefined && e.pointerType === 'mouse') {
       const { step, row } = at(e);
       const hit = itemAt(step, row);
-      lanes.style.cursor = hit ? (atEdge(hit, step) ? 'ew-resize' : 'move') : '';
+      lanes.style.cursor = o.cursor?.() ?? (hit ? (atEdge(hit, step) ? 'ew-resize' : 'move') : '');
       o.hover?.(step, row);
     }
   };
@@ -476,6 +503,8 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     if (drag?.kind === 'pan') fling.release(e.timeStamp);
     if (drag?.kind !== 'wait') return;
     const { down, hit } = drag;
+    const { step, row } = at(down);
+    if (o.press?.(hit, step, row)) return;
     if (hit) {
       if (touching && !selection.has(hit)) o.moving?.(hit, down);
       toggle(hit);
@@ -528,5 +557,5 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     for (const p of presets) p.b.setAttribute('aria-pressed', String([...selection].every((item) => model.read(item).length === p.length)));
   }
 
-  return { ...timeline, selection, bar, tools, draw, onkeydown };
+  return { ...timeline, setPosition, selection, bar, tools, draw, onkeydown };
 }
