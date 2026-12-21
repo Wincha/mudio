@@ -35,12 +35,11 @@ struct Track {
     slots: [Option<Slot>; SLOTS],
     /// Muestras seguidas sin que entre ni salga nada.
     quiet: usize,
-    /// Ya ha pasado por `add` en este bloque.
-    added: bool,
     sends: Vec<Send>,
     /// Le llega algo de otras pistas, así que espera a que acaben.
     fed: bool,
-    /// Donde se junta lo que le llega, si alguna vez le ha llegado algo.
+    /// Donde se junta lo que le llega en el bloque, de los canales y de otras pistas, si alguna vez le ha llegado algo.
+    /// Se pasa por los efectos una sola vez: dos canales en la misma pista no la hacen avanzar dos bloques.
     bus: Option<[Vec<f32>; 2]>,
     /// En este bloque ha entrado algo en `bus`.
     filled: bool,
@@ -69,7 +68,7 @@ impl Mixer {
     pub fn new(out_rate: f64, max_block: usize) -> Self {
         let track = || Track {
             gains: UNITY, targets: UNITY, peaks: [0.0; 2], sounding: false,
-            slots: Default::default(), quiet: usize::MAX, added: false,
+            slots: Default::default(), quiet: usize::MAX,
             sends: vec![Send { to: 0, gain: 1.0, target: 1.0 }], fed: false, bus: None, filled: false,
         };
         Mixer {
@@ -198,18 +197,17 @@ impl Mixer {
         self.tracks[track].slots.swap(a, b);
     }
 
-    /// Entrega lo que entra en una pista. Lo que entra en la 0 va directo, sin más volumen que el general.
-    pub fn add(&mut self, track: usize, l: &mut [f32], r: &mut [f32]) {
+    /// Entrega lo que entra en una pista, que suena al acabar el bloque, en `finish`. Lo que entra en la 0 va directo,
+    /// sin más volumen que el general.
+    pub fn add(&mut self, track: usize, l: &[f32], r: &[f32]) {
         if track == 0 {
             return mix(&mut self.sum, l, r);
         }
+        let size = self.sum[0].len();
         let t = &mut self.tracks[track];
-        if let (true, Some(bus)) = (t.fed, &mut t.bus) {
-            t.filled = true;
-            return mix(bus, l, r);
-        }
-        t.added = true;
-        self.run(track, l, r);
+        // La primera vez que le llega algo: no vuelve a reservar memoria.
+        mix(t.bus.get_or_insert_with(|| buffers(size)), l, r);
+        t.filled = true;
     }
 
     /// Pasa un bloque por una pista y lo manda a donde vaya.
@@ -238,9 +236,6 @@ impl Mixer {
             let i = self.order[at];
             let t = &mut self.tracks[i];
             let filled = std::mem::take(&mut t.filled);
-            if std::mem::take(&mut t.added) {
-                continue;
-            }
             // Aunque ya no entre nada, la reverb o el delay pueden seguir sonando.
             // Recién callada, pasa una vez más: los volúmenes que estuvieran de camino llegan ya.
             if !filled && !t.sounding && t.slots.iter().all(Option::is_none) {
@@ -527,6 +522,17 @@ mod tests {
     fn last_heard(m: &mut Mixer, track: usize) -> usize {
         run(m, &[(track, 0.5, 0.5)]);
         (0..4000).filter(|_| run(m, &[])[0].iter().any(|x| x.abs() > 1e-4)).count()
+    }
+
+    #[test]
+    fn several_channels_in_one_track_go_through_its_effects_once() {
+        // Dos canales en la misma pista suenan como uno con su suma: sus efectos avanzan un bloque, no dos.
+        let (mut one, mut two) = (with_delay(1), with_delay(1));
+        assert_eq!(run(&mut one, &[(1, 0.5, 0.25)]), run(&mut two, &[(1, 0.25, 0.125), (1, 0.25, 0.125)]));
+        for block in 0..100 {
+            assert_eq!(run(&mut one, &[]), run(&mut two, &[]), "bloque {block}");
+        }
+        assert_eq!(one.take_peak(1, 0), two.take_peak(1, 0));
     }
 
     #[test]
