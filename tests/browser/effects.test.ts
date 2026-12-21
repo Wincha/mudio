@@ -173,7 +173,7 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
       const b = el.getBoundingClientRect();
       return b.left >= 0 && b.right <= innerWidth;
     }));
-    for (const item of ['Reverb', 'Distorsión', 'Delay', 'Ecualizador', 'Repetidor', 'Compresor']) {
+    for (const item of ['Reverb', 'Distorsión', 'Delay', 'Ecualizador', 'Repetidor', 'Compresor', 'Chorus', 'Flanger', 'Phaser', 'Filtro con LFO']) {
       const i = await page.locator('.slot:not(.empty)').count();
       await add(page, i, item);
       expect(await fits('.effect *')).toBe(true);

@@ -80,6 +80,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 27: el compresor, que puede escuchar otra pista (`sidechain`). Las versiones de antes lo quitan al abrirlo.
   (p) => p,
+  // 28: chorus, flanger, phaser y filtro con LFO. Las versiones de antes los quitan al abrirlo.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

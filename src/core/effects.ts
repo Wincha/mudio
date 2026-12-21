@@ -96,6 +96,50 @@ export const EFFECTS = {
       { id: 'sidechain', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
     ],
   },
+  // Copias que se adelantan y se atrasan, cada una a su ritmo. Lo que sale es solo el efecto: la mezcla pone el resto.
+  chorus: {
+    kind: 7, mix: 0.5, params: [
+      { id: 'rate', min: 0.05, max: 5, reset: 0.8, ...hertz },
+      { id: 'depth', min: 0, max: 0.01, reset: 0.003, unit: 'seconds', step: 0.0001 },
+      { id: 'delay', min: 0.002, max: 0.04, reset: 0.015, unit: 'seconds', step: 0.0005 },
+      { id: 'voices', min: 1, max: 4, reset: 2, step: 1, unit: 'count' },
+      { id: 'spread', ...percent, reset: 0.5 },
+    ],
+  },
+  // «Retardo» es el más largo; la profundidad dice cuánto baja desde ahí.
+  flanger: {
+    kind: 8, mix: 0.5, params: [
+      { id: 'rate', min: 0.02, max: 5, reset: 0.25, ...hertz },
+      { id: 'depth', ...percent, reset: 0.7 },
+      { id: 'delay', min: 0.0005, max: 0.02, reset: 0.005, unit: 'seconds', exp: true },
+      { id: 'feedback', min: -0.95, max: 0.95, reset: 0.5, unit: 'percent', step: 0.01 },
+      { id: 'spread', ...percent, reset: 0.25 },
+    ],
+  },
+  phaser: {
+    kind: 9, mix: 0.5, params: [
+      { id: 'rate', min: 0.02, max: 5, reset: 0.4, ...hertz },
+      { id: 'depth', ...percent, reset: 1 },
+      { id: 'from', min: 20, max: 5000, reset: 200, ...hertz },
+      { id: 'to', min: 200, max: 18000, reset: 3000, ...hertz },
+      { id: 'stages', min: 2, max: 12, reset: 4, step: 2, unit: 'count' },
+      { id: 'feedback', min: -0.95, max: 0.95, reset: 0.3, unit: 'percent', step: 0.01 },
+      { id: 'spread', ...percent, reset: 0.25 },
+    ],
+  },
+  // El LFO va con el reloj de la canción: cada vuelta empieza en su sitio del compás. Parada, sigue sola.
+  autoFilter: {
+    kind: 10, mix: 1, params: [
+      { id: 'type', min: 0, max: 2, reset: 0, step: 1, choices: ['low12', 'band', 'high'] },
+      { id: 'cutoff', min: 40, max: 16000, reset: 800, ...hertz },
+      { id: 'resonance', ...percent, reset: 0.4 },
+      { id: 'depth', min: 0, max: 6, reset: 2, unit: 'octaves', step: 0.1 },
+      { id: 'cycle', min: 0, max: 7, reset: 5, step: 1, choices: ['n32', 'n16', 'n8', 'n4', 'n2', 'bar', 'twoBars', 'fourBars'] },
+      { id: 'shape', min: 0, max: 4, reset: 0, step: 1, choices: ['sine', 'triangle', 'saw', 'square', 'noise'] },
+      { id: 'phase', ...percent, reset: 0 },
+      { id: 'spread', ...percent, reset: 0 },
+    ],
+  },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;
 
 export type EffectId = keyof typeof EFFECTS;

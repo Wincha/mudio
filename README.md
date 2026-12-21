@@ -114,6 +114,10 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Compressor** with sidechain: it can listen to another track, like the kick that makes the bass pump, even if that track isn't heard in the master.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
   > **Beat repeater**: in the part of each bar you choose, it repeats the incoming slice, with decay, pitch, direction and chance. Rolls, stutters and tape stops, in exports too.
+- **Modulación**: chorus de hasta 4 voces, flanger con realimentación positiva o negativa y phaser de 2 a 12 etapas, todos con los lados separables.
+  > **Modulation**: chorus with up to 4 voices, flanger with positive or negative feedback and a 2 to 12 stage phaser, all with adjustable stereo spread.
+- **Filtro con LFO** al compás: paso bajo, banda o alto que se abre y se cierra con la canción, de 1/32 a cuatro compases, con seno, triángulo, sierra, cuadrada o pasos al azar.
+  > **LFO filter** synced to the song: low, band or high pass that opens and closes with the beat, from 1/32 to four bars, with sine, triangle, saw, square or random steps.
 - **Presets** por categorías en cada sintetizador y efecto. Los tuyos sirven en todos tus proyectos y se exportan como `.mdpreset`.
   > **Presets** by category for every synth and effect. Yours work across all your projects and export as `.mdpreset`.
 - Una pista, o el mixer entero, se exporta como `.mdmixer` y se importa en otra canción.

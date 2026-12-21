@@ -91,6 +91,52 @@ export const EFFECT_PRESETS = {
       pumpFast: { threshold: -30, ratio: 10, attack: 0.001, release: 0.08, knee: 3, sidechain: 1 },
     },
   },
+  chorus: {
+    gentle: {
+      subtle: { rate: 0.5, depth: 0.0015, delay: 0.012, voices: 1, spread: 0.3 },
+      wide: { rate: 0.6, depth: 0.003, delay: 0.02, voices: 2, spread: 1 },
+      doubler: { rate: 0.3, depth: 0.001, delay: 0.03, voices: 1, spread: 1 },
+    },
+    strong: {
+      ensemble: { rate: 1.2, depth: 0.004, delay: 0.015, voices: 4, spread: 0.8 },
+      deep: { rate: 0.25, depth: 0.008, delay: 0.02, voices: 2, spread: 0.6 },
+      thick: { rate: 1.5, depth: 0.005, delay: 0.01, voices: 3, spread: 0.5 },
+    },
+  },
+  flanger: {
+    gentle: {
+      slowSweep: { rate: 0.1, depth: 0.8, delay: 0.006, feedback: 0.5, spread: 0.25 },
+      light: { rate: 0.3, depth: 0.5, delay: 0.003, feedback: 0.2, spread: 0.5 },
+    },
+    strong: {
+      jet: { rate: 0.15, depth: 1, delay: 0.008, feedback: 0.85, spread: 0.1 },
+      metallic: { rate: 0.5, depth: 0.4, delay: 0.002, feedback: 0.9, spread: 0.3 },
+      negative: { rate: 0.2, depth: 0.9, delay: 0.005, feedback: -0.8, spread: 0.25 },
+    },
+  },
+  phaser: {
+    gentle: {
+      classic: { rate: 0.5, depth: 1, from: 300, to: 2500, stages: 4, feedback: 0.4, spread: 0.25 },
+      slow: { rate: 0.08, depth: 1, from: 150, to: 4000, stages: 6, feedback: 0.3, spread: 0.5 },
+    },
+    strong: {
+      fast: { rate: 4, depth: 0.7, from: 400, to: 2000, stages: 4, feedback: 0.2, spread: 0 },
+      resonant: { rate: 0.3, depth: 1, from: 200, to: 5000, stages: 8, feedback: 0.85, spread: 0.25 },
+      wideSweep: { rate: 0.15, depth: 1, from: 60, to: 12000, stages: 12, feedback: 0.5, spread: 1 },
+    },
+  },
+  autoFilter: {
+    rhythm: {
+      wobble: { type: 0, cutoff: 300, resonance: 0.6, depth: 3, cycle: 2, shape: 0 },
+      chop16: { type: 0, cutoff: 200, resonance: 0.2, depth: 5, cycle: 1, shape: 3 },
+      randomSteps: { type: 1, cutoff: 1200, resonance: 0.5, depth: 2, cycle: 1, shape: 4 },
+    },
+    sweeps: {
+      barSweep: { type: 0, cutoff: 600, resonance: 0.5, depth: 3, cycle: 5, shape: 1 },
+      slowOpen: { type: 0, cutoff: 300, resonance: 0.3, depth: 5, cycle: 7, shape: 2 },
+      highSweep: { type: 2, cutoff: 1000, resonance: 0.4, depth: 3, cycle: 6, shape: 0 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

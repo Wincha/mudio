@@ -1,10 +1,13 @@
 //! Efectos de las pistas del mezclador. Los parámetros llegan en sus unidades (Hz, dB, segundos…).
 
+mod auto_filter;
+mod chorus;
 mod compressor;
 mod delay;
 pub(crate) mod distortion;
 mod eq;
 pub(crate) mod filters;
+mod phaser;
 mod repeater;
 mod reverb;
 pub mod sample;
@@ -50,6 +53,10 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         4 => Box::new(eq::Eq::new(rate)),
         5 => Box::new(repeater::Repeater::new(rate)),
         6 => Box::new(compressor::Compressor::new(rate)),
+        7 => Box::new(chorus::Chorus::new(rate)),
+        8 => Box::new(chorus::Flanger::new(rate)),
+        9 => Box::new(phaser::Phaser::new(rate)),
+        10 => Box::new(auto_filter::AutoFilter::new(rate)),
         _ => return None,
     })
 }
