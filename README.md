@@ -1,45 +1,204 @@
 # mudio: DAW online y de código abierto para crear música en el navegador
+> mudio: a free, open-source online DAW to make music in your browser
 
-**Un estudio de música digital en una página web: gratis, sin cuenta y sin instalar nada.**
+**Un estudio de música en una página web: gratis, sin cuenta y sin instalar nada.**
+> **A music studio in a web page: free, no account, nothing to install.**
 
-mudio (**mu**sic + stu**dio**) es un **DAW** (*digital audio workstation*, estación de trabajo de audio digital) para **hacer beats, ritmos y canciones** desde el ordenador, la tablet o el móvil. Reúne un **secuenciador por pasos**, un **sampler**, un **piano roll** y una **playlist** para montar la canción: cargas tus sonidos, programas ritmos, escribes melodías o las grabas tocando un **teclado MIDI**, y ordenas los patrones en una línea de tiempo hasta tener el tema entero. Los proyectos se guardan en tu ordenador, en un archivo, y nada de lo que haces se sube a ningún servidor.
+mudio (**mu**sic + stu**dio**) es un **DAW** para hacer beats, ritmos y canciones desde el ordenador, la tablet o el móvil. Programas ritmos, escribes melodías o las tocas con un teclado MIDI, y ordenas los patrones hasta tener el tema entero. Tus proyectos se guardan en tu ordenador: nada se sube a ningún servidor.
+> mudio (**mu**sic + stu**dio**) is an online **DAW** (digital audio workstation) and **beat maker** for computers, tablets and phones. Program beats, write melodies or play them on a MIDI keyboard, and arrange your patterns into a full song. Your projects stay on your computer: nothing is uploaded anywhere.
 
-Está pensado para responder como un programa de escritorio: el sonido lo genera un motor propio escrito en Rust y compilado a WebAssembly, que funciona en el hilo de audio del navegador, separado de la interfaz. Todo suena dentro de un solo nodo de audio: los canales, el mixer y los efectos. Así la latencia es baja y el sonido no depende de lo ocupada que esté la página.
+En el ordenador: navegador de archivos, rack, piano roll, playlist y Wave Synth, con una canción de fábrica sonando.
+> On a computer: file browser, channel rack, piano roll, playlist and Wave Synth, with a demo song playing.
 
-> **In English:** mudio is a free, open-source **online DAW** (digital audio workstation) and **beat maker** that runs in your browser: step sequencer, sampler, synths, piano roll, playlist, MIDI keyboards (USB and Bluetooth), live recording and automation, with a low-latency audio engine written in Rust and WebAssembly (Web Audio API, AudioWorklet). No account, no install. The interface is available in 11 languages.
+![mudio en el escritorio: navegador de archivos, rack de canales, piano roll, playlist y Wave Synth](docs/img/escritorio.png)
 
-> En desarrollo. Ya se pueden componer, tocar y grabar con un teclado MIDI, guardar y exportar canciones con samples, sintetizadores y efectos.
+En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
+> On a phone, one window at a time, with tabs at the bottom: rack, notes and playlist.
 
-## Qué hace ya
-- **Rack de canales** con sampler (wav, ogg, mp3 y flac), pasos, volumen, balance y tono. Cada sonido tiene un filtro con resonancia, y una envolvente y un LFO, que puede seguir el compás, para el volumen, el balance, el tono, el corte y la resonancia. Las envolventes tienen tensión, para curvar el ataque, la caída y el final, y sus tiempos pueden ir en segundos o al compás, siguiendo el tempo. Un bucle, hacia delante o de ida y vuelta y con fundido, alarga el sonido mientras dura la nota; si el wav trae sus puntos de bucle, quedan puestos. El **antichasquido** elige cómo se suavizan la entrada y la salida de cada nota: solo el final (el golpe queda intacto), un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads y fundidos cruzados, y si el final sigue sonando un poco más allá del fin del fragmento mientras se apaga. La **zona de teclas**, que se elige arrastrando en la regla del teclado del canal, limita las notas en las que suena: con dos canales se reparte el teclado, un bajo abajo y un piano arriba. El **tono general**, junto al swing del rack, sube o baja en centésimas todos los canales que lo siguen; cada canal puede dejar de seguirlo, como una batería que no se quiere transportar. Con los grupos de corte, un canal calla a otros, como el charles cerrado al abierto, y cada canal puede limitar sus voces. El **swing** del rack retrasa el segundo paso de cada pareja; cada canal elige cuánto le llega, puede retrasar todas sus notas hasta un paso y ponerles una duración máxima. Cada canal tiene además un **arpegiador** (sube, baja, sube y baja o al azar, con su tiempo, su duración, hasta cuatro octavas y repeticiones), un **eco de notas** (hasta diez, con su caída, balance, tono y tiempo, y en ping-pong) y un seguimiento que mueve el balance según la velocidad o la altura de cada nota. Todo esto vale para lo que suena del patrón o de la canción, para lo exportado y para los equipos MIDI; lo que se toca en vivo con el teclado suena tal cual. Con el botón derecho en el nombre de un canal se carga, inserta, clona o borra, se cambia su instrumento por otro sin perder las notas, se lleva a una pista libre del mixer, se rellenan, rotan, copian y pegan sus pasos, y lo que tocan el arpegio y el eco se escribe en las notas. El **relleno avanzado** pone los pasos de una secuencia que se repite: uno de cada tantos, los golpes repartidos lo más igual posible (ritmos euclídeos), al azar con semilla o a mano, y desplazada; se oye mientras se ajusta.
-- **3 Osc**: sintetizador de tres osciladores (seno, triángulo, sierra, pulso y ruido) con unísono de hasta 8 voces, filtro con resonancia, dos envolventes, LFO, modo de una nota con deslizamiento y 24 presets, con bajos al estilo de la 303. Las ondas se calculan una vez, sin aliasing audible.
-- **Wave Synth**: sintetizador de tablas de ondas con dos osciladores de hasta 16 voces, 14 tablas y varias formas de deformarlas, subgrave, ruido, dos filtros, tres envolventes, cuatro LFO que se dibujan y siguen el compás, y cuatro macros. Para modular, se arrastra una fuente a un mando, también con el dedo, o se usa la matriz de 16 filas. Las tablas también se dibujan a mano o se sacan de un audio, y van dentro del proyecto y del preset. Trae 29 presets.
-- **Kick Synth**: sintetizador de bombos con barrido de tono, que puede aguantar arriba antes de caer, clic, ruido, cola con una voz propia que entra después de la pegada, y dos etapas de saturación a cuatro veces la frecuencia de muestreo, tono propio para la cola y recorte final. Trae 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, jumpstyle, drum & bass y cajas de ritmos (808, 909, 707, 606 y CR-78).
-- **Efectos del sample**: **pogo** (dobla el tono al principio o al final), al revés, normalizar, recortar, fundidos, ganancia con saturación, graves y agudos, filtro, modulación en anillo, reverb y retardo estéreo. Se calculan una vez, fuera del hilo de audio, y al tocar no gastan.
-- **Navegador de archivos**: tus carpetas de sonidos y de canciones en un panel. Pulsa un sonido para escucharlo, arrástralo a un canal para cambiar su sample o a otro sitio para añadir un canal. Arriba están los botones de nuevo, abrir, guardar y exportar. Entre las canciones vienen seis de fábrica, para oír lo que hace mudio nada más abrirlo: clásicos arreglados como electrónica (la Oda a la alegría en house, Para Elisa en hardcore, En la gruta del rey de la montaña en makina, el Canon de Pachelbel en trance y la Tocata en re menor de Bach en hardstyle) y un acid techno propio.
-- **Patrones** de hasta 512 pasos, que duran hasta el compás de lo último que tienen o lo que se les fije (también 3, 5, 6 o 7 tiempos), **piano roll**, **graph editor** y **playlist** con modo canción. El piano roll enseña detrás las notas de los otros canales (se puede quitar) y tiene herramientas para lo elegido o todo: cuantizar (Ctrl+Q), legato (Ctrl+L), unir las notas seguidas (Ctrl+G), quitar solapes, duplicar detrás (Ctrl+B), flam, trocear a la rejilla, arpegiar a la rejilla, voltear en el tiempo o en altura, rasgueo hacia arriba o hacia abajo y diez acordes. En el playlist, además de dibujar (P), un clip se silencia (T) o se corta en dos (C), y cada pista lleva el nombre y el color que le pongas con el botón derecho. Los dos siguen la reproducción cuando se sale de lo que se ve; se puede quitar. Pulsando en su regla se elige dónde empieza a sonar: la canción en el playlist, el patrón en el piano roll.
-- **Generador de melodías** en el piano roll: notas al azar en una de 17 escalas y modos, con su octava y rango, rejilla (también tresillos), cantidad de notas, duración y variación, salto máximo, contorno (sube, baja, arco o valle), acordes de la escala, notas iguales pegadas, tónica al empezar y al acabar, motivo que se repite, acentos y semilla. Otra sección cambia al azar la velocidad, el balance y el afinado, también de notas que ya había. Se oye mientras se ajusta, y aceptar es un solo paso de deshacer.
-- **Mixer** de 125 pistas y Master, con volumen, balance, separación estéreo, fase, solo y nivel en cada una, y limitador en la salida general. Una pista se puede enviar a varias, cada una con su nivel: para agrupar una batería o compartir una reverb. Una pista, o el mixer entero, se exporta a un archivo y se importa en otra canción, también soltándolo: una pista va a la tira donde caiga.
-- **Efectos de pista** en tiempo real, hasta 10 por pista y también en Master: **reverb** (que puede volver a contratiempo y cortarse tras cada golpe), **distorsión** de cuatro formas, **delay** al ritmo de la canción y **ecualizador** de tres bandas. Los que no suenan no gastan.
-- **Presets** en el título de cada sintetizador y de cada efecto, ordenados por categorías. Los que guardes tú quedan en tu entorno y sirven en todos tus proyectos. Cualquiera se exporta a un archivo `.mdpreset`, también el de un canal de sample, que lleva su sonido dentro. Se abre desde cualquier canal o ranura, que pasa a ser el instrumento o el efecto del preset; también se puede soltar en el rack o abrir desde el navegador de archivos.
-- **Consola** arriba, con reproducir y pausar, parar y volver al principio (en pantallas estrechas, reproducir para), el tiempo de la canción, que ha pasado o que queda, el nivel de la salida general con su pico, y en pantallas anchas el volumen general, un visualizador de espectro o de onda y la carga del audio. El reloj y el visualizador cambian de modo al pulsarlos o en la configuración. Sus botones abren o cierran el navegador (Alt+F8), el playlist, el rack (F6), el piano roll (F7) y el mixer (F9).
-- **Proyectos** en un solo archivo `.mudio`, con deshacer y rehacer. Con el botón derecho en cualquiera de los dos (o manteniéndolo pulsado) sale la lista de pasos, con lo que cambió en cada uno y su hora, para volver a cualquiera. Los últimos que abres o guardas salen en «Recientes», en la cabecera del navegador de archivos, y ahí mismo, en «Información del proyecto…», le pones título, autor, género, comentarios y un enlace, todo opcional. El navegador enseña el género de cada canción de tus carpetas, y el título y el autor al pasar por encima. Es un ZIP normal, con la canción y sus sonidos dentro, comprimido con Deflate, Zstandard o nada, a elegir. Lo último que haces se guarda solo en el navegador. El proyecto recuerda también dónde dejaste el rack y cada ventana.
-- **Exportar a audio**: la canción o un patrón, en WAV de 16, 24 o 32 bits o en FLAC de 16 o 24, que suena igual y ocupa menos. El archivo lleva dentro el título, el autor, el género y los comentarios del proyecto, si los tiene, para que los vean los reproductores. Se calcula con el mismo motor con el que suena, más deprisa que en tiempo real, y puede dejar acabar los sonidos, cortarlos o unir el final con el principio para hacer bucles.
-- **Teclados MIDI** por cable y por Bluetooth: tocan el canal elegido, con su fuerza, el pedal de sostenido y la rueda de tono. Se enchufan y desenchufan en marcha, y uno de Bluetooth que se corta se vuelve a conectar solo.
-- **Grabar lo que tocas**, con el teclado MIDI, el del ordenador o el de la pantalla, mientras suena un patrón o la canción entera. Hay metrónomo, cuenta atrás, ajuste a la rejilla y vueltas de hasta 16 compases. En el piano roll se elige qué suena de fondo: el metrónomo, el patrón o los dos. Lo grabado se deshace de una vez.
-- **Grabar los mandos**: lo que gires mientras grabas (volumen, balance, tono, silencio, el filtro y los LFO de un sample, los ajustes de los sintetizadores, el swing, el retraso, el arpegiador y el eco de cada canal, el mezclador y sus efectos, y el volumen general y el swing de la canción) queda como eventos del patrón o de la canción. Al sonar, los mandos se mueven solos, y también en el archivo exportado. Cada uno se puede retocar o crear dibujándolo en la ventana de eventos.
-- **Enlazar mandos**: se toca uno de mudio, se mueve uno del teclado MIDI y quedan unidos. Los enlaces van con el proyecto, y lo que se mueva así también se graba.
-- **Tocar equipos externos**: un canal puede llevar un sintetizador o una caja de ritmos de verdad, con sus pasos, su piano roll y sus mandos. Si se elige, mudio también les manda el tempo, para que vayan a la vez. Lo que suena en el equipo no sale al exportar.
-- **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra. Un tema se importa también soltando su archivo en la página.
-- **Pantallas táctiles**: un dedo desplaza el piano roll y el playlist sin tocar lo que hay, barras de desplazamiento anchas, tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: archivos, rack, notas, playlist, mixer y ajustes.
-- **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos y canciones. También se elige ahí la tarjeta de sonido, la frecuencia de muestreo y el búfer. Su archivo se carga también soltándolo en la página. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
-- **Asistente de IA**: con el servidor MCP que trae mudio, un asistente de IA puede componer en la canción abierta mientras la escuchas (ver abajo).
+<p>
+  <img src="docs/img/movil-rack.png" width="32%" alt="mudio en el móvil: rack de canales">
+  <img src="docs/img/movil-notas.png" width="32%" alt="mudio en el móvil: piano roll">
+  <img src="docs/img/movil-playlist.png" width="32%" alt="mudio en el móvil: playlist">
+</p>
+
+| Piano roll | Playlist |
+|---|---|
+| ![Piano roll con un bajo acid](docs/img/piano-roll.png) | ![Playlist de una canción](docs/img/playlist.png) |
+
+| Wave Synth | Kick Synth | Sampler |
+|---|---|---|
+| ![Wave Synth, sintetizador de tablas de ondas](docs/img/wave-synth.png) | ![Kick Synth, sintetizador de bombos](docs/img/kick-synth.png) | ![Ventana de un sample](docs/img/sampler.png) |
+
+| Mixer |
+|---|
+| ![Mixer, con los efectos de una pista](docs/img/mixer.png) |
+
+**En desarrollo.** Ya se puede componer, tocar y grabar con un teclado MIDI, y guardar y exportar canciones con samples, sintetizadores y efectos.
+> **Work in progress.** You can already compose, play and record with a MIDI keyboard, and save and export songs with samples, synths and effects.
+
+## Qué trae
+> What's inside
+
+### Componer
+> Compose
+
+- **Rack de canales**: cada canal con sus pasos, volumen, balance y tono.
+  > **Channel rack**: every channel has its steps, volume, pan and pitch.
+- **Patrones** de hasta 512 pasos. Duran hasta el compás de su última nota, o lo que les fijes (también 3, 5, 6 o 7 tiempos).
+  > **Patterns** up to 512 steps long. They last until the bar of their last note, or whatever length you set (3, 5, 6 or 7 beats too).
+- **Menú del canal** (botón derecho en su nombre): cargar, insertar, clonar, borrar, cambiar de instrumento sin perder las notas, llevarlo a una pista libre del mixer, y rellenar, rotar, copiar y pegar sus pasos.
+  > **Channel menu** (right click on its name): load, insert, clone, delete, swap the instrument keeping the notes, send it to a free mixer track, and fill, rotate, copy and paste its steps.
+- **Relleno avanzado**: uno de cada tantos pasos, golpes repartidos lo más igual posible (ritmos euclídeos), al azar con semilla o a mano. Se oye mientras lo ajustas.
+  > **Advanced fill**: every N steps, hits spread as evenly as possible (Euclidean rhythms), random with a seed, or by hand. You hear it while you tweak it.
+- **Piano roll** con las notas de los otros canales detrás, y herramientas:
+  > **Piano roll** with the other channels' notes as ghosts, and tools:
+  - cuantizar (Ctrl+Q), legato (Ctrl+L), unir notas (Ctrl+G), duplicar detrás (Ctrl+B) y quitar solapes;
+    > quantize (Ctrl+Q), legato (Ctrl+L), glue notes (Ctrl+G), duplicate after (Ctrl+B) and remove overlaps;
+  - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
+    > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
+- **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
+  > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
+- **Playlist** con modo canción: dibujar (P), silenciar (T) y cortar (C) clips, y pistas con nombre y color.
+  > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.
+- **Regla**: pulsando en ella eliges dónde empieza a sonar la canción (en el playlist) o el patrón (en el piano roll). Los dos siguen la reproducción.
+  > **Ruler**: click it to choose where the song (playlist) or the pattern (piano roll) starts playing. Both follow the playhead.
+- **Graph editor** bajo el rack: nota, velocidad, afinado, balance y retraso de cada paso.
+  > **Graph editor** under the rack: note, velocity, fine pitch, pan and shift of each step.
+- **Swing** del rack, y en cada canal cuánto le llega, un retraso y una duración máxima de sus notas.
+  > **Swing** for the rack, plus per-channel swing amount, note delay and maximum note length.
+- **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. Se pueden escribir en las notas.
+  > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. You can burn them into notes.
+
+### Instrumentos
+> Instruments
+
+- **Sampler**: wav, ogg, mp3 y flac.
+  > **Sampler**: wav, ogg, mp3 and flac.
+  - Filtro con resonancia; envolventes y LFO (al compás, si quieres) para el volumen, el balance, el tono, el corte y la resonancia.
+    > Resonant filter; envelopes and LFOs (tempo-synced if you like) for volume, pan, pitch, cutoff and resonance.
+  - Bucle hacia delante o de ida y vuelta, con fundido. Los puntos de bucle del wav se respetan.
+    > Forward or ping-pong loop, with crossfade. Loop points in the wav are kept.
+  - **Antichasquido**: solo el final, un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads.
+    > **Declicking**: end only, a barely softened attack, or 20, 100 or 200 ms ramps for pads.
+  - **Zona de teclas**: arrastra en la regla del teclado del canal para elegir en qué notas suena.
+    > **Key zone**: drag on the channel keyboard's ruler to choose which notes it plays.
+  - Grupos de corte (el charles cerrado calla al abierto) y máximo de voces.
+    > Cut groups (closed hi-hat chokes the open one) and voice limit.
+- **Efectos del sample**: pogo, al revés, normalizar, recortar, fundidos, saturación, filtro, modulación en anillo, reverb y retardo. Se calculan una vez y no gastan al tocar.
+  > **Sample effects**: pogo, reverse, normalize, trim, fades, saturation, filter, ring modulation, reverb and delay. They are rendered once and cost nothing while playing.
+- **3 Osc**: tres osciladores, unísono de 8 voces, filtro, envolventes, LFO, deslizamiento y 24 presets (bajos tipo 303 incluidos).
+  > **3 Osc**: three oscillators, 8-voice unison, filter, envelopes, LFO, glide and 24 presets (303-style basses included).
+- **Wave Synth**: tablas de ondas con dos osciladores de hasta 16 voces, dos filtros, tres envolventes, cuatro LFO dibujables y cuatro macros.
+  > **Wave Synth**: wavetable synth with two oscillators of up to 16 voices, two filters, three envelopes, four drawable LFOs and four macros.
+  - Se modula arrastrando una fuente a un mando, o con la matriz de 16 filas.
+    > Modulate by dragging a source onto a knob, or with the 16-row matrix.
+  - Tablas propias, dibujadas a mano o sacadas de un audio. 29 presets.
+    > Your own tables, drawn by hand or taken from audio. 29 presets.
+- **Kick Synth**: bombos con barrido de tono, clic, ruido, cola y saturación. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass y cajas de ritmos (808, 909, 707, 606, CR-78).
+  > **Kick Synth**: kicks with pitch sweep, click, noise, tail and saturation. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass and drum machines (808, 909, 707, 606, CR-78).
+- **Tono general**, junto al swing: sube o baja todos los canales que lo siguen.
+  > **Main pitch**, next to the swing knob: shifts every channel that follows it.
+- **Equipos externos**: un canal puede tocar un sintetizador o una caja de ritmos de verdad, y mandarle el tempo.
+  > **External gear**: a channel can play a real synth or drum machine, and send it the tempo.
+
+### Mezclar
+> Mix
+
+- **Mixer** de 125 pistas y Master: volumen, balance, separación estéreo, fase, solo y nivel. Limitador en la salida.
+  > **Mixer** with 125 tracks and Master: volume, pan, stereo separation, phase, solo and meters. Limiter on the output.
+- **Envíos**: una pista va a varias, cada una con su nivel, para agrupar una batería o compartir una reverb.
+  > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
+- **Efectos de pista**, hasta 10 por pista: reverb (también a contratiempo y cortada), distorsión, delay al tempo y ecualizador. Los que no suenan no gastan.
+  > **Track effects**, up to 10 per track: reverb (also off-beat and gated), distortion, tempo-synced delay and EQ. Idle effects cost nothing.
+- **Presets** por categorías en cada sintetizador y efecto. Los tuyos sirven en todos tus proyectos y se exportan como `.mdpreset`.
+  > **Presets** by category for every synth and effect. Yours work across all your projects and export as `.mdpreset`.
+- Una pista, o el mixer entero, se exporta como `.mdmixer` y se importa en otra canción.
+  > A track, or the whole mixer, exports as `.mdmixer` and imports into another song.
+
+### Tocar y grabar
+> Play and record
+
+- **Teclados MIDI** por cable y por Bluetooth, con fuerza, pedal y rueda de tono. Se conectan en marcha.
+  > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
+- **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
+  > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
+- **Grabar los mandos**: lo que gires mientras grabas se mueve solo al sonar, y se retoca dibujando.
+  > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
+- **Enlazar mandos**: tocas uno de mudio, mueves uno del teclado MIDI y quedan unidos.
+  > **Link knobs**: touch a mudio knob, move one on your MIDI controller, and they're linked.
+
+### Archivos
+> Files
+
+- **Proyectos** en un solo archivo `.mudio`, con sus sonidos dentro. Lo último se guarda solo en el navegador.
+  > **Projects** in a single `.mudio` file, sounds included. Your latest work is saved in the browser automatically.
+- **Deshacer y rehacer**, con la lista de pasos para volver a cualquiera.
+  > **Undo and redo**, with a step history to jump back to any point.
+- **Información del proyecto**: título, autor, género, comentarios y enlace. Va también en el audio exportado.
+  > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
+- **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits) o FLAC (16 o 24), más deprisa que en tiempo real.
+  > **Export** the song or a pattern to WAV (16, 24 or 32-bit) or FLAC (16 or 24-bit), faster than real time.
+- **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.
+  > **File browser**: your sound and song folders. Click to preview, drag to load.
+- **Seis canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle) y un acid techno propio.
+  > **Six demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle) and an original acid techno track.
+
+### Interfaz
+> Interface
+
+- **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio.
+  > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load.
+- **Temas**: Ciruela, Imprenta y Petróleo, o los tuyos, con colores e imágenes. Mandos circulares, de arco o de barra.
+  > **Themes**: Plum, Print and Petrol, or your own, with colors and images. Round, arc or bar knobs.
+- **Pantallas táctiles**: desplazar con un dedo, zoom con dos, y en el móvil una cosa cada vez, con pestañas abajo.
+  > **Touch screens**: scroll with one finger, zoom with two, and on phones one view at a time, with tabs at the bottom.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
+  > **11 languages**: Spanish, English, Catalan, Galician, Basque, French, Italian, Portuguese, Chinese, Japanese and Korean.
+- **Asistente de IA**: con el servidor MCP de mudio, un asistente puede componer en la canción abierta mientras la escuchas.
+  > **AI assistant**: with mudio's MCP server, an assistant can compose in the open song while you listen.
+
+### Por dentro
+> Under the hood
+
+- Motor de audio propio en Rust, compilado a WebAssembly, en el hilo de audio del navegador (AudioWorklet). Sin librerías de audio de terceros.
+  > Its own audio engine in Rust, compiled to WebAssembly, running on the browser's audio thread (AudioWorklet). No third-party audio libraries.
+- Canales, mixer y efectos suenan en un solo nodo de audio: latencia baja, aunque la página esté ocupada.
+  > Channels, mixer and effects all run in a single audio node: low latency, even when the page is busy.
+
+## Atajos de teclado
+> Keyboard shortcuts
+
+| Para | Teclas |
+|---|---|
+| Reproducir o parar · pausar | `Espacio` · `Ctrl` + `Espacio` |
+| Modo patrón o canción | `L` |
+| Navegador · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
+| Graph editor | `Ctrl` + `K` |
+| Deshacer · rehacer | `Ctrl` + `Z` · `Ctrl` + `Y` |
+| Abrir · guardar · guardar como | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Mayús` + `S` |
+| Grabar · metrónomo | `Alt` + `R` · `Ctrl` + `M` |
+| Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
+
+> | To | Keys |
+> |---|---|
+> | Play or stop · pause | `Space` · `Ctrl` + `Space` |
+> | Pattern or song mode | `L` |
+> | Browser · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
+> | Graph editor | `Ctrl` + `K` |
+> | Undo · redo | `Ctrl` + `Z` · `Ctrl` + `Y` |
+> | Open · save · save as | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Shift` + `S` |
+> | Record · metronome | `Alt` + `R` · `Ctrl` + `M` |
+> | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 
 ## Tocar y grabar con MIDI
-1. En **Configuración → Teclados y equipos MIDI**, pulsa «Conectar» para los de cable o «Buscar…» para los de Bluetooth. El navegador pide permiso la primera vez, y solo deja usar MIDI si la dirección empieza por `https` o es `localhost`.
+> Playing and recording with MIDI
+
+1. En **Configuración → Teclados y equipos MIDI**, pulsa «Conectar» (cable) o «Buscar…» (Bluetooth). El navegador pide permiso la primera vez, y solo deja usar MIDI en `https` o `localhost`.
+   > In **Settings → MIDI keyboards and gear**, press "Connect" (USB) or "Search…" (Bluetooth). The browser asks for permission the first time, and only allows MIDI on `https` or `localhost`.
 2. Elige un canal en el rack: es el que toca el teclado.
-3. Pulsa el botón de grabar y elige **qué se graba**: notas y mandos, solo notas o solo mandos. En modo patrón se graba en el patrón; en modo canción, las notas van a un patrón nuevo, colocado donde tocaste, y los mandos a la canción.
+   > Pick a channel in the rack: that's what the keyboard plays.
+3. Pulsa grabar y elige qué se graba: notas y mandos, solo notas o solo mandos. En modo canción, las notas van a un patrón nuevo, donde tocaste.
+   > Press record and choose what to record: notes and knobs, notes only or knobs only. In song mode, notes go to a new pattern, where you played them.
 
 | Para | Cómo |
 |---|---|
@@ -48,16 +207,32 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 | Empezar o terminar de grabar | `Alt` + `R` |
 | Metrónomo | `Ctrl` + `M` |
 | Retocar los mandos grabados | «Ver los eventos grabados», en el panel de grabar, y dibujar encima |
-| Mover un mando de mudio con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve el otro |
+| Enlazar un mando con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve el otro |
 | Tocar un sintetizador externo | Añadir canal → «Equipo MIDI», y elegir la salida, el canal y el programa |
 | Que el equipo siga el tempo | «Mandar el tempo a los equipos», en Configuración |
 
+> | To | How |
+> |---|---|
+> | Play or stop | `Space` |
+> | Play or pause | `Ctrl` + `Space` |
+> | Start or stop recording | `Alt` + `R` |
+> | Metronome | `Ctrl` + `M` |
+> | Edit recorded knob moves | "Show recorded events", in the record panel, and draw over them |
+> | Link a knob to one on the keyboard | "Link knobs", in Settings: touch mudio's knob and move the other one |
+> | Play an external synth | Add channel → "MIDI device", then pick the output, channel and program |
+> | Make the device follow the tempo | "Send the tempo to the devices", in Settings |
+
 Por ahora el tempo no se graba como evento.
+> Tempo changes can't be recorded as events yet.
 
 ## Usar mudio con un asistente de IA (MCP)
-mudio trae un servidor [MCP](https://modelcontextprotocol.io) para que un asistente de IA que lo admita use el proyecto abierto en el navegador. Puede ver qué hay, añadir canales de sample o de sintetizador con sus presets, escribir notas, crear patrones, ordenar el playlist, cambiar el tempo, el swing, el volumen y la información de la canción, poner el arpegiador y el eco de un canal, tocar y parar, deshacer y abrir la exportación. Lo oyes al momento, y cada cambio es un paso que Ctrl+Z deshace.
+> Using mudio with an AI assistant (MCP)
 
-1. Añade el servidor a tu asistente. Hace falta Node.js 22.18 o posterior, y la orden es `node mcp/server.ts`, desde la carpeta de mudio. En los asistentes que se configuran con JSON:
+mudio trae un servidor [MCP](https://modelcontextprotocol.io) para que un asistente de IA use el proyecto abierto en el navegador: ver qué hay, añadir canales y presets, escribir notas, crear patrones, ordenar el playlist, cambiar tempo, swing y volumen, tocar y parar, deshacer y exportar. Lo oyes al momento, y Ctrl+Z deshace cada cambio.
+> mudio ships an [MCP](https://modelcontextprotocol.io) server so an AI assistant can work on the project open in your browser: inspect it, add channels and presets, write notes, create patterns, arrange the playlist, change tempo, swing and volume, play and stop, undo and export. You hear it right away, and Ctrl+Z undoes each change.
+
+1. Añade el servidor a tu asistente. Hace falta Node.js 22.18 o posterior; la orden es `node mcp/server.ts`, desde la carpeta de mudio. En los asistentes que se configuran con JSON:
+   > Add the server to your assistant. It needs Node.js 22.18 or later; the command is `node mcp/server.ts`, from the mudio folder. For assistants configured with JSON:
 
    ```json
    {
@@ -66,12 +241,17 @@ mudio trae un servidor [MCP](https://modelcontextprotocol.io) para que un asiste
      }
    }
    ```
-2. En mudio, en **Configuración › Asistente de IA (MCP)**, marca «Conectar con el servidor MCP de mudio». Cuando ponga «Conectado», pídele cosas al asistente, como «haz un bajo acid de cuatro compases en la menor».
+2. En mudio, en **Configuración › Asistente de IA (MCP)**, marca «Conectar con el servidor MCP de mudio». Cuando ponga «Conectado», pídele cosas, como «haz un bajo acid de cuatro compases en la menor».
+   > In mudio, under **Settings › AI assistant (MCP)**, tick "Connect to the mudio MCP server". Once it says "Connected", ask away, for example "make a four-bar acid bassline in A minor".
 
-El servidor solo escucha en tu equipo (`127.0.0.1`, puerto 7377; otro con `--port`, y el mismo en Configuración) y solo acepta las páginas de `localhost`. Si abres mudio desde otra dirección, añádela con `--origin` o en la variable `MUDIO_ORIGINS`. Con la opción apagada, mudio no se conecta a nada.
+El servidor solo escucha en tu equipo (`127.0.0.1`, puerto 7377; otro con `--port`, y el mismo en Configuración) y solo acepta páginas de `localhost`. Si abres mudio desde otra dirección, añádela con `--origin` o en `MUDIO_ORIGINS`. Con la opción apagada, mudio no se conecta a nada.
+> The server only listens on your machine (`127.0.0.1`, port 7377; change it with `--port` and set the same one in Settings) and only accepts `localhost` pages. If you open mudio from another address, add it with `--origin` or in `MUDIO_ORIGINS`. With the option off, mudio connects to nothing.
 
 ## Archivos y versiones
-Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`), los presets (`.mdpreset`) y las pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
+> Files and versions
+
+Proyectos (`.mudio`), entornos (`.mdenv`), temas (`.mdtheme`), presets (`.mdpreset`) y pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, sin comprimir. Los antiguos `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
+> Projects (`.mudio`), environments (`.mdenv`), themes (`.mdtheme`), presets (`.mdpreset`) and mixer tracks (`.mdmixer`) are ZIP files starting with an uncompressed `manifest.json`. Older `.wstudio`, `.wsenv` and `.wstheme` files still open.
 
 | Dato | Qué dice |
 |---|---|
@@ -79,17 +259,35 @@ Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`), los p
 | `version` | Versión del formato con que se guardó |
 | `compatible` | Versión más antigua del formato que puede leerlo |
 | `app` | Versión de mudio que lo guardó |
-| `compression` | Compresión elegida al guardar; no depende de la versión |
+| `compression` | Compresión elegida al guardar (Deflate, Zstandard o ninguna); no depende de la versión |
 | `agreement` | Cuándo y en qué idioma se aceptaron las condiciones de uso. Los temas no lo llevan |
+| `info` | En un proyecto: título, autor y género, si los tiene |
+
+> | Field | Meaning |
+> |---|---|
+> | `format` | What it is: a project, an environment, a theme, a preset or mixer tracks |
+> | `version` | Format version it was saved with |
+> | `compatible` | Oldest format version that can read it |
+> | `app` | mudio version that saved it |
+> | `compression` | Compression chosen when saving (Deflate, Zstandard or none); independent of the version |
+> | `agreement` | When and in which language the terms of use were accepted. Themes don't carry it |
+> | `info` | In a project: title, artist and genre, if set |
 
 - **Archivo antiguo:** se convierte al abrirlo, pasando por cada versión intermedia.
-- **Archivo más nuevo, pero compatible:** se abre y avisa de que puede faltar algo.
-- **Archivo más nuevo e incompatible:** no se abre, y pide actualizar mudio.
+  > **Older file:** converted on open, step by step through every version in between.
+- **Más nuevo, pero compatible:** se abre y avisa de que puede faltar algo.
+  > **Newer but compatible:** opens, with a warning that something may be missing.
+- **Más nuevo e incompatible:** no se abre, y pide actualizar mudio.
+  > **Newer and incompatible:** doesn't open, and asks you to update mudio.
 
-Cada pieza del ZIP lleva además el identificador estándar de su compresión, que es el que se usa al leerla. Por eso se puede añadir otra sin cambiar la versión del formato.
+Cada pieza del ZIP lleva el identificador estándar de su compresión: se puede añadir otra sin cambiar la versión del formato.
+> Each ZIP entry carries the standard id of its compression, so new ones can be added without changing the format version.
 
 ## Hacer un tema
-En Configuración, exporta el tema que más se parezca a lo que buscas. Es un ZIP: descomprímelo, edita `theme.json`, vuelve a comprimir los archivos (no la carpeta que los contiene) e impórtalo. Si importas otro con el mismo nombre, lo sustituye.
+> Making a theme
+
+En Configuración, exporta el tema que más se parezca a lo que buscas. Es un ZIP: descomprímelo, edita `theme.json`, vuelve a comprimir los archivos (no la carpeta) e impórtalo. Uno con el mismo nombre sustituye al anterior.
+> In Settings, export the theme closest to what you want. It's a ZIP: unzip it, edit `theme.json`, zip the files again (not the folder) and import it. A theme with the same name replaces the old one.
 
 | Dato | Valores |
 |---|---|
@@ -102,7 +300,19 @@ En Configuración, exporta el tema que más se parezca a lo que buscas. Es un ZI
 | `font` | `outfit`, `archivo`, `barlow` o `system` |
 | `images` | Imágenes, si las hay |
 
+> | Field | Values |
+> |---|---|
+> | `name` | Name shown in the list |
+> | `scheme` | `dark` or `light` |
+> | `colors` | Interface colors, always as `#rrggbb` |
+> | `channels`, `patterns` | Five colors for channels and patterns without their own |
+> | `steps` | Step shape: `pills`, `dots` or `bars` |
+> | `radius`, `controlRadius` | Corner radius of windows and controls, 0 to 32 pixels |
+> | `font` | `outfit`, `archivo`, `barlow` or `system` |
+> | `images` | Images, if any |
+
 Las imágenes pueden ser PNG, JPEG, GIF o WebP, de hasta 10 MB, y van dentro del ZIP:
+> Images can be PNG, JPEG, GIF or WebP, up to 10 MB, inside the ZIP:
 
 ```json
 "images": {
@@ -112,17 +322,30 @@ Las imágenes pueden ser PNG, JPEG, GIF o WebP, de hasta 10 MB, y van dentro del
 ```
 
 - **Sitios:** `background` (fondo), `bar` (barra de arriba), `panel` (ventanas), `step` y `stepOn` (paso apagado y encendido) y `knob` (mandos circulares).
-- **Ajuste (`fit`):** `cover` llena el sitio, `tile` la repite y `stretch` la estira.
+  > **Slots:** `background`, `bar` (top bar), `panel` (windows), `step` and `stepOn` (step off and on) and `knob` (round knobs).
+- **Ajuste (`fit`):** `cover` llena el sitio, `tile` repite la imagen y `stretch` la estira.
+  > **Fit:** `cover` fills the slot, `tile` repeats the image and `stretch` stretches it.
 
 Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
+> A theme is only data: it can't run code or connect to the internet.
 
 ## Navegadores
-Funciona en Chrome, Edge y Firefox. Guardar encima del mismo archivo, recordar las carpetas y los proyectos recientes solo es posible en Chrome y Edge; en Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar. Elegir la tarjeta de sonido también depende del navegador: donde no se puede, suena por la del sistema.
+> Browsers
 
-Los equipos MIDI por cable funcionan en Chrome, Edge y Firefox. Por Bluetooth, en Chrome y Edge, en PC y en Android. En iPhone y iPad ningún navegador deja usar MIDI.
+- Funciona en **Chrome, Edge y Firefox**.
+  > Works in **Chrome, Edge and Firefox**.
+- Guardar encima del mismo archivo, recordar las carpetas y los proyectos recientes: solo en Chrome y Edge. En Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.
+  > Saving over the same file, remembering folders and recent projects: Chrome and Edge only. In Firefox, every save is a download and folders are picked again after reloading.
+- Elegir la tarjeta de sonido depende del navegador: donde no se puede, suena por la del sistema.
+  > Choosing the audio device depends on the browser: where it can't, the system one is used.
+- MIDI por cable: Chrome, Edge y Firefox. Por Bluetooth: Chrome y Edge, en PC y Android. En iPhone y iPad ningún navegador deja usar MIDI.
+  > USB MIDI: Chrome, Edge and Firefox. Bluetooth MIDI: Chrome and Edge, on desktop and Android. No browser allows MIDI on iPhone and iPad.
 
 ## Ponerlo en marcha
+> Getting started
+
 Hacen falta [Node.js](https://nodejs.org), [pnpm](https://pnpm.io) y [Rust](https://rustup.rs).
+> You need [Node.js](https://nodejs.org), [pnpm](https://pnpm.io) and [Rust](https://rustup.rs).
 
 ```sh
 pnpm install
@@ -130,28 +353,47 @@ pnpm dev     # http://localhost:5173
 ```
 
 ## Tests
+> Tests
+
 ```sh
-pnpm exec playwright install chromium firefox   # solo la primera vez
+pnpm exec playwright install chromium firefox   # solo la primera vez / first time only
 pnpm test
 ```
 
-Para probar el MIDI no hace falta ningún equipo: `tests/midi/fake-midi.ts` simula uno, por cable y por Bluetooth, que toca y apunta lo que recibe.
-
-`/bench.html` es una página de desarrollo: compara los motores de audio y ofrece sus piezas a los tests. `pnpm bench` hace las mismas medidas desde la consola.
+- Para probar el MIDI no hace falta ningún equipo: `tests/midi/fake-midi.ts` simula uno, por cable y por Bluetooth.
+  > Testing MIDI needs no hardware: `tests/midi/fake-midi.ts` simulates a USB and Bluetooth device.
+- `/bench.html` es una página de desarrollo que compara motores de audio; `pnpm bench` hace las mismas medidas desde la consola.
+  > `/bench.html` is a development page that compares audio engines; `pnpm bench` runs the same measurements from the command line.
 
 ## Tu música es tuya
-La licencia de mudio cubre el programa, no lo que creas con él. Puedes publicar y vender tus canciones sin pagar ni citar a nadie.
+> Your music is yours
 
-Los sonidos incluidos (Kick, Clap, Hat y Snare) se pueden usar libremente en cualquier obra, también comercial, sin condiciones. Las canciones de fábrica son obras de dominio público (Beethoven, Grieg, Pachelbel y Bach) arregladas para mudio, más una original; puedes usarlas como punto de partida para lo tuyo. Los sonidos que cargues tú conservan su propia licencia: comprueba que puedes usarlos.
+- La licencia de mudio cubre el programa, no lo que creas con él. Puedes publicar y vender tus canciones sin pagar ni citar a nadie.
+  > mudio's license covers the program, not what you make with it. You can publish and sell your songs without paying or crediting anyone.
+- Los sonidos incluidos (Kick, Clap, Hat y Snare) se pueden usar libremente en cualquier obra, también comercial.
+  > The bundled sounds (Kick, Clap, Hat and Snare) are free to use in any work, commercial included.
+- Las canciones de fábrica son obras de dominio público (Beethoven, Grieg, Pachelbel y Bach) arregladas para mudio, más una original: úsalas como punto de partida.
+  > The demo songs are public-domain works (Beethoven, Grieg, Pachelbel and Bach) arranged for mudio, plus an original one: use them as a starting point.
+- Los sonidos que cargues tú conservan su propia licencia: comprueba que puedes usarlos.
+  > Sounds you load keep their own license: make sure you're allowed to use them.
 
 ## Licencia
+> License
+
 Copyright © 2026 Dj'Wincha y quienes contribuyan a mudio.
+> Copyright © 2026 Dj'Wincha and mudio contributors.
 
 mudio es software libre, con licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). Puedes usarlo, modificarlo y distribuirlo, también con fines comerciales. Si lo distribuyes, o publicas una versión modificada, aunque sea como página web, tienes que ofrecer su código con esta misma licencia.
+> mudio is free software, licensed under the [GNU AGPL, version 3](LICENSE) (`AGPL-3.0-only`). You can use, modify and distribute it, commercially too. If you distribute it, or publish a modified version, even as a web page, you must offer its source code under this same license.
 
 Las letras incluidas, Outfit, Archivo y Barlow, tienen licencia [SIL Open Font License 1.1](https://openfontlicense.org).
+> The bundled fonts, Outfit, Archivo and Barlow, are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 ## Sin garantía ni responsabilidad
+> No warranty, no liability
+
 mudio se ofrece **tal cual, sin garantía de ningún tipo**. En la medida en que lo permita la ley, sus autores y quienes contribuyan **no se hacen responsables de ningún daño** derivado de usarlo o de no poder usarlo, como la pérdida de proyectos o de datos, daños en equipos o en la audición, pérdidas económicas o reclamaciones por los sonidos que use cada persona. Lo usas bajo tu responsabilidad: guarda copias de tus proyectos y cuida el volumen. Los términos completos están en los apartados 15, 16 y 17 de la [licencia](LICENSE).
+> mudio is provided **as is, without warranty of any kind**. To the extent permitted by law, its authors and contributors **are not liable for any damage** arising from using it or being unable to use it, such as lost projects or data, damage to equipment or hearing, financial loss or claims over the sounds each person uses. You use it at your own risk: keep backups of your projects and mind the volume. The full terms are in sections 15, 16 and 17 of the [license](LICENSE).
 
 La primera vez, la aplicación pide aceptar estas condiciones. La fecha y la versión aceptadas se guardan en el navegador y en los proyectos y entornos que guardes; no se envían a ningún servidor.
+> On first launch, the app asks you to accept these terms. The accepted date and version are stored in the browser and in the projects and environments you save; they are never sent to any server.
