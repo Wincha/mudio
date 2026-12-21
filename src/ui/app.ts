@@ -906,8 +906,12 @@ export async function startApp(): Promise<void> {
     switch (outcome.action) {
       case 'play': {
         if (transport.playing) break;
-        // Sin un gesto en la página, el navegador puede no dejar que suene.
-        const woke = await Promise.race([ctx.resume().then(() => true), new Promise<boolean>((r) => { setTimeout(() => r(false), 1500); })]);
+        // Sin un gesto en la página, el navegador puede no dejar que suene. Con uno, sí: aunque tarde (el ordenador
+        // va cargado), solo hay que esperar.
+        const resumed = ctx.resume().then(() => true);
+        const woke = navigator.userActivation?.hasBeenActive
+          ? await resumed
+          : await Promise.race([resumed, new Promise<boolean>((r) => { setTimeout(() => r(false), 1500); })]);
         if (!woke) throw new Error('The browser does not let mudio play sound yet: ask the user to click anywhere in mudio once.');
         await resume();
         break;

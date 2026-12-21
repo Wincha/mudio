@@ -29,6 +29,19 @@ function startServer(port: number) {
   return { rpc, tool, stop: () => server.kill() };
 }
 
+/** Enciende el asistente en la configuración, con ese puerto. */
+async function connect(page: Page, port: number) {
+  await page.locator('#settings').click();
+  const box = page.locator('.box.assistant');
+  const status = box.getByRole('status');
+  await expect(status).toHaveText('Apagado.');
+  await box.getByRole('spinbutton', { name: 'Puerto' }).fill(String(port));
+  await box.getByRole('spinbutton', { name: 'Puerto' }).press('Tab');
+  await box.getByRole('checkbox', { name: 'Conectar con el servidor MCP de mudio' }).check();
+  await expect(status).toHaveText(/^Conectado/);
+  await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
+}
+
 const steps = (page: Page, channel: number) => page.locator('.channel').nth(channel).locator('.step')
   .evaluateAll((all) => all.flatMap((b, i) => (b.getAttribute('aria-pressed') === 'true' ? [i] : [])));
 
@@ -41,15 +54,7 @@ test('un asistente de IA usa el proyecto abierto por MCP, y lo que cambia se des
     await expect(page.locator('.channel')).toHaveCount(4);
     expect((await server.tool('get_project')).error).toMatch(/not connected/);
 
-    await page.locator('#settings').click();
-    const box = page.locator('.box.assistant');
-    const status = box.getByRole('status');
-    await expect(status).toHaveText('Apagado.');
-    await box.getByRole('spinbutton', { name: 'Puerto' }).fill(String(port));
-    await box.getByRole('spinbutton', { name: 'Puerto' }).press('Tab');
-    await box.getByRole('checkbox', { name: 'Conectar con el servidor MCP de mudio' }).check();
-    await expect(status).toHaveText(/^Conectado/);
-    await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
+    await connect(page, port);
 
     const project = (await server.tool('get_project')).value!;
     expect(project).toMatchObject({ bpm: 130, channels: [{ name: 'Kick' }, { name: 'Clap' }, { name: 'Hat' }, { name: 'Snare' }] });
@@ -83,6 +88,28 @@ test('un asistente de IA usa el proyecto abierto por MCP, y lo que cambia se des
     await page.reload();
     await expect(page.locator('.channel')).toHaveCount(5);
     await expect.poll(async () => (await server.tool('get_project')).error ?? 'ok', { timeout: 10_000 }).toBe('ok');
+  } finally {
+    server.stop();
+  }
+});
+
+test('si ya se ha tocado la página, el asistente espera a que arranque el audio aunque tarde', async ({ page }, info) => {
+  const port = 7500 + info.workerIndex + (info.project.name === 'firefox' ? 300 : 0);
+  // Como con el ordenador muy cargado: el audio tarda en arrancar.
+  await page.addInitScript(() => {
+    const resume = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = function () {
+      return new Promise((done) => { setTimeout(done, 2500); }).then(() => resume.call(this));
+    };
+  });
+  const server = startServer(port);
+  try {
+    await server.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+    await page.goto('/');
+    await expect(page.locator('.channel')).toHaveCount(4);
+    await connect(page, port);
+    expect(await server.tool('play')).toEqual({ value: { playing: true, mode: 'pattern' } });
+    await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
   } finally {
     server.stop();
   }
