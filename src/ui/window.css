@@ -489,6 +489,7 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .tab-misc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
 .tab-misc .dim { margin: 12px 0 0; contain: inline-size; }
 .misc-line { flex-wrap: wrap; gap: 12px 28px; }
+.note-arp .select-box { max-width: 200px; }
 
 /* Las envolventes y los LFO de un sample, y su filtro. */
 .shape-tabs { height: 32px; margin: -4px 0 0; border-bottom: 1px solid var(--line); }

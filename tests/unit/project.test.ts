@@ -3,6 +3,7 @@ import { History } from '../../src/core/history.ts';
 import { accept } from '../../src/core/agreement.ts';
 import { decodeProject, encodeProject } from '../../src/core/project-file.ts';
 import { defaultProject, PROJECT_VERSION, readProject } from '../../src/core/project-state.ts';
+import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { openZip, zip } from '../../src/core/zip.ts';
 
 test('deshacer y rehacer recorren los cambios, y un cambio nuevo olvida lo deshecho', () => {
@@ -109,4 +110,13 @@ test('el swing y los tiempos de cada canal se leen dentro de sus límites, y sin
   expect(p.swing).toBe(1);
   expect(p.channels.map((c) => c.time)).toEqual([{ swing: 1, shift: 0.5, gate: 8 }, { swing: 0.3, shift: 0 }, { swing: 1, shift: 0 }]);
   expect(readProject({ ...base, swing: undefined }).swing).toBe(0);
+});
+
+test('el arpegiador, el eco y el seguimiento de cada canal se guardan, y sin ellos van apagados', () => {
+  const base = defaultProject();
+  const arp = { mode: 'upDown', time: 0.5, gate: 0.8, range: 2, repeat: 1 };
+  const p = readProject({ ...base, channels: [{ ...base.channels[0], noteFx: { arp } }, { ...base.channels[1], noteFx: undefined }] });
+  expect(p.channels[0].noteFx.arp).toEqual(arp);
+  expect(p.channels[0].noteFx.echo.count).toBe(0);
+  expect(p.channels[1].noteFx).toEqual(NO_NOTE_FX);
 });

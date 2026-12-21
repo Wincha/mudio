@@ -71,6 +71,31 @@ export const TOOLS: readonly ToolSpec[] = [
     swing: unit('How much of the song swing this channel gets. Default 1.'),
     shift: unit('Delay of all its notes, in steps.'),
     gate: { type: ['number', 'null'], minimum: 0.0625, maximum: 8, description: 'Longest a note may last, in steps; null for no limit.' },
+    arpeggio: {
+      type: 'object',
+      description: 'Arpeggiator: plays the notes that sound together one at a time. Only what is given changes.',
+      properties: {
+        mode: { type: 'string', enum: ['off', 'up', 'down', 'upDown', 'upDownBoth', 'random'], description: 'upDownBoth plays the highest and lowest notes twice.' },
+        time: { type: 'number', minimum: 0.125, maximum: 4, description: 'Steps from one note to the next. Default 1.' },
+        gate: { type: 'number', minimum: 0.05, maximum: 1, description: 'How much of that time each note lasts. Default 0.5.' },
+        range: { type: 'integer', minimum: 1, maximum: 4, description: 'Octaves it climbs. Default 1.' },
+        repeat: { type: 'integer', minimum: 1, maximum: 8, description: 'Times each note plays before the next. Default 1.' },
+      },
+      additionalProperties: false,
+    },
+    echo: {
+      type: 'object',
+      description: 'Note echo: repeats each note, softer each time. Only what is given changes.',
+      properties: {
+        count: { type: 'integer', minimum: 0, maximum: 10, description: 'How many echoes; 0 turns it off.' },
+        feed: unit('Velocity each echo keeps from the one before. Default 0.5.'),
+        pan: { type: 'number', minimum: -1, maximum: 1, description: 'How far each echo moves the pan.' },
+        pitch: { type: 'integer', minimum: -12, maximum: 12, description: 'Semitones each echo shifts.' },
+        time: { type: 'number', minimum: 0.125, maximum: 16, description: 'Steps between echoes. Default 3.' },
+        ping_pong: { type: 'boolean', description: 'Echoes alternate left and right.' },
+      },
+      additionalProperties: false,
+    },
   }, ['channel']),
   tool('remove_channel', 'Delete a channel and its notes.', { channel }, ['channel']),
   tool('set_song', 'Change tempo, swing or main volume.', {

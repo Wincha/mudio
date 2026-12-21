@@ -10,6 +10,7 @@ import { defaultProject, GATE_MAX, GATE_MIN, readProject, unpackNote, type Chann
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { createSynth, SYNTHS, type SynthId } from './synth.ts';
+import { ARP_MODES, ARP_TIME_MAX, ARP_TIME_MIN, ECHO_TIME_MAX, ECHO_TIME_MIN, MAX_ECHOES, type ArpMode } from './note-fx.ts';
 import { synthPresets } from './synth-presets.ts';
 
 /** Pistas del playlist. */
@@ -65,6 +66,18 @@ const boolean = (args: Args, key: string): boolean | undefined => {
   return value === undefined || typeof value === 'boolean' ? value : fail(`${key} must be true or false`);
 };
 
+const object = (args: Args, key: string): Args | undefined => {
+  const value = args[key];
+  if (value === undefined) return undefined;
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Args : fail(`${key} must be an object`);
+};
+const whole = (args: Args, key: string, min: number, max: number, fallback: number): number => {
+  const value = number(args, key, min, max, fallback);
+  return Number.isInteger(value) ? value : fail(`${key} must be a whole number from ${min} to ${max}`);
+};
+/** Lo de dentro de un objeto, con su nombre completo en los errores. */
+const inside = (args: Args, prefix: string): Args => Object.fromEntries(Object.entries(args).map(([k, v]) => [`${prefix}.${k}`, v]));
+
 const list = (args: Args, key: string): Args[] => {
   const value = args[key];
   if (!Array.isArray(value)) return fail(`${key} must be a list`);
@@ -109,6 +122,7 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
       channel: i + 1, name: c.name, instrument: instrumentOf(c), ...(c.synth ? {} : { sample: c.sample }),
       volume: c.volume, pan: c.pan, muted: c.muted, mixer_track: c.mixerTrack,
       swing: c.time.swing, shift: c.time.shift, gate: c.time.gate ?? null,
+      arpeggio: c.noteFx.arp.mode, echoes: c.noteFx.echo.count,
     })),
     patterns: state.patterns.map((p) => ({
       pattern: p.id, name: p.name,
@@ -193,6 +207,33 @@ function updateChannel(ctx: AssistantContext, args: Args): ToolOutcome {
   if (args.gate === null) delete time.gate;
   else if (args.gate !== undefined) time.gate = number(args, 'gate', GATE_MIN, GATE_MAX);
   channel.time = time;
+  const arp = object(args, 'arpeggio');
+  if (arp) {
+    const a = inside(arp, 'arpeggio');
+    const now = channel.noteFx.arp;
+    const mode = arp.mode === undefined ? now.mode
+      : ARP_MODES.includes(arp.mode as ArpMode) ? arp.mode as ArpMode : fail(`arpeggio.mode must be one of ${ARP_MODES.join(', ')}`);
+    channel.noteFx = { ...channel.noteFx, arp: {
+      mode,
+      time: number(a, 'arpeggio.time', ARP_TIME_MIN, ARP_TIME_MAX, now.time),
+      gate: number(a, 'arpeggio.gate', 0.05, 1, now.gate),
+      range: whole(a, 'arpeggio.range', 1, 4, now.range),
+      repeat: whole(a, 'arpeggio.repeat', 1, 8, now.repeat),
+    } };
+  }
+  const echo = object(args, 'echo');
+  if (echo) {
+    const e = inside(echo, 'echo');
+    const now = channel.noteFx.echo;
+    channel.noteFx = { ...channel.noteFx, echo: {
+      count: whole(e, 'echo.count', 0, MAX_ECHOES, now.count),
+      feed: number(e, 'echo.feed', 0, 1, now.feed),
+      pan: number(e, 'echo.pan', -1, 1, now.pan),
+      pitch: whole(e, 'echo.pitch', -12, 12, now.pitch),
+      time: number(e, 'echo.time', ECHO_TIME_MIN, ECHO_TIME_MAX, now.time),
+      pingPong: boolean(e, 'echo.ping_pong') ?? now.pingPong,
+    } };
+  }
   return { state: checked(state), result: { channel: state.channels.indexOf(channel) + 1, name: channel.name } };
 }
 

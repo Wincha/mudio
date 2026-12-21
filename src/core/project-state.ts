@@ -12,6 +12,7 @@ import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
+import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -56,6 +57,8 @@ const STEPS: Step[] = [
   // 16: el volumen general. Sin él, al máximo, como sonaba.
   (p) => p,
   // 17: el swing de la canción, y el swing, el retraso y la duración máxima de cada canal. Sin ellos, como sonaba.
+  (p) => p,
+  // 18: arpegiador, eco y seguimiento de las notas de cada canal. Sin ellos, apagados.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -148,7 +151,7 @@ export function defaultProject(): ProjectState {
     version: PROJECT_VERSION, bpm: 130, volume: 1, swing: 0,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
-      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
+      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, noteFx: NO_NOTE_FX, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
     lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [], links: [],
@@ -172,7 +175,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi), time: readTime(c.time),
+      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         ...packCut(readCut(params)),

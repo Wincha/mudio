@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runTool, type AssistantContext } from '../../src/core/assistant.ts';
 import { defaultProject, type ProjectState } from '../../src/core/project-state.ts';
 import { TOOLS } from '../../mcp/tools.ts';
+import { ARP_MODES } from '../../src/core/note-fx.ts';
 
 const context = (state: ProjectState = defaultProject(), more: Partial<AssistantContext> = {}): AssistantContext => ({
   state, pattern: state.patterns[0].id, mode: 'pattern', playing: false,
@@ -73,6 +74,20 @@ describe('herramientas para un asistente de IA', () => {
     expect(state.channels.map((c) => c.name)).toEqual(['Kick', 'Hat', 'Snare']);
     state = after('set_song', { bpm: 174, swing: 0.3, volume: 0.9 }, state);
     expect(state).toMatchObject({ bpm: 174, swing: 0.3, volume: 0.9 });
+  });
+
+  it('update_channel cambia el arpegiador y el eco, y solo lo que se le da', () => {
+    let state = after('update_channel', { channel: 1, arpeggio: { mode: 'upDown', time: 0.5 }, echo: { count: 3, ping_pong: true } });
+    expect(state.channels[0].noteFx.arp).toEqual({ mode: 'upDown', time: 0.5, gate: 0.5, range: 1, repeat: 1 });
+    expect(state.channels[0].noteFx.echo).toMatchObject({ count: 3, pingPong: true, time: 3 });
+    state = after('update_channel', { channel: 1, arpeggio: { range: 2 } }, state);
+    expect(state.channels[0].noteFx.arp).toMatchObject({ mode: 'upDown', range: 2 });
+    expect(() => runTool('update_channel', { channel: 1, arpeggio: { mode: 'sideways' } }, context())).toThrow(/mode must be one of/);
+    expect(() => runTool('update_channel', { channel: 1, echo: { count: 99 } }, context())).toThrow(/echo.count must be/);
+    const spec = TOOLS.find((t) => t.name === 'update_channel')!.inputSchema.properties as Record<string, { properties: { mode: { enum: string[] } } }>;
+    expect(spec.arpeggio.properties.mode.enum).toEqual([...ARP_MODES]);
+    const described = runTool('get_project', {}, context(state)).result as { channels: { arpeggio: string; echoes: number }[] };
+    expect(described.channels[0]).toMatchObject({ arpeggio: 'upDown', echoes: 3 });
   });
 
   it('add_pattern lo crea y lo elige; select_pattern y set_playlist ordenan la canción', () => {

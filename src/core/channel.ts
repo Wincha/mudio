@@ -12,6 +12,7 @@ import { createSynth, type SynthId, type SynthParams, type SynthState } from './
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 import { STRAIGHT, type ChannelTime } from './song.ts';
+import { NO_NOTE_FX, type NoteFx } from './note-fx.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
 export const DEFAULT_VOLUME = 0.78;
@@ -36,6 +37,8 @@ export interface ChannelSettings {
   midi?: MidiOut;
   /** Swing, retraso y duración máxima de sus notas. */
   time: ChannelTime;
+  /** Arpegiador, eco y seguimiento de sus notas. */
+  noteFx: NoteFx;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
@@ -55,6 +58,7 @@ export class Channel {
   /** El equipo externo que lo toca, en vez de sonar aquí. */
   midi?: MidiOut;
   private timing: ChannelTime = STRAIGHT;
+  private noteEffects: NoteFx = NO_NOTE_FX;
   /** Lo que hay que mandarle ya. */
   onSend: (to: MidiOut, data: readonly number[], time?: number) => void = () => {};
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
@@ -194,8 +198,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time, noteFx } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time, noteFx };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -218,8 +222,9 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.midi = to.midi;
-    if (!sameTime(this.timing, to.time)) {
+    if (!sameTime(this.timing, to.time) || JSON.stringify(this.noteEffects) !== JSON.stringify(to.noteFx)) {
       this.timing = to.time;
+      this.noteEffects = to.noteFx;
       this.onNotesChange();
     }
     const muted = this.silent !== to.muted;
@@ -312,6 +317,15 @@ export class Channel {
   set time(time: ChannelTime) {
     if (sameTime(time, this.timing)) return;
     this.timing = time;
+    this.onNotesChange();
+    this.changed();
+  }
+
+  /** Arpegiador, eco y seguimiento de sus notas. Los aplica la canción al compilar lo que suena. */
+  get noteFx(): NoteFx { return this.noteEffects; }
+  set noteFx(fx: NoteFx) {
+    if (JSON.stringify(fx) === JSON.stringify(this.noteEffects)) return;
+    this.noteEffects = fx;
     this.onNotesChange();
     this.changed();
   }

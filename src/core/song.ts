@@ -2,9 +2,10 @@ import type { Lanes, Point } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
+import { NO_NOTE_FX, noteFxEvents, type NoteFx } from './note-fx.ts';
 
 /** Lo que la canción necesita de un canal. */
-export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'> & { time?: ChannelTime };
+export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'> & { time?: ChannelTime; noteFx?: NoteFx };
 
 /** Cómo toca un canal sus notas. */
 export interface ChannelTime {
@@ -378,7 +379,8 @@ export class Song {
         }
       }
       const loop = this.loops ? this.length : ENDLESS;
-      channel.setSequence({ events: pack(timeEvents(events, channel.time ?? STRAIGHT, this.swung, loop)), length: loop, offset });
+      const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop);
+      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop)), length: loop, offset });
     }
     this.onAutomation(this.movesOf(clips), this.loops ? this.length : ENDLESS, offset);
   }

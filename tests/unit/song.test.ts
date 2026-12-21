@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Song, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
+import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { eventsIn, STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
 function player(): Player & { sequence: Sequence; on(...steps: number[]): void } {
@@ -201,4 +202,18 @@ test('en la canción, el swing va por los pasos de la canción', () => {
   s.edited();
   // El clip empieza en un paso impar: su primer paso es el que se retrasa.
   expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([1.5, 2]);
+});
+
+test('el arpegiador y el eco de un canal se aplican al compilar, antes del swing', () => {
+  const { s, kick } = song();
+  kick.notes.push(...[60, 64, 67].map((note) => ({ start: 0, length: 4, note, fine: 0, velocity: 0.78, pan: 0 })));
+  kick.noteFx = { ...NO_NOTE_FX, arp: { ...NO_NOTE_FX.arp, mode: 'up', time: 1, gate: 0.5 } };
+  kick.onNotesChange();
+  expect(timed(kick)).toEqual([0, 0.5, 1, 0.5, 2, 0.5, 3, 0.5]);
+  expect([...kick.sequence.events].filter((_, i) => i % STRIDE === 2)).toEqual([60, 64, 67, 60]);
+  s.swing = 1;
+  expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 1.5, 2, 3.5]);
+  kick.noteFx = { ...NO_NOTE_FX, echo: { ...NO_NOTE_FX.echo, count: 1, time: 8 } };
+  kick.onNotesChange();
+  expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 8, 8, 8]);
 });

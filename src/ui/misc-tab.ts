@@ -6,6 +6,7 @@ import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { GATE_MAX, GATE_MIN } from '../core/project-state.ts';
 import type { ChannelTime } from '../core/song.ts';
 import type { WindowTab } from './window.ts';
+import { noteFxGroups } from './note-fx.ts';
 
 const ICON = '<svg viewBox="0 0 24 24"><path d="M20 7a5 5 0 0 1-7 5l-7 8-3-3 8-7a5 5 0 0 1 6-7l-3 3 1 2 2 1z"/></svg>';
 
@@ -72,9 +73,10 @@ export function createMiscTab(channel: Channel, hint: Hint, use: (control: Contr
         use(itself)));
       // El de bombos es de una sola voz.
       const time = timeGroup(channel, hint, use);
-      if (channel.synth?.id === 'kick') return div('tab-misc', groups, time);
+      const notes = noteFxGroups(channel, hint, use);
+      if (channel.synth?.id === 'kick') return div('tab-misc', groups, time, ...notes);
       return div('tab-misc', groups, time, group('misc.polyphony', 'misc.polyphony.tip',
-        div('line misc-line', number('polyphony', 'misc.max', 'misc.max.label', 'misc.max.none', MAX_POLYPHONY))));
+        div('line misc-line', number('polyphony', 'misc.max', 'misc.max.label', 'misc.max.none', MAX_POLYPHONY))), ...notes);
     },
   };
 }
