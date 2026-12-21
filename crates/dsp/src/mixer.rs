@@ -1,6 +1,6 @@
 //! Mezclador: suma los canales en pistas, y las pistas en la salida general (la 0).
 
-use crate::fx::Slot;
+use crate::fx::{Clock, Slot};
 use crate::sampler::{GAIN_SMOOTH, apply_gain};
 
 /// La general y 125 pistas.
@@ -60,6 +60,7 @@ pub struct Mixer {
     stale: bool,
     rate: f64,
     gain_step: f32,
+    clock: Clock,
 }
 
 const UNITY: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
@@ -76,6 +77,7 @@ impl Mixer {
             sum: buffers(max_block), tail: buffers(max_block), scratch: buffers(max_block),
             order: (1..TRACKS).collect(), waiting: vec![0; TRACKS], stale: false,
             rate: out_rate,
+            clock: Clock::STOPPED,
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * out_rate)).exp()) as f32,
         }
     }
@@ -187,6 +189,11 @@ impl Mixer {
         }
     }
 
+    /// Dónde va la canción en el bloque que empieza. Va antes de que entre nada en las pistas.
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
+    }
+
     pub fn swap_effects(&mut self, track: usize, a: usize, b: usize) {
         self.tracks[track].slots.swap(a, b);
     }
@@ -207,7 +214,7 @@ impl Mixer {
 
     /// Pasa un bloque por una pista y lo manda a donde vaya.
     fn run(&mut self, track: usize, l: &mut [f32], r: &mut [f32]) {
-        let sounds = self.tracks[track].apply(l, r, &mut self.scratch, self.gain_step, self.rate);
+        let sounds = self.tracks[track].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
         // Fuera de la pista mientras se escribe en las otras. No reserva memoria.
         let mut sends = std::mem::take(&mut self.tracks[track].sends);
         for s in sends.iter_mut().filter(|s| !s.over()) {
@@ -257,7 +264,7 @@ impl Mixer {
             out.copy_from_slice(sum);
             sum.fill(0.0);
         }
-        self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate);
+        self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
         if self.stale {
             self.sort();
         }
@@ -329,7 +336,7 @@ fn apply_matrix(l: &mut [f32], r: &mut [f32], gains: &mut [f32; 4], targets: &[f
 
 impl Track {
     /// Pasa el bloque por los efectos y por el volumen. Si no hay nada que oír, contesta `false`.
-    fn apply(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2], step: f32, rate: f64) -> bool {
+    fn apply(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2], step: f32, rate: f64, clock: Clock) -> bool {
         let above = |l: &[f32], r: &[f32], floor: f32| l.iter().chain(r).any(|x| x.abs() > floor);
         let mut sounds = above(l, r, 0.0);
         if self.slots.iter().any(Option::is_some) {
@@ -338,7 +345,7 @@ impl Track {
             }
             if self.quiet < (REST * rate) as usize {
                 for slot in self.slots.iter_mut().flatten() {
-                    slot.process(l, r, scratch);
+                    slot.process(l, r, scratch, clock);
                 }
                 self.quiet = if above(l, r, SILENCE) { 0 } else { self.quiet + l.len() };
                 sounds = true;

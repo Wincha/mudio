@@ -76,6 +76,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 25: el tono general (`pitch`) y si cada canal lo sigue (`params.mainPitch`). Sin ellos, a cero y siguiéndolo.
   (p) => p,
+  // 26: el repetidor entre los efectos del mixer. Las versiones de antes lo quitan al abrirlo.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

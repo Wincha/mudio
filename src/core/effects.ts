@@ -3,7 +3,8 @@ export const SLOTS = 10;
 /** El delay más largo que hace el motor, en segundos. */
 const LONGEST = 4;
 
-export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
+/** `steps` llega al motor en segundos; `grid`, en pasos, para los que siguen la canción con su reloj. */
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
 
 export interface Spec {
   id: string;
@@ -64,6 +65,19 @@ export const EFFECTS = {
       { id: 'midFreq', min: 100, max: 10000, reset: 1000, ...hertz },
       { id: 'high', ...gain },
       { id: 'highFreq', min: 1000, max: 20000, reset: 8000, ...hertz },
+    ],
+  },
+  // Cada vuelta, en su tramo, repite el primer trozo que entra. Va con el reloj de la canción: parada, no hace nada.
+  repeater: {
+    kind: 5, mix: 1, params: [
+      { id: 'every', min: 0, max: 4, reset: 2, step: 1, choices: ['beat', 'halfBar', 'bar', 'twoBars', 'fourBars'] },
+      { id: 'offset', min: 0, max: 63, reset: 12, step: 1, unit: 'grid' },
+      { id: 'length', min: 1, max: 64, reset: 4, step: 1, unit: 'grid' },
+      { id: 'slice', min: 0, max: 5, reset: 2, step: 1, choices: ['n64', 'n32', 'n16', 'n8', 'n4', 'n2'] },
+      { id: 'decay', ...percent, reset: 0 },
+      { id: 'pitch', min: -12, max: 12, reset: 0, step: 1, unit: 'semitones' },
+      { id: 'chance', ...percent, reset: 1 },
+      { id: 'direction', min: 0, max: 2, reset: 0, step: 1, choices: ['forward', 'reverse', 'pingpong'] },
     ],
   },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;

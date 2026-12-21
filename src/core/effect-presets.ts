@@ -65,6 +65,18 @@ export const EFFECT_PRESETS = {
       phone: { low: -18, lowFreq: 400, mid: 6, midFreq: 1500, high: -18, highFreq: 3500 },
     },
   },
+  repeater: {
+    fills: {
+      lastBeat: { every: 2, offset: 12, length: 4, slice: 1, decay: 0.1 },
+      halfBarRoll: { every: 2, offset: 8, length: 8, slice: 1 },
+      buildUp: { every: 4, offset: 48, length: 16, slice: 2, pitch: 1 },
+    },
+    glitch: {
+      stutter: { every: 0, offset: 2, length: 2, slice: 0, chance: 0.5 },
+      tapeStop: { every: 2, offset: 12, length: 4, slice: 2, pitch: -2, decay: 0.15 },
+      backwards: { every: 2, offset: 14, length: 2, slice: 3, direction: 1 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

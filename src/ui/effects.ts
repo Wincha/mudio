@@ -26,6 +26,7 @@ const FORMAT: Record<Unit, (value: number) => string> = {
   hertz: (v) => (v < 1000 ? `${v < 10 ? short(v) : Math.round(v)} Hz` : `${short(v / 1000)} kHz`),
   decibels: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`,
   steps: (v) => t('unit.steps', { n: v }),
+  grid: (v) => t('unit.steps', { n: v }),
   beats: (v) => t('unit.steps', { n: toSteps(v) }),
   // Abreviadas: van debajo de mandos que están muy juntos.
   semitones: (v) => `${v} st`,

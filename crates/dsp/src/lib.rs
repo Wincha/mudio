@@ -313,6 +313,12 @@ pub extern "C" fn mix_track(track: usize, frames: usize) {
     e.mixer.add(track, &mut l[..frames], &mut r[..frames]);
 }
 
+/// Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, `step` es NaN.
+#[unsafe(no_mangle)]
+pub extern "C" fn mix_clock(step: f64, step_frames: f64) {
+    engine().mixer.set_clock(fx::Clock { step, step_frames });
+}
+
 /// Deja en `out_ptr` la mezcla del bloque, ya limitada.
 #[unsafe(no_mangle)]
 pub extern "C" fn mix_end(frames: usize) {

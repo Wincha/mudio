@@ -3,6 +3,7 @@ import { OPS } from '../core/automation.ts';
 import { LoadMeter } from '../core/console.ts';
 import { SLOTS } from '../core/effects.ts';
 import { TRACKS, type Levels, type ToMixer } from '../core/mixer.ts';
+import type { Segment } from '../core/step-sequencer.ts';
 import { ChannelProcessor } from './channel.ts';
 import { Engine } from './dsp.ts';
 import type { WasmOptions } from './protocol.ts';
@@ -24,6 +25,8 @@ class MasterProcessor extends AudioWorkletProcessor {
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
+  /** Los tramos de la canción, para el reloj de los efectos. Llegan antes de tiempo: el primero es el que suena. */
+  private segments: Segment[] = [];
   /** Los mandos del mezclador que se mueven solos. */
   private readonly automation = new AutomationPlayer(sampleRate, (op, a, b, c) => {
     const { dsp } = this.engine;
@@ -52,6 +55,8 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.automation.set(data.sequence);
     } else if (data.type === 'transport') {
       this.automation.follow(data.segment);
+      if (data.segment) this.segments.push(data.segment);
+      else this.segments = [];
     } else if (data.type === 'sends') {
       dsp.clear_sends(data.track);
       for (const { track, gain } of data.sends) dsp.set_send(data.track, track, gain);
@@ -77,6 +82,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     const { engine } = this;
     const frames = out[0].length;
     this.automation.process(currentFrame, frames);
+    this.clock();
     for (const channel of this.channels) channel.schedule(frames);
     for (const channel of this.channels) {
       if (channel.process(frames)) engine.dsp.mix_track(channel.track, frames);
@@ -98,6 +104,15 @@ class MasterProcessor extends AudioWorkletProcessor {
     const load = this.load.block(Date.now() - began);
     if (load !== undefined) this.port.postMessage({ load });
     return true;
+  }
+
+  /** Dice a los efectos en qué paso empieza el bloque. Antes de que empiece la canción, como parada. */
+  private clock(): void {
+    const now = currentFrame / sampleRate;
+    while (this.segments.length > 1 && this.segments[1].time <= now) this.segments.shift();
+    const s = this.segments[0];
+    if (s && now >= s.time) this.engine.dsp.mix_clock(s.step + (now - s.time) / s.stepSeconds, s.stepSeconds * sampleRate);
+    else this.engine.dsp.mix_clock(NaN, 0);
   }
 
   private report(): void {

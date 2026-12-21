@@ -4,6 +4,7 @@ mod delay;
 pub(crate) mod distortion;
 mod eq;
 pub(crate) mod filters;
+mod repeater;
 mod reverb;
 pub mod sample;
 
@@ -11,9 +12,23 @@ pub mod sample;
 /// mientras se apaga una cola.
 const TINY: f32 = 1e-18;
 
+/// Dónde va la canción al principio de un bloque: el paso, con decimales, y lo que dura uno en frames.
+/// Parada, `step` no es un número.
+#[derive(Clone, Copy)]
+pub struct Clock {
+    pub step: f64,
+    pub step_frames: f64,
+}
+
+impl Clock {
+    pub const STOPPED: Clock = Clock { step: f64::NAN, step_frames: 0.0 };
+}
+
 pub trait Effect {
     /// El orden de los parámetros es el de `effects.ts`.
     fn set(&mut self, param: usize, value: f64);
+    /// Los que van al compás se enteran de dónde va la canción antes de cada bloque.
+    fn clock(&mut self, _clock: Clock) {}
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
     /// Olvida lo que estuviera sonando.
@@ -26,6 +41,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         2 => Box::new(distortion::Distortion::new(rate)),
         3 => Box::new(delay::Delay::new(rate)),
         4 => Box::new(eq::Eq::new(rate)),
+        5 => Box::new(repeater::Repeater::new(rate)),
         _ => return None,
     })
 }
@@ -96,7 +112,7 @@ impl Slot {
         if matches!(self.kind, 1 | 3) { ((2.0 - 2.0 * wet).min(1.0), (2.0 * wet).min(1.0)) } else { (1.0 - wet, wet) }
     }
 
-    pub fn process(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2]) {
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2], clock: Clock) {
         if self.wet == 0.0 && self.target == 0.0 {
             // Apagado no gasta, y al volver no suena lo de antes.
             if std::mem::take(&mut self.used) {
@@ -112,6 +128,7 @@ impl Slot {
                 *to = from + TINY;
             }
         }
+        self.effect.clock(clock);
         self.effect.process(a, b);
         for (((l, r), a), b) in l.iter_mut().zip(r.iter_mut()).zip(a).zip(b) {
             if self.wet != self.target {
@@ -363,7 +380,7 @@ mod tests {
             for block in 0..2000 {
                 let mut l: Vec<f32> = (0..128).map(|i| if block < 10 { noise()(block * 128 + i) } else { 0.0 }).collect();
                 let mut r = l.clone();
-                slot.process(&mut l, &mut r, &mut scratch);
+                slot.process(&mut l, &mut r, &mut scratch, Clock::STOPPED);
                 assert!(!l.iter().chain(&r).any(|x| x.is_subnormal()), "efecto {kind}, bloque {block}");
             }
         }

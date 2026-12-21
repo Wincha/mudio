@@ -44,6 +44,8 @@ export interface Dsp {
   swap_effects(track: number, a: number, b: number): void;
   /** Mezcla en una pista lo que haya en `out_ptr`. */
   mix_track(track: number, frames: number): void;
+  /** Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, NaN. */
+  mix_clock(step: number, stepFrames: number): void;
   mix_end(frames: number): void;
   take_peak(side: number): number;
   set_main_volume(volume: number): void;

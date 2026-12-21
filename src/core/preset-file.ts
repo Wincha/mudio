@@ -31,8 +31,8 @@ export const PRESET_EXTENSION = '.mdpreset';
 export const PRESET_TYPE = 'application/x-mudio-preset';
 export const isPreset = (name: string) => name.toLowerCase().endsWith(PRESET_EXTENSION);
 const DOCUMENT = 'preset.json';
-/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler; la 4, su bucle; la 5, la tensión de sus envolventes y los tiempos al compás. */
-const FORMAT: Format = { name: 'mudio-preset', version: 5, compatible: 1 };
+/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler; la 4, su bucle; la 5, la tensión de sus envolventes y los tiempos al compás; la 6, el repetidor. */
+const FORMAT: Format = { name: 'mudio-preset', version: 6, compatible: 1 };
 
 export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } | { type: 'effect'; id: EffectId };
 
