@@ -229,6 +229,10 @@ button.preset-name { cursor: pointer; }
 .settings .select-box { min-width: 220px; width: max-content; }
 .settings .key { padding: 4px 12px; white-space: nowrap; }
 .settings .key:disabled { opacity: 0.4; cursor: default; }
+.settings .port { box-sizing: border-box; width: 90px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--hover); color: inherit; font: inherit; }
+.assistant-status { display: block; margin: 6px 0; font-size: 12px; }
+.assistant-status[data-status=on] { color: var(--accent); }
+.settings .command { display: block; padding: 6px 10px; border-radius: var(--control-radius); background: var(--title); font: 12px ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
 .cover { position: fixed; inset: 0; z-index: 900000; display: flex; overflow: auto; padding: 16px; background: #14191cb0; }
 .agreement { box-sizing: border-box; width: 620px; max-width: 100%; margin: auto; padding: 18px 22px; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--panel); box-shadow: 0 16px 40px var(--shade); outline: 0; }

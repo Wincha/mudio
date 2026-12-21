@@ -328,6 +328,25 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     },
     /** Vuelve a escribir el título de la página. */
     refresh: show,
+    /** Deja el proyecto así, como un paso del historial: lo que cambia desde fuera, como un asistente de IA. */
+    change: (state: ProjectState, pattern: number) => new Promise<void>((resolve, reject) => enqueue(async () => {
+      host.settle();
+      flush();
+      try {
+        await apply(state, pattern, false);
+      } catch (e) {
+        reject(e as Error);
+        return;
+      }
+      dirty = true;
+      flush();
+      resolve();
+    })),
+    /** Como Ctrl+Z. Acaba cuando está deshecho. */
+    undo: () => new Promise<void>((resolve) => {
+      travel('undo');
+      enqueue(async () => resolve());
+    }),
     /** Pone en los canales los samples que hayan aparecido. No es un cambio del proyecto. */
     relink: () => enqueue(async () => {
       flush();

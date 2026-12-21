@@ -32,6 +32,7 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 - **Temas**: tres incluidos (Ciruela, Imprenta y Petróleo) y los que importes, con sus colores e imágenes. Los mandos también se eligen: circulares, de arco o de barra.
 - **Pantallas táctiles**: un dedo desplaza el piano roll y el playlist sin tocar lo que hay, barras de desplazamiento anchas, tirador para estirar notas y clips, barra de duración y zoom con dos dedos. En móviles y tablets en vertical se ve una cosa cada vez, con pestañas abajo: archivos, rack, notas, playlist, mixer y ajustes.
 - **Entorno** aparte, con la configuración, los temas y las carpetas de sonidos y canciones. También se elige ahí la tarjeta de sonido, la frecuencia de muestreo y el búfer. Si a un proyecto le falta un sample, se abre igual y pregunta dónde buscarlo.
+- **Asistente de IA**: con el servidor MCP que trae mudio, un asistente de IA puede componer en la canción abierta mientras la escuchas (ver abajo).
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
 
 ## Tocar y grabar con MIDI
@@ -49,6 +50,22 @@ Está pensado para responder como un programa de escritorio: el sonido lo genera
 | Que el equipo siga el tempo | «Mandar el tempo a los equipos», en Configuración |
 
 Por ahora el tempo no se graba como evento.
+
+## Usar mudio con un asistente de IA (MCP)
+mudio trae un servidor [MCP](https://modelcontextprotocol.io) para que un asistente de IA que lo admita use el proyecto abierto en el navegador. Puede ver qué hay, añadir canales de sample o de sintetizador con sus presets, escribir notas, crear patrones, ordenar el playlist, cambiar el tempo, el swing y el volumen, tocar y parar, deshacer y abrir la exportación. Lo oyes al momento, y cada cambio es un paso que Ctrl+Z deshace.
+
+1. Añade el servidor a tu asistente. Hace falta Node.js 22.18 o posterior, y la orden es `node mcp/server.ts`, desde la carpeta de mudio. En los asistentes que se configuran con JSON:
+
+   ```json
+   {
+     "mcpServers": {
+       "mudio": { "command": "node", "args": ["/ruta/a/mudio/mcp/server.ts"] }
+     }
+   }
+   ```
+2. En mudio, en **Configuración › Asistente de IA (MCP)**, marca «Conectar con el servidor MCP de mudio». Cuando ponga «Conectado», pídele cosas al asistente, como «haz un bajo acid de cuatro compases en la menor».
+
+El servidor solo escucha en tu equipo (`127.0.0.1`, puerto 7377; otro con `--port`, y el mismo en Configuración) y solo acepta las páginas de `localhost`. Si abres mudio desde otra dirección, añádela con `--origin` o en la variable `MUDIO_ORIGINS`. Con la opción apagada, mudio no se conecta a nada.
 
 ## Archivos y versiones
 Los proyectos (`.mudio`), los entornos (`.mdenv`), los temas (`.mdtheme`), los presets (`.mdpreset`) y las pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, siempre sin comprimir. Los guardados antes con `.wstudio`, `.wsenv` y `.wstheme` se abren igual.

@@ -61,6 +61,8 @@ import { createStepScroll } from './step-scroll.ts';
 import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
 import { onTheme, showTheme } from './theme.ts';
+import { runTool } from '../core/assistant.ts';
+import { createAssistant } from './assistant.ts';
 import { closeWindows, findWindow, frontWindow, onFront, openWindow, uncoverWindows } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -395,8 +397,10 @@ export async function startApp(): Promise<void> {
       channel.describe(channel.name, channel.color);
     }
   };
+  const kitNames = createKit().map(({ name }) => name);
+  const assistant = createAssistant(env, useTool);
   const settings = createSettings(env, {
-    hint, midi,
+    hint, midi, assistant,
     linking: {
       ...linking,
       start() {
@@ -743,6 +747,37 @@ export async function startApp(): Promise<void> {
     if (playing) start();
   }
   modes.pattern.onclick = () => setMode('pattern');
+
+  /** Lo que pide un asistente de IA por MCP. Lanza, con el motivo, si no se puede. */
+  async function useTool(tool: string, args: unknown): Promise<unknown> {
+    const outcome = runTool(tool, args, {
+      state: capture(), pattern: song.current.id, mode: song.mode, playing: transport.playing,
+      kit: kitNames, instrumentName: (id) => t(`synth.${id}`),
+    });
+    if (outcome.state) await project.change(outcome.state, outcome.pattern ?? song.current.id);
+    if (outcome.mode) setMode(outcome.mode);
+    switch (outcome.action) {
+      case 'play': {
+        if (transport.playing) break;
+        // Sin un gesto en la página, el navegador puede no dejar que suene.
+        const woke = await Promise.race([ctx.resume().then(() => true), new Promise<boolean>((r) => { setTimeout(() => r(false), 1500); })]);
+        if (!woke) throw new Error('The browser does not let mudio play sound yet: ask the user to click anywhere in mudio once.');
+        await togglePlay();
+        break;
+      }
+      case 'stop':
+        if (transport.playing) await togglePlay();
+        break;
+      case 'undo':
+        await project.undo();
+        break;
+      case 'export':
+        exporter.open();
+        break;
+    }
+    if (outcome.state || outcome.action === 'undo') hint(t('assistant.changed'));
+    return outcome.result;
+  }
   modes.song.onclick = () => setMode('song');
 
   function patternMenu(pattern: Pattern, x: number, y: number): void {
@@ -1042,6 +1077,7 @@ export async function startApp(): Promise<void> {
   addEventListener('blur', releaseKeys);
 
   await project.start();
+  assistant.sync();
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
   if (env.midi.cable && await midi.allowed()) void midi.connectCable().catch(console.error);

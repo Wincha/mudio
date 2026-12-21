@@ -7,6 +7,7 @@ import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPresets } from './presets.ts';
 import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from './console.ts';
 import { connect, done } from './storage.ts';
+import { DEFAULT_PORT } from '../../mcp/tools.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
 
 /**
@@ -82,6 +83,8 @@ export interface Environment {
   record: RecordOptions;
   /** Cómo se ve la consola de arriba. */
   console: ConsoleOptions;
+  /** La conexión con un asistente de IA, por el servidor MCP de mudio. */
+  assistant: AssistantOptions;
   /** El elegido: uno de fábrica o uno de `themes`, por su `idOf`. */
   theme: string;
   knobs: Knobs;
@@ -91,6 +94,12 @@ export interface Environment {
   presets: UserPresets;
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
+}
+
+export interface AssistantOptions {
+  /** Si se conecta al servidor. */
+  enabled: boolean;
+  port: number;
 }
 
 export interface ConsoleOptions {
@@ -123,6 +132,8 @@ const STEPS: Step[] = [
   // 9: en ellos, la tensión de las envolventes y los tiempos al compás.
   (p) => p,
   // 10: la consola: el reloj y el visualizador.
+  (p) => p,
+  // 11: el asistente de IA: si se conecta y a qué puerto. Sin él, apagado.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -199,6 +210,11 @@ function readConsole(raw: unknown): ConsoleOptions {
   return { clock: CLOCK_MODES.find((v) => v === clock) ?? 'elapsed', visualizer: VISUALIZERS.find((v) => v === visualizer) ?? 'spectrum' };
 }
 
+function readAssistant(raw: unknown): AssistantOptions {
+  const { enabled, port } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return { enabled: enabled === true, port: Number.isInteger(port) && (port as number) >= 1024 && (port as number) <= 65535 ? port as number : DEFAULT_PORT };
+}
+
 /** Corrige lo que no se entienda, venga de un archivo o de este navegador. */
 function readEnvironment(from: object, version: number): Environment {
   const raw = migrate(from, version, STEPS) as Record<string, unknown>;
@@ -216,6 +232,7 @@ function readEnvironment(from: object, version: number): Environment {
     midi: readMidi(raw.midi),
     record: readRecord(raw.record),
     console: readConsole(raw.console),
+    assistant: readAssistant(raw.assistant),
     // Si el elegido no está, `findTheme` da el de fábrica: se apunta ese.
     theme: isBuiltin(theme) || findTheme(theme, themes) !== findTheme('', []) ? theme : 'plum',
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',

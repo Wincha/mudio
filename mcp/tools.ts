@@ -1,0 +1,103 @@
+/**
+ * Lo que mudio deja hacer a un asistente de IA por MCP. Lo usan el servidor (`server.ts`) y la
+ * aplicación (`src/core/assistant.ts`), que es quien lo hace. Las descripciones son para el
+ * asistente, y van en inglés.
+ *
+ * Sin dependencias: Node lo ejecuta tal cual, quitando los tipos.
+ */
+
+/** Donde escucha el servidor si no se dice otro. */
+export const DEFAULT_PORT = 7377;
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  inputSchema: { type: 'object'; properties: Record<string, object>; required?: string[]; additionalProperties?: boolean };
+}
+
+export const INSTRUCTIONS = [
+  'mudio is a music workstation (DAW) running in the user\'s browser; these tools change the project that is open there, and the user hears it at once.',
+  'Time is in steps: 16 steps = 1 bar of 4/4, 4 steps = 1 beat. Positions start at 0 and may have decimals.',
+  'Notes are MIDI numbers or names: 60 = C5 (middle C), "F#4" = 54, "Bb3" = 46.',
+  'Channels live in the rack and are named by their position from 1 or by name. Patterns hold the notes of every channel; the playlist arranges patterns into a song.',
+  'Every change is one undo step in mudio. Call get_project first to see what there is.',
+].join(' ');
+
+const channel = { type: ['integer', 'string'], description: 'Channel: its position in the rack, from 1, or its name.' };
+const pattern = { type: 'integer', minimum: 1, description: 'Pattern number. Default: the selected pattern.' };
+const unit = (what: string) => ({ type: 'number', minimum: 0, maximum: 1, description: what });
+
+const tool = (name: string, description: string, properties: Record<string, object> = {}, required: string[] = []): ToolSpec =>
+  ({ name, description, inputSchema: { type: 'object', properties, ...(required.length > 0 && { required }), additionalProperties: false } });
+
+export const TOOLS: readonly ToolSpec[] = [
+  tool('get_project', 'Describe the open project: tempo, swing, channels, patterns (with how many notes each channel has), playlist, the selected pattern and whether it is playing.'),
+  tool('list_sounds', 'List the instruments a channel can be (sample or a synth), the presets of each synth and the samples of the built-in kit.'),
+  tool('get_notes', 'Read the notes of a channel in a pattern.', { channel, pattern }, ['channel']),
+  tool('write_notes', 'Write notes for a channel in a pattern. By default they replace the ones there were.', {
+    channel, pattern,
+    notes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          start: { type: 'number', minimum: 0, description: 'In steps from the start of the pattern.' },
+          length: { type: 'number', minimum: 0, description: 'In steps. 0 (default) is a rack step: a drum hit that plays the whole sound.' },
+          note: { type: ['integer', 'string'], description: 'MIDI number or name. Default 60 (C5).' },
+          velocity: unit('Default 0.78.'),
+          pan: { type: 'number', minimum: -1, maximum: 1, description: '-1 left, 1 right. Default 0.' },
+          fine: { type: 'number', minimum: -100, maximum: 100, description: 'Fine tune in cents. Default 0.' },
+        },
+        required: ['start'],
+        additionalProperties: false,
+      },
+    },
+    replace: { type: 'boolean', description: 'false to add to the notes there are. Default true.' },
+  }, ['channel', 'notes']),
+  tool('clear_notes', 'Delete the notes of a channel in a pattern, or of every channel if no channel is given.', { channel, pattern }),
+  tool('add_channel', 'Add a channel at the end of the rack. A synth may start from one of its presets (see list_sounds).', {
+    instrument: { type: 'string', enum: ['sample', 'trio', 'kick', 'wave'], description: 'sample, trio (3 Osc, a subtractive synth), kick (Kick Synth) or wave (Wave Synth, wavetables).' },
+    sample: { type: 'string', description: 'For a sample channel: a sample of the built-in kit.' },
+    preset: { type: 'string', description: 'For a synth: one of its presets.' },
+    name: { type: 'string', description: 'Default: the preset, the sample or the instrument.' },
+  }, ['instrument']),
+  tool('update_channel', 'Change a channel. Only what is given changes.', {
+    channel,
+    name: { type: 'string' },
+    volume: unit('Default 0.78.'),
+    pan: { type: 'number', minimum: -1, maximum: 1 },
+    muted: { type: 'boolean' },
+    mixer_track: { type: 'integer', minimum: 0, maximum: 125, description: 'Mixer track it plays through: 0 is Master.' },
+    swing: unit('How much of the song swing this channel gets. Default 1.'),
+    shift: unit('Delay of all its notes, in steps.'),
+    gate: { type: ['number', 'null'], minimum: 0.0625, maximum: 8, description: 'Longest a note may last, in steps; null for no limit.' },
+  }, ['channel']),
+  tool('remove_channel', 'Delete a channel and its notes.', { channel }, ['channel']),
+  tool('set_song', 'Change tempo, swing or main volume.', {
+    bpm: { type: 'number', minimum: 10, maximum: 522 },
+    swing: unit('Delays every second step of each pair: 1 is half a step.'),
+    volume: unit('Main volume.'),
+  }),
+  tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
+  tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),
+  tool('set_playlist', 'Place patterns in the playlist, the song arrangement. By default they replace the clips there were.', {
+    clips: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          pattern: { type: 'integer', minimum: 1 },
+          track: { type: 'integer', minimum: 1, maximum: 100, description: 'Playlist track, from 1.' },
+          start: { type: 'number', minimum: 0, description: 'In steps from the start of the song (16 per bar).' },
+        },
+        required: ['pattern', 'track', 'start'],
+        additionalProperties: false,
+      },
+    },
+    replace: { type: 'boolean', description: 'false to add to the clips there are. Default true.' },
+  }, ['clips']),
+  tool('play', 'Play the selected pattern or the song from the start point.', { mode: { type: 'string', enum: ['pattern', 'song'] } }),
+  tool('stop', 'Stop playing.'),
+  tool('undo', 'Undo the last change, made by the assistant or by the user.'),
+  tool('export_audio', 'Open the window to export the song or the pattern to an audio file. The user chooses and saves.'),
+];
