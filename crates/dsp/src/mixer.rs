@@ -43,6 +43,11 @@ struct Track {
     bus: Option<[Vec<f32>; 2]>,
     /// En este bloque ha entrado algo en `bus`.
     filled: bool,
+    /// Algún efecto la escucha por la cadena lateral: guarda lo que ha sonado en el bloque, ya con su volumen.
+    heard: bool,
+    key: Option<[Vec<f32>; 2]>,
+    /// `key` es de este bloque.
+    keyed: bool,
 }
 
 pub struct Mixer {
@@ -70,6 +75,7 @@ impl Mixer {
             gains: UNITY, targets: UNITY, peaks: [0.0; 2], sounding: false,
             slots: Default::default(), quiet: usize::MAX,
             sends: vec![Send { to: 0, gain: 1.0, target: 1.0 }], fed: false, bus: None, filled: false,
+            heard: false, key: None, keyed: false,
         };
         Mixer {
             tracks: (0..TRACKS).map(|_| track()).collect(),
@@ -124,7 +130,14 @@ impl Mixer {
         self.sort();
     }
 
-    /// Ordena las pistas para que cada una espere a las que le mandan algo. No reserva memoria.
+    /// La pista que escucha el efecto de esa ranura por la cadena lateral, si escucha a otra.
+    fn source(&self, track: usize, slot: usize) -> Option<usize> {
+        let s = self.tracks[track].slots[slot].as_ref()?.key();
+        (s > 0 && s < TRACKS && s != track).then_some(s)
+    }
+
+    /// Ordena las pistas para que cada una espere a las que le mandan algo y a las que escuchan sus efectos.
+    /// Solo reserva memoria la primera vez que se escucha una pista.
     fn sort(&mut self) {
         self.stale = false;
         self.waiting.fill(0);
@@ -132,6 +145,19 @@ impl Mixer {
             t.sends.retain(|s| !s.over());
             for s in &t.sends {
                 self.waiting[s.to] += 1;
+            }
+        }
+        for t in &mut self.tracks[1..] {
+            t.heard = false;
+        }
+        let size = self.sum[0].len();
+        for i in 0..TRACKS {
+            for slot in 0..SLOTS {
+                if let Some(s) = self.source(i, slot) {
+                    let heard = &mut self.tracks[s];
+                    heard.heard = true;
+                    heard.key.get_or_insert_with(|| buffers(size));
+                }
             }
         }
         self.order.clear();
@@ -143,16 +169,37 @@ impl Mixer {
                 t.filled = false;
             }
             t.fed = fed;
-            if !fed {
+        }
+        // Lo que escucha otra pista espera a que esta haya sonado. La general va siempre la última.
+        for i in 1..TRACKS {
+            for slot in 0..SLOTS {
+                if self.source(i, slot).is_some() {
+                    self.waiting[i] += 1;
+                }
+            }
+            if self.waiting[i] == 0 {
                 self.order.push(i);
             }
         }
         let mut done = 0;
         while done < self.order.len() {
-            for s in self.tracks[self.order[done]].sends.iter().filter(|s| s.to > 0) {
+            let from = self.order[done];
+            for s in self.tracks[from].sends.iter().filter(|s| s.to > 0) {
                 self.waiting[s.to] -= 1;
                 if self.waiting[s.to] == 0 {
                     self.order.push(s.to);
+                }
+            }
+            if self.tracks[from].heard {
+                for i in 1..TRACKS {
+                    for slot in 0..SLOTS {
+                        if self.source(i, slot) == Some(from) {
+                            self.waiting[i] -= 1;
+                            if self.waiting[i] == 0 {
+                                self.order.push(i);
+                            }
+                        }
+                    }
                 }
             }
             done += 1;
@@ -170,13 +217,22 @@ impl Mixer {
     pub fn set_effect(&mut self, track: usize, slot: usize, kind: usize) {
         let s = &mut self.tracks[track].slots[slot];
         if s.as_ref().map_or(0, |s| s.kind) != kind {
+            let listened = s.as_ref().is_some_and(|s| s.key() > 0);
             *s = Slot::new(kind, self.rate);
+            if listened {
+                self.sort();
+            }
         }
     }
 
     pub fn set_effect_param(&mut self, track: usize, slot: usize, param: usize, value: f64) {
         if let Some(s) = &mut self.tracks[track].slots[slot] {
+            let before = s.key();
             s.set(param, value);
+            // Si ahora escucha a otra pista, cambia el orden.
+            if s.key() != before {
+                self.sort();
+            }
         }
     }
 
@@ -210,9 +266,31 @@ impl Mixer {
         t.filled = true;
     }
 
+    /// Da a los efectos de la pista lo que ha sonado en este bloque en las pistas que escuchan.
+    fn listen(&mut self, track: usize, frames: usize) {
+        for slot in 0..SLOTS {
+            let Some(s) = self.source(track, slot) else { continue };
+            if !self.tracks[s].keyed {
+                continue;
+            }
+            let key = self.tracks[s].key.take();
+            if let (Some([l, r]), Some(effect)) = (&key, &mut self.tracks[track].slots[slot]) {
+                effect.listen(&l[..frames], &r[..frames]);
+            }
+            self.tracks[s].key = key;
+        }
+    }
+
     /// Pasa un bloque por una pista y lo manda a donde vaya.
     fn run(&mut self, track: usize, l: &mut [f32], r: &mut [f32]) {
+        self.listen(track, l.len());
         let sounds = self.tracks[track].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
+        let t = &mut self.tracks[track];
+        if let (true, true, Some([kl, kr])) = (t.heard, sounds, &mut t.key) {
+            kl[..l.len()].copy_from_slice(l);
+            kr[..r.len()].copy_from_slice(r);
+            t.keyed = true;
+        }
         // Fuera de la pista mientras se escribe en las otras. No reserva memoria.
         let mut sends = std::mem::take(&mut self.tracks[track].sends);
         for s in sends.iter_mut().filter(|s| !s.over()) {
@@ -259,7 +337,11 @@ impl Mixer {
             out.copy_from_slice(sum);
             sum.fill(0.0);
         }
+        self.listen(0, frames);
         self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
+        for t in &mut self.tracks {
+            t.keyed = false;
+        }
         if self.stale {
             self.sort();
         }
@@ -533,6 +615,42 @@ mod tests {
             assert_eq!(run(&mut one, &[]), run(&mut two, &[]), "bloque {block}");
         }
         assert_eq!(one.take_peak(1, 0), two.take_peak(1, 0));
+    }
+
+    /// Un compresor en la pista `track` que escucha a `source` y baja mucho, enseguida.
+    fn ducking(m: &mut Mixer, track: usize, source: usize) {
+        m.set_effect(track, 0, 6);
+        for (i, v) in [-30.0, 20.0, 0.0001, 0.01, 0.0, 0.0, source as f64].into_iter().enumerate() {
+            m.set_effect_param(track, 0, i, v);
+        }
+        m.set_effect_wet(track, 0, 1.0);
+    }
+
+    #[test]
+    fn a_compressor_can_listen_to_another_track_whatever_the_order() {
+        // El bajo (2) baja cuando suena el bombo (9), aunque el bombo entre después y no vaya a la general.
+        let mut m = Mixer::new(48000.0, 4096);
+        ducking(&mut m, 2, 9);
+        route(&mut m, 9, &[]);
+        let out = run(&mut m, &[(2, 0.1, 0.1), (9, 0.9, 0.9)]);
+        assert!(out[0][127] < 0.01, "{}", out[0][127]);
+        // Sin bombo, vuelve.
+        for _ in 0..100 {
+            run(&mut m, &[(2, 0.1, 0.1)]);
+        }
+        assert_eq!(run(&mut m, &[(2, 0.1, 0.1)])[0][127], 0.1);
+        // La general también puede escuchar a una pista.
+        let mut m = Mixer::new(48000.0, 4096);
+        ducking(&mut m, 0, 9);
+        route(&mut m, 9, &[]);
+        assert!(run(&mut m, &[(2, 0.1, 0.1), (9, 0.9, 0.9)])[0][127] < 0.01);
+        // Y si deja de escuchar, se oye a sí misma: el bajo, a -20 dB, pasa 10 del umbral y con 20:1 baja 9,5.
+        m.set_effect_param(0, 0, 6, 0.0);
+        for _ in 0..100 {
+            run(&mut m, &[(2, 0.1, 0.1), (9, 0.9, 0.9)]);
+        }
+        let own = run(&mut m, &[(2, 0.1, 0.1), (9, 0.9, 0.9)])[0][127];
+        assert!((own - 0.1 * 10f32.powf(-9.5 / 20.0)).abs() < 1e-4, "{own}");
     }
 
     #[test]

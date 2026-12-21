@@ -4,7 +4,9 @@ export const SLOTS = 10;
 const LONGEST = 4;
 
 /** `steps` llega al motor en segundos; `grid`, en pasos, para los que siguen la canción con su reloj. */
-export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count';
+/** `track` es una pista del mixer, y 0, ninguna. */
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count'
+  | 'ratio' | 'track';
 
 export interface Spec {
   id: string;
@@ -80,6 +82,20 @@ export const EFFECTS = {
       { id: 'direction', min: 0, max: 2, reset: 0, step: 1, choices: ['forward', 'reverse', 'pingpong'] },
     ],
   },
+  // Con «Cadena lateral» en otra pista, lo que manda es esa: el bombo que hace bombear el bajo. La pista que escucha va
+  // antes que esta en el motor, aunque no vaya a la general.
+  compressor: {
+    kind: 6, mix: 1, params: [
+      { id: 'threshold', min: -60, max: 0, reset: -18, unit: 'decibels', step: 0.1 },
+      { id: 'ratio', min: 1, max: 20, reset: 4, unit: 'ratio', exp: true },
+      { id: 'attack', min: 0.0005, max: 0.2, reset: 0.01, unit: 'seconds', exp: true },
+      { id: 'release', min: 0.01, max: 2, reset: 0.15, unit: 'seconds', exp: true },
+      { id: 'knee', min: 0, max: 12, reset: 6, unit: 'decibels', step: 0.1 },
+      { id: 'makeup', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
+      // Hasta la última pista: `TRACKS` - 1.
+      { id: 'sidechain', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
+    ],
+  },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[] }>;
 
 export type EffectId = keyof typeof EFFECTS;
@@ -130,7 +146,7 @@ export const number = (x: unknown, min: number, max: number, otherwise: number) 
 export const readParams = (id: EffectId, raw: Readonly<Record<string, unknown>>): Record<string, number> =>
   Object.fromEntries(paramsOf(id).map((p) => {
     const value = number(raw[p.id], p.min, p.max, p.reset);
-    return [p.id, p.choices ? Math.round(value) : value];
+    return [p.id, p.choices || p.unit === 'track' ? Math.round(value) : value];
   }));
 
 /** Lee los efectos de una pista, que pueden venir de cualquier sitio. Los desconocidos se descartan. */

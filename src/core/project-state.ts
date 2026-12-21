@@ -78,6 +78,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 26: el repetidor entre los efectos del mixer. Las versiones de antes lo quitan al abrirlo.
   (p) => p,
+  // 27: el compresor, que puede escuchar otra pista (`sidechain`). Las versiones de antes lo quitan al abrirlo.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

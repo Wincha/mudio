@@ -58,8 +58,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     const inside = mixer.tracks[i].name ? '' : contents(i);
     return i !== MASTER && inside ? `${own} · ${inside}` : own;
   };
-  const effects = createEffectList(mixer, hint);
-  const routing = createRouting(mixer, { hint, describe, used: () => usedTracks(mixer, channels()) });
+  const used = () => usedTracks(mixer, channels());
+  const effects = createEffectList(mixer, hint, { describe, used });
+  const routing = createRouting(mixer, { hint, describe, used });
   const files = createMixerFiles(mixer, compression, hint);
   const heading = document.createElement('span');
   const more = document.createElement('button');

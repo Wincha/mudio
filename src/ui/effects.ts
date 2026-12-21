@@ -19,10 +19,17 @@ import { findWindow, openWindow } from './window.ts';
 
 type Hint = (text: string) => void;
 
+/** Las pistas del mixer, para elegir la que escucha un efecto por la cadena lateral. */
+export interface TrackNames {
+  describe(track: number): string;
+  /** Las que tienen algo: canales, nombre o envíos. */
+  used(): Set<number>;
+}
+
 const short = (n: number) => String(Number(n.toPrecision(3)));
 const FORMAT: Record<Unit, (value: number) => string> = {
   percent: (v) => `${Math.round(v * 100)} %`,
-  seconds: (v) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${short(v)} s`),
+  seconds: (v) => (v < 1 ? `${v < 0.01 ? short(v * 1000) : Math.round(v * 1000)} ms` : `${short(v)} s`),
   hertz: (v) => (v < 1000 ? `${v < 10 ? short(v) : Math.round(v)} Hz` : `${short(v / 1000)} kHz`),
   decibels: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`,
   steps: (v) => t('unit.steps', { n: v }),
@@ -34,6 +41,8 @@ const FORMAT: Record<Unit, (value: number) => string> = {
   octaves: (v) => `${v} oct`,
   pan: (v) => formatPan(Math.round(v * 100)),
   count: String,
+  ratio: (v) => `${short(v)}:1`,
+  track: (v) => (v === 0 ? t('sidechain.none') : String(v)),
 };
 
 function button(className: string): HTMLButtonElement {
@@ -84,7 +93,7 @@ const factoryOf = (id: EffectId): PresetGroup[] => [
 ];
 
 /** Pone en esa ranura un preset de archivo. Si es de otro efecto, la ranura pasa a tener ese, como nuevo. */
-async function openPresetIn(mixer: Mixer, track: number, slot: number, preset: PresetFile, hint: Hint): Promise<void> {
+async function openPresetIn(mixer: Mixer, track: number, slot: number, preset: PresetFile, hint: Hint, tracks: TrackNames): Promise<void> {
   const target = presetTarget(preset.kind);
   if (target?.type !== 'effect') throw new Error(t('presets.forChannel', { name: preset.name }));
   const { effects } = mixer.tracks[track];
@@ -93,11 +102,11 @@ async function openPresetIn(mixer: Mixer, track: number, slot: number, preset: P
   mixer.changeEffect(track, slot, { params });
   const effect = effects[slot]!;
   markOpened(effect, preset.kind, preset.name, params);
-  openEffect(mixer, track, effect, hint);
+  openEffect(mixer, track, effect, hint, tracks);
 }
 
 /** Abre la ventana de un efecto o, si ya lo está, la trae. */
-export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hint): void {
+export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hint, tracks: TrackNames): void {
   let id = names.get(effect);
   if (!id) names.set(effect, id = `effect-${++created}`);
   const opened = findWindow(id);
@@ -113,7 +122,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       kind: `effect.${effect.id}`, owner: effect, factory: factoryOf(effect.id), listed: true,
       title: () => t(`effect.${effect.id}`),
       // Se ha podido quitar mientras se elegía el archivo.
-      async open(preset) { if (slot() >= 0) await openPresetIn(mixer, track, slot(), preset, hint); },
+      async open(preset) { if (slot() >= 0) await openPresetIn(mixer, track, slot(), preset, hint, tracks); },
       get: () => readParams(effect.id, effect.params),
       set: (values) => mixer.changeEffect(track, slot(), { params: readParams(effect.id, values) }),
     }),
@@ -123,7 +132,8 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
         const controls = [
-          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id))),
+          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id),
+            { ...tracks, own: track })),
           withValue(mix, 'big ring orange'),
         ];
         stop = mixer.onChange(() => {
@@ -156,9 +166,19 @@ function withValue(options: ValueOptions, className = 'big ring blue'): Control 
   return { el, refresh: show };
 }
 
-function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => void, hint: Hint, target: () => string | undefined): Control {
+function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => void, hint: Hint, target: () => string | undefined,
+  tracks: TrackNames & { own: number }): Control {
   const now = () => effect.params[p.id] ?? p.reset;
   const label = `param.${p.id}` as const;
+  if (p.unit === 'track') {
+    // Ninguna, o una de las que tienen algo; la elegida, aunque ya no tenga nada.
+    const choices = () => [
+      { value: 0, label: 'sidechain.none' as const },
+      ...[...new Set([...tracks.used(), now()])].filter((i) => i > 0 && i !== tracks.own).sort((a, b) => a - b)
+        .map((i) => ({ value: i, label: label, name: tracks.describe(i) })),
+    ];
+    return labelled(label, movingSelect(label, choices, now, change, target, p.max));
+  }
   if (p.choices) {
     return labelled(label, movingSelect(label, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), now, change, target));
   }
@@ -179,7 +199,7 @@ export interface EffectList extends Control {
 }
 
 /** Los efectos de una pista, en el orden en que se aplican. */
-export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
+export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): EffectList {
   let track = 0;
   /** El último clic lo dio el final de un arrastre. */
   let dragged = false;
@@ -244,13 +264,13 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
     name.onkeydown = (e) => { if (e.key === 'Delete') clear(); };
     const put = (id: EffectId) => {
       mixer.setEffect(track, slot, id);
-      openEffect(mixer, track, find()!, hint);
+      openEffect(mixer, track, find()!, hint, tracks);
     };
     const menu = (x: number, y: number) => {
       const effect = find();
       openMenu(x, y, t('effects'), [[
         EFFECT_IDS.map((id) => ({ label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })),
-        [{ label: t('presets.open'), run: () => { const to = track; pickPreset((preset) => openPresetIn(mixer, to, slot, preset, hint)); } }],
+        [{ label: t('presets.open'), run: () => { const to = track; pickPreset((preset) => openPresetIn(mixer, to, slot, preset, hint, tracks)); } }],
         ...(effect ? [[
           { label: t('effect.up'), disabled: slot === 0, run: () => mixer.moveEffect(track, slot, slot - 1) },
           { label: t('effect.down'), disabled: slot === SLOTS - 1, run: () => mixer.moveEffect(track, slot, slot + 1) },
@@ -264,7 +284,7 @@ export function createEffectList(mixer: Mixer, hint: Hint): EffectList {
         return;
       }
       const effect = find();
-      if (effect) return openEffect(mixer, track, effect, hint);
+      if (effect) return openEffect(mixer, track, effect, hint, tracks);
       const { left, bottom } = name.getBoundingClientRect();
       menu(left, bottom);
     };

@@ -64,8 +64,10 @@ export function show(el: HTMLElement, o: Moving, refresh: () => void): void {
 }
 
 /** Desplegable cuyos cambios se pueden grabar. Sus valores van de 0 en adelante. */
-export function movingSelect(label: Key, choices: Choice<number>[], get: () => number, change: (value: number) => void, target?: () => string | undefined): Control {
-  const o = moving({ min: 0, max: choices.length - 1, get, change, target });
+/** Con una lista que cambia (una función), `max` es el valor más alto que puede tener. */
+export function movingSelect(label: Key, choices: Choice<number>[] | (() => Choice<number>[]), get: () => number, change: (value: number) => void,
+  target?: () => string | undefined, max = Array.isArray(choices) ? choices.length - 1 : 0): Control {
+  const o = moving({ min: 0, max, get, change, target });
   const { el, refresh: read } = createSelect(label, choices, o.get, (value) => {
     o.change(value);
     o.release();

@@ -77,6 +77,20 @@ export const EFFECT_PRESETS = {
       backwards: { every: 2, offset: 14, length: 2, slice: 3, direction: 1 },
     },
   },
+  compressor: {
+    mix: {
+      glue: { threshold: -12, ratio: 2, attack: 0.03, release: 0.3, knee: 6, makeup: 2 },
+      voice: { threshold: -24, ratio: 3, attack: 0.005, release: 0.1, knee: 6, makeup: 6 },
+      punch: { threshold: -15, ratio: 4, attack: 0.02, release: 0.08, knee: 3, makeup: 3 },
+      drumBus: { threshold: -18, ratio: 3, attack: 0.01, release: 0.15, knee: 3, makeup: 4 },
+    },
+    // Escuchan la pista 1, donde va el bombo en un proyecto nuevo.
+    pump: {
+      pumpSoft: { threshold: -24, ratio: 4, attack: 0.002, release: 0.15, knee: 6, sidechain: 1 },
+      pumpHard: { threshold: -36, ratio: 20, attack: 0.001, release: 0.25, knee: 0, sidechain: 1 },
+      pumpFast: { threshold: -30, ratio: 10, attack: 0.001, release: 0.08, knee: 3, sidechain: 1 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

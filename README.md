@@ -110,6 +110,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
 - **Efectos de pista**, hasta 10 por pista: reverb (también a contratiempo y cortada), distorsión, delay al tempo y ecualizador. Los que no suenan no gastan.
   > **Track effects**, up to 10 per track: reverb (also off-beat and gated), distortion, tempo-synced delay and EQ. Idle effects cost nothing.
+- **Compresor** con cadena lateral: puede escuchar otra pista, como el bombo que hace bombear el bajo, aunque esa pista no suene en la general.
+  > **Compressor** with sidechain: it can listen to another track, like the kick that makes the bass pump, even if that track isn't heard in the master.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
   > **Beat repeater**: in the part of each bar you choose, it repeats the incoming slice, with decay, pitch, direction and chance. Rolls, stutters and tape stops, in exports too.
 - **Presets** por categorías en cada sintetizador y efecto. Los tuyos sirven en todos tus proyectos y se exportan como `.mdpreset`.

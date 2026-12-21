@@ -1,5 +1,6 @@
 //! Efectos de las pistas del mezclador. Los parámetros llegan en sus unidades (Hz, dB, segundos…).
 
+mod compressor;
 mod delay;
 pub(crate) mod distortion;
 mod eq;
@@ -29,6 +30,12 @@ pub trait Effect {
     fn set(&mut self, param: usize, value: f64);
     /// Los que van al compás se enteran de dónde va la canción antes de cada bloque.
     fn clock(&mut self, _clock: Clock) {}
+    /// La pista que escucha por la cadena lateral; 0, ninguna.
+    fn key(&self) -> usize {
+        0
+    }
+    /// Lo que suena en esa pista en este bloque, antes de `process`. Si no llega, es que está callada.
+    fn listen(&mut self, _l: &[f32], _r: &[f32]) {}
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
     /// Olvida lo que estuviera sonando.
@@ -42,6 +49,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         3 => Box::new(delay::Delay::new(rate)),
         4 => Box::new(eq::Eq::new(rate)),
         5 => Box::new(repeater::Repeater::new(rate)),
+        6 => Box::new(compressor::Compressor::new(rate)),
         _ => return None,
     })
 }
@@ -97,6 +105,15 @@ impl Slot {
 
     pub fn set(&mut self, param: usize, value: f64) {
         self.effect.set(param, value);
+    }
+
+    /// La pista que escucha por la cadena lateral; 0, ninguna.
+    pub fn key(&self) -> usize {
+        self.effect.key()
+    }
+
+    pub fn listen(&mut self, l: &[f32], r: &[f32]) {
+        self.effect.listen(l, r);
     }
 
     pub fn set_wet(&mut self, wet: f32, snap: bool) {
