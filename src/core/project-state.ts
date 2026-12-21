@@ -3,7 +3,7 @@ import { DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instru
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
-import { STRAIGHT, type ChannelTime, type Pattern, type Player, type Song } from './song.ts';
+import { GATE_MAX, GATE_MIN, STRAIGHT, type ChannelTime, type Pattern, type Player, type Song } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -66,6 +66,9 @@ const STEPS: Step[] = [
   (p) => p,
   // 21: clips silenciados o cortados (`muted`, `offset`), el nombre y el color de las pistas del playlist y la información
   // del proyecto (título, autor, género…). Sin ellos, como estaban y sin información.
+  (p) => p,
+  // 22: mandos grabados del volumen general (`main.volume`), del swing (`main.swing`) y del tiempo, el arpegio y el eco
+  // de cada canal (`c1.time.swing`, `c1.arp.gate`…). Las versiones de antes los quitan al abrirlo.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -180,8 +183,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
   song.swing = state.swing;
 }
 
-/** Lo más corto y lo más largo que puede ser el gate, en pasos. */
-export const [GATE_MIN, GATE_MAX] = [1 / 16, 8];
+export { GATE_MAX, GATE_MIN };
 
 function readTime(raw: unknown): ChannelTime {
   // Los proyectos de antes no lo tienen.

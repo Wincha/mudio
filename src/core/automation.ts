@@ -18,8 +18,16 @@ export type Lanes = Map<string, Point[]>;
 /** Los mismos, para guardarlos: paso, valor, paso, valor… */
 export type PackedLanes = Record<string, number[]>;
 
-export type Target = { channel: number; param: string } | { track: number; slot?: number; param: string };
-/** `param`: `volume`, `pan`, `pitch`, `muted`, o `synth.` o `sampler.` y el parámetro. */
+/** Los mandos de la consola que no son de un canal ni de una pista. */
+export const MAIN_PARAMS = ['volume', 'swing'] as const;
+export type MainParam = (typeof MAIN_PARAMS)[number];
+export type Target = { channel: number; param: string } | { track: number; slot?: number; param: string } | { main: true; param: MainParam };
+/** El volumen general y el swing de la canción. */
+export const mainTarget = (param: MainParam) => `main.${param}`;
+/**
+ * `param`: `volume`, `pan`, `pitch`, `muted`, `synth.` o `sampler.` y el parámetro, o uno de lo que hace con sus notas
+ * (`time.`, `arp.`, `echo.` o `tracking.`, que aplica la canción al compilar).
+ */
 export const channelTarget = (channel: number, param: string) => `c${channel}.${param}`;
 /** `param`: `volume`, `pan`, `separation` o `muted`. */
 export const trackTarget = (track: number, param: string) => `t${track}.${param}`;
@@ -27,6 +35,8 @@ export const trackTarget = (track: number, param: string) => `t${track}.${param}
 export const effectTarget = (track: number, slot: number, param: string) => `t${track}.fx${slot}.${param}`;
 
 export function parseTarget(id: string): Target | undefined {
+  const main = /^main\.(\w+)$/.exec(id)?.[1];
+  if (main !== undefined) return MAIN_PARAMS.includes(main as MainParam) ? { main: true, param: main as MainParam } : undefined;
   const channel = /^c(\d{1,9})\.([\w.]+)$/.exec(id);
   if (channel) return { channel: Number(channel[1]), param: channel[2] };
   const [, track, slot, param] = /^t(\d{1,3})\.(?:fx(\d)\.)?(\w+)$/.exec(id) ?? [];
@@ -55,14 +65,14 @@ export const packLanes = (lanes: Lanes): PackedLanes => Object.fromEntries([...l
 export const unpackLanes = (packed: PackedLanes): Lanes => new Map(Object.entries(packed).map(([id, flat]) => [id, pairs(flat)]));
 const pairs = (flat: readonly unknown[]) => Array.from({ length: Math.floor(flat.length / 2) }, (_, i) => [flat[i * 2], flat[i * 2 + 1]] as unknown as Point);
 
-/** Los separa por quien los toca: cada canal los suyos, por parámetro, y el resto el mezclador. */
+/** Los separa por quien los toca: cada canal los suyos, por parámetro, y el resto el mezclador, con los generales. */
 export function splitLanes(lanes: Lanes): { channels: Map<number, Map<string, Point[]>>; mixer: Lanes } {
   const channels = new Map<number, Map<string, Point[]>>();
   const mixer: Lanes = new Map();
   for (const [id, points] of lanes) {
     const target = parseTarget(id);
     if (!target) continue;
-    if ('track' in target) {
+    if (!('channel' in target)) {
       mixer.set(id, points);
       continue;
     }
@@ -105,6 +115,8 @@ export const OPS = {
   wet: 7,
   /** Parámetro del sampler y valor. */
   shape: 8,
+  /** Volumen general, de 0 a 1. */
+  volume: 9,
 } as const;
 
 type Command = [step: number, op: number, a: number, b: number, c: number];
@@ -149,9 +161,11 @@ export function compileChannel(base: ChannelBase, lanes: ReadonlyMap<string, rea
   return pack(out);
 }
 
-/** Las órdenes del mezclador. `lanes`, por su identificador. */
-export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: Lanes): Float64Array {
+/** Las órdenes del mezclador. `lanes`, por su identificador. `volume`, el general. */
+export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: Lanes, volume = 1): Float64Array {
   const out: Command[] = [];
+  const main = mainTarget('volume');
+  together(lanes, { [main]: volume }, (step, now) => out.push([step, OPS.volume, now[main], 0, 0]));
   const byTrack = new Map<number, Map<string, readonly Point[]>>();
   const add = (track: number, param: string, points: readonly Point[]) => {
     const own = byTrack.get(track);

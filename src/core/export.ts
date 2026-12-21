@@ -67,6 +67,7 @@ export function mixerTail({ mixer, bpm }: Pick<ProjectState, 'mixer' | 'bpm'>): 
 
 /** Lo que va a tocar un canal, sin el canal. */
 class Part implements Player {
+  id?: number;
   notes: PatternNote[] = [];
   length = STEPS;
   sequence!: Sequence;
@@ -133,6 +134,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
   song.onAutomation = (lanes, length) => { moves = { lanes, length }; };
   const parts = state.channels.map(() => new Part());
   parts.forEach((part, i) => {
+    part.id = state.channels[i].id;
     part.time = state.channels[i].time;
     part.noteFx = state.channels[i].noteFx;
   });

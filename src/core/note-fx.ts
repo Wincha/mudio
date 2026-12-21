@@ -6,6 +6,8 @@
 import { DEFAULT_VELOCITY, noteEvent, type PatternNote } from './notes.ts';
 import { random } from './melody.ts';
 import type { NoteEvent } from './step-sequencer.ts';
+import type { Point } from './automation.ts';
+import { knobsOver, type NoteKnob } from './note-knobs.ts';
 
 /** Los identificadores se guardan en los proyectos: solo se añade. */
 export const ARP_MODES = ['off', 'up', 'down', 'upDown', 'upDownBoth', 'random'] as const;
@@ -65,6 +67,41 @@ export const [ARP_TIME_MIN, ARP_TIME_MAX] = [1 / 8, 4];
 export const [ECHO_TIME_MIN, ECHO_TIME_MAX] = [1 / 8, 16];
 export const MAX_ECHOES = 10;
 
+// Tiempos con sentido musical, en pasos: tresillos y puntillos incluidos.
+export const ARP_TIMES = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1, 4 / 3, 3 / 2, 2, 3, 4];
+export const ECHO_TIMES = [...ARP_TIMES, 6, 8, 12, 16];
+/** El puesto del tiempo de la lista más cercano a ese. */
+export const nearestTime = (times: readonly number[], value: number) =>
+  times.reduce((best, x, i) => (Math.abs(Math.log(x / value)) < Math.abs(Math.log(times[best] / value)) ? i : best), 0);
+
+type Part<K extends keyof NoteFx> = NoteFx[K];
+const knob = <K extends 'arp' | 'echo' | 'tracking'>(part: K, key: keyof Part<K>, min: number, max: number, scale = 1): NoteKnob<NoteFx> => ({
+  id: `${part}.${String(key)}`, min, max,
+  get: (f) => Math.round((f[part][key] as number) * scale),
+  set: (f, v) => ({ ...f, [part]: { ...f[part], [key]: v / scale } }),
+});
+const times = <K extends 'arp' | 'echo'>(part: K, list: readonly number[]): NoteKnob<NoteFx> => ({
+  id: `${part}.time`, min: 0, max: list.length - 1,
+  get: (f) => nearestTime(list, f[part].time),
+  set: (f, v) => ({ ...f, [part]: { ...f[part], time: list[v] } }),
+});
+/** Los mandos del arpegio, el eco y el seguimiento, como los enseña la ventana del canal. El modo y el ping-pong no lo son. */
+export const NOTE_FX_KNOBS: readonly NoteKnob<NoteFx>[] = [
+  times('arp', ARP_TIMES),
+  knob('arp', 'gate', 5, 100, 100),
+  knob('arp', 'range', 1, 4),
+  knob('arp', 'repeat', 1, 8),
+  knob('echo', 'count', 0, MAX_ECHOES),
+  knob('echo', 'feed', 0, 100, 100),
+  knob('echo', 'pan', -100, 100, 100),
+  knob('echo', 'pitch', -12, 12),
+  times('echo', ECHO_TIMES),
+  knob('tracking', 'velocityPan', -100, 100, 100),
+  knob('tracking', 'velocityMid', 0, 100, 100),
+  knob('tracking', 'keyPan', -100, 100, 100),
+  knob('tracking', 'keyMid', 0, 127),
+];
+
 const EPSILON = 1e-9;
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 /** Si cambia algo de lo que suena. */
@@ -81,7 +118,8 @@ function cycle(mode: ArpMode, notes: number[]): number[] {
   }
 }
 
-function arpeggiate(events: NoteEvent[], arp: Arpeggio): NoteEvent[] {
+/** `at`, cómo está el arpegio en cada paso. */
+function arpeggiate(events: NoteEvent[], mode: ArpMode, at: (step: number) => Arpeggio): NoteEvent[] {
   // Un paso del rack se sostiene un paso.
   const held = events.map((e) => ({ ...e, end: e.start + (e.length || 1) }));
   const starts = [...new Set(held.map((e) => e.start))].sort((a, b) => a - b);
@@ -89,7 +127,7 @@ function arpeggiate(events: NoteEvent[], arp: Arpeggio): NoteEvent[] {
   const pick = random(0x5eed);
   let t = starts[0] ?? Infinity;
   let previous = -Infinity;
-  let at = 0;
+  let index = 0;
   const last = Math.max(...held.map((e) => e.end));
   while (t < last - EPSILON) {
     const now = held.filter((e) => e.start <= t + EPSILON && e.end > t + EPSILON);
@@ -98,15 +136,16 @@ function arpeggiate(events: NoteEvent[], arp: Arpeggio): NoteEvent[] {
       continue;
     }
     // Una nota que empieza vuelve a poner el arpegio al principio.
-    if (now.some((e) => e.start > previous + EPSILON)) at = 0;
+    if (now.some((e) => e.start > previous + EPSILON)) index = 0;
     previous = t;
+    const arp = at(t);
     const base = new Map(now.map((e) => [e.note, e]));
     const octaves = Array.from({ length: arp.range }, (_, o) => [...base.keys()].map((n) => n + 12 * o)).flat();
-    const order = cycle(arp.mode, octaves);
-    const note = arp.mode === 'random' ? order[Math.floor(pick() * order.length)] : order[Math.floor(at / arp.repeat) % order.length];
+    const order = cycle(mode, octaves);
+    const note = mode === 'random' ? order[Math.floor(pick() * order.length)] : order[Math.floor(index / arp.repeat) % order.length];
     const from = base.get(note) ?? [...base.values()].find((e) => (note - e.note) % 12 === 0)!;
     out.push({ start: t, length: arp.time * arp.gate, note, gain: from.gain, pan: from.pan });
-    at++;
+    index++;
     // La siguiente, al ritmo, o antes si empieza una nota.
     const next = t + arp.time;
     const sooner = starts.find((s) => s > t + EPSILON && s < next - EPSILON);
@@ -115,9 +154,10 @@ function arpeggiate(events: NoteEvent[], arp: Arpeggio): NoteEvent[] {
   return out;
 }
 
-function echoes(events: NoteEvent[], echo: Echo): NoteEvent[] {
+function echoes(events: NoteEvent[], at: (step: number) => Echo): NoteEvent[] {
   const out = [...events];
   for (const e of events) {
+    const echo = at(e.start);
     for (let k = 1; k <= echo.count; k++) {
       const pan = echo.pingPong ? e.pan + (k % 2 === 1 ? echo.pan : -echo.pan) : e.pan + k * echo.pan;
       out.push({ ...e, start: e.start + k * echo.time, gain: e.gain * echo.feed ** k, pan: clamp(pan, -1, 1), note: e.note + k * echo.pitch });
@@ -126,14 +166,19 @@ function echoes(events: NoteEvent[], echo: Echo): NoteEvent[] {
   return out;
 }
 
-/** Las notas de un canal con su arpegio, sus ecos y su seguimiento. Lo que pasa de `loop` entra por el principio. */
-export function noteFxEvents(events: NoteEvent[], fx: NoteFx, loop: number): NoteEvent[] {
-  if (!noteFxUsed(fx) || events.length === 0) return events;
-  let out = fx.arp.mode === 'off' ? events : arpeggiate(events, fx.arp);
-  if (fx.echo.count > 0) out = echoes(out, fx.echo);
-  const { velocityPan, velocityMid, keyPan, keyMid } = fx.tracking;
+/**
+ * Las notas de un canal con su arpegio, sus ecos y su seguimiento. Lo que pasa de `loop` entra por el principio.
+ * `moves`, lo que se mueve solo del canal, por parámetro: cada nota lleva lo que tenga donde empieza.
+ */
+export function noteFxEvents(events: NoteEvent[], fx: NoteFx, loop: number, moves?: ReadonlyMap<string, readonly Point[]>): NoteEvent[] {
+  const moving = knobsOver(NOTE_FX_KNOBS, fx, moves);
+  if ((!moving && !noteFxUsed(fx)) || events.length === 0) return events;
+  const at = moving ?? (() => fx);
+  let out = fx.arp.mode === 'off' ? events : arpeggiate(events, fx.arp.mode, (step) => at(step).arp);
+  if (moving || fx.echo.count > 0) out = echoes(out, (step) => at(step).echo);
   return out
     .map((e) => {
+      const { velocityPan, velocityMid, keyPan, keyMid } = at(e.start).tracking;
       let { start, pan, note } = e;
       if (velocityPan !== 0) pan += velocityPan * (e.gain * DEFAULT_VELOCITY - velocityMid) * 2;
       if (keyPan !== 0) pan += keyPan * (e.note - keyMid) / 24;

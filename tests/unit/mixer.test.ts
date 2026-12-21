@@ -9,6 +9,21 @@ const create = () => {
 
 const plain = { separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }] };
 
+test('el volumen general se mueve solo y, al parar o al dejar de moverse, vuelve a su sitio', () => {
+  const { mixer, sent } = create();
+  mixer.volume = 0.8;
+  const lanes = new Map([['main.volume', [[4, 0.5] as const]]]);
+  mixer.setAutomation(lanes, 16, 0);
+  expect(sent.at(-1)).toMatchObject({ type: 'automation', sequence: { length: 16 } });
+  sent.length = 0;
+  mixer.follow(null);
+  expect(sent).toContainEqual({ type: 'volume', volume: 0.8 });
+  mixer.setAutomation(lanes, 16, 0);
+  sent.length = 0;
+  mixer.setAutomation(new Map(), 16, 0);
+  expect(sent).toContainEqual({ type: 'volume', volume: 0.8 });
+});
+
 test('0 dB al 100 %, +5,6 dB arriba del todo y silencio abajo', () => {
   expect(gainOf(1)).toBe(1);
   expect(20 * Math.log10(gainOf(1.25))).toBeCloseTo(5.6, 1);

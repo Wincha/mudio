@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { Song, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
+import { channelTarget, mainTarget } from '../../src/core/automation.ts';
 import { eventsIn, STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
 function player(): Player & { sequence: Sequence; on(...steps: number[]): void } {
@@ -216,6 +217,41 @@ test('el arpegiador y el eco de un canal se aplican al compilar, antes del swing
   kick.noteFx = { ...NO_NOTE_FX, echo: { ...NO_NOTE_FX.echo, count: 1, time: 8 } };
   kick.onNotesChange();
   expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 8, 8, 8]);
+});
+
+test('el swing grabado y los mandos de tiempo grabados de un canal se aplican nota a nota', () => {
+  const { s, kick, hat } = song();
+  Object.assign(kick, { id: 1 });
+  Object.assign(hat, { id: 2 });
+  kick.on(1, 3, 5, 7);
+  hat.on(0, 4);
+  // El swing de la canción sube a tope a mitad del patrón, y el hat se retrasa medio paso desde ahí.
+  s.current.lanes.set(mainTarget('swing'), [[0, 0], [4, 1]]);
+  s.current.lanes.set(channelTarget(2, 'time.shift'), [[0, 0], [4, 0.5]]);
+  s.edited();
+  const starts = (p: { sequence: Sequence }) => timed(p).filter((_, i) => i % 2 === 0);
+  expect(starts(kick)).toEqual([1, 3, 5.5, 7.5]);
+  expect(starts(hat)).toEqual([0, 4.5]);
+  // Mientras se tiene en la mano, vale el que tiene puesto.
+  s.suspend(mainTarget('swing'), true);
+  expect(starts(kick)).toEqual([1, 3, 5, 7]);
+});
+
+test('el arpegio y el eco grabados cambian desde su paso', () => {
+  const { s, kick } = song();
+  Object.assign(kick, { id: 1 });
+  kick.on(0, 8);
+  // De ningún eco a uno, a 3 pasos.
+  s.current.lanes.set(channelTarget(1, 'echo.count'), [[0, 0], [8, 0.1]]);
+  s.edited();
+  expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 8, 11]);
+  s.current.lanes.clear();
+  kick.notes.splice(0, Infinity, ...[60, 64].map((note) => ({ start: 0, length: 4, note, fine: 0, velocity: 0.78, pan: 0 })));
+  kick.noteFx = { ...NO_NOTE_FX, arp: { ...NO_NOTE_FX.arp, mode: 'up', time: 1, gate: 0.5 } };
+  // De un paso a medio desde el segundo: son los puestos 6 y 4 de los 12 tiempos.
+  s.current.lanes.set(channelTarget(1, 'arp.time'), [[0, 6 / 11], [2, 4 / 11]]);
+  s.edited();
+  expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 1, 2, 2.5, 3, 3.5]);
 });
 
 test('un patrón con duración fija la usa: lo que pasa de ella no suena, y su clip dura eso', () => {

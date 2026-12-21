@@ -51,6 +51,33 @@ test('lo exportado es lo que suena: canción, finales y bucle', async ({ page })
   expect(r.progress).toBe(true);
 });
 
+test('el volumen general y el swing grabados también salen en lo exportado', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1 });
+    Object.assign(clap, { volume: 1 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)].toFixed(4));
+    const sample = async (id: string) => synthSample(() => 0.25, id === 'kit:Kick' ? 1.6 : 0.02);
+    const render = async () => (await renderProject(state, sample, { pattern: 1, ending: 'cut', sampleRate: 48000 })).channels[0];
+    // A la mitad desde el paso 8.
+    state.patterns[0].notes = { [kick.id]: [note(0)] };
+    state.patterns[0].lanes = { 'main.volume': [0, 1, 8, 0.5] };
+    const volume = await render();
+    // A tope desde el paso 8: el 9 se retrasa medio paso, y el 1 no.
+    state.patterns[0].notes = { [clap.id]: [note(1), note(9)] };
+    state.patterns[0].lanes = { 'main.swing': [0, 0, 8, 1] };
+    const swing = await render();
+    return { volume: [at(volume, 0.4), at(volume, 1.2)], swing: [at(swing, 0.11), at(swing, 0.91), at(swing, 0.96)] };
+  });
+  expect(r.volume).toEqual([0.25, 0.125]);
+  expect(r.swing).toEqual([0.25, 0, 0.25]);
+});
+
 test('cancelar a medias acaba enseguida', async ({ page }) => {
   await page.goto('/bench.html');
   const name = await page.evaluate(async () => {

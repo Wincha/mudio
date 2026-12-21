@@ -1,11 +1,19 @@
-import type { Lanes, Point } from './automation.ts';
+import { mainTarget, splitLanes, valueAt, type Lanes, type Point } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
 import { NO_NOTE_FX, noteFxEvents, type NoteFx } from './note-fx.ts';
+import { knobsOver, type NoteKnob } from './note-knobs.ts';
 
 /** Lo que la canción necesita de un canal. */
-export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'> & { time?: ChannelTime; noteFx?: NoteFx };
+export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'> & {
+  /** El de sus mandos grabados. Sin él, no tiene. */
+  id?: number;
+  time?: ChannelTime;
+  noteFx?: NoteFx;
+};
+/** Los mandos de un canal que se mueven solos, por parámetro. */
+type Moves = ReadonlyMap<string, readonly Point[]>;
 
 /** Cómo toca un canal sus notas. */
 export interface ChannelTime {
@@ -17,6 +25,23 @@ export interface ChannelTime {
   gate?: number;
 }
 export const STRAIGHT: ChannelTime = { swing: 1, shift: 0 };
+/** Lo más corto y lo más largo que puede ser el gate, en pasos. */
+export const [GATE_MIN, GATE_MAX] = [1 / 16, 8];
+/** Posiciones del mando del gate. Al máximo, sin límite. */
+const GATE_STEPS = 1000;
+export const gateOf = (at: number) => (at >= GATE_STEPS ? undefined : GATE_MIN * (GATE_MAX / GATE_MIN) ** (at / GATE_STEPS));
+export const gateAt = (gate?: number) =>
+  (gate === undefined ? GATE_STEPS : Math.round((GATE_STEPS * Math.log(gate / GATE_MIN)) / Math.log(GATE_MAX / GATE_MIN)));
+/** Con ese gate, o sin ninguno. */
+export function withGate({ gate: _, ...time }: ChannelTime, gate: number | undefined): ChannelTime {
+  return gate === undefined ? time : { ...time, gate };
+}
+/** Los mandos del tiempo de un canal, como los enseña su ventana. */
+export const TIME_KNOBS: readonly NoteKnob<ChannelTime>[] = [
+  { id: 'time.swing', min: 0, max: 100, get: (t) => Math.round(t.swing * 100), set: (t, v) => ({ ...t, swing: v / 100 }) },
+  { id: 'time.shift', min: 0, max: 100, get: (t) => Math.round(t.shift * 100), set: (t, v) => ({ ...t, shift: v / 100 }) },
+  { id: 'time.gate', min: 0, max: GATE_STEPS, get: (t) => gateAt(t.gate), set: (t, v) => withGate(t, gateOf(v)) },
+];
 /** Lo que se retrasa, con el swing al máximo, el segundo paso de cada pareja. */
 const SWING = 0.5;
 const onStep = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
@@ -24,21 +49,27 @@ const onStep = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
 /**
  * Las notas de un canal con su swing, su retraso y su duración máxima. `swing`, el de la canción, de 0 a 1.
  * El swing retrasa lo que cae justo en el segundo paso de cada pareja, contado en la vuelta. Lo que se sale de
- * la vuelta entra por el principio.
+ * la vuelta entra por el principio. `own`, lo que se mueve solo del canal, y `swings`, del swing de la canción:
+ * cada nota lleva lo que tengan donde empieza.
  */
-export function timeEvents(events: NoteEvent[], time: ChannelTime, swing: number, loop: number): NoteEvent[] {
-  const late = swing * time.swing * SWING;
-  const { shift, gate } = time;
-  if (late === 0 && shift === 0 && gate === undefined) return events;
-  return events.map((e) => {
-    let start = e.start + shift;
-    if (late > 0 && onStep(e.start) && mod(Math.round(e.start), 2) === 1) start += late;
-    if (start >= loop) start -= loop;
-    let { length } = e;
-    // Un paso del rack dura uno: solo se acorta.
-    if (gate !== undefined) length = length === 0 ? (gate < 1 ? gate : 0) : Math.min(length, gate);
-    return { ...e, start, length };
-  });
+export function timeEvents(events: NoteEvent[], time: ChannelTime, swing: number, loop: number, own?: Moves, swings?: readonly Point[]): NoteEvent[] {
+  const timeAt = knobsOver(TIME_KNOBS, time, own);
+  if (!timeAt && !swings?.length) {
+    if (swing * time.swing === 0 && time.shift === 0 && time.gate === undefined) return events;
+    return events.map((e) => timed(e, time, swing, loop));
+  }
+  return events.map((e) => timed(e, timeAt?.(e.start) ?? time, (swings ? valueAt(swings, e.start) : undefined) ?? swing, loop));
+}
+
+function timed(e: NoteEvent, { swing: share, shift, gate }: ChannelTime, swing: number, loop: number): NoteEvent {
+  const late = swing * share * SWING;
+  let start = e.start + shift;
+  if (late > 0 && onStep(e.start) && mod(Math.round(e.start), 2) === 1) start += late;
+  if (start >= loop) start -= loop;
+  let { length } = e;
+  // Un paso del rack dura uno: solo se acorta.
+  if (gate !== undefined) length = length === 0 ? (gate < 1 ? gate : 0) : Math.min(length, gate);
+  return { ...e, start, length };
 }
 
 export interface Pattern {
@@ -412,6 +443,9 @@ export class Song {
     const clips = this.clips
       .filter((c) => !c.muted && !this.mutedTracks.has(c.track))
       .map((c) => ({ ...c, length: this.clipLength(c) }));
+    const moves = this.movesOf(clips);
+    const { channels: own } = splitLanes(moves);
+    const swings = moves.get(mainTarget('swing'));
     for (const channel of this.channels) {
       channel.length = patternSteps;
       const events: NoteEvent[] = [];
@@ -436,9 +470,10 @@ export class Song {
         }
       }
       const loop = this.loops ? this.length : ENDLESS;
-      const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop);
-      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop)), length: loop, offset });
+      const mine = channel.id === undefined ? undefined : own.get(channel.id);
+      const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
+      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings)), length: loop, offset });
     }
-    this.onAutomation(this.movesOf(clips), this.loops ? this.length : ENDLESS, offset);
+    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset);
   }
 }

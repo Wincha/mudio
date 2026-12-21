@@ -168,6 +168,8 @@ export class Mixer {
     if (volume === this.main) return;
     this.main = volume;
     this.post({ type: 'volume', volume });
+    // Si se mueve solo, desde donde empieza a moverse.
+    this.automate();
     for (const listener of this.listeners) listener();
   }
 
@@ -198,7 +200,7 @@ export class Mixer {
   private automate(moved = false): void {
     const { lanes, length, offset } = this.moves;
     if (lanes.size === 0 && this.automated.length === 0) return;
-    const events = compileMixer(this.tracks, this.tempo, lanes);
+    const events = compileMixer(this.tracks, this.tempo, lanes, this.main);
     if (!moved && events.length === this.automated.length && events.every((n, i) => n === this.automated[i])) return;
     this.automated = events;
     this.post({ type: 'automation', sequence: { events, length, offset } });
@@ -208,6 +210,7 @@ export class Mixer {
     const done = new Set<string>();
     for (const id of ids) {
       const target = parseTarget(id);
+      if (target && 'main' in target && target.param === 'volume') this.post({ type: 'volume', volume: this.main });
       if (!target || !('track' in target)) continue;
       const { track, slot } = target;
       const place = `${track}.${slot}`;

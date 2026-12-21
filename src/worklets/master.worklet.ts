@@ -31,6 +31,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     else if (op === OPS.trackRight) dsp.set_track(a, ...this.left, b, c);
     else if (op === OPS.effect) dsp.set_effect_param(Math.floor(a / SLOTS), a % SLOTS, b, c);
     else if (op === OPS.wet) dsp.set_effect_wet(Math.floor(a / SLOTS), a % SLOTS, b);
+    else if (op === OPS.volume) dsp.set_main_volume(a);
   });
 
   constructor(options: AudioWorkletNodeOptions) {

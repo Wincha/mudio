@@ -21,7 +21,7 @@ import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import { createSynth, readSynthParams } from '../core/synth.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
-import { packLanes, parseTarget, splitLanes } from '../core/automation.ts';
+import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
 import { Song, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
@@ -63,6 +63,7 @@ import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
+import { NOTE_KNOB_LABELS } from './note-fx.ts';
 import { onTheme, showTheme } from './theme.ts';
 import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
@@ -116,6 +117,7 @@ export async function startApp(): Promise<void> {
     get: () => Math.round(mixer.volume * 100),
     change: (v) => { mixer.volume = v / 100; },
     format: (v) => `${v} %`,
+    target: () => mainTarget('volume'),
   }, 'main-volume');
   $('console').insertBefore(mainVolume.el, $('mode-pattern').parentElement);
   const metronome = await Metronome.create(ctx, master);
@@ -145,17 +147,19 @@ export async function startApp(): Promise<void> {
     links.rename(to);
   };
   mixer.onRename = rename;
-  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf) });
+  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf, song) });
   connectKnobs(knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
   function describe(id: string): string {
     const target = parseTarget(id);
     if (!target) return id;
     const { param } = target;
+    if ('main' in target) return t(param === 'volume' ? 'main.volume' : 'swing');
     if ('channel' in target) {
       const channel = channelOf(target.channel);
       const own = param.startsWith('synth.') ? channel?.synth && synthParamName(channel.synth.id, param.slice(6))
         : param.startsWith('sampler.') ? shapeParamName(param.slice(8))
+        : param in NOTE_KNOB_LABELS ? t(NOTE_KNOB_LABELS[param])
         : { volume: t('volume'), pan: t('pan'), pitch: t('pitch'), muted: t('on') }[param];
       return `${channel?.name ?? '?'} · ${own ?? param}`;
     }
@@ -758,6 +762,7 @@ export async function startApp(): Promise<void> {
     get: () => Math.round(song.swing * 100),
     change: (v) => { song.swing = v / 100; },
     format: (v) => `${v} %`,
+    target: () => mainTarget('swing'),
   }, 'swing');
   tag(swing.el, 'title', 'swing.tip');
   $('open-graph').before(swing.el);

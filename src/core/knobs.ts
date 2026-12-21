@@ -3,7 +3,9 @@ import type { Channel } from './channel.ts';
 import { paramsOf } from './effects.ts';
 import { MAX_VOLUME, type Mixer } from './mixer.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
-import type { Song } from './song.ts';
+import { TIME_KNOBS, type Song } from './song.ts';
+import { NOTE_FX_KNOBS } from './note-fx.ts';
+import { knobFraction, knobPosition, type NoteKnob } from './note-knobs.ts';
 import { SYNTHS } from './synth.ts';
 
 /** Un mando, por dentro: su valor va de 0 a 1, de un extremo a otro de su recorrido. */
@@ -27,14 +29,27 @@ const same = (v: number) => v;
 const [fromSides, toSides] = [(v: number) => (v + 1) / 2, (v: number) => v * 2 - 1];
 const isOn = (v: number) => v >= 0.5;
 
-/** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. */
-export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined): Handle | undefined {
+/** Uno de lo que hace un canal con sus notas. */
+function noteHandle<T>(knobs: readonly NoteKnob<T>[], param: string, read: () => T, write: (value: T) => void): Handle | undefined {
+  const k = knobs.find((x) => x.id === param);
+  return k && handle(read, write, (v) => knobFraction(k, v), (v) => k.set(read(), knobPosition(k, v)));
+}
+
+/** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. Sin la canción, su swing no está. */
+export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined, song?: Song): Handle | undefined {
   const target = parseTarget(id);
   if (!target) return undefined;
   const { param } = target;
+  if ('main' in target) {
+    if (param === 'volume') return handle(() => mixer.volume, (v) => { mixer.volume = v; }, same, same);
+    return song && handle(() => song.swing, (v) => { song.swing = v; }, same, same);
+  }
   if ('channel' in target) {
     const c = channelOf(target.channel);
     if (!c) return undefined;
+    if (param.startsWith('time.')) return noteHandle(TIME_KNOBS, param, () => c.time, (v) => { c.time = v; });
+    const fx = noteHandle(NOTE_FX_KNOBS, param, () => c.noteFx, (v) => { c.noteFx = v; });
+    if (fx) return fx;
     if (param === 'volume') return handle(() => c.volume, (v) => { c.volume = v; }, same, same);
     if (param === 'pan' || param === 'pitch') return handle(() => c[param], (v) => { c[param] = v; }, fromSides, toSides);
     if (param === 'muted') return handle(() => c.muted, (v) => { c.muted = v; }, Number, isOn);

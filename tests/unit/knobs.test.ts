@@ -5,6 +5,8 @@ import { Mixer } from '../../src/core/mixer.ts';
 import type { Channel } from '../../src/core/channel.ts';
 import { Song, type Player } from '../../src/core/song.ts';
 import { createSynth } from '../../src/core/synth.ts';
+import { ARP_TIME_MAX, NO_NOTE_FX } from '../../src/core/note-fx.ts';
+import { GATE_MIN } from '../../src/core/project-state.ts';
 
 const createMixer = () => new Mixer({ port: { onmessage: null, postMessage() {} } } as unknown as AudioWorkletNode);
 
@@ -29,6 +31,37 @@ test('cada mando se lee y se pone de 0 a 1, esté o no en pantalla', () => {
   of(trackTarget(1, 'volume'))!.set(0.8);
   expect(mixer.tracks[1].effects[0]).toMatchObject({ mix: 0.25, params: { feedback: 1 } });
   expect([mixer.tracks[1].volume, of(trackTarget(1, 'separation'))!.get()]).toEqual([1, 0.5]);
+});
+
+test('el volumen general, el swing y los mandos de tiempo, arpegio y eco de un canal también', () => {
+  const mixer = createMixer();
+  const song = new Song();
+  const channel = { time: { swing: 1, shift: 0 } as Channel['time'], noteFx: NO_NOTE_FX };
+  const of = (id: string) => handleOf(id, mixer, (n) => (n === 3 ? channel as unknown as Channel : undefined), song);
+  of('main.volume')!.set(0.5);
+  of('main.swing')!.set(0.25);
+  expect([mixer.volume, song.swing, of('main.volume')!.get()]).toEqual([0.5, 0.25, 0.5]);
+  expect(handleOf('main.swing', mixer, () => undefined)).toBeUndefined();
+  // Al máximo, el gate no limita.
+  const gate = of(channelTarget(3, 'time.gate'))!;
+  expect(gate.get()).toBe(1);
+  gate.set(0);
+  expect(channel.time).toEqual({ swing: 1, shift: 0, gate: GATE_MIN });
+  gate.set(1);
+  expect(channel.time).toEqual({ swing: 1, shift: 0 });
+  of(channelTarget(3, 'time.shift'))!.set(0.5);
+  expect(channel.time.shift).toBe(0.5);
+  // Los tiempos del arpegio saltan entre los de su lista.
+  of(channelTarget(3, 'arp.time'))!.set(1);
+  of(channelTarget(3, 'echo.count'))!.set(0.5);
+  expect([channel.noteFx.arp.time, channel.noteFx.echo.count]).toEqual([ARP_TIME_MAX, 5]);
+  const pan = of(channelTarget(3, 'echo.pan'))!;
+  const keep = pan.keep();
+  pan.set(0);
+  expect([channel.noteFx.echo.pan, pan.get()]).toEqual([-1, 0]);
+  keep();
+  expect(channel.noteFx.echo.pan).toBe(0);
+  expect([of(channelTarget(3, 'arp.nada')), of(channelTarget(3, 'time.nada'))]).toEqual([undefined, undefined]);
 });
 
 const player = (): Player => ({ notes: [], length: 16, onNotesChange: () => {}, showNotes(n) { this.notes = n; }, setSequence() {} });

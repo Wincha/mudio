@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
-  channelTarget, compileChannel, compileMixer, effectTarget, KnobRecorder, paintLane, OPS, parseTarget, readLanes, STRIDE, trackTarget, valueAt, type Lanes, type Point,
+  channelTarget, compileChannel, compileMixer, effectTarget, KnobRecorder, mainTarget, paintLane, OPS, parseTarget, readLanes, splitLanes, STRIDE, trackTarget, valueAt,
+  type Lanes, type Point,
 } from '../../src/core/automation.ts';
 import { AutomationPlayer } from '../../src/core/automation-player.ts';
 import { createEffect } from '../../src/core/effects.ts';
@@ -17,6 +18,19 @@ test('cada mando tiene su identificador', () => {
   expect(parseTarget(trackTarget(5, 'pan'))).toEqual({ track: 5, param: 'pan' });
   expect(parseTarget(effectTarget(5, 2, 'size'))).toEqual({ track: 5, slot: 2, param: 'size' });
   for (const bad of ['', 'x', 'c.volume', 't5.fx12.size', 't900.pan', 'c1', '__proto__']) expect(parseTarget(bad), bad).toBeUndefined();
+});
+
+test('el volumen general y el swing de la canción también tienen identificador', () => {
+  expect(parseTarget(mainTarget('volume'))).toEqual({ main: true, param: 'volume' });
+  expect(parseTarget('main.swing')).toEqual({ main: true, param: 'swing' });
+  for (const bad of ['main.nada', 'main', 'main.volume.x']) expect(parseTarget(bad), bad).toBeUndefined();
+  expect(parseTarget(channelTarget(3, 'time.gate'))).toEqual({ channel: 3, param: 'time.gate' });
+  const { channels, mixer } = splitLanes(new Map([[mainTarget('volume'), [[0, 1]]], [mainTarget('swing'), [[0, 1]]], [channelTarget(2, 'arp.time'), [[0, 1]]]]));
+  expect([...mixer.keys()]).toEqual(['main.volume', 'main.swing']);
+  expect([...channels.get(2)!.keys()]).toEqual(['arp.time']);
+  // El general lo pone el motor; el swing, la canción al compilar.
+  const lanes: Lanes = new Map([[mainTarget('volume'), [[4, 0.5]]], [mainTarget('swing'), [[0, 1]]]]);
+  expect(commands(compileMixer([], 150, lanes, 0.8))).toEqual([[0, OPS.volume, 0.8, 0, 0], [4, OPS.volume, 0.5, 0, 0]]);
 });
 
 const settings = { volume: 1, pan: 0, pitch: 0, pitchRange: 12, muted: false, synth: undefined };

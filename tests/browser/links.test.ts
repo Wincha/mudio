@@ -84,3 +84,54 @@ test('lo que se mueve desde el teclado, también la rueda de tono, se graba como
   // El mando se queda como estaba.
   await expect(volume(page)).toHaveAttribute('aria-valuenow', '79');
 });
+
+test('el volumen general, el swing y los mandos de tiempo y de notas de un canal también se enlazan y se graban', async ({ page }) => {
+  // Más estrecha, la consola no enseña el volumen general.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Teclado');`);
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.name').click();
+  const win = page.getByRole('dialog', { name: 'Kick', exact: true });
+  await win.getByRole('tab', { name: 'Varios' }).click();
+  const echoes = win.getByRole('slider', { name: 'Cuántos ecos' });
+  const shift = win.getByRole('slider', { name: 'Retraso de las notas' });
+  const main = page.getByRole('slider', { name: 'Volumen general' });
+  const swing = page.getByRole('slider', { name: 'Swing', exact: true });
+  await page.locator('#settings').click();
+  await midi(page).getByRole('button', { name: 'Conectar' }).click();
+  await expect(page.locator('.midi-device')).toHaveCount(1);
+  await midi(page).getByRole('button', { name: 'Enlazar mandos' }).click();
+  const knobs = [[main, 'Volumen general'], [swing, 'Swing'], [echoes, 'Kick · Cuántos ecos'], [shift, 'Kick · Retraso de las notas']] as const;
+  for (const [i, [knob, name]] of knobs.entries()) {
+    await knob.click();
+    await expect(bar(page)).toContainText(`«${name}»`);
+    await send(page, 0xb0, 21 + i, 0);
+  }
+  await bar(page).getByRole('button', { name: 'Terminar' }).click();
+  for (const i of knobs.keys()) await send(page, 0xb0, 21 + i, 127);
+  await expect(main).toHaveAttribute('aria-valuenow', '100');
+  await expect(swing).toHaveAttribute('aria-valuenow', '100');
+  await expect(echoes).toHaveAttribute('aria-valuenow', '10');
+  await expect(shift).toHaveAttribute('aria-valuenow', '100');
+
+  await page.locator('#record').click();
+  await page.getByRole('dialog', { name: 'Grabar' }).getByLabel('Cuenta atrás').uncheck();
+  await page.getByRole('button', { name: 'Empezar a grabar' }).click();
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(300);
+  for (const v of [80, 40]) {
+    await send(page, 0xb0, 21, v);
+    await send(page, 0xb0, 22, v);
+    await send(page, 0xb0, 24, v);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(600);
+  await page.locator('#record').click();
+  await page.keyboard.press('Space');
+  await page.locator('#record').click();
+  await page.getByRole('button', { name: 'Ver los eventos grabados' }).click();
+  await expect(page.locator('.event-name span')).toHaveText(['Volumen general', 'Swing', 'Kick · Retraso de las notas']);
+  // Los mandos se quedan como estaban.
+  await expect(main).toHaveAttribute('aria-valuenow', '100');
+  await expect(swing).toHaveAttribute('aria-valuenow', '100');
+});
