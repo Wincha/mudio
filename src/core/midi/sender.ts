@@ -50,8 +50,8 @@ const [CLOCK, START, CONTINUE, STOP, POSITION] = [0xf8, 0xfa, 0xfb, 0xfc, 0xf2];
 const PULSES = 6;
 /** Lo que se adelanta, en ms, lo que tiene que llegar antes que la primera nota. */
 const BEFORE = 2;
-/** Diferencia entre los dos relojes, en ms, a partir de la que ha habido un salto. */
-const JUMP = 15;
+/** Lo que se recuerda de la diferencia entre los dos relojes, en ms. */
+const MEMORY = 1000;
 /** Una nota que ya llega más tarde que esto, en ms, no se toca: la página ha estado parada. */
 const LATE = 40;
 const [VOLUME, PAN] = [7, 10];
@@ -80,6 +80,8 @@ export class MidiSender {
   /** Hasta aquí, en pasos, ya se ha mandado todo. */
   private done = 0;
   private shift?: number;
+  /** Las últimas diferencias medidas entre los dos relojes, con su hora. */
+  private shifts: { at: number; shift: number }[] = [];
   private sounding: Sounding[] = [];
 
   constructor(private readonly host: SenderHost) {}
@@ -101,6 +103,7 @@ export class MidiSender {
     this.playing = true;
     this.started = false;
     this.shift = undefined;
+    this.shifts = [];
     this.done = segment.step;
     for (const { midi } of this.host.parts()) if (midi) this.program(midi);
   }
@@ -189,11 +192,19 @@ export class MidiSender {
     }
   }
 
-  /** Cuánto se llevan el reloj del audio y el de los equipos. Se suaviza: medido de golpe, tiembla. */
+  /**
+   * Cuánto se llevan el reloj del audio y el de los equipos. El del audio va a saltos (en Firefox, de 10 ms) y a
+   * veces se para un momento y se pone al día: medido así, la diferencia solo puede salir de más. La buena es la
+   * menor del último segundo. Si de verdad cambia, en un segundo se ha olvidado la de antes.
+   */
   private measure(): void {
-    const raw = this.host.now() - this.host.heard() * 1000;
-    if (this.shift === undefined || Math.abs(raw - this.shift) > JUMP) this.shift = raw;
-    else this.shift += (raw - this.shift) * 0.05;
+    const now = this.host.now();
+    const shift = now - this.host.heard() * 1000;
+    // De más antigua a más nueva, y cada una menor que la anterior: la primera es la menor.
+    while (this.shifts.length && this.shifts[0].at < now - MEMORY) this.shifts.shift();
+    while (this.shifts.length && this.shifts[this.shifts.length - 1].shift >= shift) this.shifts.pop();
+    this.shifts.push({ at: now, shift });
+    this.shift = this.shifts[0].shift;
   }
   private wall(time: number): number { return time * 1000 + this.shift!; }
 }

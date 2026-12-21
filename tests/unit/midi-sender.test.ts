@@ -9,7 +9,7 @@ import { Transport } from '../../src/core/transport.ts';
 import { installFakeMidi } from '../midi/fake-midi.ts';
 
 /** Un paso, 0,1 s. Lo que suena ahora salió hace 20 ms. */
-async function setup(changes: Partial<MidiPart> = {}) {
+async function setup(changes: Partial<MidiPart> = {}, audible?: (time: number) => number) {
   const fake = installFakeMidi({});
   fake.plug('Sinte');
   fake.plug('Otro');
@@ -23,7 +23,7 @@ async function setup(changes: Partial<MidiPart> = {}) {
     playing: { events: pack([note(0, 0, 60), note(1, 4, 64), note(3, 1, 64)]), length: 16, offset: 0 },
     automation: { lanes: new Map(), length: 16, offset: 0 }, volume: 0.5, pan: 0, pitch: 0, ...changes,
   };
-  const sender = new MidiSender({ outputs: () => midi.outputs, transport, parts: () => [part], heard: () => at.currentTime - 0.02, now: () => at.currentTime * 1000 - 5000 });
+  const sender = new MidiSender({ outputs: () => midi.outputs, transport, parts: () => [part], heard: () => audible?.(at.currentTime) ?? at.currentTime - 0.02, now: () => at.currentTime * 1000 - 5000 });
   transport.onSegment = (s) => sender.follow(s);
   return {
     fake, midi, transport, sender, part, at,
@@ -54,6 +54,20 @@ test('las notas salen a su hora, con su fuerza, y cada una se suelta una sola ve
   expect(heard().map(([, , ...data]) => data)).toEqual([[0x82, 64, 64]]);
   pass(1);
   expect(heard()).toEqual([]);
+});
+
+test('el reloj del audio que va a saltos o se lee tarde no mueve las notas', async () => {
+  // Como en Firefox: avanza de 10 en 10 ms, y alguna vez la página tarda en leerlo y le sale 20 ms atrasado.
+  let reads = 0;
+  const audible = (time: number) => Math.floor(time * 100) / 100 - 0.02 - (++reads % 5 === 0 ? 0.02 : 0);
+  const { transport, pass, fake } = await setup({}, audible);
+  transport.play();
+  pass(1);
+  const times = fake.received.splice(0).map(({ time }) => time);
+  const steps = times.map((time) => (time - times[0]) / 100);
+  expect(steps.length).toBeGreaterThan(4);
+  // Donde cae cada una, en pasos: siempre en un paso justo. Al empezar puede errar en algo menos de un salto.
+  for (const step of steps) expect(Math.abs(step - Math.round(step))).toBeLessThan(0.06);
 });
 
 test('sigue los cambios de tempo, y sin equipo no falla', async () => {
