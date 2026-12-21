@@ -22,8 +22,9 @@ test('el reloj cuenta lo que ha pasado o lo que queda, y se acuerda', async ({ p
   await page.locator('#bpm').fill('120');
   await page.locator('#bpm').press('Enter');
   await expect(clock).toHaveText('−0:02:00');
-  await page.waitForTimeout(700);
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await page.reload();
+  await expect(page.locator('#bpm')).toHaveValue('120');
   await expect(clock).toHaveText('−0:02:00');
 
   await page.locator('#settings').click();
@@ -79,6 +80,21 @@ test('la carga del audio se ve en la consola', async ({ page }) => {
 
 test('el volumen general baja todo lo que suena, también al exportar, y va con el proyecto', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
+
+  const volume = page.locator('#console').getByRole('slider', { name: 'Volumen general' });
+  await expect(volume).toHaveAttribute('aria-valuenow', '100');
+  await volume.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(volume).toHaveAttribute('aria-valuenow', '99');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Control+z');
+  await expect(volume).toHaveAttribute('aria-valuenow', '100');
+  await page.keyboard.press('Control+y');
+  await expect(volume).toHaveAttribute('aria-valuenow', '99');
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.reload();
+  await expect(volume).toHaveAttribute('aria-valuenow', '99');
+
   await page.goto('/bench.html');
   const peaks = await page.evaluate(async () => {
     const { renderProject, defaultProject, synthSample } = window.studio;
@@ -91,19 +107,4 @@ test('el volumen general baja todo lo que suena, también al exportar, y va con 
     return [await peak(1), await peak(0.5)];
   });
   expect(peaks[1]).toBeCloseTo(peaks[0] / 2, 2);
-  await page.goto('/');
-
-  const volume = page.locator('#console').getByRole('slider', { name: 'Volumen general' });
-  await expect(volume).toHaveAttribute('aria-valuenow', '100');
-  await volume.focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(volume).toHaveAttribute('aria-valuenow', '99');
-  await page.waitForTimeout(700);
-  await page.keyboard.press('Control+z');
-  await expect(volume).toHaveAttribute('aria-valuenow', '100');
-  await page.keyboard.press('Control+y');
-  await expect(volume).toHaveAttribute('aria-valuenow', '99');
-  await page.waitForTimeout(700);
-  await page.reload();
-  await expect(volume).toHaveAttribute('aria-valuenow', '99');
 });
