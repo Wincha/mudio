@@ -183,6 +183,18 @@ export const EFFECT_PRESETS = {
       softBands: { bands: 8, resonance: 0.2, attack: 0.01, release: 0.15 },
     },
   },
+  cutter: {
+    rhythm: {
+      chopEighths: { grid: 2, pattern: 0 },
+      offbeatChop: { pattern: 1, fade: 0.005 },
+      gallopGate: { pattern: 3, depth: 0.8 },
+    },
+    glitch: {
+      stutterFill: { pattern: 5, fill: 1 },
+      randomGlitch: { grid: 0, pattern: 6, density: 0.6, fill: 3 },
+      reverseChops: { grid: 2, pattern: 0, fill: 2 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

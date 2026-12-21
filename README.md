@@ -120,6 +120,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Vocoder** with 4 to 32 bands: the track's voice shapes another track (a pad playing the chords) or its own saw, with formant shift, noise for consonants, attack and release.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
   > **Beat repeater**: in the part of each bar you choose, it repeats the incoming slice, with decay, pitch, direction and chance. Rolls, stutters and tape stops, in exports too.
+- **Corte** al compás: trocea la voz (o lo que sea) con un patrón de 16 trozos, y en los cortados deja silencio, repite el trozo anterior, lo da la vuelta o hace un glitch distinto en cada uno.
+  > **Cutter**: chops the vocal (or anything) to the beat with a 16-slice pattern, and fills the cut slices with silence, the previous slice, that slice reversed or a different glitch each time.
 - **Modulación**: chorus de hasta 4 voces, flanger con realimentación positiva o negativa y phaser de 2 a 12 etapas, todos con los lados separables.
   > **Modulation**: chorus with up to 4 voices, flanger with positive or negative feedback and a 2 to 12 stage phaser, all with adjustable stereo spread.
 - **Filtro con LFO** al compás: paso bajo, banda o alto que se abre y se cierra con la canción, de 1/32 a cuatro compases, con seno, triángulo, sierra, cuadrada o pasos al azar.

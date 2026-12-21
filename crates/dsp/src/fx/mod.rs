@@ -3,6 +3,7 @@
 mod auto_filter;
 mod chorus;
 mod compressor;
+mod cutter;
 mod de_esser;
 mod delay;
 pub(crate) mod distortion;
@@ -111,6 +112,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         12 => Box::new(de_esser::DeEsser::new(rate)),
         13 => Box::new(limiter::Limiter::new(rate)),
         14 => Box::new(vocoder::Vocoder::new(rate)),
+        15 => Box::new(cutter::Cutter::new(rate)),
         _ => return None,
     })
 }

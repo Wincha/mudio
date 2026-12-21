@@ -184,6 +184,18 @@ export const EFFECTS = {
       { id: 'carrier', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
     ],
   },
+  // Trocea al compás con un patrón de 16 trozos. En los cortados: silencio, el último trozo que pasó (tal cual o al
+  // revés) o un glitch distinto en cada uno. La densidad es para el patrón al azar. Parada la canción, deja pasar todo.
+  cutter: {
+    kind: 15, mix: 1, params: [
+      { id: 'grid', min: 0, max: 3, reset: 1, step: 1, choices: ['n32', 'n16', 'n8', 'n4'] },
+      { id: 'pattern', min: 0, max: 6, reset: 0, step: 1, choices: ['everyOther', 'offbeats', 'halfAndHalf', 'gallop', 'threes', 'stutterEnd', 'random'] },
+      { id: 'density', ...percent, reset: 0.5 },
+      { id: 'fade', min: 0.0005, max: 0.02, reset: 0.003, unit: 'seconds', exp: true },
+      { id: 'depth', ...percent, reset: 1 },
+      { id: 'fill', min: 0, max: 3, reset: 0, step: 1, choices: ['silence', 'repeat', 'reverse', 'glitch'] },
+    ],
+  },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true }>;
 
 export type EffectId = keyof typeof EFFECTS;

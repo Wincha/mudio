@@ -86,6 +86,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 30: vocoder.
   (p) => p,
+  // 31: el corte al compás.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
