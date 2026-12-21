@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { burnNotes, noteFxUsed } from '../core/note-fx.ts';
 import { AUDIO_EXTENSIONS } from '../core/folders.ts';
 import type { SynthId } from '../core/synth.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
@@ -28,6 +29,10 @@ export interface ChannelActions {
   openPreset(): void;
   /** Canal nuevo y vacío, justo antes de este. */
   insert(kind: ChannelKind): void;
+  /** Cambia su instrumento por otro, vacío. Conserva las notas y la mezcla. */
+  replace(kind: ChannelKind): void;
+  /** La lleva a una pista del mixer sin usar, con su nombre. Sin ninguna libre, nada. */
+  newTrack?: () => void;
   clone(): void;
   openRoll(): void;
   toggleGraph(): void;
@@ -37,10 +42,10 @@ export interface ChannelActions {
 }
 
 /** Qué clase de canal añadir. */
-export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void): void {
+export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void, title = t('channel.add')): void {
   const group = (title: string, ...kinds: ChannelKind[]) =>
     ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
-  openMenu(x, y, t('channel.add'), [[
+  openMenu(x, y, title, [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave'), group(t('channel.drums'), 'kick'),
     group(t('channel.devices'), 'device'),
   ]], true);
@@ -61,7 +66,10 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('roll'), shortcut: 'F7', run: actions.openRoll },
       { label: t('graph'), shortcut: 'Ctrl+K', checked: actions.graph, run: actions.toggleGraph },
     ],
-    [{ label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) }],
+    [
+      { label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) },
+      { label: t('menu.newTrack'), disabled: !actions.newTrack, run: () => actions.newTrack?.() },
+    ],
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
       { label: t('presets.open'), run: actions.openPreset },
@@ -72,6 +80,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     ],
     [
       { label: t('menu.insert'), run: () => openAddMenu(x, y, actions.insert) },
+      { label: t('menu.replace'), run: () => openAddMenu(x, y, actions.replace, t('menu.replaceWith')) },
       { label: t('menu.clone'), run: actions.clone },
       { label: t('menu.remove'), run: () => openConfirm(t('channel.remove', { name: channel.name }), t('remove'), x, y, actions.remove) },
     ],
@@ -88,6 +97,14 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.paste'), disabled: !clipboard, run: () => { if (clipboard) channel.setNotes(clipboard); } },
     ],
     [fill(2), fill(4), fill(8)],
+    [{
+      label: t('menu.burn'), disabled: !noteFxUsed(channel.noteFx),
+      run() {
+        const burnt = burnNotes(channel.notes, channel.noteFx, channel.length);
+        channel.setNotes(burnt.notes);
+        channel.noteFx = burnt.fx;
+      },
+    }],
     [
       { label: t('menu.left'), shortcut: shortcut('Ctrl+Shift+←'), run: () => channel.rotate(-1) },
       { label: t('menu.right'), shortcut: shortcut('Ctrl+Shift+→'), run: () => channel.rotate(1) },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NO_NOTE_FX, noteFxEvents, readNoteFx, type NoteFx } from '../../src/core/note-fx.ts';
+import { burnNotes, NO_NOTE_FX, noteFxEvents, noteFxUsed, readNoteFx, type NoteFx } from '../../src/core/note-fx.ts';
+import type { PatternNote } from '../../src/core/notes.ts';
 import type { NoteEvent } from '../../src/core/step-sequencer.ts';
 
 const note = (start: number, length: number, n: number, gain = 1, pan = 0): NoteEvent => ({ start, length, note: n, gain, pan });
@@ -95,5 +96,32 @@ describe('lectura', () => {
     expect(read.echo).toMatchObject({ count: 10, feed: 1 });
     expect(read.tracking.keyPan).toBe(1);
     expect(readNoteFx({ arp: { mode: 'sideways' } }).arp.mode).toBe('off');
+  });
+});
+
+describe('fijar en las notas', () => {
+  const pn = (start: number, length: number, n: number, fine = 0, velocity = 0.78, pan = 0): PatternNote => ({ start, length, note: n, fine, velocity, pan });
+
+  it('escribe lo que tocan el arpegio y el eco, y los apaga', () => {
+    const f = fx({ arp: { mode: 'up', time: 1, gate: 0.5 }, echo: { count: 1, time: 8, feed: 0.5, pitch: 12 } });
+    const { notes, fx: after } = burnNotes([pn(0, 2, 60), pn(0, 2, 64)], f, 16);
+    expect(notes.map((n) => [n.start, n.length, n.note])).toEqual([[0, 0.5, 60], [1, 0.5, 64], [8, 0.5, 72], [9, 0.5, 76]]);
+    expect(notes[2].velocity).toBeCloseTo(0.39);
+    expect(noteFxUsed(after)).toBe(false);
+    // Lo demás del arpegio se queda como estaba, por si se vuelve a encender.
+    expect(after.arp).toEqual({ ...f.arp, mode: 'off' });
+  });
+
+  it('conserva las centésimas, y el seguimiento queda en el balance', () => {
+    const f = fx({ tracking: { keyPan: 1, keyMid: 60 } });
+    const { notes, fx: after } = burnNotes([pn(0, 1, 72, -30)], f, 16);
+    expect(notes[0].note * 100 + notes[0].fine).toBe(7170);
+    expect(notes[0].pan).toBeCloseTo(0.4875);
+    expect(after.tracking.keyPan).toBe(0);
+  });
+
+  it('sin efectos, las notas quedan igual', () => {
+    const notes = [pn(0, 0, 60), pn(3, 1, 62, 10, 0.5, -0.25)];
+    expect(burnNotes(notes, NO_NOTE_FX, 16).notes).toEqual(notes);
   });
 });

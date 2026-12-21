@@ -10,7 +10,7 @@ import { MidiSender } from '../core/midi/sender.ts';
 import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
-import { Mixer } from '../core/mixer.ts';
+import { MASTER, Mixer } from '../core/mixer.ts';
 import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
@@ -18,7 +18,7 @@ import { DEFAULTS } from '../core/instrument.ts';
 import { defaultSampleFx } from '../core/sample-fx.ts';
 import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
-import { readSynthParams } from '../core/synth.ts';
+import { createSynth, readSynthParams } from '../core/synth.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { packLanes, parseTarget, splitLanes } from '../core/automation.ts';
 import { Song, type Pattern } from '../core/song.ts';
@@ -195,6 +195,12 @@ export async function startApp(): Promise<void> {
             load: (file) => report(load(entry, soundOf(file))),
             openPreset: () => pickPreset((preset) => openPreset(entry, preset)),
             insert: (kind) => report(insertNew(kind, entry)),
+            replace: (kind) => report(replace(entry, kind)),
+            newTrack: freeTrack(mixer, entries.map((e) => e.channel)) === MASTER ? undefined : () => {
+              const track = freeTrack(mixer, entries.map((e) => e.channel));
+              mixer.change(track, { name: channel.name, color: channel.color });
+              channel.mixerTrack = track;
+            },
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
             openRoll: () => toggleRoll(true),
@@ -527,6 +533,25 @@ export async function startApp(): Promise<void> {
       }
       markOpened(channel, kind, name, samplerValues(channel.fx, channel.params));
     }
+    markSilent();
+    select(entry);
+  }
+
+  /**
+   * El canal pasa a ser otro instrumento, vacío y con su nombre. Conserva las notas, la mezcla, el tiempo,
+   * los efectos de nota, los grupos de corte y las voces: lo que no es del instrumento.
+   */
+  async function replace(entry: Entry, kind: ChannelKind): Promise<void> {
+    const { channel } = entry;
+    const { cutGroup, cutBy, cutSelf, polyphony } = channel.params;
+    // El sample que hubiera no se queda en el proyecto.
+    if (kind === 'sample' || !channel.synth) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
+    if (!entries.includes(entry)) return;
+    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
+    channel.describe(kindName(kind), channel.color);
+    channel.fineTune = 0;
+    channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony });
     markSilent();
     select(entry);
   }

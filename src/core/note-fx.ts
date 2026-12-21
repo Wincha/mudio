@@ -3,7 +3,7 @@
  * balance según su altura y su fuerza. Se aplica al compilar, como el swing: vale igual al tocar,
  * al exportar y en los equipos MIDI. El teclado en vivo no lo pasa por aquí.
  */
-import { DEFAULT_VELOCITY } from './notes.ts';
+import { DEFAULT_VELOCITY, noteEvent, type PatternNote } from './notes.ts';
 import { random } from './melody.ts';
 import type { NoteEvent } from './step-sequencer.ts';
 
@@ -67,7 +67,8 @@ export const MAX_ECHOES = 10;
 
 const EPSILON = 1e-9;
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const used = (fx: NoteFx) => fx.arp.mode !== 'off' || fx.echo.count > 0 || fx.tracking.keyPan !== 0 || fx.tracking.velocityPan !== 0;
+/** Si cambia algo de lo que suena. */
+export const noteFxUsed = (fx: NoteFx) => fx.arp.mode !== 'off' || fx.echo.count > 0 || fx.tracking.keyPan !== 0 || fx.tracking.velocityPan !== 0;
 
 /** El orden de las notas en un ciclo del arpegio. */
 function cycle(mode: ArpMode, notes: number[]): number[] {
@@ -127,7 +128,7 @@ function echoes(events: NoteEvent[], echo: Echo): NoteEvent[] {
 
 /** Las notas de un canal con su arpegio, sus ecos y su seguimiento. Lo que pasa de `loop` entra por el principio. */
 export function noteFxEvents(events: NoteEvent[], fx: NoteFx, loop: number): NoteEvent[] {
-  if (!used(fx) || events.length === 0) return events;
+  if (!noteFxUsed(fx) || events.length === 0) return events;
   let out = fx.arp.mode === 'off' ? events : arpeggiate(events, fx.arp);
   if (fx.echo.count > 0) out = echoes(out, fx.echo);
   const { velocityPan, velocityMid, keyPan, keyMid } = fx.tracking;
@@ -141,6 +142,19 @@ export function noteFxEvents(events: NoteEvent[], fx: NoteFx, loop: number): Not
       return { ...e, start, pan: clamp(pan, -1, 1), note };
     })
     .sort((a, b) => a.start - b.start);
+}
+
+/** Escribe en las notas lo que tocan el arpegio, los ecos y el seguimiento, y los deja apagados. */
+export function burnNotes(notes: PatternNote[], fx: NoteFx, loop: number): { notes: PatternNote[]; fx: NoteFx } {
+  if (!noteFxUsed(fx)) return { notes, fx };
+  const played = noteFxEvents(notes.map(noteEvent), fx, loop).map((e): PatternNote => {
+    const note = Math.round(e.note);
+    return { start: e.start, length: e.length, note, fine: Math.round((e.note - note) * 100) || 0, velocity: Math.min(1, e.gain * DEFAULT_VELOCITY), pan: e.pan };
+  });
+  return {
+    notes: played,
+    fx: { arp: { ...fx.arp, mode: 'off' }, echo: { ...fx.echo, count: 0 }, tracking: { ...fx.tracking, velocityPan: 0, keyPan: 0 } },
+  };
 }
 
 const number = (raw: unknown, min: number, max: number, fallback: number) =>
