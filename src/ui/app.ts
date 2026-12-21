@@ -1,6 +1,6 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
-import { buildDemo, DEMOS } from '../core/demos.ts';
+import { buildDemo, DEMO_INFO, DEMOS } from '../core/demos.ts';
 import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { audibleTime } from '../core/live-clock.ts';
@@ -12,7 +12,7 @@ import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
-import { packNote, PROJECT_VERSION, restoreSong, settingsOf, type Place, type ProjectState } from '../core/project-state.ts';
+import { packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
@@ -36,6 +36,7 @@ import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
+import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs } from './knobs.ts';
 import { createLinking } from './linking.ts';
@@ -277,9 +278,12 @@ export async function startApp(): Promise<void> {
     }
   }
 
+  /** Título, autor, género…: lo que se sabe de la canción, aparte de cómo suena. */
+  let info: ProjectInfo = {};
   function capture(): ProjectState {
     return {
       version: PROJECT_VERSION,
+      info,
       bpm: transport.bpm,
       volume: mixer.volume,
       swing: song.swing,
@@ -331,6 +335,8 @@ export async function startApp(): Promise<void> {
     mixer.volume = state.volume;
     mainVolume.refresh();
     links.list = state.links;
+    info = state.info;
+    infoEditor.refresh();
     restoreSong(song, state, channels, pattern);
     if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
     for (const { channel } of entries) channel.setTempo(state.bpm);
@@ -354,11 +360,18 @@ export async function startApp(): Promise<void> {
     rack.place(workspace().left + at.left, at.top);
     placed = true;
   }
+  const infoEditor = createInfoEditor({
+    get: () => info,
+    set(next) {
+      info = readInfo(next);
+      project.touch();
+    },
+  });
   const missingNow = () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source)));
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
-    filesChanged: () => browser?.refresh(),
+    editInfo: () => infoEditor.open(), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
     layout: () => ({ ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) }),
   }, library, env);
@@ -703,7 +716,8 @@ export async function startApp(): Promise<void> {
     openSong: ({ open, handle }) => project.openFile(open, handle),
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
-      open: () => project.openState(buildDemo(id, kitNames), t(`demo.${id}`), () => {
+      genre: DEMO_INFO[id].genre,
+      open: () => project.openState(buildDemo(id, kitNames, t(`demo.${id}`)), t(`demo.${id}`), () => {
         // Se oye entera: en modo canción y con el playlist a la vista.
         setMode('song');
         if (!findWindow('playlist')) $('open-playlist').click();

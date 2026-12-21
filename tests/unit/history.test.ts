@@ -71,6 +71,8 @@ describe('describeChange', () => {
     expect(change((p) => { p.patterns = []; })).toEqual({ kind: 'patternRemoved', pattern: { id: 1, name: '' } });
     expect(change((p) => { p.clips.push({ pattern: 1, track: 0, start: 0 }); })).toEqual({ kind: 'playlist' });
     expect(change((p) => { p.mutedTracks.push(3); })).toEqual({ kind: 'playlist' });
+    expect(change((p) => { p.tracks.push({ track: 2, name: 'Bajos' }); })).toEqual({ kind: 'playlist' });
+    expect(change((p) => { p.info.genre = 'House'; })).toEqual({ kind: 'info' });
     expect(change((p) => { p.lanes = { 'v:1': [] } as never; })).toEqual({ kind: 'automation' });
     expect(change((p) => { p.mixer.push({ track: 4, name: 'Voces' } as never); })).toEqual({ kind: 'mixer', track: { id: 4, name: 'Voces' } });
     expect(change((p) => { p.links.push({} as never); })).toEqual({ kind: 'links' });

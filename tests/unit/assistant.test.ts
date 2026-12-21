@@ -74,6 +74,11 @@ describe('herramientas para un asistente de IA', () => {
     expect(state.channels.map((c) => c.name)).toEqual(['Kick', 'Hat', 'Snare']);
     state = after('set_song', { bpm: 174, swing: 0.3, volume: 0.9 }, state);
     expect(state).toMatchObject({ bpm: 174, swing: 0.3, volume: 0.9 });
+    // La información se cambia campo a campo; vacío, se quita.
+    state = after('set_song', { info: { title: 'Mi tema', genre: 'House' } }, state);
+    state = after('set_song', { info: { genre: 'Techno', title: '' } }, state);
+    expect(state.info).toEqual({ genre: 'Techno' });
+    expect((runTool('get_project', {}, context(state)).result as { info: object }).info).toEqual({ genre: 'Techno' });
   });
 
   it('update_channel cambia el arpegiador y el eco, y solo lo que se le da', () => {

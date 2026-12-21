@@ -265,6 +265,7 @@ button.preset-name { cursor: pointer; }
 .entry[aria-expanded=true] svg { color: var(--accent); }
 .entry.add { color: var(--dim); }
 .entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-genre { flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
 .browser-file { display: flex; align-items: center; border-radius: var(--control-radius); }
 .browser-file .entry { flex: 1; width: auto; }
 .browser-file .entry:hover { background: none; }
@@ -367,6 +368,14 @@ button.preset-name { cursor: pointer; }
 .export .primary:disabled { opacity: .4; cursor: default; }
 .export progress { flex: 1; min-width: 0; accent-color: var(--accent); }
 .export p { min-height: 20px; margin: 0; overflow-wrap: anywhere; }
+.info { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; width: min(430px, 100vw - 34px); padding: 16px; }
+.info-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.info-row:has(textarea) { align-items: start; }
+.info-row > :is(input, textarea):last-child { grid-column: 2 / 4; }
+.info :is(input, textarea) { box-sizing: border-box; width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); font: inherit; color: inherit; }
+.info textarea { resize: vertical; min-height: 80px; }
+.info a { color: var(--accent); }
+.info [hidden] { display: none; }
 
 /* El sintetizador: grupos de mandos con su nombre, que se reparten el ancho. */
 .tab-synth { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; user-select: none; }

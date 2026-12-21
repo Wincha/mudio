@@ -6,7 +6,7 @@
  * Los mensajes de error son para el asistente de IA y van en inglés, como las herramientas.
  */
 import { DEFAULT_VELOCITY, MAX_STEPS, patternLength, STEP_NOTE } from './notes.ts';
-import { defaultProject, GATE_MAX, GATE_MIN, readProject, unpackNote, type ChannelState, type PackedNote, type ProjectState } from './project-state.ts';
+import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { createSynth, SYNTHS, type SynthId } from './synth.ts';
@@ -117,7 +117,7 @@ const checked = (state: ProjectState) => readProject(JSON.parse(JSON.stringify(s
 function describeProject({ state, pattern, mode, playing }: AssistantContext) {
   const nameOf = new Map(state.channels.map((c) => [String(c.id), c.name]));
   return {
-    bpm: state.bpm, swing: state.swing, volume: state.volume, mode, playing, pattern,
+    info: state.info, bpm: state.bpm, swing: state.swing, volume: state.volume, mode, playing, pattern,
     channels: state.channels.map((c, i) => ({
       channel: i + 1, name: c.name, instrument: instrumentOf(c), ...(c.synth ? {} : { sample: c.sample }),
       volume: c.volume, pan: c.pan, muted: c.muted, mixer_track: c.mixerTrack,
@@ -316,7 +316,16 @@ const TOOLS: Record<string, Tool> = {
     state.bpm = number(args, 'bpm', 10, 522, state.bpm);
     state.swing = number(args, 'swing', 0, 1, state.swing);
     state.volume = number(args, 'volume', 0, 1, state.volume);
-    return { state: checked(state), result: { bpm: state.bpm, swing: state.swing, volume: state.volume } };
+    if (args.info !== undefined) {
+      const info = typeof args.info === 'object' && args.info !== null ? args.info as Record<string, unknown> : fail('info must be an object');
+      for (const [field, value] of Object.entries(info)) {
+        if (!(INFO_FIELDS as readonly string[]).includes(field)) fail(`info.${field} does not exist: use ${INFO_FIELDS.join(', ')}`);
+        if (typeof value !== 'string') fail(`info.${field} must be text`);
+        state.info[field as keyof ProjectInfo] = value as string;
+      }
+    }
+    const done = checked(state);
+    return { state: done, result: { bpm: done.bpm, swing: done.swing, volume: done.volume, info: done.info } };
   },
 
   add_pattern(ctx, args) {

@@ -14,7 +14,7 @@ export interface BrowserHost {
   /** Sonidos que vienen con el programa. */
   factory: Sound[];
   /** Canciones que vienen con el programa, antes que las de las carpetas. */
-  demos: { name: Key; open(): void }[];
+  demos: { name: Key; genre: string; open(): void }[];
   /** Lo hace sonar, en lugar de lo que sonara. */
   preview(sound: Sound): void;
   /** Carga en el canal elegido. El punto es donde preguntar, si hace falta. */
@@ -86,7 +86,10 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   }
   function demoRow(demo: BrowserHost['demos'][number]): HTMLElement {
     const name = label(make('div', 'entry'), 'song', known(demo.name));
-    tag(name, 'title', 'browser.song.tip', { name: t(demo.name) });
+    const genre = make('small', 'entry-genre');
+    genre.textContent = demo.genre;
+    name.append(genre);
+    tag(name, 'title', 'browser.song.tip', { name: `${t(demo.name)} · ${demo.genre}` });
     name.onclick = () => demo.open();
     return row(name);
   }

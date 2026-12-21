@@ -3,7 +3,7 @@ import type { ProjectState } from './project-state.ts';
 /** Lo que dice la lista del historial de cada paso. Solo datos: la interfaz lo traduce. */
 export interface ChangeName {
   kind: 'start' | 'change' | 'tempo' | 'volume' | 'swing' | 'added' | 'removed' | 'order' | 'channel' | 'notes'
-    | 'patternAdded' | 'patternRemoved' | 'pattern' | 'automation' | 'playlist' | 'mixer' | 'links';
+    | 'patternAdded' | 'patternRemoved' | 'pattern' | 'automation' | 'playlist' | 'mixer' | 'links' | 'info';
   /** Nombre del canal. */
   channel?: string;
   pattern?: { id: number; name: string };
@@ -41,7 +41,7 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
     if (!same({ ...old, notes: 0, lanes: 0 }, { ...p, notes: 0, lanes: 0 })) return { kind: 'pattern', pattern: pattern(p) };
   }
 
-  if (!same(before.clips, after.clips) || !same(before.mutedTracks, after.mutedTracks)) return { kind: 'playlist' };
+  if (!same(before.clips, after.clips) || !same(before.mutedTracks, after.mutedTracks) || !same(before.tracks, after.tracks)) return { kind: 'playlist' };
   if (!same(before.lanes, after.lanes)) return { kind: 'automation' };
   const tracks = new Set([...before.mixer, ...after.mixer].map((t) => t.track));
   for (const id of [...tracks].sort((a, b) => a - b)) {
@@ -49,5 +49,6 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
     if (!same(old, now)) return { kind: 'mixer', track: { id, name: (now ?? old)?.name ?? '' } };
   }
   if (!same(before.links, after.links)) return { kind: 'links' };
+  if (!same(before.info, after.info)) return { kind: 'info' };
   return { kind: 'change' };
 }

@@ -98,10 +98,16 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   }, ['channel']),
   tool('remove_channel', 'Delete a channel and its notes.', { channel }, ['channel']),
-  tool('set_song', 'Change tempo, swing or main volume.', {
+  tool('set_song', 'Change tempo, swing, main volume or the song info.', {
     bpm: { type: 'number', minimum: 10, maximum: 522 },
     swing: unit('Delays every second step of each pair: 1 is half a step.'),
     volume: unit('Main volume.'),
+    info: {
+      type: 'object',
+      description: 'Only the fields given change; empty text removes one.',
+      properties: Object.fromEntries(['title', 'author', 'genre', 'comments', 'url'].map((field) => [field, { type: 'string' }])),
+      additionalProperties: false,
+    },
   }),
   tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
   tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),

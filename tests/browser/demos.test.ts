@@ -16,14 +16,15 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
   await expect(songs(page).locator('.entry').first()).toHaveText('Canciones de fábrica');
   await branch.click();
   await expect(branch).toHaveAttribute('aria-expanded', 'true');
+  // Cada una con su estilo al lado.
   await expect(songs(page).locator('.branch-inside .entry')).toHaveText([
-    'Oda a la alegría (Beethoven)', 'Para Elisa (Beethoven)', 'En la gruta del rey de la montaña (Grieg)',
-    'Canon en re (Pachelbel)', 'Ácido (original de mudio)',
+    'Oda a la alegría (Beethoven)House', 'Para Elisa (Beethoven)Hardcore', 'En la gruta del rey de la montaña (Grieg)Makina',
+    'Canon en re (Pachelbel)Trance', 'Tocata y fuga en re menor (Bach)Hardstyle', 'Ácido (original de mudio)Acid techno',
   ]);
 
   // Con cambios sin guardar, pregunta antes, como al abrir un archivo.
   await page.locator('.channel').first().locator('.step').nth(5).click();
-  await songs(page).getByRole('button', { name: 'Oda a la alegría (Beethoven)' }).click();
+  await songs(page).getByRole('button', { name: /^Oda a la alegría/ }).click();
   await page.getByRole('button', { name: 'Descartar' }).click();
 
   await expect(page).toHaveTitle('mudio · Oda a la alegría (Beethoven)');
@@ -31,7 +32,7 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
   await expect(page.locator('#mode-song')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.clip')).toHaveCount(4);
   // Recién abierta no hay nada que deshacer ni que guardar: otra se abre sin preguntar.
-  await songs(page).getByRole('button', { name: 'Ácido (original de mudio)' }).click();
+  await songs(page).getByRole('button', { name: /^Ácido/ }).click();
   await expect(page).toHaveTitle('mudio · Ácido (original de mudio)');
   expect(await names(page)).toEqual(['Kick', 'Clap', 'Hat', '303', 'Pad']);
   await expect(page.locator('.clip')).toHaveCount(6);

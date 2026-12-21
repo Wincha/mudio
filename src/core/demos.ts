@@ -1,17 +1,28 @@
 import { parseNote, runTool, type AssistantContext } from './assistant.ts';
 import { createEffect, type EffectId } from './effects.ts';
 import { readTrack } from './mixer.ts';
-import { defaultProject, readProject, type ProjectState } from './project-state.ts';
+import { defaultProject, readInfo, readProject, type ProjectState } from './project-state.ts';
 import type { SynthId } from './synth.ts';
 
 // Canciones de fábrica, para oír lo que hace el motor nada más abrirlo. Se montan con las mismas
 // herramientas que el asistente de IA, así que valen igual que lo que haría un usuario.
-// Derechos: solo obras de dominio público transcritas aquí (Beethoven, Grieg, Pachelbel) u originales.
+// Derechos: solo obras de dominio público transcritas aquí (Beethoven, Grieg, Pachelbel, Bach) u originales.
+// Las clásicas no van tal cual: cada una va arreglada como un estilo de electrónica.
 // Las notas se escriben con C5 = 60, en pasos de semicorchea: 16 por compás.
 
 /** Se guardan por nombre en la lista del navegador: solo se añade. */
-export const DEMOS = ['ode', 'elise', 'mountain', 'canon', 'acid'] as const;
+export const DEMOS = ['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid'] as const;
 export type DemoId = (typeof DEMOS)[number];
+
+/** Quién la escribió y cómo va arreglada. Va en la información del proyecto. */
+export const DEMO_INFO: Record<DemoId, { author: string; genre: string }> = {
+  ode: { author: 'Ludwig van Beethoven', genre: 'House' },
+  elise: { author: 'Ludwig van Beethoven', genre: 'Hardcore' },
+  mountain: { author: 'Edvard Grieg', genre: 'Makina' },
+  canon: { author: 'Johann Pachelbel', genre: 'Trance' },
+  toccata: { author: 'Johann Sebastian Bach', genre: 'Hardstyle' },
+  acid: { author: 'mudio', genre: 'Acid techno' },
+};
 
 interface Note { start: number; length: number; note: number; velocity?: number }
 
@@ -159,35 +170,45 @@ function ode(kit: readonly string[]): ProjectState {
   return d.done();
 }
 
-/** Para Elisa, de Beethoven (1810), como lo-fi: cada semicorchea es un paso, en compases de 3/8. */
+/**
+ * Para Elisa, de Beethoven (1810), como hardcore. Pasa de 3/8 a 4/4 como en las remezclas de baile: lo que en el original
+ * son semicorcheas va en corcheas, y la nota larga de cada compás dura lo que falta hasta el siguiente.
+ */
 function elise(kit: readonly string[]): ProjectState {
-  const d = new Demo(kit, 90);
-  const piano = d.channel('Piano', 'wave', 'tines', { volume: 0.7 });
-  const kick = d.channel('Kick', 'kick', 'k808', { volume: 0.6 });
-  const snare = d.channel('Snare', 'sample', 'Snare', { volume: 0.45 });
-  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.35 });
-  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.5 });
-  d.effect(piano, 'reverb', { size: 0.75, seconds: 2.6 }, 0.3);
+  const d = new Demo(kit, 180);
+  const kick = d.channel('Kick', 'kick', 'hardcore', { volume: 0.55 });
+  const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.55 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.45 });
+  const pad = d.channel('Pad', 'wave', 'choir', { volume: 0.7 });
+  const lead = d.channel('Lead', 'wave', 'screech', { volume: 0.8 });
+  d.effect(lead, 'reverb', { size: 0.6, seconds: 1.8 }, 0.2);
+  d.effect(pad, 'reverb', { size: 0.75, seconds: 2.6 }, 0.3);
 
-  // Los dos últimos pasos son la anacrusa de la vuelta siguiente.
-  const right = 'E6:1 D#6:1 E6:1 B5:1 D6:1 C6:1 | A5:2 -:1 C5:1 E5:1 A5:1 | B5:2 -:1 E5:1 G#5:1 B5:1 | C6:2 -:1 E5:1 E6:1 D#6:1'
-    + ' | E6:1 D#6:1 E6:1 B5:1 D6:1 C6:1 | A5:2 -:1 C5:1 E5:1 A5:1 | B5:2 -:1 E5:1 C6:1 B5:1 | A5:4 E6:1 D#6:1';
-  // La mano izquierda, arpegios que se quedan sonando.
-  const arpeggio = (notes: string, bar: number) => notes.split(' ').map((name, i) => ({ start: bar * 6 + i, length: 3 - i, note: parseNote(name), velocity: 0.6 }));
-  const a = 'A3 E4 A4';
-  const e = 'E3 E4 G#4';
-  const left = [[a, 1], [e, 2], [a, 3], [a, 5], [e, 6], [a, 7]].flatMap(([notes, bar]) => arpeggio(notes as string, bar as number));
-  const hands = () => d.notes(piano, [...line(right), ...left]);
+  const theme = 'E6:2 D#6:2 E6:2 D#6:2 E6:2 B5:2 D6:2 C6:2 | A5:10 C5:2 E5:2 A5:2 | B5:10 E5:2 G#5:2 B5:2 | C6:10 E5:2 -:4'
+    + ' | E6:2 D#6:2 E6:2 D#6:2 E6:2 B5:2 D6:2 C6:2 | A5:10 C5:2 E5:2 A5:2 | B5:10 E5:2 C6:2 B5:2 | A5:16';
+  // Mi mayor y la menor, como la mano izquierda del original.
+  const [e, am] = ['G#4.B4.E5', 'A4.C5.E5'];
+  const chords = () => d.notes(pad, perBar([e, am, e, am, e, am, e, am], (chord, at) => line(`${chord}:16`, at, 0, 0.6)));
+  const drums = () => {
+    d.notes(kick, hits(FOUR, 8));
+    d.notes(clap, hits([4, 12], 8));
+    d.notes(hat, hits(OFFBEATS, 8));
+  };
 
-  const alone = d.pattern('Piano', 48);
-  hands();
-  const beat = d.pattern('Beat', 48);
-  hands();
-  d.notes(kick, hits([0, 10], 4, undefined, 12));
-  d.notes(snare, hits([6], 4, undefined, 12));
-  d.notes(hat, hits([0, 2, 4, 6, 8, 10], 4, 0.5, 12));
-  d.notes(bass, [['A2', 1], ['E3', 2], ['A2', 3], ['A2', 5], ['E3', 6], ['A2', 7]].map(([root, bar]) => ({ start: (bar as number) * 6, length: 6, note: parseNote(root as string) })));
-  d.arrange({ pattern: alone, steps: 48 }, { pattern: beat, steps: 48 }, { pattern: beat, steps: 48 }, { pattern: beat, steps: 48 }, { pattern: alone, steps: 48 });
+  const intro = d.pattern('Intro');
+  chords();
+  d.notes(lead, line(theme));
+  d.notes(hat, hits(OFFBEATS, 8, 0.5));
+  const drop = d.pattern('Drop');
+  d.notes(lead, line(theme));
+  chords();
+  drums();
+  const pause = d.pattern('Break');
+  // Una octava más abajo y sin bombo, para que vuelva a entrar con fuerza.
+  d.notes(lead, line(theme, 0, -12));
+  chords();
+  d.notes(clap, hits([12], 8, 0.5));
+  d.arrange({ pattern: intro, steps: 128 }, { pattern: drop, steps: 128 }, { pattern: pause, steps: 128 }, { pattern: drop, steps: 128 });
   return d.done();
 }
 
@@ -266,6 +287,46 @@ function canon(kit: readonly string[]): ProjectState {
   return d.done();
 }
 
+/** La Tocata en re menor de Bach (hacia 1704), como hardstyle: el mordente y la escala que baja, y después un final propio. */
+function toccata(kit: readonly string[]): ProjectState {
+  const d = new Demo(kit, 150);
+  const kick = d.channel('Kick', 'kick', 'hardstyle', { volume: 0.6 });
+  const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.6 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.45 });
+  const organ = d.channel('Organ', 'trio', 'organ', { volume: 0.75 });
+  const pad = d.channel('Pad', 'wave', 'choir', { volume: 0.6 });
+  const lead = d.channel('Lead', 'wave', 'hyper', { volume: 0.7 });
+  d.effect(organ, 'reverb', { size: 0.85, seconds: 4 }, 0.35);
+  d.effect(lead, 'delay', { time: 3, feedback: 0.3, repeats: 1 }, 0.2);
+  d.effect(lead, 'reverb', { size: 0.75, seconds: 2.6 }, 0.25);
+  d.effect(pad, 'reverb', { size: 0.75, seconds: 2.6 }, 0.3);
+
+  const motif = 'A5:1 G5:1 A5:6 -:8 | G5:1 F5:1 E5:1 D5:1 C#5:4 D5:8';
+  const answer = 'D5:2 F5:2 A5:2 D6:2 C#6:2 A5:2 E5:2 C#5:2 | D5:2 F5:2 A5:2 D6:2 E6:4 D6:4'
+    + ' | A#5:2 A5:2 G5:2 F5:2 E5:2 D5:2 C#5:2 E5:2 | D5:16';
+  // El motivo, otra vez una octava más abajo, y la respuesta.
+  const melody = () => [...line(motif), ...line(motif, 32, -12), ...line(answer, 64)];
+  const [dm, a, gm] = ['D5.F5.A5', 'C#5.E5.A5', 'D5.G5.A#5'];
+  const chords = () => d.notes(pad, perBar([dm, a, dm, a, dm, dm, gm, dm], (chord, at) => line(`${chord}:16`, at, -12, 0.6)));
+
+  const intro = d.pattern('Intro');
+  d.notes(organ, melody());
+  chords();
+  d.notes(hat, hits(OFFBEATS, 4, 0.5).map((n) => ({ ...n, start: n.start + 64 })));
+  const drop = d.pattern('Drop');
+  d.notes(lead, melody());
+  chords();
+  d.notes(kick, hits(FOUR, 8));
+  d.notes(clap, hits([4, 12], 8));
+  d.notes(hat, hits(OFFBEATS, 8));
+  const pause = d.pattern('Break');
+  d.notes(lead, melody().map((n) => ({ ...n, velocity: 0.6 })));
+  d.notes(organ, melody().map((n) => ({ ...n, note: n.note - 12, velocity: 0.6 })));
+  chords();
+  d.arrange({ pattern: intro, steps: 128 }, { pattern: drop, steps: 128 }, { pattern: pause, steps: 128 }, { pattern: drop, steps: 128 });
+  return d.done();
+}
+
 /** Original de mudio: acid techno con la línea de un 303. */
 function acid(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 132);
@@ -299,7 +360,8 @@ function acid(kit: readonly string[]): ProjectState {
   return d.done();
 }
 
-const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = { ode, elise, mountain, canon, acid };
+const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = { ode, elise, mountain, canon, toccata, acid };
 
-/** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa. */
-export const buildDemo = (id: DemoId, kit: readonly string[]): ProjectState => BUILDERS[id](kit);
+/** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */
+export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): ProjectState =>
+  ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });

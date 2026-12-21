@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDemo, DEMOS } from '../../src/core/demos.ts';
+import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
 import { patternLength } from '../../src/core/notes.ts';
 import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
 
@@ -30,6 +30,32 @@ describe('canciones de fábrica', () => {
     for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern));
     // Siempre lo mismo.
     expect(build(id)).toEqual(state);
+    // Con su autor y su género; el título, el que se le dé.
+    expect(state.info.author).toBeTruthy();
+    expect(state.info.genre).toBe(DEMO_INFO[id].genre);
+    expect(buildDemo(id, KIT, 'Título').info.title).toBe('Título');
+  });
+
+  it('las clásicas van arregladas como electrónica, cada una de un estilo', () => {
+    expect(DEMOS).toEqual(['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid']);
+    expect(DEMOS.map((id) => DEMO_INFO[id].genre)).toEqual(['House', 'Hardcore', 'Makina', 'Trance', 'Hardstyle', 'Acid techno']);
+    for (const id of DEMOS) expect(build(id).bpm).toBeGreaterThanOrEqual(124);
+  });
+
+  it('Para Elisa va en 4/4: mi, re#, mi, re#, mi, si, re, do en corcheas, y la al compás siguiente', () => {
+    const state = build('elise');
+    const drop = state.patterns.find((p) => p.name === 'Drop')!;
+    const lead = notesOf(state, 'Lead', drop.id).slice(0, 9);
+    expect(lead.map((n) => n.note % 12)).toEqual([4, 3, 4, 3, 4, 11, 2, 0, 9]);
+    expect(lead.map((n) => n.start)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16]);
+    expect(drop.length ?? 0).toBe(0);
+  });
+
+  it('la Tocata empieza con su mordente: la, sol, la', () => {
+    const state = build('toccata');
+    const drop = state.patterns.find((p) => p.name === 'Drop')!;
+    const lead = notesOf(state, 'Lead', drop.id).slice(0, 3);
+    expect(lead.map((n) => [n.start, n.note % 12])).toEqual([[0, 9], [1, 7], [2, 9]]);
   });
 
   it('la melodía de la Oda empieza mi, mi, fa, sol, sol, fa, mi, re', () => {

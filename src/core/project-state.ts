@@ -64,7 +64,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 20: la duración fijada a mano de cada patrón. Sin ella, automática.
   (p) => p,
-  // 21: clips silenciados o cortados (`muted`, `offset`) y el nombre y el color de las pistas del playlist. Sin ellos, como estaban.
+  // 21: clips silenciados o cortados (`muted`, `offset`), el nombre y el color de las pistas del playlist y la información
+  // del proyecto (título, autor, género…). Sin ellos, como estaban y sin información.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -113,6 +114,8 @@ export interface ProjectState {
   mutedTracks: number[];
   /** Solo las pistas del playlist con nombre o color. */
   tracks: { track: number; name: string; color?: string }[];
+  /** Título, autor, género…: solo lo que tenga texto. */
+  info: ProjectInfo;
   /** Los movimientos de los mandos a lo largo de la canción. */
   lanes: PackedLanes;
   /** Solo las pistas que se han tocado. */
@@ -121,6 +124,20 @@ export interface ProjectState {
   links: Link[];
   /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */
   windows?: Record<string, Place>;
+}
+
+/** Lo que se sabe de una canción, aparte de cómo suena. Todo opcional. */
+export const INFO_FIELDS = ['title', 'author', 'genre', 'comments', 'url'] as const;
+export type ProjectInfo = Partial<Record<(typeof INFO_FIELDS)[number], string>>;
+/** Los comentarios pueden ser largos; lo demás, una línea. */
+export const infoLimit = (field: (typeof INFO_FIELDS)[number]) => (field === 'comments' ? 10000 : 500);
+
+export function readInfo(raw: unknown): ProjectInfo {
+  const all = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {};
+  return Object.fromEntries(INFO_FIELDS.flatMap((field) => {
+    const value = all[field];
+    return typeof value === 'string' && value.trim() ? [[field, value.slice(0, infoLimit(field))]] : [];
+  }));
 }
 
 export interface Place {
@@ -187,7 +204,7 @@ export function defaultProject(): ProjectState {
       pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, noteFx: NO_NOTE_FX, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
-    lastPattern: 1, clips: [], mutedTracks: [], tracks: [], lanes: {}, mixer: [], links: [],
+    lastPattern: 1, clips: [], mutedTracks: [], tracks: [], info: {}, lanes: {}, mixer: [], links: [],
   };
 }
 
@@ -259,6 +276,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)
       .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
       .filter((t) => t.name || t.color),
+    info: readInfo(p.info),
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),
     links: readLinks(p.links),

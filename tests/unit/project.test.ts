@@ -154,3 +154,16 @@ test('los clips silenciados o cortados y las pistas con nombre se guardan, y lo 
     .toEqual([{ track: 2, name: 'Bajos', color: '#336699' }, { track: 1, name: 'Voces' }]);
   expect(tracks(undefined)).toEqual([]);
 });
+
+test('la información del proyecto es opcional: solo se guarda lo que tenga texto, y con su límite', () => {
+  const base = defaultProject();
+  expect(base.info).toEqual({});
+  const read = (info: unknown) => readProject({ ...base, info } as never).info;
+  const full = { title: 'Mi tema', author: 'Yo', genre: 'Techno', comments: 'Línea 1\nLínea 2', url: 'https://ejemplo.org' };
+  expect(read(full)).toEqual(full);
+  expect(read({ title: '', author: 7, genre: 'House', other: 'x' })).toEqual({ genre: 'House' });
+  expect(read({ comments: 'x'.repeat(20000) }).comments).toHaveLength(10000);
+  expect(read({ title: 't'.repeat(900) }).title).toHaveLength(500);
+  expect(read(undefined)).toEqual({});
+  expect(read('nada')).toEqual({});
+});
