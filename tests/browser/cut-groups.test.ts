@@ -93,7 +93,7 @@ for (const [width, height] of [[320, 700], [700, 330]]) {
     await page.goto('/');
     await expect(page.locator('.channel')).toHaveCount(4);
     const win = await open(page, 0);
-    for (const name of ['Grupo que corta', 'Grupo que lo corta', 'Máximo de voces']) {
+    for (const name of ['Grupo que corta', 'Grupo que lo corta', 'Swing del canal', 'Retraso de las notas', 'Duración máxima de las notas', 'Máximo de voces']) {
       const control = win.getByRole('slider', { name });
       await control.scrollIntoViewIfNeeded();
       const box = (await control.boundingBox())!;

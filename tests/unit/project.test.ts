@@ -98,3 +98,15 @@ test('los valores de un archivo ajeno se corrigen o se rechazan', () => {
   expect(() => readProject({ ...bad, version: PROJECT_VERSION + 1 })).toThrow(/versión/);
   expect(() => readProject(null)).toThrow();
 });
+
+test('el swing y los tiempos de cada canal se leen dentro de sus límites, y sin ellos todo va recto', () => {
+  const base = defaultProject();
+  const p = readProject({ ...base, swing: 3, channels: [
+    { ...base.channels[0], time: { swing: 2, shift: 0.5, gate: 100 } },
+    { ...base.channels[1], time: { swing: 0.3, shift: -1, gate: 'x' } },
+    { ...base.channels[2], time: undefined },
+  ] });
+  expect(p.swing).toBe(1);
+  expect(p.channels.map((c) => c.time)).toEqual([{ swing: 1, shift: 0.5, gate: 8 }, { swing: 0.3, shift: 0 }, { swing: 1, shift: 0 }]);
+  expect(readProject({ ...base, swing: undefined }).swing).toBe(0);
+});

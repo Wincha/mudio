@@ -7,7 +7,7 @@ import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
-import { Song, type Player } from './song.ts';
+import { Song, type ChannelTime, type Player } from './song.ts';
 import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
@@ -69,6 +69,7 @@ class Part implements Player {
   notes: PatternNote[] = [];
   length = STEPS;
   sequence!: Sequence;
+  time?: ChannelTime;
   onNotesChange = () => {};
   showNotes(notes: PatternNote[]): void { this.notes = notes; }
   setSequence(sequence: Sequence): void { this.sequence = sequence; }
@@ -129,6 +130,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
   let moves: { lanes: Lanes; length: number } = { lanes: new Map(), length: STEPS };
   song.onAutomation = (lanes, length) => { moves = { lanes, length }; };
   const parts = state.channels.map(() => new Part());
+  parts.forEach((part, i) => { part.time = state.channels[i].time; });
   for (const part of parts) song.addChannel(part);
   restoreSong(song, state, parts, pattern ?? state.patterns[0].id);
   song.mode = pattern === undefined ? 'song' : 'pattern';

@@ -3,6 +3,7 @@ import type { MidiOut } from '../core/midi/sender.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
 import { labelled, lcd, type Control } from './drag-value.ts';
+import { timeGroup } from './misc-tab.ts';
 import { createPiano } from './piano.ts';
 import { openMenu } from './popup.ts';
 import type { WindowTab } from './window.ts';
@@ -69,7 +70,7 @@ export function createDeviceTab(channel: Channel, devices: Devices, hint: Hint, 
       requestAnimationFrame(piano.center);
       use(output);
       return div('tab-device', div('device-row', use(labelled('device.output', output)), use(labelled('device.channel', line)), use(labelled('device.program', program))),
-        text('device.tip', 'dim'), use(piano));
+        text('device.tip', 'dim'), timeGroup(channel, hint, use), use(piano));
     },
   };
 }

@@ -26,7 +26,7 @@ import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
-import { onLanguage, setLanguage, t } from '../i18n/index.ts';
+import { onLanguage, setLanguage, t, tag } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { kindName, openAddMenu, openChannelMenu, type ChannelKind } from './channel-menu.ts';
@@ -167,6 +167,12 @@ export async function startApp(): Promise<void> {
   /** Primer paso a la vista. */
   let first = 0;
 
+  /** El swing va junto al botón del graph editor: en el título del rack o, en pantallas pequeñas, al pie. */
+  function placeSwing(): void {
+    const el = document.querySelector('.knob.swing');
+    if (el) $('open-graph').before(el);
+  }
+
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
     channel.setTempo(transport.bpm);
@@ -265,6 +271,7 @@ export async function startApp(): Promise<void> {
       version: PROJECT_VERSION,
       bpm: transport.bpm,
       volume: mixer.volume,
+      swing: song.swing,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
@@ -616,6 +623,7 @@ export async function startApp(): Promise<void> {
     // Sin título, el botón del graph editor va en el pie.
     if (isCompact()) $('add').after($('open-graph'));
     else $('rack-title').append($('open-graph'));
+    placeSwing();
     if (!isCompact()) {
       const area = $('workspace').getBoundingClientRect();
       // Si el navegador encoge, el rack no tiene otra forma de volver a la vista.
@@ -646,6 +654,14 @@ export async function startApp(): Promise<void> {
   addEventListener('resize', layOut);
 
   const play = $<HTMLButtonElement>('play');
+  const swing = knob({
+    label: 'swing', min: 0, max: 100, reset: 0, hint,
+    get: () => Math.round(song.swing * 100),
+    change: (v) => { song.swing = v / 100; },
+    format: (v) => `${v} %`,
+  }, 'swing');
+  tag(swing.el, 'title', 'swing.tip');
+  $('open-graph').before(swing.el);
   const clock = createClock($<HTMLButtonElement>('clock'), env, () => {
     settings.refresh();
     report(saveEnvironment(env));
@@ -914,6 +930,7 @@ export async function startApp(): Promise<void> {
 
   song.onChange = () => {
     metronome.sync(song.lapStart);
+    swing.refresh();
     current.textContent = patternName(song.current);
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
     modes.song.setAttribute('aria-pressed', String(song.mode === 'song'));

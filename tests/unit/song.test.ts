@@ -147,3 +147,58 @@ test('sin repetir, lo que suena es una sola vuelta', () => {
   expect(seen).toEqual([0, 4]);
   expect(s.length).toBe(16);
 });
+
+/** Inicio y duración de lo que tocará el canal. */
+const timed = (p: { sequence: Sequence }) =>
+  [...p.sequence.events].flatMap((x, i) => (i % STRIDE < 2 ? [Math.round(x * 1000) / 1000] : []));
+
+test('el swing retrasa los pasos pares de cada pareja, según lo que reciba cada canal', () => {
+  const { s, kick, hat } = song();
+  kick.on(0, 1, 2, 3);
+  hat.on(1, 3);
+  hat.time = { swing: 0.5, shift: 0 };
+  expect(timed(kick)).toEqual([0, 0, 1, 0, 2, 0, 3, 0]);
+  s.swing = 1;
+  // Al máximo, medio paso; el que recibe la mitad, un cuarto.
+  expect(timed(kick)).toEqual([0, 0, 1.5, 0, 2, 0, 3.5, 0]);
+  expect(timed(hat)).toEqual([1.25, 0, 3.25, 0]);
+  // Lo que no cae justo en un paso no se mueve.
+  kick.notes.push({ ...kick.notes[0], start: 0.5 });
+  kick.onNotesChange();
+  expect(timed(kick)).toContain(0.5);
+});
+
+test('shift retrasa todo el canal, y lo que se sale de la vuelta entra por el principio', () => {
+  const { kick } = song();
+  kick.on(0, 15);
+  kick.time = { swing: 1, shift: 0.5 };
+  kick.onNotesChange();
+  expect(timed(kick)).toEqual([0.5, 0, 15.5, 0]);
+  kick.time = { swing: 1, shift: 1 };
+  kick.onNotesChange();
+  expect(timed(kick)).toEqual([0, 0, 1, 0]);
+});
+
+test('gate acorta las notas largas, y da duración a los pasos', () => {
+  const { kick } = song();
+  kick.notes.push({ ...kick.notes[0] ?? { note: 60, fine: 0, velocity: 0.78, pan: 0 }, start: 0, length: 4 }, { start: 4, length: 0.25, note: 60, fine: 0, velocity: 0.78, pan: 0 });
+  kick.on(8);
+  kick.time = { swing: 1, shift: 0, gate: 0.5 };
+  kick.onNotesChange();
+  expect(timed(kick)).toEqual([0, 0.5, 4, 0.25, 8, 0.5]);
+  // Un gate de más de un paso no alarga los pasos: siguen sonando lo suyo.
+  kick.time = { swing: 1, shift: 0, gate: 2 };
+  kick.onNotesChange();
+  expect(timed(kick)).toEqual([0, 2, 4, 0.25, 8, 0]);
+});
+
+test('en la canción, el swing va por los pasos de la canción', () => {
+  const { s, kick } = song();
+  kick.on(0, 1);
+  s.swing = 1;
+  s.mode = 'song';
+  s.clips.push({ pattern: s.current, track: 0, start: 1 });
+  s.edited();
+  // El clip empieza en un paso impar: su primer paso es el que se retrasa.
+  expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([1.5, 2]);
+});

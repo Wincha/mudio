@@ -11,6 +11,7 @@ import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } f
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
+import { STRAIGHT, type ChannelTime } from './song.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
 export const DEFAULT_VOLUME = 0.78;
@@ -33,10 +34,14 @@ export interface ChannelSettings {
   synth?: SynthState;
   /** Si está, lo toca un equipo externo. */
   midi?: MidiOut;
+  /** Swing, retraso y duración máxima de sus notas. */
+  time: ChannelTime;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
 const SETTLE = 80;
+
+const sameTime = (a: ChannelTime, b: ChannelTime) => a.swing === b.swing && a.shift === b.shift && a.gate === b.gate;
 
 const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.length === b.length
   && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i]);
@@ -49,6 +54,7 @@ export class Channel {
   synth?: SynthState;
   /** El equipo externo que lo toca, en vez de sonar aquí. */
   midi?: MidiOut;
+  private timing: ChannelTime = STRAIGHT;
   /** Lo que hay que mandarle ya. */
   onSend: (to: MidiOut, data: readonly number[], time?: number) => void = () => {};
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
@@ -188,8 +194,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -212,6 +218,10 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.midi = to.midi;
+    if (!sameTime(this.timing, to.time)) {
+      this.timing = to.time;
+      this.onNotesChange();
+    }
     const muted = this.silent !== to.muted;
     this.silent = to.muted;
     this.sendGains();
@@ -294,6 +304,15 @@ export class Channel {
   set muted(v: boolean) {
     this.silent = v;
     this.sendSteps();
+    this.changed();
+  }
+
+  /** Swing, retraso y duración máxima de sus notas. Los aplica la canción al compilar lo que suena. */
+  get time(): ChannelTime { return this.timing; }
+  set time(time: ChannelTime) {
+    if (sameTime(time, this.timing)) return;
+    this.timing = time;
+    this.onNotesChange();
     this.changed();
   }
 

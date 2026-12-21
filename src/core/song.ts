@@ -4,7 +4,41 @@ import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './
 import { pack, type NoteEvent } from './step-sequencer.ts';
 
 /** Lo que la canción necesita de un canal. */
-export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'>;
+export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showNotes' | 'setSequence'> & { time?: ChannelTime };
+
+/** Cómo toca un canal sus notas. */
+export interface ChannelTime {
+  /** Cuánto recibe del swing de la canción, de 0 a 1. */
+  swing: number;
+  /** Lo que se retrasa todo, de 0 a 1 paso. */
+  shift: number;
+  /** Lo más que dura una nota, en pasos. Sin él, lo suyo. */
+  gate?: number;
+}
+export const STRAIGHT: ChannelTime = { swing: 1, shift: 0 };
+/** Lo que se retrasa, con el swing al máximo, el segundo paso de cada pareja. */
+const SWING = 0.5;
+const onStep = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
+
+/**
+ * Las notas de un canal con su swing, su retraso y su duración máxima. `swing`, el de la canción, de 0 a 1.
+ * El swing retrasa lo que cae justo en el segundo paso de cada pareja, contado en la vuelta. Lo que se sale de
+ * la vuelta entra por el principio.
+ */
+export function timeEvents(events: NoteEvent[], time: ChannelTime, swing: number, loop: number): NoteEvent[] {
+  const late = swing * time.swing * SWING;
+  const { shift, gate } = time;
+  if (late === 0 && shift === 0 && gate === undefined) return events;
+  return events.map((e) => {
+    let start = e.start + shift;
+    if (late > 0 && onStep(e.start) && mod(Math.round(e.start), 2) === 1) start += late;
+    if (start >= loop) start -= loop;
+    let { length } = e;
+    // Un paso del rack dura uno: solo se acorta.
+    if (gate !== undefined) length = length === 0 ? (gate < 1 ? gate : 0) : Math.min(length, gate);
+    return { ...e, start, length };
+  });
+}
 
 export interface Pattern {
   /** No se repite en el proyecto, aunque se eliminen patrones. */
@@ -68,6 +102,7 @@ export class Song {
   private offset = 0;
   private shortest = 0;
   private only?: Player;
+  private swung = 0;
   private playing: 'pattern' | 'song' = 'pattern';
   private created = 0;
   /** Los mandos que se están tocando: mientras, no los mueve nadie más. */
@@ -241,6 +276,14 @@ export class Song {
     if (any) this.update();
   }
 
+  /** Swing de la canción, de 0 a 1: cuánto se retrasa el segundo paso de cada pareja. Cada canal recibe su parte. */
+  get swing(): number { return this.swung; }
+  set swing(swing: number) {
+    if (swing === this.swung) return;
+    this.swung = swing;
+    this.update();
+  }
+
   /** Hay que llamarlo tras cambiar directamente `clips` o los movimientos de los mandos. */
   edited(): void { this.update(); }
 
@@ -334,7 +377,8 @@ export class Song {
           }
         }
       }
-      channel.setSequence({ events: pack(events), length: this.loops ? this.length : ENDLESS, offset });
+      const loop = this.loops ? this.length : ENDLESS;
+      channel.setSequence({ events: pack(timeEvents(events, channel.time ?? STRAIGHT, this.swung, loop)), length: loop, offset });
     }
     this.onAutomation(this.movesOf(clips), this.loops ? this.length : ENDLESS, offset);
   }

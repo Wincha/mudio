@@ -3,7 +3,7 @@ import { DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instru
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
-import type { Pattern, Player, Song } from './song.ts';
+import { STRAIGHT, type ChannelTime, type Pattern, type Player, type Song } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -55,6 +55,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 16: el volumen general. Sin él, al máximo, como sonaba.
   (p) => p,
+  // 17: el swing de la canción, y el swing, el retraso y la duración máxima de cada canal. Sin ellos, como sonaba.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -90,6 +92,8 @@ export interface ProjectState {
   bpm: number;
   /** Volumen general, de 0 a 1. */
   volume: number;
+  /** De 0 a 1. */
+  swing: number;
   channels: ChannelState[];
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
@@ -120,6 +124,17 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
     clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
+  song.swing = state.swing;
+}
+
+/** Lo más corto y lo más largo que puede ser el gate, en pasos. */
+export const [GATE_MIN, GATE_MAX] = [1 / 16, 8];
+
+function readTime(raw: unknown): ChannelTime {
+  // Los proyectos de antes no lo tienen.
+  const t = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {};
+  const gate = typeof t.gate === 'number' ? number(t.gate, GATE_MIN, GATE_MAX, GATE_MAX) : undefined;
+  return { swing: number(t.swing, 0, 1, 1), shift: number(t.shift, 0, 1, 0), ...(gate !== undefined && { gate }) };
 }
 
 /** Los ajustes de un canal guardado, como los quiere `Channel.restore`. */
@@ -130,10 +145,10 @@ export function settingsOf({ id: _, sample: __, params, ...settings }: ChannelSt
 /** Los cuatro canales de fábrica y un patrón vacío. */
 export function defaultProject(): ProjectState {
   return {
-    version: PROJECT_VERSION, bpm: 130, volume: 1,
+    version: PROJECT_VERSION, bpm: 130, volume: 1, swing: 0,
     channels: ['Kick', 'Clap', 'Hat', 'Snare'].map((name, i) => ({
       id: i + 1, sample: `kit:${name}`, name, color: undefined, volume: 0.78, pan: 0, muted: false, mixerTrack: i + 1,
-      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), params: { ...DEFAULTS, ...packCut(DEFAULTS) },
+      pitch: 0, pitchRange: 2, fineTune: 0, fx: defaultSampleFx(), time: STRAIGHT, params: { ...DEFAULTS, ...packCut(DEFAULTS) },
     })),
     patterns: [{ id: 1, name: '', color: undefined, notes: {} }],
     lastPattern: 1, clips: [], mutedTracks: [], lanes: {}, mixer: [], links: [],
@@ -157,7 +172,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi),
+      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi), time: readTime(c.time),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         ...packCut(readCut(params)),
@@ -191,6 +206,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     version: PROJECT_VERSION,
     bpm: number(p.bpm, 10, 522, 130),
     volume: number(p.volume, 0, 1, 1),
+    swing: number(p.swing, 0, 1, 0),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
     clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number)).map((c) => ({

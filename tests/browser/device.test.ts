@@ -109,7 +109,7 @@ for (const [width, height] of [[320, 700], [700, 330]]) {
   test(`la ventana cabe en ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, false);
-    for (const control of [output(page), number(page, 'Canal MIDI'), number(page, 'Programa'), win(page).locator('.piano')]) {
+    for (const control of [output(page), number(page, 'Canal MIDI'), number(page, 'Programa'), number(page, 'Retraso de las notas'), number(page, 'Duración máxima de las notas'), win(page).locator('.piano')]) {
       await control.scrollIntoViewIfNeeded();
       await expect(control).toBeInViewport({ ratio: 0.2 });
     }
