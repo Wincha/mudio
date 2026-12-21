@@ -58,7 +58,7 @@ export class ChannelProcessor {
   private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
   private lastCut = -1;
   private readonly hit: Hit = (frame, stepSeconds, events, i) => {
-    if (!this.stepNote || this.muted) return;
+    if (!this.stepNote || this.muted || !this.sounds(events[i + 2])) return;
     const length = events[i + 1];
     // Solo cortan los pasos del rack, y una vez por golpe: lo que suena a la vez no se corta entre sí.
     if (this.cut && length === 0 && frame !== this.lastCut) {
@@ -88,6 +88,7 @@ export class ChannelProcessor {
     n: Note | LiveNote, when: number, key = 'key' in n ? n.key : Infinity, note = n.note, velocity = n.velocity, pan = 0,
   ): void {
     const live = 'id' in n ? n : undefined;
+    if (!this.sounds(note)) return;
     if (this.cutGroup > 0) {
       for (const other of this.others()) other.cutFrom(this.cutGroup, when);
       this.dsp.select_channel(this.index);
@@ -97,6 +98,11 @@ export class ChannelProcessor {
     this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
       delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true),
       live?.declickIn ?? 0, Number(live?.bleed ?? false));
+  }
+
+  /** Está dentro de la zona de teclas. Lo de fuera ni suena ni corta. */
+  private sounds(note: number): boolean {
+    return !this.params || (note >= this.params.keyFrom && note <= this.params.keyTo);
   }
 
   /** Calla desde ese instante si es de ese grupo. Lo que empiece a la vez, no. */

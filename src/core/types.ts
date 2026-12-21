@@ -50,6 +50,9 @@ export interface LiveParams {
   /** Grupo de canales que corta cada nota, y el que corta a este. Cero, ninguno. */
   cutGroup: number;
   cutBy: number;
+  /** Las notas de la primera a la última suenan; las demás, no. */
+  keyFrom: number;
+  keyTo: number;
   /** Bucle del sample mientras dura la tecla. El modo, en el orden de `LOOPS`; el fundido, de 0 a 1 de lo que mide. */
   loop: { mode: number; start: number; end: number; fade: number };
 }

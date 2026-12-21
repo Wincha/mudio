@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'Berrezarri',
   track: '{n}. pista',
   'piano.tip': '{note}: klik entzuteko, eskuineko botoia oinarrizko nota finkatzeko',
+  'piano.zone.tip': 'Arrastatu erregelan kanalak jotzen dituen teklak aukeratzeko; haietatik kanpo ez du jotzen. Eskuineko botoia: denak',
   mono: 'mono',
   stereo: 'estereo',
   'wave.tip': 'Uhina: klik entzuteko, gurpila zoomerako, Maius eta gurpila mugitzeko',

@@ -586,11 +586,11 @@ export async function startApp(): Promise<void> {
 
   /**
    * El canal pasa a ser otro instrumento, vacío y con su nombre. Conserva las notas, la mezcla, el tiempo,
-   * los efectos de nota, los grupos de corte y las voces: lo que no es del instrumento.
+   * los efectos de nota, los grupos de corte, las voces y la zona de teclas: lo que no es del instrumento.
    */
   async function replace(entry: Entry, kind: ChannelKind): Promise<void> {
     const { channel } = entry;
-    const { cutGroup, cutBy, cutSelf, polyphony } = channel.params;
+    const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
     // El sample que hubiera no se queda en el proyecto.
     if (kind === 'sample' || !channel.synth) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
     if (!entries.includes(entry)) return;
@@ -598,7 +598,7 @@ export async function startApp(): Promise<void> {
     else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
     channel.describe(kindName(kind), channel.color);
     channel.fineTune = 0;
-    channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony });
+    channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo });
     markSilent();
     select(entry);
   }

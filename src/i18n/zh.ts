@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: '重置',
   track: '轨道 {n}',
   'piano.tip': '{note}:单击试听,右键设为根音',
+  'piano.zone.tip': '在标尺上拖动以选择通道发声的琴键；范围之外不发声。右键：全部',
   mono: '单声道',
   stereo: '立体声',
   'wave.tip': '波形:单击试听,滚轮缩放,Shift 加滚轮平移',

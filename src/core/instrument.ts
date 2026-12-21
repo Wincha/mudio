@@ -23,6 +23,9 @@ export interface SamplerParams extends SampleCut {
   polyphony: number;
   /** Cómo se suavizan la entrada y la salida de cada nota, para que no chasquee. */
   declick: DeclickMode;
+  /** Zona de teclas: la primera y la última nota en las que suena el canal. Fuera de ella, nada. */
+  keyFrom: number;
+  keyTo: number;
   envelope: Envelope;
   /** El filtro, los LFO y las demás envolventes. */
   shape: SamplerShape;
@@ -98,7 +101,7 @@ export const DECLICKING: Record<DeclickMode, { in: number; out: number; bleed: b
 
 /** La nota 60 es C5. La envolvente arranca apagada, con una forma visible al encenderla. */
 export const DEFAULTS: SamplerParams = {
-  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0, declick: 'out',
+  root: 60, ...WHOLE, tune: 0, envelopeOn: false, cutSelf: false, cutGroup: 0, cutBy: 0, polyphony: 0, declick: 'out', keyFrom: 0, keyTo: 127,
   envelope: { delay: 0, attack: 0.02, hold: 0.1, decay: 0.2, sustain: 0.5, release: 0.1, ...STRAIGHT },
   shape: DEFAULT_SHAPE,
 };
@@ -125,8 +128,8 @@ export async function createInstrument(
   let wheel = 0;
   const root = () => params.root - params.tune - wheel;
   const sendParams = () => {
-    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy } = params;
-    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, loop: loopToDsp(params) });
+    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy, keyFrom, keyTo } = params;
+    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, keyFrom, keyTo, loop: loopToDsp(params) });
   };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);

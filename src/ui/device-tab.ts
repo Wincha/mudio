@@ -67,7 +67,8 @@ export function createDeviceTab(channel: Channel, devices: Devices, hint: Hint, 
         label: 'device.program', min: 0, max: 128, reset: 0, hint, format: (v) => (v === 0 ? t('device.program.none') : String(v)), short: (v) => (v === 0 ? '—' : String(v)),
         get: () => (now().program ?? -1) + 1, change: (v) => change({ program: v === 0 ? undefined : v - 1 }),
       }, 'lcd');
-      const piano = createPiano(channel, hint);
+      // Lo que va a un equipo no pasa por la zona de teclas.
+      const piano = createPiano(channel, hint, false);
       requestAnimationFrame(piano.center);
       use(output);
       return div('tab-device', div('device-row', use(labelled('device.output', output)), use(labelled('device.channel', line)), use(labelled('device.program', program))),

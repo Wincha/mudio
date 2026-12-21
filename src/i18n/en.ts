@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'Reset',
   track: 'Track {n}',
   'piano.tip': '{note}: click to listen, right-click to set the root note',
+  'piano.zone.tip': 'Drag on the ruler to choose the keys the channel plays on; outside them it is silent. Right click: all of them',
   mono: 'mono',
   stereo: 'stereo',
   'wave.tip': 'Waveform: click to listen, wheel to zoom, Shift and wheel to scroll',

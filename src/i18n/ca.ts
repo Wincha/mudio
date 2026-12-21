@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'Restableix',
   track: 'Pista {n}',
   'piano.tip': '{note}: clic per escoltar, botó dret per fixar la nota base',
+  'piano.zone.tip': 'Arrossega al regle per triar les tecles on sona el canal; fora d\'elles no sona. Botó dret: totes',
   mono: 'mono',
   stereo: 'estèreo',
   'wave.tip': 'Ona: clic per escoltar, roda per al zoom, Maj i roda per desplaçar',

@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'Réinitialiser',
   track: 'Piste {n}',
   'piano.tip': '{note} : clic pour écouter, clic droit pour fixer la note de base',
+  'piano.zone.tip': 'Fais glisser sur la règle pour choisir les touches où joue le canal ; en dehors, il se tait. Clic droit : toutes',
   mono: 'mono',
   stereo: 'stéréo',
   'wave.tip': 'Onde : clic pour écouter, molette pour zoomer, Maj et molette pour défiler',

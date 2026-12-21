@@ -309,6 +309,7 @@ export const es = {
   reset: 'Restablecer',
   track: 'Pista {n}',
   'piano.tip': '{note}: clic para escuchar, botón derecho para fijar la nota base',
+  'piano.zone.tip': 'Arrastra en la regla para elegir las teclas en las que suena el canal; fuera de ellas no suena. Botón derecho: todas',
   mono: 'mono',
   stereo: 'estéreo',
   'wave.tip': 'Onda: clic para escuchar, rueda para el zoom, Mayús y rueda para desplazar',

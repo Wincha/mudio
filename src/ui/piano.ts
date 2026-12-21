@@ -15,8 +15,11 @@ export interface Piano extends Control {
   center(): void;
 }
 
-/** Teclado para escuchar el canal (clic) y elegir la nota base (clic derecho). */
-export function createPiano(channel: Channel, hint: (text: string) => void): Piano {
+/**
+ * Teclado para escuchar el canal (clic) y elegir la nota base (clic derecho). Con `zone`, arrastrar en la regla
+ * elige la zona de teclas en la que suena, y el clic derecho en ella la quita.
+ */
+export function createPiano(channel: Channel, hint: (text: string) => void, zone = true): Piano {
   const el = document.createElement('div');
   el.className = 'piano';
   const strip = document.createElement('div');
@@ -35,7 +38,12 @@ export function createPiano(channel: Channel, hint: (text: string) => void): Pia
     return key;
   });
   strip.style.width = `${whites * WHITE}px`;
-  strip.append(...keys);
+  const ruler = document.createElement('div');
+  ruler.className = 'piano-ruler';
+  const band = document.createElement('div');
+  band.className = 'piano-zone';
+  ruler.append(band);
+  strip.append(...(zone ? [ruler] : []), ...keys);
 
   const keyAt = (e: Event) => (e.target as Element).closest<HTMLElement>('[data-note]');
   let playing: number | undefined;
@@ -80,7 +88,48 @@ export function createPiano(channel: Channel, hint: (text: string) => void): Pia
     if (key) channel.setParams({ root: Number(key.dataset.note) });
   });
 
-  const refresh = () => keys.forEach((key, n) => key.classList.toggle('root', n === channel.params.root));
+  /** La tecla bajo ese punto de la regla: una negra si cae en ella. */
+  const noteAt = (e: PointerEvent) => {
+    const x = e.clientX - strip.getBoundingClientRect().left;
+    const at = (black: boolean) => keys.findIndex((key) => key.classList.contains('black') === black
+      && x >= key.offsetLeft && x < key.offsetLeft + (black ? 10 : WHITE));
+    const note = at(true) >= 0 ? at(true) : at(false);
+    return note >= 0 ? note : x < 0 ? 0 : 127;
+  };
+  let anchor: number | undefined;
+  const reach = (e: PointerEvent) => {
+    if (anchor === undefined) return;
+    const note = noteAt(e);
+    const [keyFrom, keyTo] = [Math.min(anchor, note), Math.max(anchor, note)];
+    if (keyFrom !== channel.params.keyFrom || keyTo !== channel.params.keyTo) channel.setParams({ keyFrom, keyTo });
+  };
+  ruler.onpointerdown = (e) => {
+    // Que el teclado no suelte la captura: sin ella no se podría arrastrar.
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    ruler.setPointerCapture(e.pointerId);
+    anchor = noteAt(e);
+    reach(e);
+  };
+  ruler.onpointermove = reach;
+  ruler.onpointerup = ruler.onpointercancel = () => { anchor = undefined; };
+  ruler.onpointerenter = () => hint(t('piano.zone.tip'));
+  ruler.onpointerleave = () => hint('');
+  onMenu(ruler, () => channel.setParams({ keyFrom: 0, keyTo: 127 }));
+
+  const refresh = () => {
+    const { root, keyFrom, keyTo } = channel.params;
+    keys.forEach((key, n) => {
+      key.classList.toggle('root', n === root);
+      key.classList.toggle('out', zone && (n < keyFrom || n > keyTo));
+    });
+    const whole = keyFrom === 0 && keyTo === 127;
+    band.hidden = whole;
+    if (whole) return;
+    const [first, last] = [keys[keyFrom], keys[keyTo]];
+    band.style.left = first.style.left;
+    band.style.width = `${parseFloat(last.style.left) + (last.classList.contains('black') ? 10 : WHITE) - parseFloat(first.style.left)}px`;
+  };
   refresh();
   return {
     el, refresh,

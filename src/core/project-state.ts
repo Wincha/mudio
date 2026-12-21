@@ -72,6 +72,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 23: el modo de antichasquido de cada sample (`params.declick`). Sin él, solo se suaviza el final, como sonaba.
   (p) => p,
+  // 24: la zona de teclas de cada canal (`params.keyFrom`, `params.keyTo`). Sin ella, todas.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -239,6 +241,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
         cutGroup: Math.round(number(params.cutGroup, 0, MAX_GROUP, 0)), cutBy: Math.round(number(params.cutBy, 0, MAX_GROUP, 0)),
         polyphony: Math.round(number(params.polyphony, 0, MAX_POLYPHONY, 0)),
         declick: DECLICK_MODES.find((mode) => mode === params.declick) ?? DEFAULTS.declick,
+        ...readZone(params),
         envelope: readEnvelope(object(params.envelope), DEFAULTS.envelope),
         shape: readShape(params.shape === undefined ? {} : object(params.shape)),
       },
@@ -310,6 +313,13 @@ function list(x: unknown): unknown[] {
 function id(x: unknown): number {
   if (!Number.isSafeInteger(x) || (x as number) < 1) throw new Error('El proyecto está dañado');
   return x as number;
+}
+
+/** La zona de teclas. Al revés, todas. */
+function readZone(params: Readonly<Record<string, unknown>>): Pick<SamplerParams, 'keyFrom' | 'keyTo'> {
+  const keyFrom = Math.round(number(params.keyFrom, 0, 127, 0));
+  const keyTo = Math.round(number(params.keyTo, 0, 127, 127));
+  return keyFrom <= keyTo ? { keyFrom, keyTo } : { keyFrom: 0, keyTo: 127 };
 }
 
 const number = (x: unknown, min: number, max: number, otherwise: number) =>

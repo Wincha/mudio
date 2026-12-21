@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'リセット',
   track: 'トラック {n}',
   'piano.tip': '{note}:クリックで試聴、右クリックでルート音に設定',
+  'piano.zone.tip': 'ルーラーをドラッグして、チャンネルが鳴る鍵盤の範囲を選びます。範囲外では鳴りません。右クリックで全鍵盤',
   mono: 'モノラル',
   stereo: 'ステレオ',
   'wave.tip': '波形:クリックで試聴、ホイールでズーム、Shift+ホイールでスクロール',

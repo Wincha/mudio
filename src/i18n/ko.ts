@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: '초기화',
   track: '트랙 {n}',
   'piano.tip': '{note}: 클릭하여 듣기, 오른쪽 클릭하여 기준음 설정',
+  'piano.zone.tip': '눈금자를 드래그해 채널이 소리 낼 건반을 고릅니다. 그 밖에서는 소리가 나지 않습니다. 오른쪽 클릭: 전체',
   mono: '모노',
   stereo: '스테레오',
   'wave.tip': '파형: 클릭하여 듣기, 휠로 확대/축소, Shift와 휠로 이동',

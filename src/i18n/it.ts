@@ -306,6 +306,7 @@ export const messages: Messages = {
   reset: 'Ripristina',
   track: 'Traccia {n}',
   'piano.tip': '{note}: clic per ascoltare, tasto destro per fissare la nota base',
+  'piano.zone.tip': 'Trascina sul righello per scegliere i tasti su cui suona il canale; fuori da essi tace. Tasto destro: tutti',
   mono: 'mono',
   stereo: 'stereo',
   'wave.tip': 'Onda: clic per ascoltare, rotella per lo zoom, Maiusc e rotella per scorrere',

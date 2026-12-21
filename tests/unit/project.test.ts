@@ -190,3 +190,15 @@ test('el antichasquido de cada sample se guarda, y sin él solo se suaviza el fi
   const { channels } = readProject(JSON.parse(JSON.stringify(state)));
   expect(channels.slice(0, 3).map((c) => c.params.declick)).toEqual(['smooth', 'out', 'out']);
 });
+
+test('la zona de teclas se guarda, y sin ella o al revés suenan todas', () => {
+  const state = defaultProject();
+  const zone = (keyFrom: unknown, keyTo: unknown) => ({ ...state.channels[0].params, keyFrom, keyTo }) as never;
+  state.channels[0].params = zone(48, 72);
+  state.channels[1].params = zone(80, 20);
+  const { keyFrom: _, keyTo: __, ...old } = state.channels[2].params;
+  state.channels[2].params = old as never;
+  state.channels[3].params = zone(-5, 300);
+  const { channels } = readProject(JSON.parse(JSON.stringify(state)));
+  expect(channels.map((c) => [c.params.keyFrom, c.params.keyTo])).toEqual([[48, 72], [0, 127], [0, 127], [0, 127]]);
+});

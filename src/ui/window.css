@@ -133,7 +133,11 @@ button.preset-name { cursor: pointer; }
 .piano .black.root { background: color-mix(in srgb, var(--accent) 75%, #000); }
 .piano .white.down { background: var(--hot); }
 .piano .black.down { background: color-mix(in srgb, var(--hot) 75%, #000); }
-.piano [data-label]::before { content: attr(data-label); position: absolute; top: -18px; left: 2px; font-size: 11px; line-height: 18px; color: var(--ink); }
+.piano [data-label]::before { content: attr(data-label); position: absolute; top: -18px; left: 2px; font-size: 11px; line-height: 18px; color: var(--ink); pointer-events: none; }
+/* La regla de arriba elige la zona de teclas: lo de fuera se ve apagado. */
+.piano-ruler { position: absolute; top: 0; left: 0; right: 0; height: 18px; cursor: ew-resize; touch-action: none; }
+.piano-zone { position: absolute; top: 3px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.piano .out { filter: brightness(0.6); }
 
 .window-header[hidden] { display: none; }
 
