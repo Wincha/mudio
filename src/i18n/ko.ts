@@ -105,6 +105,13 @@ export const messages: Messages = {
   'pattern.previous': '이전 패턴',
   'pattern.next': '다음 패턴',
   'pattern.new': '새 패턴',
+  'pattern.length': '길이…',
+  'pattern.lengthOf': '{name} 길이',
+  'pattern.auto': '자동',
+  'pattern.beats': '{n}박',
+  'pattern.bar': '1마디',
+  'pattern.bars': '{n}마디',
+  'pattern.steps': '{n}스텝',
   'pattern.remove': '‘{name}’ 및 해당 클립을 삭제할까요?',
 
   playlist: 'Playlist',

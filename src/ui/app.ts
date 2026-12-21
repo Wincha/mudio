@@ -214,6 +214,7 @@ export async function startApp(): Promise<void> {
         },
         drop: (sound) => report(load(entry, sound)),
         hint,
+        fixed: () => song.current.length,
       }),
     };
     channel.id = id;
@@ -285,8 +286,8 @@ export async function startApp(): Promise<void> {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
       }),
-      patterns: song.patterns.map(({ id, name, color, notes, lanes }) => ({
-        id, name, color, ...(lanes.size > 0 && { lanes: packLanes(lanes) }),
+      patterns: song.patterns.map(({ id, name, color, notes, lanes, length }) => ({
+        id, name, color, ...(lanes.size > 0 && { lanes: packLanes(lanes) }), ...(length !== undefined && { length }),
         notes: Object.fromEntries(entries.flatMap(({ id, channel }) => {
           const own = notes.get(channel);
           return own?.length ? [[id, own.map(packNote)]] : [];
@@ -852,6 +853,7 @@ export async function startApp(): Promise<void> {
             song.describe(pattern, name === now ? pattern.name : name, color));
         },
       }],
+      [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
       [
         { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
         {
@@ -860,6 +862,17 @@ export async function startApp(): Promise<void> {
             () => song.removePattern(pattern)),
         },
       ],
+    ]]);
+  }
+  /** Lo que dura un patrón: automática, de tiempo en tiempo para compases raros, o de compás en compás. */
+  function lengthMenu(pattern: Pattern, x: number, y: number): void {
+    const item = (length: number | undefined, label: string) =>
+      ({ label, checked: pattern.length === length, run: () => song.setLength(pattern, length) });
+    const odd = pattern.length !== undefined && ![12, 20, 24, 28, 16, 32, 64, 128, 256, 512].includes(pattern.length);
+    openMenu(x, y, t('pattern.lengthOf', { name: patternName(pattern) }), [[
+      [item(undefined, t('pattern.auto')), ...(odd ? [item(pattern.length, t('pattern.steps', { n: pattern.length! }))] : [])],
+      [3, 5, 6, 7].map((n) => item(n * 4, t('pattern.beats', { n }))),
+      [1, 2, 4, 8, 16, 32].map((n) => item(n * 16, n === 1 ? t('pattern.bar') : t('pattern.bars', { n }))),
     ]]);
   }
   const current = $('pattern');
@@ -1033,7 +1046,13 @@ export async function startApp(): Promise<void> {
     hold: project.hold,
   });
 
+  /** La duración fijada que enseñan las filas. */
+  let shownFixed: number | undefined;
   song.onChange = () => {
+    if (song.current.length !== shownFixed) {
+      shownFixed = song.current.length;
+      for (const { row } of entries) row.scrollTo(first);
+    }
     metronome.sync(song.lapStart);
     swing.refresh();
     current.textContent = patternName(song.current);

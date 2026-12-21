@@ -217,3 +217,24 @@ test('el arpegiador y el eco de un canal se aplican al compilar, antes del swing
   kick.onNotesChange();
   expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 8, 8, 8]);
 });
+
+test('un patrón con duración fija la usa: lo que pasa de ella no suena, y su clip dura eso', () => {
+  const { s, kick } = song();
+  kick.notes.push({ ...stepNote(0) }, { start: 10, length: 4, note: 60, fine: 0, velocity: 0.78, pan: 0 }, { ...stepNote(14) });
+  kick.onNotesChange();
+  expect(s.patternLength(s.current)).toBe(16);
+  s.setLength(s.current, 12);
+  expect(s.current.length).toBe(12);
+  expect(s.patternLength(s.current)).toBe(12);
+  // La nota que se sale se corta donde acaba el patrón; el paso de después no suena.
+  expect(heard(kick)).toEqual([[0, 10], 12]);
+  expect(timed(kick)).toEqual([0, 0, 10, 2]);
+  // Una más corta que lo que hay también vale: es lo que se ha pedido.
+  s.setLength(s.current, 4);
+  expect(heard(kick)).toEqual([[0], 4]);
+  const clip = s.place(s.current, 0, 0);
+  expect(s.clipLength(clip)).toBe(4);
+  expect(s.clonePattern(s.current).length).toBe(4);
+  s.setLength(s.current, undefined);
+  expect(s.patternLength(s.current)).toBe(16);
+});

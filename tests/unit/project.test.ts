@@ -130,3 +130,15 @@ test('la posición de las ventanas y del rack va con el proyecto, y lo que no va
   expect(readProject({ ...base, windows: bad }).windows).toEqual(windows);
   expect(readProject({ ...base, windows: 'no' }).windows).toBeUndefined();
 });
+
+test('la duración fijada de un patrón se guarda, y la que no vale se queda en automática', () => {
+  const base = defaultProject();
+  const [first] = base.patterns;
+  const read = (length: unknown) => readProject({ ...base, patterns: [{ ...first, length }] }).patterns[0].length;
+  expect(read(undefined)).toBeUndefined();
+  expect(read(12)).toBe(12);
+  expect(read(0)).toBeUndefined();
+  expect(read(1e6)).toBeUndefined();
+  expect(read(6.5)).toBeUndefined();
+  expect(read('16')).toBeUndefined();
+});

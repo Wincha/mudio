@@ -105,6 +105,13 @@ export const messages: Messages = {
   'pattern.previous': '上一个样式',
   'pattern.next': '下一个样式',
   'pattern.new': '新建样式',
+  'pattern.length': '长度…',
+  'pattern.lengthOf': '{name} 的长度',
+  'pattern.auto': '自动',
+  'pattern.beats': '{n} 拍',
+  'pattern.bar': '1 小节',
+  'pattern.bars': '{n} 小节',
+  'pattern.steps': '{n} 步',
   'pattern.remove': '删除“{name}”及其片段?',
 
   playlist: 'Playlist',

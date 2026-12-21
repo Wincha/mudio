@@ -27,6 +27,8 @@ export interface RowEvents {
   openRoll(): void;
   drop(sound: Sound): void;
   hint(text: string): void;
+  /** La duración fijada del patrón, si la tiene: los pasos de después no suenan. */
+  fixed(): number | undefined;
 }
 
 function button(className: string, label?: Key): HTMLButtonElement {
@@ -69,7 +71,9 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     if (channel.color) el.style.setProperty('--c', channel.color);
     else el.style.removeProperty('--c');
     const levels = new Map(channel.notes.map((n) => [stepOf(n), n.velocity]));
+    const fixed = events.fixed();
     buttons.forEach((b, i) => {
+      b.classList.toggle('outside', fixed !== undefined && first + i >= fixed);
       const level = levels.get(first + i);
       setOn(b, level !== undefined);
       b.style.setProperty('--level', String(level ?? 0));

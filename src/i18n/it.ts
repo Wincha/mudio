@@ -105,6 +105,13 @@ export const messages: Messages = {
   'pattern.previous': 'Pattern precedente',
   'pattern.next': 'Pattern successivo',
   'pattern.new': 'Nuovo pattern',
+  'pattern.length': 'Durata…',
+  'pattern.lengthOf': 'Durata di {name}',
+  'pattern.auto': 'Automatica',
+  'pattern.beats': '{n} movimenti',
+  'pattern.bar': '1 battuta',
+  'pattern.bars': '{n} battute',
+  'pattern.steps': '{n} passi',
   'pattern.remove': 'Eliminare «{name}» e le sue clip?',
 
   playlist: 'Playlist',

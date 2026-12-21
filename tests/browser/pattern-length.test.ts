@@ -68,3 +68,40 @@ test('un paso en el segundo compás alarga el patrón de todos los canales', asy
   await step(page, 0, 17).click();
   expect((await sent()).filter((n) => n === 16)).toHaveLength(4);
 });
+
+const outside = (page: Page) => page.locator('.channel').first().locator('.step.outside');
+
+async function choose(page: Page, item: string) {
+  await page.locator('#pattern').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duración…' }).click();
+  await expect(page.getByRole('menu', { name: 'Duración de Patrón 1' })).toBeVisible();
+  await page.getByRole('menuitemcheckbox', { name: item, exact: true }).click();
+}
+
+test('la duración de un patrón se fija a mano, se nota en el rack y en el reloj, se deshace y se guarda', async ({ page }) => {
+  const clock = page.locator('#console').getByRole('button', { name: 'Tiempo de la canción' });
+  // Lo que queda: un patrón de 16 pasos a 130 dura 1,84 s.
+  await clock.click();
+  await expect(clock).toHaveText('−0:01:84');
+  await expect(outside(page)).toHaveCount(0);
+
+  await choose(page, '3 tiempos');
+  await expect(outside(page)).toHaveCount(4);
+  await expect(clock).toHaveText('−0:01:38');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Control+z');
+  await expect(outside(page)).toHaveCount(0);
+  await expect(clock).toHaveText('−0:01:84');
+  await page.keyboard.press('Control+y');
+  await expect(outside(page)).toHaveCount(4);
+
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(outside(page)).toHaveCount(4);
+  await page.locator('#pattern').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duración…' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { checked: true })).toHaveText('3 tiempos');
+  await page.getByRole('menuitemcheckbox', { name: 'Automática', exact: true }).click();
+  await expect(outside(page)).toHaveCount(0);
+});

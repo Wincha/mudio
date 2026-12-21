@@ -105,6 +105,13 @@ export const messages: Messages = {
   'pattern.previous': 'Aurreko patroia',
   'pattern.next': 'Hurrengo patroia',
   'pattern.new': 'Patroi berria',
+  'pattern.length': 'Iraupena…',
+  'pattern.lengthOf': '{name}: iraupena',
+  'pattern.auto': 'Automatikoa',
+  'pattern.beats': '{n} denbora',
+  'pattern.bar': 'Konpas 1',
+  'pattern.bars': '{n} konpas',
+  'pattern.steps': '{n} urrats',
   'pattern.remove': '«{name}» eta bere klipak ezabatu?',
 
   playlist: 'Playlist',

@@ -126,7 +126,7 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
     })),
     patterns: state.patterns.map((p) => ({
       pattern: p.id, name: p.name,
-      steps: patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
+      steps: p.length ?? patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
       notes: Object.fromEntries(Object.entries(p.notes).map(([id, notes]) => [nameOf.get(id) ?? id, notes.length])),
     })),
     playlist: state.clips.map((c) => ({ pattern: c.pattern, track: c.track + 1, start: c.start, ...(c.length !== undefined && { length: c.length }) })),

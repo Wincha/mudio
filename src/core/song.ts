@@ -51,6 +51,8 @@ export interface Pattern {
   readonly notes: Map<Player, PatternNote[]>;
   /** Los movimientos de los mandos. Tras cambiarlos hay que llamar a `edited`. */
   readonly lanes: Lanes;
+  /** Duración fijada a mano, en pasos. Sin ella, llega hasta el compás de lo último que tiene. */
+  length?: number;
 }
 
 /** Un patrón colocado en el playlist. Posición y duración, en pasos. */
@@ -167,6 +169,7 @@ export class Song {
   clonePattern(from: Pattern): Pattern {
     const pattern = this.newPattern();
     pattern.color = from.color;
+    pattern.length = from.length;
     for (const [channel, notes] of from.notes) pattern.notes.set(channel, notes.map((n) => ({ ...n })));
     for (const [id, points] of from.lanes) pattern.lanes.set(id, [...points]);
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, pattern);
@@ -182,6 +185,12 @@ export class Song {
     this.clips.splice(0, Infinity, ...this.clips.filter((c) => c.pattern !== pattern));
     if (this.current === pattern) this.select(this.patterns[Math.max(0, at - 1)]);
     else this.update();
+  }
+
+  /** Fija lo que dura, en pasos, o la deja automática con `undefined`. */
+  setLength(pattern: Pattern, length: number | undefined): void {
+    pattern.length = length === undefined ? undefined : Math.max(1, Math.min(MAX_STEPS, Math.round(length)));
+    this.update();
   }
 
   describe(pattern: Pattern, name: string, color: string | undefined): void {
@@ -294,6 +303,7 @@ export class Song {
   }
 
   patternLength(pattern: Pattern): number {
+    if (pattern.length !== undefined) return pattern.length;
     let last = 0;
     for (const points of pattern.lanes.values()) last = Math.max(last, points.at(-1)?.[0] ?? 0);
     return Math.max(patternLength(pattern.notes.values()), (Math.floor(last / STEPS) + 1) * STEPS);
@@ -368,7 +378,12 @@ export class Song {
       if (this.only && channel !== this.only) {
         // Callado mientras se graba otro.
       } else if (this.mode === 'pattern') {
-        events.push(...channel.notes.map(noteEvent));
+        // Con la duración fijada, lo que se sale no suena.
+        const fixed = this.current.length !== undefined;
+        for (const n of channel.notes) {
+          if (!fixed) events.push(noteEvent(n));
+          else if (n.start < patternSteps) events.push({ ...noteEvent(n), length: n.length && Math.min(n.length, patternSteps - n.start) });
+        }
       } else {
         for (const c of clips) {
           for (const n of c.pattern.notes.get(channel) ?? []) {

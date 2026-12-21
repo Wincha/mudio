@@ -62,6 +62,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 19: dónde estaban las ventanas y el rack. Sin ello, donde caigan.
   (p) => p,
+  // 20: la duración fijada a mano de cada patrón. Sin ella, automática.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -89,6 +91,8 @@ export interface PatternState {
   notes: Record<string, PackedNote[]>;
   /** Por identificador de mando. */
   lanes?: PackedLanes;
+  /** Duración fijada a mano, en pasos. Sin ella, automática. */
+  length?: number;
 }
 
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
@@ -141,8 +145,8 @@ export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNot
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
-  const patterns = state.patterns.map(({ id, name, color, notes, lanes }): Pattern => ({
-    id, name, color, lanes: unpackLanes(lanes ?? {}),
+  const patterns = state.patterns.map(({ id, name, color, notes, lanes, length }): Pattern => ({
+    id, name, color, length, lanes: unpackLanes(lanes ?? {}),
     notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
@@ -215,10 +219,12 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
   });
   const channelIds = new Set(channels.map((c) => String(c.id)));
   const patterns = list(p.patterns).map((raw): PatternState => {
-    const { id: key, name, color: tint, notes, lanes } = object(raw);
+    const { id: key, name, color: tint, notes, lanes, length } = object(raw);
     const moves = readLanes(lanes);
+    const fixed = typeof length === 'number' && Number.isInteger(length) && length >= 1 && length <= MAX_STEPS;
     return {
       ...(Object.keys(moves).length > 0 && { lanes: moves }),
+      ...(fixed && { length }),
       // Antes el nombre automático se guardaba escrito, en español.
       id: id(key), name: name === `Patrón ${String(key)}` ? '' : text(name), color: color(tint),
       notes: Object.fromEntries(Object.entries(object(notes)).filter(([channel]) => channelIds.has(channel))

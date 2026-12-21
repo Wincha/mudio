@@ -105,6 +105,13 @@ export const messages: Messages = {
   'pattern.previous': '前のパターン',
   'pattern.next': '次のパターン',
   'pattern.new': '新しいパターン',
+  'pattern.length': '長さ…',
+  'pattern.lengthOf': '{name} の長さ',
+  'pattern.auto': '自動',
+  'pattern.beats': '{n} 拍',
+  'pattern.bar': '1 小節',
+  'pattern.bars': '{n} 小節',
+  'pattern.steps': '{n} ステップ',
   'pattern.remove': '「{name}」とそのクリップを削除しますか?',
 
   playlist: 'Playlist',

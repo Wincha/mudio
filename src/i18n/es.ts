@@ -108,6 +108,13 @@ export const es = {
   'pattern.previous': 'Patrón anterior',
   'pattern.next': 'Patrón siguiente',
   'pattern.new': 'Patrón nuevo',
+  'pattern.length': 'Duración…',
+  'pattern.lengthOf': 'Duración de {name}',
+  'pattern.auto': 'Automática',
+  'pattern.beats': '{n} tiempos',
+  'pattern.bar': '1 compás',
+  'pattern.bars': '{n} compases',
+  'pattern.steps': '{n} pasos',
   'pattern.remove': '¿Eliminar «{name}» y sus clips?',
 
   playlist: 'Playlist',
