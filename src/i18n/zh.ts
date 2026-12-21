@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': '静音 (T)：点击片段使其静音或恢复',
   'playlist.tool.cut': '切割 (C)：在要分开的位置点击片段',
   'ruler.tip': '单击:歌曲从这里开始。Ctrl 加滚轮:缩放',
+  'roll.ruler.tip': '点击: 模式从这里开始。Ctrl 加滚轮: 缩放',
   'roll.notes': '{note}。单击:音符。边缘:时长。右键或长按:删除。Ctrl:多选',
   'roll.lane': '参数栏的值',
   'roll.tools': '工具',

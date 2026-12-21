@@ -346,6 +346,7 @@ export const es = {
   'playlist.tool.mute': 'Silenciar (T): pulsa un clip para callarlo o volver a oírlo',
   'playlist.tool.cut': 'Cortar (C): pulsa un clip donde quieras partirlo',
   'ruler.tip': 'Clic: la canción empieza aquí. Ctrl y rueda: zoom',
+  'roll.ruler.tip': 'Clic: el patrón empieza aquí. Ctrl y rueda: zoom',
   'roll.notes': '{note}. Clic: nota. Borde: duración. Botón derecho o mantener pulsado: borrar. Ctrl: elegir varias',
   'roll.lane': 'Valor del carril',
   'roll.tools': 'Herramientas',

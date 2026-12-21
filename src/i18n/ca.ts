@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': 'Silenciar (T): prem un clip per fer-lo callar o tornar-lo a sentir',
   'playlist.tool.cut': 'Tallar (C): prem un clip on el vulguis partir',
   'ruler.tip': 'Clic: la cançó comença aquí. Ctrl i roda: zoom',
+  'roll.ruler.tip': 'Clic: el patró comença aquí. Ctrl i roda: zoom',
   'roll.notes': '{note}. Clic: nota. Vora: durada. Botó dret o mantenir premut: esborrar. Ctrl: triar-ne diverses',
   'roll.lane': 'Valor del carril',
   'roll.tools': 'Eines',

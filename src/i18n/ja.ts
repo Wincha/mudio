@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': 'ミュート (T): クリップを押して消音・解除',
   'playlist.tool.cut': 'カット (C): 分けたい位置でクリップを押す',
   'ruler.tip': 'クリック:ここからソングを開始。Ctrl+ホイール:ズーム',
+  'roll.ruler.tip': 'クリック: パターンをここから再生。Ctrl とホイール: ズーム',
   'roll.notes': '{note}。クリック:ノート。端:長さ。右クリックか長押し:削除。Ctrl:複数選択',
   'roll.lane': 'レーンの値',
   'roll.tools': 'ツール',

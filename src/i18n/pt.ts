@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': 'Silenciar (T): toque num clipe para o calar ou voltar a ouvi-lo',
   'playlist.tool.cut': 'Cortar (C): toque num clipe onde o quer dividir',
   'ruler.tip': 'Clique: a música começa aqui. Ctrl e roda: zoom',
+  'roll.ruler.tip': 'Clique: o padrão começa aqui. Ctrl e roda: zoom',
   'roll.notes': '{note}. Clique: nota. Margem: duração. Botão direito ou premir longamente: apagar. Ctrl: escolher várias',
   'roll.lane': 'Valor da faixa',
   'roll.tools': 'Ferramentas',

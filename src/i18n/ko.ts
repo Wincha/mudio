@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': '음소거 (T): 클립을 눌러 소리 끄기/켜기',
   'playlist.tool.cut': '자르기 (C): 나눌 위치에서 클립 누르기',
   'ruler.tip': '클릭: 여기서 송 시작. Ctrl과 휠: 확대/축소',
+  'roll.ruler.tip': '클릭: 패턴이 여기서 시작. Ctrl과 휠: 확대',
   'roll.notes': '{note}. 클릭: 노트. 가장자리: 길이. 오른쪽 클릭 또는 길게 누르기: 삭제. Ctrl: 여러 개 선택',
   'roll.lane': '레인 값',
   'roll.tools': '도구',

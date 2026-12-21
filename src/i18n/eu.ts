@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': 'Isilarazi (T): sakatu klip bat isilarazteko edo berriro entzuteko',
   'playlist.tool.cut': 'Moztu (C): sakatu klip bat zatitu nahi duzun lekuan',
   'ruler.tip': 'Klik: abestia hemen hasten da. Ctrl eta gurpila: zooma',
+  'roll.ruler.tip': 'Klik: patroia hemen hasten da. Ctrl eta gurpila: zooma',
   'roll.notes': '{note}. Klik: nota. Ertza: iraupena. Eskuineko botoia edo luze sakatu: ezabatu. Ctrl: hautatu hainbat',
   'roll.lane': 'Erreiaren balioa',
   'roll.tools': 'Tresnak',

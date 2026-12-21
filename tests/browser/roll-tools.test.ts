@@ -119,3 +119,31 @@ test('unir, duplicar detrás, arpegiar, flam y quitar solapes, con sus atajos', 
   // Las del flam cortan las de antes de su tecla.
   expect((await notes()).filter((n) => n[0] === 0).map((n) => Math.round(n[1] * 24))).toEqual([186, 186, 186]);
 });
+
+test('la regla del piano roll elige dónde empieza el patrón, y al parar vuelve ahí', async ({ page }) => {
+  const { win, at } = await openRoll(page, 0);
+  const head = win.locator('.playhead');
+  const step = () => head.evaluate((e) => Number((e as HTMLElement).dataset.step));
+  await expect(head).toBeHidden();
+  const [x] = await at(8.5, 60);
+  const ruler = (await win.locator('.ruler').boundingBox())!;
+  await page.mouse.click(x, ruler.y + ruler.height / 2);
+  await expect(head).toBeVisible();
+  expect(await step()).toBe(8);
+  await page.keyboard.press('Space');
+  // Desde ahí, no desde el principio. Medido en la página, menos de cuatro pasos: antes de que dé la vuelta.
+  const seen = await head.evaluate((e) => new Promise<number[]>((done) => {
+    const out: number[] = [];
+    const end = performance.now() + 400;
+    const tick = () => {
+      out.push(Number((e as HTMLElement).dataset.step));
+      if (performance.now() < end) requestAnimationFrame(tick);
+      else done(out);
+    };
+    tick();
+  }));
+  expect(Math.min(...seen)).toBeGreaterThanOrEqual(8);
+  await expect.poll(step, { intervals: [20] }).toBeGreaterThan(9);
+  await page.keyboard.press('Space');
+  await expect.poll(step).toBe(8);
+});

@@ -343,6 +343,7 @@ export const messages: Messages = {
   'playlist.tool.mute': 'Muet (T) : cliquez sur un clip pour le couper ou le réentendre',
   'playlist.tool.cut': 'Couper (C) : cliquez sur un clip là où le diviser',
   'ruler.tip': 'Clic : le morceau commence ici. Ctrl et molette : zoom',
+  'roll.ruler.tip': 'Clic : le motif commence ici. Ctrl et molette : zoom',
   'roll.notes': '{note}. Clic : note. Bord : durée. Clic droit ou appui long : effacer. Ctrl : en choisir plusieurs',
   'roll.lane': 'Valeur de la piste',
   'roll.tools': 'Outils',

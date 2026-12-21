@@ -27,6 +27,8 @@ export interface RollHost {
   ghosts: { get(): boolean; set(on: boolean): void };
   /** Si sigue la reproducción. También es del programa. */
   follow: { get(): boolean; set(on: boolean): void };
+  /** El patrón empieza a sonar en ese paso: se ha pulsado ahí en la regla. */
+  seek(step: number): void;
 }
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
@@ -68,7 +70,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     refresh();
   });
   values.append(picker.el, valuesArea);
-  const { scroll, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown } = createGridEditor<PatternNote>(view, {
+  const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, at, grid } = createGridEditor<PatternNote>(view, {
     rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow,
     snaps: [
       { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
@@ -317,6 +319,18 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     stop = () => { for (const s of stops) s(); };
     refresh();
   }
+  // La regla dice dónde empieza a sonar el patrón, como la del playlist en la canción.
+  ruler.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    ruler.setPointerCapture(e.pointerId);
+    host.seek(grid(at(e).step, Math.floor));
+  };
+  ruler.onpointermove = (e) => {
+    if (ruler.hasPointerCapture(e.pointerId)) host.seek(grid(at(e).step, Math.floor));
+  };
+  ruler.onpointerenter = () => host.hint(t('roll.ruler.tip'));
+  ruler.onpointerleave = () => host.hint('');
+
   show(start);
   if (!view.centred) {
     view.centred = true;

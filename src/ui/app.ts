@@ -105,6 +105,8 @@ export async function startApp(): Promise<void> {
   const { ctx } = audio;
   const transport = new Transport(ctx);
   const song = new Song();
+  /** Dónde empieza el patrón, si se ha elegido en la regla del piano roll. Como el de la canción, no va en el proyecto. */
+  let patternStart = 0;
   song.position = () => {
     const s = transport.segment;
     return s && Math.max(s.step, transport.positionAt(ctx.currentTime));
@@ -349,6 +351,7 @@ export async function startApp(): Promise<void> {
     showClock();
     if (fresh) {
       song.start = 0;
+      patternStart = 0;
       playlist?.setPosition(0);
       select(entries[0]);
       // En pantallas pequeñas, lo abierto se enseña.
@@ -776,7 +779,12 @@ export async function startApp(): Promise<void> {
   });
   createLoad($('cpu'), mixer);
   /** Dónde empieza lo que va a sonar, dentro de la vuelta. */
-  const startIndex = () => (song.mode === 'song' && song.start < song.length ? song.start : 0);
+  const startIndex = () => {
+    const from = song.mode === 'song' ? song.start : patternStart;
+    return from < song.length ? from : 0;
+  };
+  /** Lo que enseña el piano roll parado: dónde empezará el patrón, si no es al principio. */
+  const stoppedRoll = () => (song.mode === 'pattern' && patternStart > 0 ? startIndex() : undefined);
   /** El reloj, en ese paso de la vuelta. */
   const showClock = (index = startIndex()) => clock.show((index * 15) / transport.bpm, (song.length * 15) / transport.bpm);
   let playlist: Playlist | undefined;
@@ -844,7 +852,8 @@ export async function startApp(): Promise<void> {
     const exact = index >= 0 ? song.indexAt(position) : transport.playing ? undefined : paused;
     knobs.show(exact);
     playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
-    roll?.setPosition(song.mode === 'pattern' ? exact : undefined);
+    // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
+    roll?.setPosition(song.mode === 'pattern' ? exact ?? stoppedRoll() : undefined);
     events?.setPosition(exact);
     // Hasta que suena el primer paso, el reloj se queda donde empieza.
     showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
@@ -997,8 +1006,17 @@ export async function startApp(): Promise<void> {
               },
             },
             follow,
+            seek(step) {
+              patternStart = step;
+              if (transport.playing && song.mode === 'pattern') start();
+              else if (song.mode === 'pattern' && paused !== undefined) halt(step);
+              else {
+                roll?.setPosition(stoppedRoll());
+                showClock();
+              }
+            },
           }, recording!.rollTools(), generator);
-          roll.setPosition(undefined);
+          roll.setPosition(transport.playing ? undefined : stoppedRoll());
           return roll.el;
         },
         destroyGui() {
