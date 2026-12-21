@@ -14,6 +14,7 @@ mod phaser;
 mod repeater;
 mod reverb;
 pub mod sample;
+mod vocoder;
 
 /// Se suma a lo que entra en cada efecto. Evita los números denormales, que multiplican el gasto
 /// mientras se apaga una cola.
@@ -109,6 +110,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         11 => Box::new(gate::Gate::new(rate)),
         12 => Box::new(de_esser::DeEsser::new(rate)),
         13 => Box::new(limiter::Limiter::new(rate)),
+        14 => Box::new(vocoder::Vocoder::new(rate)),
         _ => return None,
     })
 }

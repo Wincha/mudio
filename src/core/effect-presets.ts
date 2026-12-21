@@ -171,6 +171,18 @@ export const EFFECT_PRESETS = {
       bassLimit: { gain: 4, ceiling: -6, release: 0.2 },
     },
   },
+  vocoder: {
+    voice: {
+      robot: { bands: 12, note: 43, noise: 0, release: 0.03 },
+      whisper: { bands: 20, noise: 1, release: 0.08 },
+      deepVoice: { shift: -5, note: 36, noise: 0.05 },
+      tinyVoice: { shift: 7, note: 60, noise: 0.1 },
+    },
+    color: {
+      crisp: { bands: 32, resonance: 0.9, attack: 0.001, release: 0.02, noise: 0.2 },
+      softBands: { bands: 8, resonance: 0.2, attack: 0.01, release: 0.15 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

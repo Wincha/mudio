@@ -174,7 +174,7 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
       return b.left >= 0 && b.right <= innerWidth;
     }));
     const all = ['Reverb', 'Distorsión', 'Delay', 'Ecualizador', 'Repetidor', 'Compresor', 'Chorus', 'Flanger', 'Phaser',
-      'Filtro con LFO', 'Puerta de ruido', 'De-esser', 'Limitador'];
+      'Filtro con LFO', 'Puerta de ruido', 'De-esser', 'Limitador', 'Vocoder'];
     for (const [n, item] of all.entries()) {
       // Llenas las 10 ranuras de la pista, lo que queda va a otra.
       if (n === 10) await strip(page, 5).locator('.strip-name').click();

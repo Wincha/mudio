@@ -84,6 +84,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 29: puerta de ruido, de-esser y limitador.
   (p) => p,
+  // 30: vocoder.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

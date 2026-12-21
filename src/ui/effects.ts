@@ -3,6 +3,7 @@ import {
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { formatPan } from './channel-controls.ts';
+import { noteName } from './piano.ts';
 import { presetsOf } from '../core/effect-presets.ts';
 import { toSteps } from '../core/envelope.ts';
 import { presetTarget, type PresetFile } from '../core/preset-file.ts';
@@ -43,7 +44,11 @@ const FORMAT: Record<Unit, (value: number) => string> = {
   count: String,
   ratio: (v) => `${short(v)}:1`,
   track: (v) => (v === 0 ? t('sidechain.none') : String(v)),
+  note: noteName,
 };
+
+/** Lo que es «ninguna pista» en cada parámetro de pista. */
+const NONE: Partial<Record<string, Key>> = { carrier: 'carrier.none' };
 
 function button(className: string): HTMLButtonElement {
   const b = document.createElement('button');
@@ -219,7 +224,7 @@ function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => v
   if (p.unit === 'track') {
     // Ninguna, o una de las que tienen algo; la elegida, aunque ya no tenga nada.
     const choices = () => [
-      { value: 0, label: 'sidechain.none' as const },
+      { value: 0, label: NONE[p.id] ?? 'sidechain.none' },
       ...[...new Set([...tracks.used(), now()])].filter((i) => i > 0 && i !== tracks.own).sort((a, b) => a - b)
         .map((i) => ({ value: i, label: label, name: tracks.describe(i) })),
     ];

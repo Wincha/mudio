@@ -6,7 +6,7 @@ const LONGEST = 4;
 /** `steps` llega al motor en segundos; `grid`, en pasos, para los que siguen la canción con su reloj. */
 /** `track` es una pista del mixer, y 0, ninguna. */
 export type Unit = 'percent' | 'seconds' | 'hertz' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count'
-  | 'ratio' | 'track';
+  | 'ratio' | 'track' | 'note';
 
 export interface Spec {
   id: string;
@@ -165,6 +165,23 @@ export const EFFECTS = {
       { id: 'gain', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
       { id: 'ceiling', min: -24, max: 0, reset: -0.3, unit: 'decibels', step: 0.1 },
       { id: 'release', min: 0.005, max: 1, reset: 0.1, unit: 'seconds', exp: true },
+    ],
+  },
+  // La pista es la voz. La portadora llega de otra pista por la cadena lateral (un pad con los acordes) o, sin
+  // ella, es una sierra propia a la nota. El ruido ayuda a que se entiendan las consonantes.
+  vocoder: {
+    kind: 14, mix: 1, params: [
+      { id: 'bands', min: 4, max: 32, reset: 16, step: 4, unit: 'count' },
+      { id: 'from', min: 40, max: 1000, reset: 120, ...hertz },
+      { id: 'to', min: 2000, max: 16000, reset: 8000, ...hertz },
+      { id: 'shift', min: -12, max: 12, reset: 0, step: 1, unit: 'semitones' },
+      { id: 'resonance', ...percent, reset: 0.5 },
+      { id: 'attack', min: 0.0005, max: 0.1, reset: 0.005, unit: 'seconds', exp: true },
+      { id: 'release', min: 0.005, max: 0.5, reset: 0.05, unit: 'seconds', exp: true },
+      { id: 'noise', ...percent, reset: 0.1 },
+      { id: 'note', min: 24, max: 96, reset: 48, step: 1, unit: 'note' },
+      { id: 'output', min: -24, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
+      { id: 'carrier', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
     ],
   },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true }>;
