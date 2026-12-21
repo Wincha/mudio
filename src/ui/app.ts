@@ -68,6 +68,7 @@ import { onTheme, showTheme } from './theme.ts';
 import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
+import { openFill } from './fill.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -212,6 +213,7 @@ export async function startApp(): Promise<void> {
             },
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
+            fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
             openRoll: () => toggleRoll(true),
             toggleGraph,
             graph: graph !== undefined,

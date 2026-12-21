@@ -34,6 +34,8 @@ export interface ChannelActions {
   /** La lleva a una pista del mixer sin usar, con su nombre. Sin ninguna libre, nada. */
   newTrack?: () => void;
   clone(): void;
+  /** Abre el relleno avanzado. */
+  fill(): void;
   openRoll(): void;
   toggleGraph(): void;
   /** Si el graph editor está abierto. */
@@ -96,7 +98,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.copy'), run: copy },
       { label: t('menu.paste'), disabled: !clipboard, run: () => { if (clipboard) channel.setNotes(clipboard); } },
     ],
-    [fill(2), fill(4), fill(8)],
+    [fill(2), fill(4), fill(8), { label: t('menu.advancedFill'), run: actions.fill }],
     [{
       label: t('menu.burn'), disabled: !noteFxUsed(channel.noteFx),
       run() {

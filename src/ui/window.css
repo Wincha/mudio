@@ -502,6 +502,9 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .melody-foot .key { padding: 6px 16px; }
 .melody-foot .key:first-child { margin-right: auto; }
 .melody-foot .primary { background: var(--accent); color: var(--on-accent); }
+/* Relleno avanzado: los pasos de la secuencia, como los del rack. */
+.tab-fill { width: min(640px, 100vw - 34px); }
+.fill-steps { display: flex; flex-wrap: wrap; row-gap: 4px; margin-top: 6px; }
 .tab-misc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
 .tab-misc .dim { margin: 12px 0 0; contain: inline-size; }
 .misc-line { flex-wrap: wrap; gap: 12px 28px; }
