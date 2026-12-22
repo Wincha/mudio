@@ -27,8 +27,19 @@ export interface Sequence {
 }
 
 export function pack(events: NoteEvent[]): Float64Array {
-  return Float64Array.from([...events].sort((a, b) => a.start - b.start)
-    .flatMap((e) => [e.start, e.length, e.note, e.gain, e.pan, e.chance ?? 1]));
+  // Se llama con decenas de miles de notas en cada cambio: sin listas de paso, y sin ordenar lo que ya va en orden.
+  const sorted = events.every((e, i) => i === 0 || events[i - 1].start <= e.start) ? events : [...events].sort((a, b) => a.start - b.start);
+  const out = new Float64Array(sorted.length * STRIDE);
+  let at = 0;
+  for (const e of sorted) {
+    out[at++] = e.start;
+    out[at++] = e.length;
+    out[at++] = e.note;
+    out[at++] = e.gain;
+    out[at++] = e.pan;
+    out[at++] = e.chance ?? 1;
+  }
+  return out;
 }
 
 /** De 0 a 1, siempre lo mismo para la misma semilla, vuelta y nota. */

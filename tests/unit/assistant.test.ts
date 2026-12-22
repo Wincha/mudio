@@ -126,6 +126,19 @@ describe('herramientas para un asistente de IA', () => {
     expect(() => after('set_playlist', { clips: [{ channel: 1, pattern: 1, track: 1, start: 0 }] })).toThrow(/not both/);
   });
 
+  it('automate dibuja un clip de automatización, y se va con su canal', () => {
+    const made = after('automate', { channel: 1, param: 'volume', points: [{ step: 8, value: 0 }, { step: 16, value: 1, bend: 0.5 }], start: 32, length: 32 });
+    const curve = made.patterns.at(-1)!;
+    expect(curve).toMatchObject({ length: 32, curve: { target: `c${made.channels[0].id}.volume`, points: [[0, 0], [0.25, 0], [0.5, 1, 0.5], [1, 1]] } });
+    expect(made.clips.at(-1)).toMatchObject({ pattern: curve.id, start: 32 });
+    expect(after('automate', { param: 'tempo', points: [{ step: 0, value: 0.3 }] }).patterns.at(-1)!.curve!.target).toBe('main.tempo');
+    expect(() => after('automate', { channel: 1, param: 'nope', points: [{ step: 0, value: 0 }] })).toThrow(/sampler\./);
+    expect(() => after('automate', { channel: 1, param: 'pan', points: [{ step: 9, value: 0 }, { step: 2, value: 0 }] })).toThrow(/order/);
+    const gone = after('remove_channel', { channel: 1 }, made);
+    expect(gone.patterns.some((p) => p.curve)).toBe(false);
+    expect(gone.clips).toEqual([]);
+  });
+
   it('play, stop, undo y export_audio piden a la aplicación que lo haga', () => {
     expect(runTool('play', { mode: 'song' }, context())).toMatchObject({ action: 'play', mode: 'song' });
     expect(runTool('stop', {}, context())).toMatchObject({ action: 'stop' });

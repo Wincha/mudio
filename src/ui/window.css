@@ -216,7 +216,7 @@ button.preset-name { cursor: pointer; }
   .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
   .timeline-tools .select-box { min-height: 36px; }
 }
-.playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--hot); pointer-events: none; }
+.playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--hot); pointer-events: none; will-change: transform; }
 
 .roll .lanes { outline: none; background:
   repeating-linear-gradient(90deg, var(--bar-color) 0 1px, #0000 0 var(--bar)),

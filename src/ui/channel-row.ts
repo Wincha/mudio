@@ -162,8 +162,14 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   dropSound(el, events.drop);
 
   el.append(...controls.map((c) => c.el), name, select, cell);
+  // La luz, aparte y solo con opacidad: la mueve la tarjeta gráfica. Animar el color del botón obligaba a repintar cada
+  // canal en cada fotograma, y era lo que más gastaba al reproducir.
+  const pilot = select.appendChild(document.createElement('i'));
+  pilot.className = 'pilot';
+  let light: Animation | undefined;
   const flash = () => {
-    select.animate([{ background: 'var(--c)', boxShadow: '0 0 8px var(--c)' }, {}], { duration: 200, easing: 'ease-in' });
+    light?.cancel();
+    light = pilot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in' });
   };
   channel.onLiveNote = flash;
   scrollTo(0);

@@ -2,6 +2,9 @@ import { bands, clockText, VISUALIZERS } from '../core/console.ts';
 import type { Environment } from '../core/environment.ts';
 import type { Mixer } from '../core/mixer.ts';
 
+/** Cada cuánto se escribe el reloj mientras corre, en ms. */
+const REWRITE = 50;
+
 /**
  * Reloj de la consola: lo que ha pasado o lo que queda de lo que suena, la canción o el patrón.
  * Al pulsarlo cambia de modo; `changed` lo guarda.
@@ -12,6 +15,7 @@ export function createClock(el: HTMLButtonElement, env: Environment, changed: ()
   el.append(time, hundredths);
   let elapsed = 0;
   let total = 0;
+  let written = 0;
   function draw(): void {
     const remaining = env.console.clock === 'remaining';
     const text = clockText(remaining ? total - elapsed : elapsed, remaining);
@@ -25,8 +29,12 @@ export function createClock(el: HTMLButtonElement, env: Environment, changed: ()
   };
   draw();
   return {
-    /** En segundos: lo que ha pasado y lo que dura todo. */
-    show(at: number, length: number): void {
+    /** En segundos: lo que ha pasado y lo que dura todo. `running`, si va a seguir llegando: entonces no hace falta escribir cada vez. */
+    show(at: number, length: number, running = false): void {
+      // Las centésimas pasan igual de deprisa a la vista sin escribirlas en cada fotograma.
+      const now = performance.now();
+      if (running && now - written < REWRITE) return;
+      written = now;
       elapsed = at;
       total = length;
       draw();
@@ -35,6 +43,8 @@ export function createClock(el: HTMLButtonElement, env: Environment, changed: ()
   };
 }
 
+/** Lo menos que pasa entre dos dibujos, en ms: unos 30 por segundo. */
+const HALF = 25;
 /** Lo que cae una barra del espectro en un segundo, de toda la altura. */
 const FALL = 1.5;
 
@@ -69,6 +79,11 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
   }
   function draw(): void {
     frame = 0;
+    // Con la mitad de fotogramas se ve igual de vivo.
+    if (performance.now() - drawn < HALF && performance.now() - heard < 500) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
     const ratio = devicePixelRatio || 1;
     const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
@@ -118,6 +133,7 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
   function refresh(): void {
     connect();
     cancelAnimationFrame(frame);
+    drawn = 0;
     draw();
   }
   connect();

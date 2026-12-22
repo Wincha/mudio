@@ -125,6 +125,27 @@ export const TOOLS: readonly ToolSpec[] = [
       },
     },
   }, ['lines']),
+  tool('automate', 'Move a knob along the song: draw a curve and place it in the playlist as an automation clip. It overrides the knob while it lasts.', {
+    channel: { ...channel, description: `${channel.description} Without it, param is one of the song: volume, swing or tempo.` },
+    param: { type: 'string', description: 'volume, pan, pitch, muted, synth.<id> (synth channels) or sampler.<id> (sample channels). An unknown one lists those there are.' },
+    points: {
+      type: 'array', minItems: 1,
+      items: {
+        type: 'object',
+        properties: {
+          step: { type: 'number', minimum: 0, description: 'From the start of the clip, in steps.' },
+          value: { type: 'number', minimum: 0, maximum: 1, description: 'From one end of the knob to the other.' },
+          bend: { type: 'number', minimum: -1, maximum: 1, description: 'Curves the line to the next point: positive changes later, negative sooner. Default 0, straight.' },
+        },
+        required: ['step', 'value'],
+        additionalProperties: false,
+      },
+    },
+    start: { type: 'number', minimum: 0, description: 'In steps from the start of the song (16 per bar). Default 0.' },
+    length: { type: 'integer', minimum: 1, maximum: 512, description: 'In steps. Default 64, four bars.' },
+    track: { type: 'integer', minimum: 1, maximum: 100, description: 'Playlist track. Default: the first empty one.' },
+    name: { type: 'string' },
+  }, ['param', 'points']),
   tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
   tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),
   tool('set_playlist', 'Place patterns, and samples as audio clips, in the playlist, the song arrangement. By default they replace the clips there were.', {

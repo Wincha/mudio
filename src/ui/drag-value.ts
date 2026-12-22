@@ -50,9 +50,16 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
     clearTimeout(timer);
     timer = setTimeout(release, SETTLED);
   };
+  /** Lo que hay pintado. */
+  let painted = NaN;
+  // Con lo que se mueve solo se llama en cada fotograma: si enseña lo mismo, no se toca.
+  const follow = () => {
+    show(el, o, follow);
+    if (o.get() !== painted) refresh();
+  };
   const refresh = () => {
-    show(el, o, refresh);
-    const value = o.get();
+    show(el, o, follow);
+    const value = painted = o.get();
     el.setAttribute('aria-valuenow', String(value));
     el.setAttribute('aria-valuetext', o.format(value));
     o.paint(el, value, (value - o.min) / range);

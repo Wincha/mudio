@@ -39,6 +39,8 @@ export interface PlaylistEvents {
   patternMenu(pattern: Pattern, x: number, y: number): void;
   /** Abre el dibujo de un clip de automatización. */
   editCurve(pattern: Pattern): void;
+  /** Un clip de automatización para el último mando tocado, con su nombre. Sin ninguno, nada. */
+  newCurve(): { name: string; make(): void } | undefined;
   /** Cómo se ve un clip de audio. `from` y `to`, el trozo que suena, en segundos del sample. */
   audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number };
   audioMenu(player: Player, x: number, y: number): void;
@@ -106,8 +108,17 @@ function wave({ sample, from, to }: { sample: SampleData; from: number; to: numb
   return svg;
 }
 
+/** Un número para cada objeto que no cambia por dentro: distinto si es otro. */
+const numbers = new WeakMap<object, number>();
+let numbered = 0;
+function numberOf(x: object): number {
+  let n = numbers.get(x);
+  if (n === undefined) numbers.set(x, n = ++numbered);
+  return n;
+}
+
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
@@ -159,6 +170,17 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         return clip;
       },
       changed: () => song.edited(),
+      key(c) {
+        const length = song.clipLength(c);
+        const off = `${song.mutedTracks.has(c.track)} ${c.muted === true}`;
+        const place = `${c.start} ${length} ${c.track} ${off} ${view.px}`;
+        if (c.audio) {
+          const { name, color, sample, from, to } = audio(c.audio);
+          return `${place} ${c.skip} ${c.audio.clipSeconds} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)}`;
+        }
+        const { pattern } = c;
+        return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
+      },
       draw(c) {
         const length = song.clipLength(c);
         const sound = c.audio && audio(c.audio);
@@ -221,13 +243,14 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   tag(toolGroup, 'label', 'playlist.tools');
   toolGroup.append(...toolButtons);
   tools.prepend(toolGroup);
-  // Solo con un clip de automatización elegido.
+  // Con un clip de automatización elegido, lo abre; si no, hace uno del último mando tocado.
+  const editing = () => brush === undefined && song.current.curve !== undefined;
   const curveButton = make('button', 'tool');
   curveButton.type = 'button';
   curveButton.innerHTML = '<svg viewBox="0 0 16 16"><path d="M2 13C7 13 6 4 9 4s2 5 5 5"/><circle cx="2" cy="13" r="1.3"/><circle cx="14" cy="9" r="1.3"/></svg>';
-  tag(tag(curveButton, 'label', 'curve.edit'), 'title', 'curve.edit');
   curveButton.onclick = () => {
-    editCurve(song.current);
+    if (editing()) editCurve(song.current);
+    else newCurve()?.make();
     curveButton.blur();
   };
   toolGroup.after(curveButton);
@@ -267,12 +290,30 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   });
   const trackName = (track: number) => song.tracks.get(track)?.name || t('track', { n: track + 1 });
 
+  /** Lo que se ve de un patrón, en un texto. Muchos clips son del mismo: se calcula una vez por repintado. */
+  const written = new Map<Pattern, string>();
+  function contents(pattern: Pattern): string {
+    let text = written.get(pattern);
+    if (text === undefined) {
+      text = pattern.curve ? `${numberOf(pattern.curve.points)} ${song.patternLength(pattern)}` : busiest(pattern).map((n) => `${n.start},${n.length},${n.note}`).join(';');
+      written.set(pattern, text);
+    }
+    return text;
+  }
+  /** La lista de la izquierda, como está pintada. */
+  let picked = '';
+
   function refresh(): void {
-    curveButton.hidden = brush !== undefined || !song.current.curve;
+    written.clear();
+    const fresh = editing() ? undefined : newCurve();
+    curveButton.hidden = !editing() && !fresh;
+    for (const what of ['label', 'title'] as const) tag(curveButton, what, fresh ? 'curve.add' : 'curve.edit', { name: fresh?.name ?? '' });
     const sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
     if (brush && !song.playerOf(brush.id)) brush = undefined;
     if (brush && !sounds.includes(brush)) sounds.push(brush);
-    picker.replaceChildren(...song.patterns.map((p) => {
+    const list = JSON.stringify([song.patterns.map((p) => [numberOf(p), patternName(p), p.color ?? patternTint(p.id), !brush && p === song.current]),
+      sounds.map((s) => [numberOf(s), audio(s).name, audio(s).color, s === brush])]);
+    if (list !== picked) picker.replaceChildren(...song.patterns.map((p) => {
       const b = make('button', 'pick', patternName(p));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(!brush && p === song.current));
@@ -296,12 +337,14 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       onMenu(b, (x, y) => audioMenu(player, x, y));
       return b;
     }));
+    picked = list;
     leds.forEach((led, track) => {
       const on = !song.mutedTracks.has(track);
       led.setAttribute('aria-pressed', String(on));
       const head = led.parentElement!;
       head.classList.toggle('off', !on);
-      head.firstElementChild!.textContent = trackName(track);
+      const name = trackName(track);
+      if (head.firstElementChild!.textContent !== name) head.firstElementChild!.textContent = name;
       const color = song.tracks.get(track)?.color;
       head.classList.toggle('tinted', color !== undefined);
       if (color) head.style.setProperty('--tint', color);
@@ -312,14 +355,14 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     setBars(Math.max(64, Math.ceil(end / STEPS / 16) * 16 + 16));
     // Los compases se numeran de nuevo solo si cambia alguno.
     const meters = JSON.stringify(song.markers.filter((m) => m.kind === 'meter'));
-    if (meters !== numbered) {
-      numbered = meters;
+    if (meters !== meterText) {
+      meterText = meters;
       renumber();
     }
     markers?.refresh();
     draw();
   }
-  let numbered = '[]';
+  let meterText = '[]';
 
   dropSound(lanes, (sound, e) => {
     const { step, row } = at(e);

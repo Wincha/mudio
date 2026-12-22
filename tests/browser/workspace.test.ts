@@ -82,7 +82,7 @@ test('el piloto del canal se enciende con cada sonido, del teclado o de los paso
     Object.assign(window, { flashes });
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
-      const i = [...document.querySelectorAll('.select')].indexOf(this);
+      const i = [...document.querySelectorAll('.pilot')].indexOf(this);
       if (i >= 0) flashes[i]++;
       return animate.apply(this, args);
     };

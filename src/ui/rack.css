@@ -81,6 +81,8 @@ button, input { font: inherit; color: inherit; }
 .tempo input { width: 56px; height: 28px; }
 .clock { min-width: 78px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well);
   color: var(--ink); font: 600 15px/1 inherit; font-variant-numeric: tabular-nums; text-align: right; cursor: pointer; }
+/* Lo que cambia sin parar al reproducir, en su propia capa: si no, cada cambio repasa la página entera. */
+.clock, #visualizer canvas, .meter-scale, .knob[data-moves] { will-change: transform; }
 .clock small { color: var(--dim); font-size: 10px; }
 .clock:hover { background: var(--hover); }
 .visualizer { width: 104px; height: 30px; padding: 3px 4px; border: 0; border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well);
@@ -118,6 +120,8 @@ button, input { font: inherit; color: inherit; }
 .track { width: 34px; height: 28px; line-height: 28px; cursor: ns-resize; touch-action: none; }
 .name { width: 84px; height: 30px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .select { width: 10px; height: 30px; padding: 0; border: 2px solid var(--line); border-radius: min(5px, var(--control-radius)); background: none; cursor: pointer; }
+.select { position: relative; }
+.pilot { position: absolute; inset: -2px; border-radius: inherit; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; pointer-events: none; }
 .selected .select { border-color: var(--c); background: color-mix(in srgb, var(--c) 35%, #0000); }
 
 /* 16 pasos de 24 px, con 8 de separación entre tiempos. */
@@ -229,7 +233,8 @@ pre { white-space: pre-wrap; }
   background: linear-gradient(90deg, var(--accent) 72%, var(--hot) 86%, #ff4a3d 91%); }
 /* La tapa deja ver la parte encendida: moverla no obliga a repintar. */
 .meter-cover { position: absolute; inset: 0; background: color-mix(in srgb, var(--sunk) 85%, #0000); transform-origin: 100% 0; }
-.meter-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -2px; background: var(--ink); }
+/* A lo ancho y con la raya en su borde derecho: así se mueve sin volver a colocar nada. */
+.meter-mark { position: absolute; inset: 0; background: linear-gradient(var(--ink), var(--ink)) right / 2px 100% no-repeat; }
 .meter-tick { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--dim); font-size: 8px; line-height: 9px; }
 .meter-max { width: 46px; height: 24px; padding: 0; border: 0; border-radius: var(--control-radius); background: var(--sunk); color: var(--ink);
   box-shadow: var(--well); font: 600 12px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }

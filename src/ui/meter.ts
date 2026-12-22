@@ -92,7 +92,7 @@ export function createMeter(ctx: AudioContext, mixer: Mixer, hint: (text: string
     for (const { cover, mark, state } of sides) {
       const hold = state.hold(now);
       cover.style.transform = `scaleX(${1 - place(state.level(now))})`;
-      mark.style.left = `${place(hold) * 100}%`;
+      mark.style.transform = `translateX(${(place(hold) - 1) * 100}%)`;
       mark.hidden = hold <= FLOOR;
       moving ||= hold > FLOOR;
     }

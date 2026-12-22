@@ -13,8 +13,6 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
-import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
-import { encodeWav } from '../core/wav.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type ClipState, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
@@ -43,8 +41,8 @@ import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
 import { openCurve, refreshCurves } from './curve-window.ts';
 import { createEvents, type EventsView } from './events.ts';
+import { createAudioClips } from './audio-clips.ts';
 import { createExport } from './export.ts';
-import { freezeChannel, freezeTrack } from '../core/export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs, moving, show } from './knobs.ts';
@@ -67,7 +65,7 @@ import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
-import { createRecording, type AudioCapture, type Recording } from './recording.ts';
+import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
@@ -276,8 +274,8 @@ export async function startApp(): Promise<void> {
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
-            toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => toPlaylist(channel) : undefined,
-            freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(freeze(entry)),
+            toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => audioClips.toPlaylist(channel) : undefined,
+            freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             openRoll: () => toggleRoll(true),
@@ -745,127 +743,16 @@ export async function startApp(): Promise<void> {
     add(channel, at < 0 ? entries.length : at);
     markSilent();
   }
-  function placeFree(channel: Channel, start: number): void {
-    const clip = song.placeAudio(channel, -1, start);
-    clip.track = Math.min(99, song.freeTrack(start, song.clipLength(clip)));
-    song.edited();
-    project.touch();
-  }
-
-  /** Graba la entrada de audio: un canal y un clip por cada pista que la escucha, con lo suyo y por ella. */
-  function captureInput(): AudioCapture | undefined {
-    const tracks = mixer.tracks.flatMap(({ input }, track) => (input ? [{ input, track }] : []));
-    if (tracks.length === 0) return undefined;
-    const take = new AudioTake();
-    const end = mixer.capture((chunk) => take.push(chunk));
-    const mine = opened;
-    return {
-      finish(time, step, loop) {
-        // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
-        const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + audioInput.latency) * ctx.sampleRate);
-        report((async () => {
-          await end();
-          const sides = take.cut(from);
-          if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
-          // Se ha abierto otra canción mientras tanto: no es de ella.
-          if (mine !== opened) return;
-          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: step, skip: 0 }], best: 0 };
-          project.hold(true);
-          try {
-            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, laps);
-            if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
-          } finally {
-            project.hold(false);
-          }
-        })());
-      },
-    };
-  }
-  /**
-   * El canal pasado a audio: lo que toca en la canción o, si no está en ella, en el patrón elegido. Queda en un canal
-   * nuevo con su clip, por la misma pista, y el de antes, silenciado: para volver atrás basta con encenderlo.
-   */
-  const freeze = ({ channel, id }: Entry) => toAudio(channel.name, [channel],
-    (state, sampleOf, pattern) => freezeChannel(state, id, sampleOf, ctx.sampleRate, pattern),
-    (copy) => {
-      copy.describe(copy.name, channel.color);
-      copy.mixerTrack = channel.mixerTrack;
-    });
-
-  /** Lo mismo con una pista del mixer, con sus efectos: sale por una pista nueva y limpia, hacia donde iba la de antes. */
-  function freezeStrip(track: number, name: string): Promise<void> {
-    const from = entries.map((e) => e.channel).filter((c) => c.mixerTrack === track && !c.midi && !c.visual);
-    return toAudio(name, from, (state, sampleOf, pattern) => freezeTrack(state, track, sampleOf, ctx.sampleRate, pattern), (copy) => {
-      // La que ya le tocaba por ser un canal nuevo. Sin ninguna libre, la general.
-      if (copy.mixerTrack === MASTER) return;
-      const { sends, color } = mixer.tracks[track];
-      mixer.change(copy.mixerTrack, { name: copy.name, color });
-      if (sends.length === 0) mixer.setSend(copy.mixerTrack, MASTER, undefined);
-      sends.forEach((s, i) => {
-        if (i === 0) mixer.sendOnly(copy.mixerTrack, s.track);
-        mixer.setSend(copy.mixerTrack, s.track, s.level);
-      });
-    });
-  }
-
-  async function toAudio(
-    from: string, channels: readonly Channel[],
-    render: (state: ProjectState, sampleOf: (key: string) => Promise<SampleData>, pattern?: number) => ReturnType<typeof freezeChannel>,
-    place: (copy: Channel) => void,
-  ): Promise<void> {
-    hint(t('freeze.working', { name: from }));
-    const mine = opened;
-    const state = capture();
-    const sampleOf = (key: string) => library.get(key);
-    const inSong = state.clips.length > 0 ? await render(state, sampleOf) : undefined;
-    const made = inSong ?? await render(state, sampleOf, song.current.id);
-    if (!made) throw new Error(t('freeze.silent', { name: from }));
-    // Mientras se calculaba se ha podido abrir otra canción, o quitar alguno.
-    if (mine !== opened || !channels.every((c) => entries.some((e) => e.channel === c))) return;
-    project.hold(true);
-    try {
-      const name = t('freeze.name', { name: from });
-      // Con decimales: puede pasar de cero, y en el mixer se baja.
-      const wav = await encodeWav(made.sample, 'float');
-      await insertSound(soundOf(new File([wav], `${name.replace(/[\\/:*?"<>|]/g, '_')}.wav`)));
-      const { channel: copy } = entries[entries.length - 1];
-      copy.describe(name, copy.color);
-      place(copy);
-      copy.volume = 1;
-      // El tono general ya va dentro.
-      copy.setParams({ mainPitch: false });
-      placeFree(copy, made.step + (inSong ? 0 : song.start));
-      for (const c of channels) c.muted = true;
-    } finally {
-      project.hold(false);
-    }
-    if (!playlist) $('open-playlist').click();
-    hint(t(channels.length > 1 ? 'freeze.doneTrack' : 'freeze.done', { name: from }));
-  }
-  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, laps: Laps): Promise<void> {
-    let n = 1;
-    while (entries.some(({ channel }) => channel.name === t('record.take', { n }))) n++;
-    const wav = await encodeWav({ sampleRate: ctx.sampleRate, channels }, '24');
-    await insertSound(soundOf(new File([wav], `${t('record.take', { n })}.wav`)));
-    const { channel } = entries[entries.length - 1];
-    // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
-    channel.mixerTrack = track;
-    channel.volume = 1;
-    song.placeTakes(channel, laps);
-    project.touch();
-  }
-
-  /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */
-  function toPlaylist(channel: Channel): void {
-    placeFree(channel, song.start);
-    if (!playlist) $('open-playlist').click();
-  }
-  /** Un sonido en una pista del playlist: su canal y su clip, en un solo paso. */
-  async function dropClip(sound: Sound, track: number, start: number): Promise<void> {
-    await insertSound(sound);
-    const { channel } = entries[entries.length - 1];
-    if (channel.clipSeconds > 0) song.placeAudio(channel, track, start);
-  }
+  const audioClips = createAudioClips({
+    ctx, song, mixer, project, hint, report, capture,
+    channels: () => entries.map((e) => e.channel),
+    async insert(sound) {
+      await insertSound(sound);
+      return entries[entries.length - 1].channel;
+    },
+    sample: (id) => library.get(id), opened: () => opened, latency: () => audioInput.latency,
+    showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
+  });
   async function insertSound(sound: Sound): Promise<void> {
     const preset = await presetIn(sound);
     if (!preset) return insert(title(sound), await read(sound));
@@ -1043,7 +930,7 @@ export async function startApp(): Promise<void> {
   /** El reloj, en ese paso de la vuelta. */
   /** Segundos desde el principio de la canción (o del patrón) hasta ese paso, con los cambios de tempo. */
   const songSeconds = (index: number) => secondsUntil({ bpm: transport.bpm, points: song.tempoPoints, length: Infinity, offset: 0 }, index);
-  const showClock = (index = startIndex()) => clock.show(songSeconds(index), songSeconds(song.end));
+  const showClock = (index = startIndex()) => clock.show(songSeconds(index), songSeconds(song.end), transport.playing);
   let playlist: Playlist | undefined;
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
@@ -1314,7 +1201,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'mixer', label: () => t('mixer'), icon: '',
         createGui() {
-          mixerView = createMixerView(mixer, { ctx, hint, freeze: (track, name) => report(freezeStrip(track, name)), compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
+          mixerView = createMixerView(mixer, { ctx, hint, freeze: (track, name) => report(audioClips.freezeStrip(track, name)), compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
           return mixerView.el;
         },
         destroyGui() {
@@ -1346,7 +1233,10 @@ export async function startApp(): Promise<void> {
       }],
     });
   }
-  knobs.onMove = () => events?.refresh();
+  knobs.onMove = () => {
+    events?.refresh();
+    playlist?.refresh();
+  };
 
   /** Lleva la canción a ese paso. */
   function seekSong(step: number): void {
@@ -1368,13 +1258,14 @@ export async function startApp(): Promise<void> {
         createGui() {
           playlist = createPlaylist(song, {
             hint, patternMenu, editCurve, follow,
+            newCurve: () => (knobs.last ? { name: describe(knobs.last), make: () => addCurve(knobs.last!) } : undefined),
             audio(player) {
               const channel = player as Channel;
               const { start: from, end } = channel.params;
               return { name: channel.name, color: colorOf(entries.find((e) => e.channel === channel)!), sample: channel.sample, from, to: Math.min(end, channel.seconds) };
             },
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
-            drop: (sound, track, start) => report(dropClip(sound, track, start)),
+            drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
             seek: seekSong,
           });
           return playlist.el;
@@ -1414,7 +1305,7 @@ export async function startApp(): Promise<void> {
     },
     patternMode: () => setMode('pattern'),
     songMode: () => setMode('song'),
-    capture: captureInput,
+    capture: audioClips.captureInput,
     hold: project.hold,
   });
 

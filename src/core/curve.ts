@@ -17,13 +17,19 @@ export function curveAt(points: readonly LfoPoint[], x: number): number {
   return i === points.length - 1 ? points[i][1] : lfoHeight(points[i], points[i + 1], x);
 }
 
+/** Lo último que se calculó de cada dibujo: solo se toca uno cada vez, y los demás son los mismos. */
+const sampled = new WeakMap<readonly LfoPoint[], { length: number; events: readonly Point[] }>();
+
 /** Los eventos de la curva a lo largo de esos pasos. Lo que no cambia no se repite. */
-export function sampleCurve(points: readonly LfoPoint[], length: number): Point[] {
+export function sampleCurve(points: readonly LfoPoint[], length: number): readonly Point[] {
+  const known = sampled.get(points);
+  if (known?.length === length) return known.events;
   const out: Point[] = [];
   for (let step = 0; step <= length; step += GRID) {
     const value = Math.round(curveAt(points, step / length) * 1e5) / 1e5;
     if (out.at(-1)?.[1] !== value) out.push([step, value]);
   }
+  sampled.set(points, { length, events: out });
   return out;
 }
 

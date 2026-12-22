@@ -26,6 +26,8 @@ export interface GridModel<T> {
   /** Avisa de que algo ha cambiado. Después hay que llamar a `draw`. */
   changed(): void;
   draw(item: T): HTMLElement;
+  /** Todo de lo que depende su dibujo, en un texto: si no cambia, se aprovecha el de antes. Sin ello, se dibuja siempre. */
+  key?(item: T): string;
 }
 
 export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZoom'> {
@@ -537,17 +539,35 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     e.stopPropagation();
   }
 
+  /** El dibujo de cada elemento, y con qué se hizo. */
+  let drawn = new Map<T, { el: HTMLElement; key: string | undefined; at: string }>();
   function draw(): void {
     const items = model.items();
     for (const item of selection) if (!items.includes(item)) selection.delete(item);
     if (!anchor || !selection.has(anchor)) anchor = [...selection].at(-1);
-    layer.replaceChildren(...items.map((item) => {
-      const el = model.draw(item);
+    // Con cientos de clips, rehacerlos todos en cada paso de un arrastre no cabe en un fotograma.
+    const now: typeof drawn = new Map();
+    for (const item of items) {
+      const key = model.key?.(item);
       const { start, length, row } = model.read(item);
-      for (const [name, value] of Object.entries({ start, length, track: row })) el.style.setProperty(`--${name}`, String(value));
-      el.classList.toggle('chosen', selection.has(item));
-      return el;
-    }));
+      const at = `--start:${start};--length:${length};--track:${row}`;
+      let made = drawn.get(item);
+      if (!made || key === undefined || made.key !== key) made = { el: model.draw(item), key, at: '' };
+      if (made.at !== at) {
+        made.at = at;
+        for (const [name, value] of Object.entries({ start, length, track: row })) made.el.style.setProperty(`--${name}`, String(value));
+      }
+      made.el.classList.toggle('chosen', selection.has(item));
+      now.set(item, made);
+    }
+    for (const [item, { el }] of drawn) if (now.get(item)?.el !== el) el.remove();
+    drawn = now;
+    // En su orden, moviendo solo lo que no esté en su sitio.
+    let next = layer.firstElementChild;
+    for (const { el } of now.values()) {
+      if (el === next) next = next.nextElementSibling;
+      else layer.insertBefore(el, next);
+    }
     const active = touching && anchor !== undefined;
     grip.hidden = !active;
     if (bar.hidden === active) bar.hidden = !active;

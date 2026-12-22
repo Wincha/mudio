@@ -1,0 +1,157 @@
+import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
+import type { Channel } from '../core/channel.ts';
+import { freezeChannel, freezeTrack } from '../core/export.ts';
+import { MASTER, type Mixer } from '../core/mixer.ts';
+import type { ProjectState } from '../core/project-state.ts';
+import type { Song } from '../core/song.ts';
+import type { SampleData } from '../core/types.ts';
+import { encodeWav } from '../core/wav.ts';
+import { t } from '../i18n/index.ts';
+import type { AudioCapture } from './recording.ts';
+import { soundOf, type Sound } from './sound-drag.ts';
+
+export interface AudioClipsHost {
+  ctx: AudioContext;
+  song: Song;
+  mixer: Mixer;
+  project: { touch(): void; hold(on: boolean): void };
+  hint(text: string): void;
+  /** Cuenta el error si ese trabajo falla. */
+  report(work: Promise<void>): void;
+  channels(): Channel[];
+  /** Un canal nuevo al final del rack con ese sonido. */
+  insert(sound: Sound): Promise<Channel>;
+  capture(): ProjectState;
+  sample(id: string): Promise<SampleData>;
+  /** Cuántas canciones se han abierto: si cambia mientras se trabaja, lo hecho ya no es de esta. */
+  opened(): number;
+  /** Lo que tarda en llegar lo que entra por el micro, en segundos. */
+  latency(): number;
+  showPlaylist(): void;
+}
+
+/** Lo que acaba en un clip de audio del playlist: un sonido soltado, un canal, el micro grabado y lo pasado a audio. */
+export function createAudioClips(host: AudioClipsHost) {
+  const { ctx, song, mixer, project, hint, report } = host;
+
+  function placeFree(channel: Channel, start: number): void {
+    const clip = song.placeAudio(channel, -1, start);
+    clip.track = Math.min(99, song.freeTrack(start, song.clipLength(clip)));
+    song.edited();
+    project.touch();
+  }
+
+  /** Graba la entrada de audio: un canal y un clip por cada pista que la escucha, con lo suyo y por ella. */
+  function captureInput(): AudioCapture | undefined {
+    const tracks = mixer.tracks.flatMap(({ input }, track) => (input ? [{ input, track }] : []));
+    if (tracks.length === 0) return undefined;
+    const take = new AudioTake();
+    const end = mixer.capture((chunk) => take.push(chunk));
+    const mine = host.opened();
+    return {
+      finish(time, step, loop) {
+        // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
+        const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + host.latency()) * ctx.sampleRate);
+        report((async () => {
+          await end();
+          const sides = take.cut(from);
+          if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
+          // Se ha abierto otra canción mientras tanto: no es de ella.
+          if (mine !== host.opened()) return;
+          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: step, skip: 0 }], best: 0 };
+          project.hold(true);
+          try {
+            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, laps);
+            if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
+          } finally {
+            project.hold(false);
+          }
+        })());
+      },
+    };
+  }
+  /**
+   * El canal pasado a audio: lo que toca en la canción o, si no está en ella, en el patrón elegido. Queda en un canal
+   * nuevo con su clip, por la misma pista, y el de antes, silenciado: para volver atrás basta con encenderlo.
+   */
+  const freeze = (channel: Channel) => toAudio(channel.name, [channel],
+    (state, sampleOf, pattern) => freezeChannel(state, channel.id, sampleOf, ctx.sampleRate, pattern),
+    (copy) => {
+      copy.describe(copy.name, channel.color);
+      copy.mixerTrack = channel.mixerTrack;
+    });
+
+  /** Lo mismo con una pista del mixer, con sus efectos: sale por una pista nueva y limpia, hacia donde iba la de antes. */
+  function freezeStrip(track: number, name: string): Promise<void> {
+    const from = host.channels().filter((c) => c.mixerTrack === track && !c.midi && !c.visual);
+    return toAudio(name, from, (state, sampleOf, pattern) => freezeTrack(state, track, sampleOf, ctx.sampleRate, pattern), (copy) => {
+      // La que ya le tocaba por ser un canal nuevo. Sin ninguna libre, la general.
+      if (copy.mixerTrack === MASTER) return;
+      const { sends, color } = mixer.tracks[track];
+      mixer.change(copy.mixerTrack, { name: copy.name, color });
+      if (sends.length === 0) mixer.setSend(copy.mixerTrack, MASTER, undefined);
+      sends.forEach((s, i) => {
+        if (i === 0) mixer.sendOnly(copy.mixerTrack, s.track);
+        mixer.setSend(copy.mixerTrack, s.track, s.level);
+      });
+    });
+  }
+
+  async function toAudio(
+    from: string, channels: readonly Channel[],
+    render: (state: ProjectState, sampleOf: (key: string) => Promise<SampleData>, pattern?: number) => ReturnType<typeof freezeChannel>,
+    place: (copy: Channel) => void,
+  ): Promise<void> {
+    hint(t('freeze.working', { name: from }));
+    const mine = host.opened();
+    const state = host.capture();
+    const sampleOf = host.sample;
+    const inSong = state.clips.length > 0 ? await render(state, sampleOf) : undefined;
+    const made = inSong ?? await render(state, sampleOf, song.current.id);
+    if (!made) throw new Error(t('freeze.silent', { name: from }));
+    // Mientras se calculaba se ha podido abrir otra canción, o quitar alguno.
+    if (mine !== host.opened() || !channels.every((c) => host.channels().includes(c))) return;
+    project.hold(true);
+    try {
+      const name = t('freeze.name', { name: from });
+      // Con decimales: puede pasar de cero, y en el mixer se baja.
+      const wav = await encodeWav(made.sample, 'float');
+      const copy = await host.insert(soundOf(new File([wav], `${name.replace(/[\\/:*?"<>|]/g, '_')}.wav`)));
+      copy.describe(name, copy.color);
+      place(copy);
+      copy.volume = 1;
+      // El tono general ya va dentro.
+      copy.setParams({ mainPitch: false });
+      placeFree(copy, made.step + (inSong ? 0 : song.start));
+      for (const c of channels) c.muted = true;
+    } finally {
+      project.hold(false);
+    }
+    host.showPlaylist();
+    hint(t(channels.length > 1 ? 'freeze.doneTrack' : 'freeze.done', { name: from }));
+  }
+  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, laps: Laps): Promise<void> {
+    let n = 1;
+    while (host.channels().some((channel) => channel.name === t('record.take', { n }))) n++;
+    const wav = await encodeWav({ sampleRate: ctx.sampleRate, channels }, '24');
+    const channel = await host.insert(soundOf(new File([wav], `${t('record.take', { n })}.wav`)));
+    // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
+    channel.mixerTrack = track;
+    channel.volume = 1;
+    song.placeTakes(channel, laps);
+    project.touch();
+  }
+
+  /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */
+  function toPlaylist(channel: Channel): void {
+    placeFree(channel, song.start);
+    host.showPlaylist();
+  }
+  /** Un sonido en una pista del playlist: su canal y su clip, en un solo paso. */
+  async function dropClip(sound: Sound, track: number, start: number): Promise<void> {
+    const channel = await host.insert(sound);
+    if (channel.clipSeconds > 0) song.placeAudio(channel, track, start);
+  }
+
+  return { toPlaylist, dropClip, captureInput, freeze, freezeStrip };
+}

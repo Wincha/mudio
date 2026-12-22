@@ -9,6 +9,10 @@ import { DEFAULT_VELOCITY, MAX_STEPS, patternLength, STEP_NOTE } from './notes.t
 import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type ClipState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
+import { channelTarget, MAIN_PARAMS, mainTarget } from './automation.ts';
+import { MAX_CURVE_POINTS } from './curve.ts';
+import { SHAPE_PARAMS } from './sampler-shape.ts';
+import type { LfoPoint } from './wave.ts';
 import { createSynth, SYNTHS, type SynthId } from './synth.ts';
 import { ARP_MODES, ARP_TIME_MAX, ARP_TIME_MIN, ECHO_TIME_MAX, ECHO_TIME_MIN, MAX_ECHOES, type ArpMode } from './note-fx.ts';
 import { synthPresets } from './synth-presets.ts';
@@ -319,6 +323,10 @@ const TOOLS: Record<string, Tool> = {
     const channel = findChannel(state, args);
     state.channels = state.channels.filter((c) => c !== channel);
     for (const p of state.patterns) delete p.notes[channel.id];
+    // Sus clips de automatización no tienen ya qué mover.
+    const mine = new Set(state.patterns.filter((p) => p.curve?.target.startsWith(channelTarget(channel.id, ''))).map((p) => p.id));
+    state.patterns = state.patterns.filter((p) => !mine.has(p.id));
+    state.clips = state.clips.filter((c) => c.pattern === undefined || !mine.has(c.pattern));
     return { state: checked(state), result: { removed: channel.name, channels: state.channels.length } };
   },
 
@@ -348,6 +356,33 @@ const TOOLS: Record<string, Tool> = {
     });
     const done = checked(state);
     return { state: done, result: { lyrics: done.lyrics ?? [] } };
+  },
+
+  automate(ctx, args) {
+    const state = copy(ctx.state);
+    const param = string(args, 'param') ?? fail('param is missing');
+    const channel = args.channel === undefined ? undefined : findChannel(state, args);
+    const known = !channel ? [...MAIN_PARAMS]
+      : ['volume', 'pan', 'pitch', 'muted', ...(channel.synth ? SYNTHS[channel.synth.id].params.filter((p) => p.label !== 'own').map((p) => `synth.${p.id}`) : SHAPE_PARAMS.map((p) => `sampler.${p.id}`))];
+    if (!known.includes(param as never)) fail(`param ${JSON.stringify(param)} does not exist: use ${known.join(', ')}`);
+    const start = number(args, 'start', 0, Infinity) ?? 0;
+    const length = Math.round(number(args, 'length', 1, MAX_STEPS) ?? 64);
+    const given = list(args, 'points').map((p, i): LfoPoint => [
+      (number(p, 'step', 0, length) ?? fail(`points[${i}].step is missing`)) / length, number(p, 'value', 0, 1) ?? fail(`points[${i}].value is missing`), number(p, 'bend', -1, 1) ?? 0,
+    ]);
+    if (given.length === 0 || given.length > MAX_CURVE_POINTS - 2) fail(`points needs from 1 to ${MAX_CURVE_POINTS - 2} points`);
+    if (given.some((p, i) => i > 0 && p[0] < given[i - 1][0])) fail('points must go in order of step');
+    // El dibujo va de punta a punta.
+    const points = [...(given[0][0] > 0 ? [[0, given[0][1]] as LfoPoint] : []), ...given, ...(given.at(-1)![0] < 1 ? [[1, given.at(-1)![1]] as LfoPoint] : [])];
+    const id = Math.max(state.lastPattern, ...state.patterns.map((p) => p.id)) + 1;
+    state.lastPattern = id;
+    const target = channel ? channelTarget(channel.id, param) : mainTarget(param as (typeof MAIN_PARAMS)[number]);
+    state.patterns.push({ id, name: string(args, 'name') ?? `${channel?.name ?? 'Main'} · ${param}`, notes: {}, length, curve: { target, points } });
+    const used = new Set(state.clips.map((c) => c.track));
+    const track = Math.round(number(args, 'track', 1, PLAYLIST_TRACKS) ?? 0) - 1;
+    state.clips.push({ pattern: id, start, track: track >= 0 ? track : Math.max(0, Array.from({ length: PLAYLIST_TRACKS }, (_, i) => i).findIndex((i) => !used.has(i))) });
+    const done = checked(state);
+    return { state: done, result: { pattern: id, track: done.clips.at(-1)!.track + 1 } };
   },
 
   add_pattern(ctx, args) {

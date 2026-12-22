@@ -1,8 +1,8 @@
-import { mainTarget, splitLanes, valueAt, type Lanes, type Point } from './automation.ts';
+import { mainTarget, parseTarget, splitLanes, valueAt, type Lanes, type Point } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
-import { NO_NOTE_FX, noteFxEvents, type NoteFx } from './note-fx.ts';
+import { NO_NOTE_FX, NOTE_FX_KNOBS, noteFxEvents, type NoteFx } from './note-fx.ts';
 import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } from './markers.ts';
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
@@ -160,6 +160,14 @@ function inLoop(lanes: Lanes, from: number, length: number): Lanes {
 const ENDLESS = 1e9;
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
+
+/** Si de ese mando depende cuándo o cómo se tocan las notas: moverlo obliga a volver a calcularlas. */
+function movesNotes(id: string): boolean {
+  const target = parseTarget(id);
+  if (!target) return false;
+  if ('main' in target) return target.param !== 'volume';
+  return 'channel' in target && (TIME_KNOBS.some((k) => k.id === target.param) || NOTE_FX_KNOBS.some((k) => k.id === target.param));
+}
 
 /** Lo que dura un clip de automatización nuevo: cuatro compases. */
 const CURVE_STEPS = 64;
@@ -351,7 +359,10 @@ export class Song {
   setCurve(pattern: Pattern, points: readonly LfoPoint[]): void {
     if (!pattern.curve) return;
     pattern.curve = { target: pattern.curve.target, points: points.map(tidy) };
-    this.update();
+    if (movesNotes(pattern.curve.target)) return this.update();
+    // Se llama en cada paso de un arrastre: ni las notas ni lo que duran las cosas han cambiado.
+    this.compile('keep', false);
+    this.onChange();
   }
 
   /** Fija lo que dura, en pasos, o la deja automática con `undefined`. */
@@ -510,7 +521,7 @@ export class Song {
     if (this.suspended.has(id) === on) return;
     if (on) this.suspended.add(id);
     else this.suspended.delete(id);
-    this.compile();
+    this.compile('keep', movesNotes(id));
   }
 
   /** Cambia el identificador de los mandos, por ejemplo al mover un efecto. Sin uno nuevo, lo suyo se borra. */
@@ -710,14 +721,24 @@ export class Song {
     return stepAfter(this.tempoMap, secondsUntil(this.tempoMap, from) + seconds) - from;
   }
 
-  private compile(resume: Resume = 'keep'): void {
+  /** `notes`, si también hay que volver a calcular las notas y los clips de audio, o solo los mandos. */
+  private compile(resume: Resume = 'keep', notes = true): void {
     const { offset } = this;
-    const patternSteps = this.patternLength(this.current);
     const clips = this.heardClips().map((c) => ({ ...c, length: this.clipLength(c) }));
     const whole = this.movesOf(clips);
     this.tempo = whole.get(mainTarget('tempo')) ?? [];
     const { from } = this;
     const moves = this.mode === 'pattern' ? whole : inLoop(whole, from, this.length);
+    if (notes) {
+      this.compileNotes(clips, moves);
+      this.compileClips(resume);
+    }
+    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset + from);
+  }
+
+  private compileNotes(clips: (PatternClip & { length: number })[], moves: Lanes): void {
+    const { offset, from } = this;
+    const patternSteps = this.patternLength(this.current);
     const { channels: own } = splitLanes(moves);
     const swings = moves.get(mainTarget('swing'));
     for (const channel of this.channels) {
@@ -735,14 +756,18 @@ export class Song {
       } else {
         for (const c of clips) {
           const skip = c.offset ?? 0;
-          for (const n of c.pattern.notes.get(channel) ?? []) {
+          const notes = c.pattern.notes.get(channel);
+          if (notes) for (const n of notes) {
             // Lo que empieza fuera del clip no suena, y lo que se sale se corta.
             const at = n.start - skip;
             if (at < 0 || at >= c.length) continue;
             // Con un bucle, solo lo de dentro, contado desde su principio.
             const start = c.start + at - from;
             if (start < 0 || start >= this.length) continue;
-            events.push({ ...noteEvent(n), start, length: Math.min(n.length, c.length - at, this.length - start) });
+            const e = noteEvent(n);
+            e.start = start;
+            e.length = Math.min(n.length, c.length - at, this.length - start);
+            events.push(e);
           }
         }
       }
@@ -751,7 +776,5 @@ export class Song {
       const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
       channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings)), length: loop, offset: offset + from, seed: channel.id ?? 0 });
     }
-    this.compileClips(resume);
-    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset + from);
   }
 }

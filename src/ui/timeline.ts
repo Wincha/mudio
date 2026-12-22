@@ -74,10 +74,16 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
 
   let bars = 0;
   let position = 0;
+  let shownAt = '';
   function setPosition(step: number): void {
     position = step;
     playhead.dataset.step = String(step);
-    playhead.style.transform = `translateX(${step * view.px}px)`;
+    // De píxel en píxel de la pantalla: recolocarlo entre medias no se ve, y cuesta lo mismo que moverlo.
+    const ratio = devicePixelRatio || 1;
+    const at = `translateX(${Math.round(step * view.px * ratio) / ratio}px)`;
+    if (at === shownAt) return;
+    shownAt = at;
+    playhead.style.transform = at;
   }
   function layout(): void {
     scroll.style.setProperty('--px', String(view.px));

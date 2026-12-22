@@ -27,8 +27,11 @@ export interface PatternNote {
 }
 
 /** La nota como la entiende el hilo de audio. */
-export const noteEvent = (n: PatternNote): NoteEvent =>
-  ({ start: n.start, length: n.length, note: n.note + n.fine / 100, gain: n.velocity / DEFAULT_VELOCITY, pan: n.pan, ...(n.chance !== undefined && { chance: n.chance }) });
+export function noteEvent(n: PatternNote): NoteEvent {
+  const e: NoteEvent = { start: n.start, length: n.length, note: n.note + n.fine / 100, gain: n.velocity / DEFAULT_VELOCITY, pan: n.pan };
+  if (n.chance !== undefined) e.chance = n.chance;
+  return e;
+}
 
 export const stepNote = (start: number): PatternNote =>
   ({ start, length: 0, note: STEP_NOTE, fine: 0, velocity: DEFAULT_VELOCITY, pan: 0 });

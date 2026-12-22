@@ -156,9 +156,10 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
 
   /** La que se canta ahora, señalada mientras suena. */
   let singing: LyricLine | undefined;
-  let frame = 0;
+  let timer = 0;
   const follow = () => {
-    frame = requestAnimationFrame(follow);
+    // Una línea dura segundos: mirar unas pocas veces por segundo basta, y parada, casi ninguna.
+    timer = window.setTimeout(follow, host.playing() ? 50 : 300);
     const { now } = lyricsAt(host.get(), host.step());
     const line = host.playing() ? now : undefined;
     if (line === singing) return;
@@ -177,7 +178,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
   return {
     el,
     destroy() {
-      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       leave();
     },
   };

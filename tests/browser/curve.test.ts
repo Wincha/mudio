@@ -55,6 +55,19 @@ test('un clip de automatización se crea desde un mando, se dibuja y lo mueve en
   await expect(window(page).locator('.lfo-point:not([hidden])')).toHaveCount(3);
 });
 
+test('con el playlist abierto, el botón hace el clip del último mando tocado', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  await expect(playlist(page).getByRole('button', { name: /^Clip de automatización/ })).toHaveCount(0);
+  await page.locator('.channel').first().getByRole('slider', { name: 'Volumen' }).press('ArrowUp');
+  await playlist(page).getByRole('button', { name: 'Clip de automatización de «Kick · Volumen»' }).click();
+  await expect(window(page)).toBeVisible();
+  await expect(playlist(page).locator('.clip')).toHaveCount(1);
+  // Con él elegido, el mismo botón lo abre.
+  await expect(playlist(page).getByRole('button', { name: 'Dibujar la curva…' })).toBeVisible();
+});
+
 test('al quitar el canal se van su clip y su ventana, y la curva cabe en un móvil', async ({ page }) => {
   await addCurve(page);
   await page.locator('.channel .name').first().evaluate((el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 120 })));

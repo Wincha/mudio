@@ -114,6 +114,9 @@ export interface VideoHost {
   source: AudioNode;
 }
 
+/** Lo que pasa entre dos dibujos con la música parada, en ms. */
+const STILL = 80;
+
 /** Abre el visor del vídeo o, si ya estaba abierto, lo cierra. */
 export function toggleVideo(host: VideoHost): void {
   const opened = findWindow('video');
@@ -201,8 +204,13 @@ export function toggleVideo(host: VideoHost): void {
             status.textContent = t('tuner.denied');
           }
         };
+        let painted = 0;
         const draw = () => {
           frame = requestAnimationFrame(draw);
+          // Con la música parada solo se mueve lo que va por su cuenta: con unos pocos fotogramas basta.
+          const now = performance.now();
+          if (!host.playing() && now - painted < STILL) return;
+          painted = now;
           const ratio = devicePixelRatio || 1;
           const width = Math.max(1, Math.round(view.clientWidth * ratio));
           const height = Math.max(1, Math.round(view.clientHeight * ratio));
