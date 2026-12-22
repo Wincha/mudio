@@ -6,7 +6,7 @@ import { ARP_MODES } from '../../src/core/note-fx.ts';
 
 const context = (state: ProjectState = defaultProject(), more: Partial<AssistantContext> = {}): AssistantContext => ({
   state, pattern: state.patterns[0].id, mode: 'pattern', playing: false,
-  kit: ['Kick', 'Clap', 'Hat', 'Snare'], instrumentName: (id) => ({ trio: '3 Osc', wave: 'Wave Synth', kick: 'Kick Synth' })[id],
+  kit: ['Kick', 'Clap', 'Hat', 'Snare'], instrumentName: (id) => ({ trio: '3 Osc', wave: 'Wave Synth', kick: 'Kick Synth', guitar: 'Guitar Synth' })[id],
   ...more,
 });
 
@@ -127,7 +127,7 @@ describe('herramientas para un asistente de IA', () => {
   it('list_sounds enseña los samples del kit y los presets de cada sintetizador', () => {
     const { result } = runTool('list_sounds', {}, context()) as { result: { samples: string[]; instruments: { id: string; presets?: string[] }[] } };
     expect(result.samples).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
-    expect(result.instruments.map((i) => i.id)).toEqual(['sample', 'trio', 'kick', 'wave']);
+    expect(result.instruments.map((i) => i.id)).toEqual(['sample', 'trio', 'kick', 'wave', 'guitar']);
     expect(result.instruments[1].presets).toContain('acid');
   });
 });

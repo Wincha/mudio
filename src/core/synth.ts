@@ -1,4 +1,5 @@
 import { ownTable } from './own-tables.ts';
+import { GUITAR_PARAMS } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
 import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
@@ -50,6 +51,7 @@ export const SYNTHS = {
   trio: { kind: 0, params: TRIO_PARAMS },
   kick: { kind: 1, params: KICK_PARAMS },
   wave: { kind: 2, params: WAVE_PARAMS },
+  guitar: { kind: 3, params: GUITAR_PARAMS },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
 
@@ -80,6 +82,8 @@ export const tablesOf = ({ id, params }: SynthState): Float32Array[] =>
 
 /** Segundos que puede sonar una nota cuya tecla dura `key`. */
 export function synthSeconds({ id, params: p }: SynthState, key: number): number {
+  // Las cuerdas se apagan solas, las graves (hasta tres octavas por debajo de C5) más tarde.
+  if (id === 'guitar') return Math.min(key, p.decay * 2 ** (3 * p.tracking)) + p.release;
   if (id !== 'kick') return key + p.ampRelease;
   return (p.mode === 1 ? Math.min(key, p.length) : p.length) + p.release;
 }

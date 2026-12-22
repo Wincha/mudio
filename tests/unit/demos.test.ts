@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
 import { patternLength } from '../../src/core/notes.ts';
 import { createSynth } from '../../src/core/synth.ts';
-import { WAVE_PRESETS } from '../../src/core/wave-presets.ts';
+import { GUITAR_PRESETS } from '../../src/core/guitar-presets.ts';
 import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
 
 const KIT = ['Kick', 'Clap', 'Hat', 'Snare'];
@@ -46,18 +46,22 @@ describe('canciones de fábrica', () => {
     for (const id of loud) expect(build(id).bpm).toBeGreaterThanOrEqual(124);
   });
 
-  it('las tranquilas van despacio, con guitarras y sintetizadores', () => {
+  it('las tranquilas van despacio, con guitarras de cuerda pulsada y sintetizadores', () => {
     const calm = DEMOS.slice(6) as ('gymnopedie' | 'lofi' | 'sunset' | 'neon')[];
     expect(calm).toEqual(['gymnopedie', 'lofi', 'sunset', 'neon']);
     expect(calm.map((id) => DEMO_INFO[id].genre)).toEqual(['Chillout', 'Lo-fi', 'Downtempo', 'Synthwave']);
-    const guitars = { gymnopedie: ['nylon'], lofi: ['clean'], sunset: ['acoustic'], neon: ['crunch', 'solo'] } as const;
+    const guitars = { gymnopedie: ['acoustic.nylon'], lofi: ['electric.clean'], sunset: ['acoustic.strummer'], neon: ['electric.crunch', 'electric.lead'] } as const;
+    const presetOf = (name: string) => {
+      const [group, preset] = name.split('.') as ['acoustic', 'nylon'];
+      return JSON.stringify(createSynth('guitar', GUITAR_PRESETS[group][preset]).params);
+    };
     for (const id of calm) {
       const state = build(id);
       expect(state.bpm).toBeLessThanOrEqual(110);
       const sounds = state.channels.map((c) => JSON.stringify(c.synth?.params));
-      for (const guitar of guitars[id]) expect(sounds).toContain(JSON.stringify(createSynth('wave', WAVE_PRESETS.guitars[guitar]).params));
+      for (const guitar of guitars[id]) expect(sounds).toContain(presetOf(guitar));
       // Y algún sintetizador que no es una guitarra.
-      const others = state.channels.filter((c) => c.synth && !Object.values(WAVE_PRESETS.guitars).some((p) => JSON.stringify(createSynth('wave', p).params) === JSON.stringify(c.synth!.params)));
+      const others = state.channels.filter((c) => c.synth && c.synth.id !== 'guitar');
       expect(others.length).toBeGreaterThanOrEqual(2);
     }
   });

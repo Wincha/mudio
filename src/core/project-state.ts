@@ -108,6 +108,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 40: el personaje del bailarín (`look`). Sin él, el maniquí.
   (p) => p,
+  // 41: el Guitar Synth (`synth.id` «guitar»). Las versiones anteriores no lo conocen: el canal les queda sin instrumento.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

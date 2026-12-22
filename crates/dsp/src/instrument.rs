@@ -1,5 +1,6 @@
 //! Lo que tienen en común los instrumentos: un canal toca con uno de ellos en lugar de con un sample.
 
+use crate::guitar::Guitar;
 use crate::kick::Kick;
 use crate::synth::Synth;
 use crate::wave::WaveSynth;
@@ -46,6 +47,7 @@ pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
     match kind {
         0 => Box::new(Synth::new(rate)),
         2 => Box::new(WaveSynth::new(rate)),
+        3 => Box::new(Guitar::new(rate)),
         _ => Box::new(Kick::new(rate)),
     }
 }

@@ -2,6 +2,7 @@
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
 pub mod fx;
+pub mod guitar;
 pub mod instrument;
 pub mod kick;
 pub mod limiter;

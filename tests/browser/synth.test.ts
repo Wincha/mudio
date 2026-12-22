@@ -46,6 +46,49 @@ test('el motor toca afinado, dura lo que la tecla, y vuelve al sample', async ({
   expect(r.back).toBeCloseTo(0.25, 3);
 });
 
+test('la guitarra suena afinada desde el hilo de audio y se apaga sola', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { createInstrument, synthSample, createSynth } = window.studio;
+    const ctx = new OfflineAudioContext(2, 96000, 48000);
+    const inst = await createInstrument(ctx, synthSample(() => 0, 1));
+    inst.setSynth(createSynth('guitar', { decay: 0.5, tracking: 0, body: 0, pick: 0 }));
+    inst.noteOn(57, { duration: 1.9 });
+    await inst.flush();
+    const x = (await ctx.startRendering()).getChannelData(0);
+    // La cuerda tiene muchos armónicos: el tono, por autocorrelación.
+    const y = x.subarray(4800, 14400);
+    const corr = (lag: number) => y.subarray(lag).reduce((s, v, i) => s + v * y[i], 0);
+    let best = 160;
+    for (let lag = 160; lag <= 320; lag++) if (corr(lag) > corr(best)) best = lag;
+    const level = (from: number, to: number) => Math.max(...x.subarray(from * 48000, to * 48000).map(Math.abs));
+    return { hertz: 48000 / best, start: level(0, 0.2), end: level(1.6, 1.9) };
+  });
+  // La 220 Hz.
+  expect(r.hertz).toBeCloseTo(220, -1);
+  expect(r.start).toBeGreaterThan(0.05);
+  expect(r.end).toBeLessThan(r.start * 1e-3);
+});
+
+test('la guitarra se añade con sus pestañas y sus presets por categorías', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
+  await page.locator('.channel .name').nth(4).click();
+  const win = page.getByRole('dialog', { name: 'Guitar Synth', exact: true });
+  await expect(win.getByRole('tab')).toHaveCount(3);
+  for (const name of ['Cuerda y púa', 'Caja y ampli', 'Varios']) await expect(win.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect(win.getByRole('group', { name: 'Púa', exact: true }).getByRole('slider')).toHaveCount(3);
+  await win.locator('.preset-name').click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('group')).toContainText(['Acústicas', 'Eléctricas', 'Bajos', 'Otras cuerdas']);
+  await menu.getByRole('group', { name: 'Eléctricas' }).getByRole('menuitemcheckbox', { name: 'Saturada', exact: true }).click();
+  await expect(win.locator('.preset-name')).toHaveText('Saturada');
+  await win.getByRole('tab').nth(1).click();
+  await expect(win.getByRole('group', { name: 'Pastilla y ampli', exact: true }).getByRole('slider', { name: 'Empuje' })).toHaveAttribute('aria-valuetext', /22/);
+});
+
 test('se exporta con la cola de la última nota', async ({ page }) => {
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
@@ -101,7 +144,7 @@ test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', a
   await page.locator('#add').click();
   const groups = page.getByRole('menu').getByRole('group');
   expect(await groups.evaluateAll((all) => all.map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('button')].map((b) => b.textContent)])))
-    .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc', 'Wave Synth']], ['Drum', ['Kick Synth']], ['Equipos externos', ['Equipo MIDI']], ['Vídeo', ['Visualizador', 'Rótulos', 'Bailarín']]]);
+    .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc', 'Wave Synth', 'Guitar Synth']], ['Drum', ['Kick Synth']], ['Equipos externos', ['Equipo MIDI']], ['Vídeo', ['Visualizador', 'Rótulos', 'Bailarín']]]);
   await page.keyboard.press('Escape');
   await add(page, 'Kick Synth');
   const kick = win(page, 'Kick Synth');

@@ -98,6 +98,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > Modulate by dragging a source onto a knob, or with the 16-row matrix.
   - Tablas propias, dibujadas a mano o sacadas de un audio. 34 presets, con guitarras: española, acústica, eléctrica limpia, saturada y de solo.
     > Your own tables, drawn by hand or taken from audio. 34 presets, guitars included: nylon, acoustic, clean electric, crunch and lead.
+- **Guitar Synth**: cuerdas pulsadas por modelado físico (Karplus-Strong): dónde se pulsa, brillo de la púa, apagado al soltar, caja, pastilla, saturación de amplificador, vibrato y deslizar en modo mono. 23 presets: guitarras acústicas y eléctricas (limpia, jazz, funk, surf, saturada, rock, metal, solo, blues), bajos, arpa, koto, banjo, mandolina, ukelele y pizzicato.
+  > **Guitar Synth**: physically modeled plucked strings (Karplus-Strong): pluck position, pick brightness, muting on release, body, pickup, amp drive, vibrato and mono glide. 23 presets: acoustic and electric guitars (clean, jazz, funk, surf, crunch, rock, metal, lead, blues), basses, harp, koto, banjo, mandolin, ukulele and pizzicato.
 - **Kick Synth**: bombos con barrido de tono, clic, ruido, cola y saturación. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass y cajas de ritmos (808, 909, 707, 606, CR-78).
   > **Kick Synth**: kicks with pitch sweep, click, noise, tail and saturation. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass and drum machines (808, 909, 707, 606, CR-78).
 - **Tono general**, junto al swing: sube o baja todos los canales que lo siguen.
@@ -176,8 +178,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
-- **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas.
-  > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars.
+- **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth.
+  > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth.
 
 ### Interfaz
 > Interface

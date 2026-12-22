@@ -422,7 +422,7 @@ function gymnopedie(kit: readonly string[]): ProjectState {
   const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.55 });
   const keys = d.channel('Keys', 'wave', 'tines', { volume: 0.5 });
   const pad = d.channel('Pad', 'wave', 'drift', { volume: 0.35 });
-  const guitar = d.channel('Guitar', 'wave', 'nylon', { volume: 0.8 });
+  const guitar = d.channel('Guitar', 'guitar', 'nylon', { volume: 0.8 });
   d.effect(guitar, 'delay', { time: 4, feedback: 0.3 }, 0.18);
   d.effect(guitar, 'reverb', { size: 0.8, seconds: 3.2 }, 0.35);
   d.effect(keys, 'reverb', { size: 0.8, seconds: 3.2 }, 0.3);
@@ -471,7 +471,7 @@ function lofi(kit: readonly string[]): ProjectState {
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.3 });
   const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
   const keys = d.channel('Keys', 'trio', 'electric', { volume: 0.5 });
-  const guitar = d.channel('Guitar', 'wave', 'clean', { volume: 0.7 });
+  const guitar = d.channel('Guitar', 'guitar', 'clean', { volume: 0.7 });
   d.effect(keys, 'chorus', {}, 0.4);
   d.effect(keys, 'reverb', { size: 0.6, seconds: 1.8 }, 0.25);
   d.effect(guitar, 'chorus', {}, 0.35);
@@ -522,7 +522,7 @@ function sunset(kit: readonly string[]): ProjectState {
   const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.45 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.35 });
   const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
-  const guitar = d.channel('Guitar', 'wave', 'acoustic', { volume: 0.75 });
+  const guitar = d.channel('Guitar', 'guitar', 'strummer', { volume: 0.75 });
   const pad = d.channel('Pad', 'wave', 'glass', { volume: 0.35 });
   const pluck = d.channel('Pluck', 'trio', 'pluck', { volume: 0.5 });
   d.effect(guitar, 'reverb', { size: 0.4, seconds: 1.2 }, 0.2);
@@ -576,8 +576,8 @@ function neon(kit: readonly string[]): ProjectState {
   const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
   const pad = d.channel('Pad', 'wave', 'drift', { volume: 0.4 });
   const synth = d.channel('Synth', 'trio', 'supersaw', { volume: 0.45 });
-  const rhythm = d.channel('Rhythm', 'wave', 'crunch', { volume: 0.6 });
-  const solo = d.channel('Solo', 'wave', 'solo', { volume: 0.65 });
+  const rhythm = d.channel('Rhythm', 'guitar', 'crunch', { volume: 0.6 });
+  const solo = d.channel('Solo', 'guitar', 'lead', { volume: 0.65 });
   // La caja, con una reverberación grande que se corta: la de los ochenta.
   d.effect(snare, 'reverb', { size: 0.9, seconds: 2.5, gate: 3 }, 0.4);
   d.effect(rhythm, 'distortion', { drive: 12, shape: 2, tone: 5000, output: -6 });

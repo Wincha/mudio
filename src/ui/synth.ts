@@ -143,12 +143,24 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       div('synth-row', group('synth.filter', ['tone', 'toneTail', 'toneTime', 'lowCut']), group('param.output', ['sub', 'body', 'bodyFreq', 'clip', 'output']))),
   }];
 
+  const guitar = (): WindowTab[] => [{
+    id: 'string', label: () => t('synth.stringTab'), icon: ICONS.oscillators,
+    createGui: () => page(
+      div('synth-row', group('synth.string', ['decay', 'damping', 'tracking', 'release']), group('synth.pick', ['position', 'tone', 'pick'])),
+      div('synth-row', group('synth.notes', ['mono', 'glide']), group('synth.vibrato', ['lfoRate', 'lfoFade', 'lfoPitch']))),
+  }, {
+    id: 'amp', label: () => t('synth.ampTab'), icon: ICONS.drive,
+    createGui: () => page(
+      div('synth-row', group('synth.box', ['body', 'bodyFreq']), group('synth.amp', ['pickup', 'drive', 'driveShape', 'cutoff'])),
+      div('synth-row', group('param.output', ['spread', 'output']))),
+  }];
+
   const wave = () => createWaveTabs({
     channel, hint, use, page, control: make, nameOf: (id) => paramLabel(SYNTHS.wave.params.find((x) => x.id === id)!.label),
   });
 
   return {
-    tabs: { trio, kick, wave }[synth](),
+    tabs: { trio, kick, wave, guitar }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
       title: () => channel.name, open,

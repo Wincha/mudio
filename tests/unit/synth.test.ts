@@ -38,6 +38,13 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       PITCH: 'pitch', MATRIX: 'modSource0', SHAPES: 'lfo1X0',
     },
   },
+  guitar: {
+    file: 'guitar', places: {
+      DECAY: 'decay', DAMPING: 'damping', TRACKING: 'tracking', RELEASE: 'release', POSITION: 'position', TONE: 'tone', PICK: 'pick',
+      BODY: 'body', BODY_FREQ: 'bodyFreq', PICKUP: 'pickup', DRIVE: 'drive', DRIVE_SHAPE: 'driveShape', CUTOFF: 'cutoff', SPREAD: 'spread',
+      OUTPUT: 'output', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade', LFO_PITCH: 'lfoPitch', MONO: 'mono', GLIDE: 'glide',
+    },
+  },
 };
 
 test('wave: la matriz llega a los mismos mandos que en el motor, con el mismo recorrido', () => {
@@ -143,4 +150,8 @@ test('cuánto suena una nota de cada uno', () => {
   expect(synthSeconds(createSynth('trio', { ampRelease: 1 }), 0.5)).toBe(1.5);
   expect(synthSeconds(createSynth('kick', { length: 1, release: 0.5 }), 0.2)).toBe(1.5);
   expect(synthSeconds(createSynth('kick', { length: 1, release: 0.5, mode: 1 }), 0.25)).toBe(0.75);
+  // La cuerda se apaga sola aunque se mantenga la tecla; las graves, más tarde.
+  expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 5)).toBe(2.5);
+  expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 1)).toBe(1.5);
+  expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 1, release: 0.5 }), 50)).toBe(16.5);
 });
