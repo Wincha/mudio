@@ -69,6 +69,7 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
+import { refreshTuner, tuning } from './tuner.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -126,6 +127,8 @@ export async function startApp(): Promise<void> {
   let pitch = 0;
   const setPitch = (cents: number) => {
     pitch = cents;
+    tuning.cents = cents;
+    refreshTuner();
     for (const { channel } of entries) channel.mainPitch = cents;
   };
   const mainPitch = knob({
@@ -136,6 +139,11 @@ export async function startApp(): Promise<void> {
     format: (v) => `${v > 0 ? '+' : ''}${v} ct`,
   }, 'main-pitch');
   tag(mainPitch.el, 'title', 'main.pitch.tip');
+  // El La de los afinadores es el del tono general: cambiarlo allí lo cambia también aquí.
+  tuning.set = (cents) => {
+    setPitch(cents);
+    mainPitch.refresh();
+  };
   const metronome = await Metronome.create(ctx, master);
   let recording: Recording | undefined;
   let mixerView: MixerView | undefined;

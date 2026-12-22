@@ -90,6 +90,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 32: el analizador.
   (p) => p,
+  // 33: el afinador.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

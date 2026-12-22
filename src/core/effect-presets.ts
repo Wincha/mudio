@@ -208,6 +208,15 @@ export const EFFECT_PRESETS = {
       stereoField: { view: 2 },
     },
   },
+  tuner: {
+    tuning: {
+      tunerGuitar: { tolerance: 3, smoothing: 0.6 },
+      tunerBass: { tolerance: 3, smoothing: 0.8 },
+      tunerVoice: { tolerance: 15, smoothing: 0.3 },
+      tunerStrict: { tolerance: 1, smoothing: 0.7 },
+      tunerQuick: { tolerance: 5, smoothing: 0 },
+    },
+  },
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

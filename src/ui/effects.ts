@@ -3,6 +3,7 @@ import {
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
+import { followTuning, tunerScope, tuningKnob } from './tuner.ts';
 import { formatPan } from './channel-controls.ts';
 import { noteName } from './piano.ts';
 import { presetsOf } from '../core/effect-presets.ts';
@@ -122,6 +123,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
   }
   const slot = () => mixer.tracks[track].effects.indexOf(effect);
   let stop = () => {};
+  let close = () => {};
   // El medidor escucha su ranura, y otra si el efecto cambia de sitio.
   let watched = -1;
   let unwatch = () => {};
@@ -140,12 +142,22 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       createGui() {
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
-        const scope = hasScope(effect.id) ? analyzerView(effect, mixer.node.context.sampleRate) : undefined;
+        const { context } = mixer.node;
+        const tuner = effect.id === 'tuner' ? tunerScope(effect, context) : undefined;
+        const scope = tuner ?? (hasScope(effect.id) ? analyzerView(effect, context.sampleRate) : undefined);
+        // El La del afinador es el del tono general de la consola: el mismo mando.
+        const a4 = tuner ? withValue(tuningKnob(hint)) : undefined;
+        const unfollow = a4 ? followTuning(a4.refresh) : () => {};
+        close = () => {
+          tuner?.close();
+          unfollow();
+        };
         const controls = [
           ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id),
             { ...tracks, own: track })),
           // El analizador deja pasar todo: la mezcla no cambia nada.
           ...(scope ? [] : [withValue(mix, 'big ring orange')]),
+          ...(a4 ? [a4] : []),
         ];
         const meter = hasMeter(effect.id) ? reductionMeter() : undefined;
         const watch = () => {
@@ -172,6 +184,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       },
       destroyGui: () => {
         stop();
+        close();
         unwatch();
         watched = -1;
       },

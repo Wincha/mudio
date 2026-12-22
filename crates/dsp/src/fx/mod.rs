@@ -121,6 +121,8 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         14 => Box::new(vocoder::Vocoder::new(rate)),
         15 => Box::new(cutter::Cutter::new(rate)),
         16 => Box::new(analyzer::Analyzer::new()),
+        // El afinador manda lo mismo que el analizador: lo que cambia es su ventana.
+        17 => Box::new(analyzer::Analyzer::new()),
         _ => return None,
     })
 }

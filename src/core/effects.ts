@@ -206,6 +206,14 @@ export const EFFECTS = {
       { id: 'span', min: 0.002, max: 0.04, reset: 0.01, unit: 'seconds', exp: true },
     ],
   },
+  // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
+  // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
+  tuner: {
+    scope: true, kind: 17, mix: 1, params: [
+      { id: 'tolerance', min: 1, max: 20, reset: 5, step: 1, unit: 'cents' },
+      { id: 'smoothing', ...percent, reset: 0.5 },
+    ],
+  },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true; scope?: true }>;
 
 export type EffectId = keyof typeof EFFECTS;
