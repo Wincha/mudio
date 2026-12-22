@@ -388,6 +388,7 @@ export async function startApp(): Promise<void> {
     return {
       version: PROJECT_VERSION,
       info,
+      ...(lyrics.length > 0 && { lyrics }),
       bpm: transport.bpm,
       volume: mixer.volume,
       swing: song.swing,

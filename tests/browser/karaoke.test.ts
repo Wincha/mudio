@@ -97,3 +97,51 @@ test('el editor de la letra cabe en un móvil', async ({ page }) => {
   const wide = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.lyrics *')].map((e) => e.getBoundingClientRect().right - innerWidth)));
   expect(wide).toBeLessThan(1);
 });
+
+test('la letra sale en el vídeo exportado', async ({ page, browserName }) => {
+  test.slow();
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  await addKaraoke(page);
+  test.skip(!await page.evaluate(() => 'VideoEncoder' in window && 'AudioEncoder' in window), `${browserName} no codifica vídeo`);
+  const chooser = page.waitForEvent('filechooser');
+  await editor(page).getByRole('button', { name: 'Abrir .lrc…' }).click();
+  await (await chooser).setFiles({ name: 'letra.lrc', mimeType: 'text/plain', buffer: Buffer.from('[00:00.00]Hola a todo el mundo\n[00:01.20]\n') });
+  await expect.poll(() => times(page)).toHaveLength(2);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.locator('#open-browser').click();
+  await page.getByRole('button', { name: /^Exportar/ }).click();
+  const win = page.getByRole('dialog', { name: 'Exportar' });
+  await win.getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('Vídeo WebM').click();
+  const download = page.waitForEvent('download', { timeout: 120_000 });
+  await win.getByRole('button', { name: 'Exportar', exact: true }).click();
+  const bytes = [...await readFile(await (await download).path())];
+  const [white, tinted, after] = await page.evaluate(async (bytes) => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
+    await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('no se abre')); });
+    const count = async (time: number) => {
+      video.currentTime = time;
+      await new Promise((resolve) => { video.onseeked = resolve; });
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [video.videoWidth, video.videoHeight];
+      const g = canvas.getContext('2d')!;
+      g.drawImage(video, 0, 0);
+      const { data } = g.getImageData(0, 0, canvas.width, canvas.height);
+      let [white, tinted] = [0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 150) continue;
+        if (data[i + 2] > 200) white++;
+        else if (data[i + 2] < 110) tinted++;
+      }
+      return [white, tinted];
+    };
+    // A la mitad de la línea, media cantada; después de la línea vacía, nada.
+    const [white, tinted] = await count(0.6);
+    return [white, tinted, (await count(1.5))[0]];
+  }, bytes);
+  expect(white).toBeGreaterThan(500);
+  expect(tinted).toBeGreaterThan(500);
+  expect(after).toBe(0);
+});
