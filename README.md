@@ -168,6 +168,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
 - **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits) o FLAC (16 o 24), más deprisa que en tiempo real.
   > **Export** the song or a pattern to WAV (16, 24 or 32-bit) or FLAC (16 or 24-bit), faster than real time.
+- **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium y Firefox actuales).
+  > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium and Firefox).
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.

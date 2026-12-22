@@ -118,10 +118,10 @@ test('cancelar a medias acaba enseguida', async ({ page }) => {
   expect(name).toBe('AbortError');
 });
 
-const win = (page: Page) => page.getByRole('dialog', { name: 'Exportar audio' });
+const win = (page: Page) => page.getByRole('dialog', { name: 'Exportar', exact: true });
 async function openExport(page: Page) {
   await page.getByRole('button', { name: 'Navegador' }).click();
-  await page.getByRole('button', { name: 'Exportar audio…' }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
   await expect(win(page)).toBeVisible();
 }
 
@@ -216,7 +216,7 @@ test('lo exportado lleva la información del proyecto, y se sigue abriendo', asy
   await info.getByLabel('Título').fill('Mi tema');
   await info.getByLabel('Autor').fill('Yo');
   await info.getByRole('button', { name: 'Cerrar' }).click();
-  await page.getByRole('button', { name: 'Exportar audio…' }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
   const save = async (format: string) => {
     await win(page).getByRole('button', { name: 'Formato' }).click();
     await page.getByRole('menu').getByText(format).click();
@@ -287,4 +287,62 @@ test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y to
   expect(new Set(heard.map(([length]) => length)).size).toBe(1);
   // Solo suenan las pistas del Kick y del Clap.
   expect(heard.map(([, loud]) => loud)).toEqual([true, true, false, false]);
+});
+
+test('con canales de vídeo se exporta un WebM que el navegador abre, con el audio o sin él', async ({ page, browserName }) => {
+  test.slow();
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  test.skip(!await page.evaluate(() => 'VideoEncoder' in window && 'AudioEncoder' in window), `${browserName} no codifica vídeo`);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Visualizador', exact: true }).click();
+  for (const step of [0, 8]) await page.locator('.channel').nth(4).locator('.step').nth(step).click();
+  await openExport(page);
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('Vídeo WebM').click();
+  await expect(win(page).getByRole('button', { name: 'Pistas' })).toBeHidden();
+  await expect(win(page).locator('.export-info')).toContainText('1280 × 720');
+
+  const save = async () => {
+    const download = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.webm');
+    return [...await readFile(await file.path())];
+  };
+  /** Lo abre un `<video>`: tamaño y duración, y si la primera imagen tiene algo pintado. */
+  const open = (bytes: number[]) => page.evaluate(async (bytes) => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
+    await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('no se abre')); });
+    // Un poco dentro, donde ya suena el primer paso.
+    video.currentTime = 0.5;
+    await new Promise((resolve) => { video.onseeked = resolve; });
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [video.videoWidth, video.videoHeight];
+    const g = canvas.getContext('2d')!;
+    g.drawImage(video, 0, 0);
+    const { data } = g.getImageData(0, 0, canvas.width, canvas.height);
+    let lit = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) > 80) lit++;
+    return { width: video.videoWidth, height: video.videoHeight, duration: video.duration, lit };
+  }, bytes);
+  const has = (bytes: number[], text: string) => Buffer.from(bytes).includes(text);
+
+  const withSound = await save();
+  await expect(win(page).getByRole('status')).toHaveText('Exportado: Sin título - Patrón 1.webm');
+  expect(has(withSound, 'A_OPUS')).toBe(true);
+  const seen = await open(withSound);
+  expect(seen).toMatchObject({ width: 1280, height: 720 });
+  expect(seen.duration).toBeGreaterThan(1.5);
+  // La onda, aunque sea plana, se ve.
+  expect(seen.lit).toBeGreaterThan(500);
+
+  await win(page).getByRole('button', { name: 'Sonido' }).click();
+  await page.getByRole('menu').getByText('Solo la imagen').click();
+  const silent = await save();
+  expect(has(silent, 'A_OPUS')).toBe(false);
+  expect((await open(silent)).width).toBe(1280);
 });

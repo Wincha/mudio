@@ -15,6 +15,7 @@ import { SYNTHS, synthSeconds } from './synth.ts';
 import { STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
 import { bpmOf, secondsUntil, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
 import type { SampleData } from './types.ts';
+import type { VisualState } from './visual.ts';
 
 export const ENDINGS = ['tail', 'cut', 'loop'] as const;
 /**
@@ -33,6 +34,16 @@ export interface RenderOptions {
   signal?: AbortSignal;
   /** Solo lo que pasa por esa pista del mixer, como con su «solo»: para sacar las pistas sueltas. Duran todas lo mismo. */
   solo?: number;
+  /** Para el vídeo: lo que pintan los canales de vídeo y cuándo, antes de calcular el audio. */
+  plan?(plan: VideoPlan): void;
+}
+
+/** Lo que necesita el vídeo de lo exportado: las capas, en el orden del rack, y los tramos del tempo. */
+export interface VideoPlan {
+  layers: { visual: VisualState; sequence: Sequence }[];
+  segments: Segment[];
+  /** Segundos del cálculo donde empieza lo que se devuelve (en bucle, no es el principio). */
+  start: number;
 }
 
 /** Las pistas que salen sueltas: las que reciben un canal que suena y las que reciben de ellas. Sin la general. */
@@ -178,7 +189,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
  * Si se cancela, rechaza con `AbortError`.
  */
 export async function renderProject(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo }: RenderOptions,
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, plan }: RenderOptions,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
@@ -206,6 +217,10 @@ export async function renderProject(
 
   const ctx = new OfflineAudioContext(2, total, sampleRate);
   const segments = timeline(map, total / sampleRate);
+  plan?.({
+    layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence }] : [])),
+    segments, start: from / sampleRate,
+  });
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
