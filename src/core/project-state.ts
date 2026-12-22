@@ -117,6 +117,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 44: la letra (`lyrics`) y el canal de vídeo que la enseña (`karaoke`). Sin ella, ninguna.
   (p) => p,
+  // 45: el canal que lleva la melodía del karaoke (`melody`). Sin él, ninguno.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

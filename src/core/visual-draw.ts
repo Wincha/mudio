@@ -2,6 +2,7 @@ import type { ProjectInfo } from './project-state.ts';
 import { LOOK_DRAWERS, LOOKS } from './dancer-looks.ts';
 import { blendPoses, MOVES, placeOf, poseAt, skeleton } from './dancer.ts';
 import { lyricsAt, type LyricLine } from './lyrics.ts';
+import type { MelodyNote } from './singing.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
 /** Un lienzo 2D, en la página o fuera de ella (para exportar). */
@@ -26,6 +27,8 @@ export interface Frame {
   /** La letra, y el paso de la canción que suena. */
   lyrics: readonly LyricLine[];
   songStep: number;
+  /** Lo que se está cantando, si se puntúa: solo en el visor. */
+  singing?: Singing;
   params: Record<string, number>;
   /** Encima de otro: sin fondo propio. */
   over: boolean;
@@ -277,6 +280,54 @@ function drawDancer(g: Canvas2D, f: Frame): void {
   g.restore();
 }
 
+/** La melodía que hay que cantar, la estela de lo cantado, la cuenta y por dónde va, en pasos de la vuelta. */
+export interface Singing {
+  notes: readonly MelodyNote[];
+  trail: readonly { step: number; note: number }[];
+  percent?: number;
+  step: number;
+}
+
+/** Pasos que se ven de la melodía, antes y después de ahora. */
+const [BEFORE, AFTER] = [8, 24];
+
+/** La melodía pasando, lo cantado encima y la puntuación. Al otro lado de la letra. */
+function drawSinging(g: Canvas2D, { width: w, height: h, params }: Frame, { notes, trail, percent, step }: Singing): void {
+  const top = params.place < 0.5 ? h * 0.6 : h * 0.12;
+  const tall = h * 0.28;
+  const pitches = notes.map((n) => n.note);
+  const [low, high] = [Math.min(...pitches) - 3, Math.max(...pitches) + 3];
+  const x = (at: number) => ((at - step + BEFORE) / (BEFORE + AFTER)) * w;
+  const y = (note: number) => top + tall * (1 - (note - low) / (high - low));
+  const thick = Math.max(4, Math.min(h * 0.03, (tall / (high - low)) * 1.2));
+  g.save();
+  for (const n of notes) {
+    if (n.end < step - BEFORE || n.start > step + AFTER) continue;
+    const now = n.start <= step && step < n.end;
+    g.fillStyle = `rgba(255, 255, 255, ${now ? 0.75 : 0.35})`;
+    g.beginPath();
+    g.roundRect(x(n.start), y(n.note) - thick / 2, Math.max(2, x(n.end) - x(n.start) - 2), thick, thick / 2);
+    g.fill();
+  }
+  g.fillStyle = color(params.hue, 60);
+  for (const p of trail) {
+    if (p.step < step - BEFORE) continue;
+    g.beginPath();
+    g.arc(x(p.step), y(p.note), thick * 0.4, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = 'rgba(255, 255, 255, 0.5)';
+  g.fillRect(x(step), top, Math.max(1, w / 600), tall);
+  if (percent !== undefined) {
+    g.font = `700 ${Math.round(h * 0.09)}px sans-serif`;
+    g.textAlign = 'right';
+    g.textBaseline = 'top';
+    g.fillStyle = color(params.hue, 60);
+    g.fillText(String(percent), w - h * 0.04, h * 0.03);
+  }
+  g.restore();
+}
+
 /** Desde cuántos pasos antes se ve la línea que viene, y los tiempos que se cuentan con puntos. */
 const [READY, COUNT] = [16, 3];
 
@@ -288,6 +339,7 @@ function drawKaraoke(g: Canvas2D, f: Frame): void {
     g.fillRect(0, 0, w, h);
   }
   if (f.playing.some((p) => VISUALS.karaoke.actions[p.action]?.id === 'hide')) return;
+  if (f.singing?.notes.length) drawSinging(g, f, f.singing);
   const { now, sung, next, wait } = lyricsAt(f.lyrics, f.songStep);
   const main = now ?? (wait <= READY ? next : undefined);
   if (!main) return;

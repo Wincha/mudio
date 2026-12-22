@@ -258,7 +258,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost, others: () => entries.map((e) => e.channel).filter((c) => c !== channel) });
         },
         menu(x, y) {
           select(entry);
@@ -1002,6 +1002,8 @@ export async function startApp(): Promise<void> {
         : sequence.offset + (paused ?? startIndex()) - (song.mode === 'song' ? song.loopStart : 0)),
       info: () => info,
       lyrics: () => lyrics, songStep,
+      channels: () => entries.map((e) => e.channel), playing: () => transport.playing,
+      stepSeconds: () => 15 / applied, device: () => env.audio.input?.id ?? '',
       source: master,
     });
   }

@@ -3,6 +3,7 @@ import { readParams, type Effect } from '../core/effects.ts';
 import { a4Of, centsOf, detectPitch, TunerReading } from '../core/pitch.ts';
 import { tag } from '../i18n/index.ts';
 import type { Control, ValueOptions } from './drag-value.ts';
+import { listenPitch, MIC_ICON } from './mic.ts';
 import { noteName } from './piano.ts';
 
 /** Lo que enseña la aguja a cada lado, en centésimas. */
@@ -42,10 +43,6 @@ function div(className: string, ...children: Node[]): HTMLDivElement {
 
 const signed = (cents: number) => `${cents >= 0.5 ? '+' : cents <= -0.5 ? '−' : '±'}${Math.abs(Math.round(cents))} ct`;
 
-const MIC = '<svg viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
-/** Lo que mira el afinador del micro de cada vez. */
-const WINDOW = 4096;
-
 /**
  * El afinador del mixer: la nota de lo que pasa por su ranura (los dos lados juntos), en grande, y una aguja con cuánto
  * se desvía, en verde dentro del margen. Debajo, la frecuencia y el desvío en número. Con «Micro» escucha el micro en
@@ -66,7 +63,7 @@ export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { s
   const mic = document.createElement('button');
   mic.type = 'button';
   mic.className = 'tuner-mic';
-  mic.innerHTML = MIC;
+  mic.innerHTML = MIC_ICON;
   mic.append(tag(document.createElement('span'), 'text', 'tuner.mic'));
   tag(mic, 'title', 'tuner.mic.tip');
   mic.setAttribute('aria-pressed', 'false');
@@ -110,35 +107,14 @@ export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { s
     mic.setAttribute('aria-pressed', 'true');
     tag(status, 'text', 'tuner.asking');
     status.hidden = false;
-    let stream: MediaStream;
     try {
-      // Tal cual llega: sin quitar eco ni ruido ni igualar el volumen, que cambian el tono.
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const leave = await listenPitch(ctx as AudioContext, (hz) => { if (listening) paint(hz); });
+      if (!listening) return leave();
+      release = leave;
+      status.hidden = true;
     } catch {
       if (listening) tag(status, 'text', 'tuner.denied');
-      return;
     }
-    if (!listening) return stream.getTracks().forEach((track) => track.stop());
-    const live = ctx as AudioContext;
-    await live.resume();
-    const source = live.createMediaStreamSource(stream);
-    const analyser = live.createAnalyser();
-    analyser.fftSize = WINDOW;
-    source.connect(analyser);
-    const samples = new Float32Array(WINDOW);
-    status.hidden = true;
-    let frame = 0;
-    const look = () => {
-      analyser.getFloatTimeDomainData(samples);
-      paint(detectPitch(samples, live.sampleRate)?.hz);
-      frame = requestAnimationFrame(look);
-    };
-    look();
-    release = () => {
-      cancelAnimationFrame(frame);
-      source.disconnect();
-      stream.getTracks().forEach((track) => track.stop());
-    };
   };
   // Solo donde se oye: un contexto sin conexión no tiene micro.
   mic.hidden = !('createMediaStreamSource' in ctx);

@@ -55,6 +55,8 @@ export interface ChannelWindowEvents {
   video(): void;
   /** La letra del proyecto, que se edita en los canales de karaoke. */
   lyrics: LyricsHost;
+  /** Los demás canales: de uno sale la melodía del karaoke. */
+  others(): Channel[];
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -198,7 +200,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   });
   const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
-    : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video, events.lyrics), createMiscTab(channel, hint, put)]
+    : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video, events.lyrics, events.others), createMiscTab(channel, hint, put)]
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),

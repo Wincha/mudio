@@ -24,6 +24,8 @@ export interface VisualParam {
   reset: number;
   /** Si es una lista: el valor es su lugar en ella (se guarda así, y solo se añade al final). */
   choices?: readonly string[];
+  /** Si es un canal: el valor es su identificador, o cero, ninguno. */
+  channel?: boolean;
 }
 
 export interface VisualSpec {
@@ -79,6 +81,7 @@ export const VISUALS = {
       { id: 'size', min: 0, max: 1, reset: 0.5 },
       { id: 'place', min: 0, max: 1, reset: 0.75 },
       { id: 'hue', min: 0, max: 1, reset: 0.12 },
+      { id: 'melody', min: 0, max: Number.MAX_SAFE_INTEGER, reset: 0, channel: true },
     ],
   },
 } satisfies Record<string, VisualSpec>;
@@ -169,7 +172,7 @@ export function readVisual(raw: unknown): VisualState | undefined {
       const v = given[p.id];
       if (typeof v !== 'number' || !Number.isFinite(v)) return [p.id, p.reset];
       const kept = Math.min(p.max, Math.max(p.min, v));
-      return [p.id, 'choices' in p ? Math.round(kept) : kept];
+      return [p.id, 'choices' in p || 'channel' in p ? Math.round(kept) : kept];
     })),
   };
 }

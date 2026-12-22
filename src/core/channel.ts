@@ -520,6 +520,8 @@ export class Channel {
 
   /** Lo que toca, como lo tiene el hilo de audio. */
   get playing(): Sequence { return this.sent; }
+  /** Lo que tocaría aunque esté silenciado. */
+  get compiled(): Sequence { return this.sequence ?? this.sent; }
   get automation() { return this.moves; }
 
   /** De -1 a 1. Se oye en el equipo al momento. */
