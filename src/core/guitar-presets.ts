@@ -19,7 +19,7 @@ export const GUITAR_PRESETS = {
     jazz: { output: -10.5, decay: 4, damping: 0.7, tone: 1500, position: 0.25, pickup: 0.25, body: 0, cutoff: 3000, pick: 0.03 },
     funk: { output: -6.1, decay: 1.2, damping: 0.3, tone: 6000, release: 0.04, pickup: 0.08, body: 0, cutoff: 8000, pick: 0.25 },
     surf: { output: -8.2, decay: 5, damping: 0.2, tone: 7000, pickup: 0.09, body: 0, cutoff: 9000, lfoPitch: 0.15, lfoRate: 6.5, lfoFade: 0 },
-    crunch: { output: -8.1, decay: 8, damping: 0.35, pickup: 0.12, body: 0, drive: 22, driveShape: TUBE, cutoff: 4500 },
+    crunch: { output: -7.2, decay: 8, damping: 0.45, pickup: 0.2, body: 0, drive: 22, driveShape: TUBE, cutoff: 4500 },
     rock: { output: -2.8, decay: 10, damping: 0.3, release: 0.08, pickup: 0.1, body: 0, drive: 32, driveShape: SOFT, cutoff: 4000 },
     metal: { output: 2.1, decay: 10, damping: 0.25, release: 0.05, position: 0.08, pickup: 0.07, body: 0, drive: 42, driveShape: HARD, cutoff: 3800 },
     lead: {

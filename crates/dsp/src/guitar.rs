@@ -5,7 +5,7 @@
 //! el filtro del altavoz. Al soltar la tecla, la cuerda se apaga con la mano.
 
 use crate::fx::distortion::Shaper;
-use crate::fx::filters::{one_pole, Biquad};
+use crate::fx::filters::{one_pole, Biquad, HalfBand};
 use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::next;
@@ -146,8 +146,13 @@ pub struct Guitar {
     counter: u64,
     now: f64,
     body: [Biquad; 3],
-    cab: Biquad,
+    /// Antes de saturar: menos graves y más medios, como la entrada de un amplificador.
+    amp: [Biquad; 2],
+    /// El altavoz: 24 dB por octava, y sin lo más grave.
+    cab: [Biquad; 3],
     shapers: [Shaper; 2],
+    /// Para saturar al doble de la frecuencia: subir y bajar, de cada lado.
+    halves: [[HalfBand; 2]; 2],
 }
 
 impl Guitar {
@@ -156,7 +161,8 @@ impl Guitar {
         Guitar {
             rate, voices: vec![Voice::idle(length); VOICES], params: [0.0; PARAMS], tune: 0.0, gains: [1.0; 2], target_gains: [1.0; 2],
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * rate)).exp()) as f32, output: 1.0, counter: 0, now: 0.0,
-            body: std::array::from_fn(|_| Biquad::new()), cab: Biquad::new(), shapers: Default::default(),
+            body: std::array::from_fn(|_| Biquad::new()), amp: std::array::from_fn(|_| Biquad::new()), cab: std::array::from_fn(|_| Biquad::new()),
+            shapers: Default::default(), halves: Default::default(),
         }
     }
 
@@ -352,18 +358,32 @@ impl Guitar {
             }
         }
         if p[DRIVE] > 0.0 {
+            // Cuanto más empuje, más se nota la entrada del amplificador.
+            let amount = (p[DRIVE] / 24.0).min(1.0);
+            let [tight, mids] = &mut self.amp;
+            tight.shelf(false, 250.0, -8.0 * amount, rate);
+            mids.peak(800.0, 5.0 * amount, rate);
+            tight.process(l, r);
+            mids.process(l, r);
             let drive = from_db(p[DRIVE]) as f32;
             let mix = (p[DRIVE] / 3.0).min(1.0) as f32;
             let shape = p[DRIVE_SHAPE] as usize;
-            for (side, shaper) in [&mut *l, &mut *r].into_iter().zip(&mut self.shapers) {
+            for ((side, shaper), [up, down]) in [&mut *l, &mut *r].into_iter().zip(&mut self.shapers).zip(&mut self.halves) {
                 for x in side.iter_mut() {
-                    *x += (shaper.shape(shape, *x * drive) / drive.sqrt() - *x) * mix;
+                    let twice = up.up(*x).map(|y| shaper.shape(shape, y * drive) / drive.sqrt());
+                    *x += (down.down(twice) - *x) * mix;
                 }
             }
         }
         if p[CUTOFF] < 19999.0 {
-            self.cab.low_pass(p[CUTOFF], rate);
-            self.cab.process(l, r);
+            // Butterworth de cuarto orden, en dos, y un poco menos de lo más grave.
+            let [first, second, low] = &mut self.cab;
+            first.resonant_low_pass(p[CUTOFF], 0.5412, rate);
+            second.resonant_low_pass(p[CUTOFF], 1.3066, rate);
+            low.shelf(false, 90.0, -6.0, rate);
+            for filter in [first, second, low] {
+                filter.process(l, r);
+            }
         }
         let output = from_db(p[OUTPUT]) as f32;
         let step = (output - self.output) / l.len().max(1) as f32;

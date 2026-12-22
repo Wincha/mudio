@@ -466,10 +466,12 @@ function gymnopedie(kit: readonly string[]): ProjectState {
 function lofi(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 82);
   d.song({ swing: 0.5 });
-  const kick = d.channel('Kick', 'kick', 'k808', { volume: 0.6 });
+  const kick = d.channel('Kick', 'kick', 'k808', { volume: 0.75 });
   const snare = d.channel('Snare', 'sample', 'Snare', { volume: 0.45 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.3 });
-  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
+  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.5 });
+  // Un 808 con golpe: el bajo va una octava por encima, para no taparlo.
+  d.sound(kick, { sweep: 24, drop: 0.035, decay: 0.32, click: 0.35, clickFreq: 2200, boost1: 4, boostFreq1: 110, drive1: 6, driveShape1: 2 });
   const keys = d.channel('Keys', 'trio', 'electric', { volume: 0.5 });
   const guitar = d.channel('Guitar', 'guitar', 'clean', { volume: 0.7 });
   d.effect(keys, 'chorus', {}, 0.4);
@@ -484,7 +486,7 @@ function lofi(kit: readonly string[]): ProjectState {
   const lick = '-:2 A5:2 C6:2 D6:2 E6:4 D6:2 C6:2 | B5:3 A5:1 G5:4 -:4 E5:2 G5:2 | -:2 G5:2 B5:2 D6:2 C6:4 B5:2 G5:2 | A5:6 -:2 E5:2 G5:2 A5:4';
   const harmony = () => d.notes(keys, perBar(chords, (c, at) => [...line(`${c}:6`, at, 0, 0.55), ...line(`${c}:4`, at + 10, 0, 0.45)]));
   const beat = () => {
-    d.notes(bass, perBar(roots, (r, at) => line(`${r}:6 -:4 ${r}:3 -:3`, at)));
+    d.notes(bass, perBar(roots, (r, at) => line(`${r}:6 -:4 ${r}:3 -:3`, at, 12)));
     d.notes(kick, hits([0, 7, 10], 4));
     d.notes(snare, hits([4, 12], 4));
     d.notes(hat, [...hits([0, 4, 8, 12], 4, 0.5), ...hits(OFFBEATS, 4, 0.3)]);
