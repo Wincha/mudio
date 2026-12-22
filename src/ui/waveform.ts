@@ -37,6 +37,22 @@ function peaksOf(sample: SampleData): Peaks {
   return peaks;
 }
 
+/** Trazado de la onda entre dos segundos del sample, con los dos lados juntos: de 0 a 1 de ancho y 1 de alto. */
+export function wavePath(sample: SampleData, from: number, to: number, points: number): string {
+  const { min, max } = peaksOf(sample);
+  const block = (x: number) => ((from + (to - from) * x) * sample.sampleRate) / BLOCK;
+  const [top, bottom]: [string[], string[]] = [[], []];
+  for (let i = 0; i < points; i++) {
+    const [first, last] = [Math.max(0, Math.floor(block(i / points))), Math.min(min.length, Math.ceil(block((i + 1) / points)))];
+    let [lo, hi] = [0, 0];
+    for (let b = first; b < last; b++) [lo, hi] = [Math.min(lo, min[b]), Math.max(hi, max[b])];
+    const x = (i / points).toFixed(4);
+    top.push(`${x} ${(0.5 - Math.min(1, hi) / 2 - 0.01).toFixed(3)}`);
+    bottom.push(`${x} ${(0.5 - Math.max(-1, lo) / 2 + 0.01).toFixed(3)}`);
+  }
+  return `M${top.join('L')}L${bottom.reverse().join('L')}z`;
+}
+
 export interface Waveform extends Control {
   destroy(): void;
 }

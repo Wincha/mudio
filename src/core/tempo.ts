@@ -58,6 +58,13 @@ export function tempoSegments(map: TempoMap, last: Segment, from: number, until:
   return { segments, scanned: step };
 }
 
+/** El paso, con decimales, al que se llega en esos segundos desde el paso 0. */
+export function stepAfter(map: TempoMap, seconds: number): number {
+  const first: Segment = { time: 0, step: 0, stepSeconds: stepSecondsOf(tempoAt(map, 0)) };
+  const s = tempoSegments(map, first, 1, { time: seconds }).segments.at(-1) ?? first;
+  return s.step + (seconds - s.time) / s.stepSeconds;
+}
+
 /** Segundos desde el paso 0 hasta ese. */
 export function secondsUntil(map: TempoMap, step: number): number {
   const first: Segment = { time: 0, step: 0, stepSeconds: stepSecondsOf(tempoAt(map, 0)) };

@@ -1,0 +1,82 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
+const clips = (page: Page) => playlist(page).locator('.clip').evaluateAll((all) => all.map((e) => {
+  const { start, length, track } = (e as HTMLElement).dataset;
+  return [Number(track), Number(start), Math.round(Number(length) * 100) / 100];
+}));
+const at = async (page: Page, step: number, track: number) => {
+  const lanes = playlist(page).locator('.lanes');
+  const box = (await lanes.boundingBox())!;
+  const [px, row] = await lanes.evaluate((e) => ['--px', '--row'].map((v) => Number(getComputedStyle(e).getPropertyValue(v))));
+  return [box.x + step * px, box.y + (track + 0.5) * row] as const;
+};
+
+/** Un wav mono de 16 bits con un tono, de esos segundos. */
+function wav(seconds: number): number[] {
+  const frames = Math.round(seconds * 8000);
+  const b = Buffer.alloc(44 + frames * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + frames * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28);
+  b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(frames * 2, 40);
+  for (let i = 0; i < frames; i++) b.writeInt16LE(Math.round(12000 * Math.sin(i / 3)), 44 + i * 2);
+  return [...b];
+}
+
+test('un sonido soltado en el playlist es un clip de audio en su sitio, se corta, se deshace y vuelve al recargar', async ({ page }) => {
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  const [x, y] = await at(page, 17, 2);
+  await playlist(page).locator('.lanes').evaluate((el, { bytes, x, y }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], 'Voz.wav', { type: 'audio/wav' }));
+    for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  }, { bytes: wav(3), x, y });
+  await expect(page.locator('.channel')).toHaveCount(5);
+  // A 130 BPM, 3 s son 26 pasos.
+  await expect.poll(() => clips(page)).toEqual([[2, 16, 26]]);
+  const clip = playlist(page).locator('.clip');
+  await expect(clip).toContainText('Voz');
+  expect((await clip.locator('path').getAttribute('d'))!.length).toBeGreaterThan(200);
+  await expect(playlist(page).locator('.pick.audio')).toHaveText('Voz');
+
+  // Canal y clip son un solo paso del historial.
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  expect(await clips(page)).toEqual([]);
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => clips(page)).toEqual([[2, 16, 26]]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+
+  await playlist(page).getByRole('button', { name: /^Cortar/ }).click();
+  await page.mouse.click(...await at(page, 24, 2));
+  await expect.poll(() => clips(page)).toEqual([[2, 16, 8], [2, 24, 18]]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => clips(page)).toEqual([[2, 16, 26]]);
+
+  // Pulsarlo lo elige: lo siguiente que se dibuja es otro igual.
+  await playlist(page).getByRole('button', { name: /^Dibujar/ }).click();
+  await page.mouse.click(...await at(page, 20, 2));
+  await expect(playlist(page).locator('.pick.audio')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.click(...await at(page, 1, 5));
+  await expect.poll(async () => (await clips(page)).length).toBe(2);
+  expect((await clips(page)).map(([track]) => track).sort()).toEqual([2, 5]);
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  await expect.poll(async () => (await clips(page)).length).toBe(2);
+});
+
+test('un canal va al playlist desde su menú, y sin sample no puede', async ({ page }) => {
+  await page.locator('.channel .name').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Poner en el playlist' }).click();
+  await expect(playlist(page).locator('.clip')).toContainText('Kick');
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: '3 Osc' }).click();
+  await page.locator('.channel .name').nth(4).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Poner en el playlist' })).toBeDisabled();
+});

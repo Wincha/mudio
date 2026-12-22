@@ -347,6 +347,7 @@ export const messages: Messages = {
   'menu.fill': '{n} ステップごとに配置',
   'menu.advancedFill': '高度な塗りつぶし…',
   'menu.slice': 'スライス…',
+  'menu.toPlaylist': 'プレイリストに置く',
   'menu.left': '左へローテート',
   'menu.right': '右へローテート',
 

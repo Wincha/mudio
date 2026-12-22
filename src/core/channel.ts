@@ -8,12 +8,13 @@ import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
 import { renderSample } from './sample-renderer.ts';
-import { noteEvent, patternLength, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
+import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
 import { STRAIGHT, type ChannelTime } from './song.ts';
 import { NO_NOTE_FX, type NoteFx } from './note-fx.ts';
+import { CLIP_STRIDE, NO_CLIPS, sameEvents, type ClipSequence } from './audio-clip.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
 export const DEFAULT_VOLUME = 0.78;
@@ -74,6 +75,11 @@ export class Channel {
   onNotesChange: () => void = () => {};
   /** Lo que ha compilado la canción. Sin canción, el canal repite sus propias notas. */
   private sequence?: Sequence;
+  /** Los clips de audio que le ha dado la canción, y lo que de eso tiene ya el hilo de audio. */
+  private clips?: ClipSequence;
+  private sentClips: ClipSequence = NO_CLIPS;
+  /** Lo que duraba el sample cuando la canción los colocó. */
+  private clipLength = 0;
   private sent: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
   /** Color del botón, como `#rrggbb`. */
   color?: string;
@@ -152,6 +158,7 @@ export class Channel {
     if (this.turned) next.setWheel(this.turned * this.range);
     this.sendGains();
     this.sendSteps();
+    if (this.clips) next.setClips(this.sentClips = { ...this.sentClips, resume: NO_CLIPS.resume });
     if (this.automated.events.length > 0) next.setAutomation(this.automated);
     for (const s of this.segments) next.follow(s);
     this.changed();
@@ -239,7 +246,7 @@ export class Channel {
     const muted = this.silent !== to.muted;
     this.silent = to.muted;
     this.sendGains();
-    if (muted) this.sendSteps();
+    if (muted) this.mute();
     this.setParams(to.params);
     // El afinado guardado lleva el tono general de entonces.
     this.applyTune();
@@ -327,8 +334,14 @@ export class Channel {
   get muted(): boolean { return this.silent; }
   set muted(v: boolean) {
     this.silent = v;
-    this.sendSteps();
+    this.mute();
     this.changed();
+  }
+
+  private mute(): void {
+    this.sendSteps();
+    // Un clip puede durar minutos: calla ya, y al volver sigue por donde va la canción.
+    if (this.clips) this.onNotesChange();
   }
 
   /** Swing, retraso y duración máxima de sus notas. Los aplica la canción al compilar lo que suena. */
@@ -384,6 +397,31 @@ export class Channel {
     this.sendSteps();
   }
 
+  /** Segundos que se oyen del sample: el fragmento, a su tono. Un instrumento, un equipo o un vídeo, nada. */
+  get clipSeconds(): number {
+    if (this.synth || this.midi || this.visual) return 0;
+    const { start, end, root, tune } = this.params;
+    return Math.max(0, Math.min(end, this.seconds) - start) * 2 ** ((root - tune - STEP_NOTE) / 12);
+  }
+
+  /** Los clips de audio que toca. Lo que ya sonaba sigue, salvo que cambien sus clips. */
+  setClips(clips: ClipSequence | undefined): void {
+    this.clips = clips;
+    this.clipLength = this.clipSeconds;
+    const { events, resume, ...lap } = clips ?? NO_CLIPS;
+    // Calladas las notas, también los clips. Si se calla solo, lo decide el hilo de audio.
+    const quiet = this.silent && !this.moves.lanes.has('muted');
+    const next: ClipSequence = { ...lap, events: quiet ? NO_CLIPS.events : events, resume: quiet ? resume.filter((_, i) => i < CLIP_STRIDE && resume[1] < 0) : resume };
+    const same = sameEvents(next.events, this.sentClips.events);
+    const starting = resume.length > 0 && resume[1] >= 0;
+    if (same && !starting) {
+      if (next.length === this.sentClips.length && next.offset === this.sentClips.offset && this.sentClips.resume.length === 0) return;
+      next.resume = NO_CLIPS.resume;
+    }
+    this.sentClips = next;
+    this.instrument.setClips(next);
+  }
+
   /** Los mandos que se mueven solos mientras suena, por parámetro, en una vuelta como la de `setSequence`. */
   setAutomation(lanes: ReadonlyMap<string, readonly Point[]>, length: number, offset: number): void {
     const mute = this.moves.lanes.has('muted') !== lanes.has('muted');
@@ -413,6 +451,7 @@ export class Channel {
   soundsIn(from: number, to: number): boolean {
     let any = false;
     eventsIn(this.sent, from, to, () => { any = true; });
+    eventsIn(this.sentClips, from, to, () => { any = true; }, CLIP_STRIDE);
     return any;
   }
 
@@ -522,6 +561,8 @@ export class Channel {
 
   private changed(): void {
     this.automate();
+    // Otro sample, otro recorte u otro tono: sus clips duran otra cosa.
+    if (this.clips && this.clipSeconds !== this.clipLength) this.onNotesChange();
     for (const listener of this.listeners) listener();
   }
 

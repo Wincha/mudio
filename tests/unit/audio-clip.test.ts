@@ -1,0 +1,149 @@
+import { expect, test } from 'vitest';
+import { Song, type Clip, type Player } from '../../src/core/song.ts';
+import { CLIP_STRIDE, type ClipSequence } from '../../src/core/audio-clip.ts';
+import { stepNote } from '../../src/core/notes.ts';
+import { mainTarget } from '../../src/core/automation.ts';
+import { fractionOfBpm, secondsUntil, stepAfter } from '../../src/core/tempo.ts';
+import { defaultProject, readProject, restoreSong } from '../../src/core/project-state.ts';
+
+function player(clipSeconds = 0): Player & { clips?: ClipSequence } {
+  return {
+    notes: [], length: 16, clipSeconds,
+    onNotesChange: () => {},
+    showNotes(notes) { this.notes = notes; },
+    setSequence() {},
+    setClips(clips) { this.clips = clips; },
+  };
+}
+const rows = (events?: Float64Array) => Array.from({ length: (events?.length ?? 0) / CLIP_STRIDE }, (_, i) =>
+  [...events!.subarray(i * CLIP_STRIDE, (i + 1) * CLIP_STRIDE)].map((x) => Number(x.toFixed(6))));
+
+/** A 150 BPM un paso dura 0,1 s: un sample de 2 s, 20 pasos. */
+function song(seconds = 2) {
+  const s = new Song();
+  s.bpm = 150;
+  const audio = player(seconds);
+  s.addChannel(audio);
+  s.mode = 'song';
+  const clip = (start: number, more: Partial<Clip> = {}) => {
+    const c = { audio, track: 0, start, ...more } as Clip;
+    s.clips.push(c);
+    s.edited();
+    return c;
+  };
+  return { s, audio, clip };
+}
+
+test('un clip de audio dura lo que su sample al tempo de la canción, y la canción llega hasta él', () => {
+  const { s, audio, clip } = song();
+  const c = clip(4);
+  expect(s.clipLength(c)).toBeCloseTo(20);
+  expect(s.length).toBe(32);
+  expect(rows(audio.clips?.events)).toEqual([[4, 0, Infinity]]);
+  s.bpm = 75;
+  expect(s.clipLength(c)).toBeCloseTo(10);
+  // Con su duración puesta, se corta ahí.
+  s.change(c, { length: 5 });
+  expect(rows(audio.clips?.events)).toEqual([[4, 0, 1]]);
+});
+
+test('en modo patrón, silenciado o en una pista apagada no suena', () => {
+  const { s, audio, clip } = song();
+  const c = clip(0);
+  s.mode = 'pattern';
+  expect(rows(audio.clips?.events)).toEqual([]);
+  s.mode = 'song';
+  expect(rows(audio.clips?.events)).toHaveLength(1);
+  s.change(c, { muted: true });
+  expect(rows(audio.clips?.events)).toEqual([]);
+  s.change(c, { muted: false });
+  s.toggleTrack(0);
+  expect(rows(audio.clips?.events)).toEqual([]);
+});
+
+test('al cortarlo, el segundo trozo sigue donde acaba el primero, aunque luego cambie el tempo', () => {
+  const { s, audio, clip } = song();
+  const c = clip(4);
+  const rest = s.split(c, 10)!;
+  expect(rows(audio.clips?.events)).toEqual([[4, 0, 0.6], [10, 0.6, Infinity]]);
+  expect(s.clipLength(rest)).toBeCloseTo(14);
+  s.bpm = 75;
+  expect(rows(audio.clips?.events)[1]).toEqual([10, 0.6, Infinity]);
+});
+
+test('con cambios de tempo, los segundos salen de sus tramos', () => {
+  const { s, audio, clip } = song();
+  s.lanes.set(mainTarget('tempo'), [[0, fractionOfBpm(150)], [8, fractionOfBpm(75)]]);
+  const c = clip(0);
+  // 8 pasos a 0,1 s y el resto, 1,2 s, a 0,2.
+  expect(s.clipLength(c)).toBeCloseTo(14);
+  s.change(c, { length: 10 });
+  expect(rows(audio.clips?.events)).toEqual([[0, 0, 1.2]]);
+});
+
+test('empezar en mitad de un clip lo toca desde ahí, una vez', () => {
+  const { s, audio, clip } = song();
+  clip(4);
+  s.rewind(10);
+  expect(rows(audio.clips?.resume)).toEqual([[10, 0.6, Infinity]]);
+  s.rewind(0);
+  expect(rows(audio.clips?.resume)).toEqual([]);
+  // Justo donde empieza, lo toca la vuelta.
+  s.rewind(4);
+  expect(rows(audio.clips?.resume)).toEqual([]);
+});
+
+test('con un bucle, el clip que viene de antes entra empezado y el que se sale se corta', () => {
+  const { s, audio, clip } = song();
+  clip(8);
+  s.markers = [{ step: 16, kind: 'loop', name: '' }, { step: 24, kind: 'jump', name: '' }] as unknown as Song['markers'];
+  s.start = 16;
+  expect(s.loopStart).toBe(16);
+  expect(rows(audio.clips?.events)).toEqual([[0, 0.8, 0.8]]);
+});
+
+test('al cambiar algo mientras suena, sigue por donde toca desde un poco después', () => {
+  const { s, audio, clip } = song();
+  const c = clip(0);
+  s.rewind(0);
+  s.position = () => 5;
+  s.change(c, { start: 2 });
+  // Primero se calla lo que sonara (salto negativo) y después entra lo nuevo.
+  const [cut, next] = rows(audio.clips?.resume);
+  expect(cut[1]).toBe(-1);
+  expect(next[0]).toBe(cut[0]);
+  expect(next[0]).toBeGreaterThan(5);
+  expect(next[1]).toBeCloseTo((next[0] - 2) * 0.1);
+  // El tempo no lo corta: el sample sigue a lo suyo.
+  s.bpm = 140;
+  expect(rows(audio.clips?.resume)).toEqual([]);
+});
+
+test('sin el canal se van sus clips, y los de los patrones se quedan', () => {
+  const { s, audio, clip } = song();
+  audio.notes.push(stepNote(0));
+  clip(0);
+  s.place(s.current, 1, 0);
+  s.removeChannel(audio);
+  expect(s.clips.map((c) => c.pattern)).toEqual([s.current]);
+});
+
+test('stepAfter es la vuelta de secondsUntil', () => {
+  const map = { bpm: 120, points: [[4, fractionOfBpm(60)], [9, fractionOfBpm(240)]] as [number, number][], length: Infinity, offset: 0 };
+  for (const step of [0, 1.5, 4, 7.25, 20.5]) expect(stepAfter(map, secondsUntil(map, step))).toBeCloseTo(step);
+});
+
+test('los clips de audio se guardan y vuelven; los de un canal que no está, no', () => {
+  const state = defaultProject();
+  state.clips = [
+    { audio: 2, seconds: 3.5, track: 1, start: 8, skip: 0.25 }, { audio: 99, seconds: 1, track: 1, start: 0 } as never, { pattern: 1, track: 0, start: 0 },
+  ];
+  const read = readProject(JSON.parse(JSON.stringify(state)));
+  expect(read.clips).toEqual([{ audio: 2, seconds: 3.5, track: 1, start: 8, skip: 0.25 }, { pattern: 1, track: 0, start: 0 }]);
+  const s = new Song();
+  const players = read.channels.map(() => player(2));
+  players.forEach((p) => s.addChannel(p));
+  restoreSong(s, read, players, 1);
+  expect(s.bpm).toBe(130);
+  expect(s.clips[0]).toMatchObject({ audio: players[1], skip: 0.25, start: 8 });
+});

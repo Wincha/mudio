@@ -194,6 +194,7 @@ button.preset-name { cursor: pointer; }
 .clip.light { color: #14191c; }
 .clip.off { opacity: 0.4; }
 .clip.muted { filter: grayscale(1); }
+.pick.audio { border-left-style: double; }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
 .clip svg { display: block; width: 100%; height: calc(var(--row) * 1px - 18px); fill: currentColor; }
 /* El icono, en medio: el botón puede ser más ancho que él (con el dedo, o con texto). */

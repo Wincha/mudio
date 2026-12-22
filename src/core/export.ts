@@ -8,6 +8,7 @@ import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type ChannelTime, type Player } from './song.ts';
+import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
 import type { NoteFx } from './note-fx.ts';
 import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
@@ -100,9 +101,12 @@ class Part implements Player {
   sequence!: Sequence;
   time?: ChannelTime;
   noteFx?: NoteFx;
+  clipSeconds = 0;
+  clips = NO_CLIPS;
   onNotesChange = () => {};
   showNotes(notes: PatternNote[]): void { this.notes = notes; }
   setSequence(sequence: Sequence): void { this.sequence = sequence; }
+  setClips(clips: ClipSequence | undefined): void { this.clips = clips ?? NO_CLIPS; }
 }
 
 type Moves = ReadonlyMap<string, readonly Point[]>;
@@ -140,7 +144,8 @@ function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, 
   if (synth) return synthSeconds(synth, longest * step);
   let lowest = Infinity;
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
-  if (lowest === Infinity) return 0;
+  // Solo clips de audio, que caben en la canción: queda, si acaso, lo que tarda en soltarse la envolvente.
+  if (lowest === Infinity) return params.envelopeOn ? inSeconds(params.envelope, step).release : 0;
   const whole = (sample.channels[0].length / sample.sampleRate) * 2 ** ((params.root - params.tune - lowest) / 12);
   if (params.loop === 'off') return whole;
   // Da vueltas mientras dura la tecla. Después sale, quizá volviendo antes al inicio, o se apaga con la envolvente.
@@ -173,6 +178,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
     part.id = state.channels[i].id;
     part.time = state.channels[i].time;
     part.noteFx = state.channels[i].noteFx;
+    part.clipSeconds = state.clips.flatMap((c) => (c.audio === part.id && c.audio !== undefined ? [c.seconds] : [])).at(0) ?? 0;
   });
   for (const part of parts) song.addChannel(part);
   restoreSong(song, state, parts, pattern ?? state.patterns[0].id);
@@ -198,10 +204,10 @@ export async function renderProject(
 
   // Los que no tocan nada no se montan. Los samples salen ya con sus efectos, para saber cuánto duran.
   const playing = await Promise.all(state.channels.flatMap((c, i) => {
-    const { sequence } = parts[i];
+    const { sequence, clips } = parts[i];
     const own: Moves = split.channels.get(c.id) ?? new Map();
-    if ((c.muted && !own.has('muted')) || c.visual || sequence.events.length === 0) return [];
-    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, own, sample: await renderSample(await sampleOf(c.sample), c.fx) });
+    if ((c.muted && !own.has('muted')) || c.visual || sequence.events.length + clips.events.length === 0) return [];
+    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, clips, own, sample: await renderSample(await sampleOf(c.sample), c.fx) });
     return [load()];
   }));
   signal?.throwIfAborted();
@@ -230,11 +236,12 @@ export async function renderProject(
   mixer.setAutomation(split.mixer, moves.length, 0);
   for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
-  const channels = await Promise.all(playing.map(async ({ settings, sequence, own, sample }) => {
+  const channels = await Promise.all(playing.map(async ({ settings, sequence, clips, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master);
     channel.mainPitch = state.pitch;
     channel.restore(settings);
     channel.setSequence(sequence);
+    if (clips.events.length > 0) channel.setClips(clips);
     channel.setAutomation(own, moves.length, 0);
     for (const s of segments) channel.follow(s);
     await channel.flush();

@@ -347,6 +347,7 @@ export const messages: Messages = {
   'menu.fill': 'Riempi ogni {n} passi',
   'menu.advancedFill': 'Riempimento avanzato…',
   'menu.slice': 'Affetta…',
+  'menu.toPlaylist': 'Metti nella playlist',
   'menu.left': 'Ruota a sinistra',
   'menu.right': 'Ruota a destra',
 

@@ -346,3 +346,61 @@ test('con canales de vídeo se exporta un WebM que el navegador abre, con el aud
   expect(has(silent, 'A_OPUS')).toBe(false);
   expect((await open(silent)).width).toBe(1280);
 });
+
+test('los clips de audio suenan en su sitio, cortados, y con el tono de su canal', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [kick] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    // Una rampa: lo que vale dice por dónde va del sample.
+    const sample = async () => synthSample((i) => i / 48000 / 4, 2);
+    const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)]?.toFixed(3));
+    const render = async (ending: 'cut' | 'loop' | 'tail') => (await renderProject(state, sample, { ending, sampleRate: 48000 })).channels[0];
+    state.clips = [{ audio: kick.id, seconds: 2, track: 0, start: 4, length: 6 }, { audio: kick.id, seconds: 2, track: 0, start: 12, skip: 1 }];
+    const cut = await render('cut');
+    const two = [at(cut, 0.2), at(cut, 0.6), at(cut, 0.9), at(cut, 1.1), at(cut, 1.4), at(cut, 2)];
+    kick.params.root = 48;
+    state.clips = [{ audio: kick.id, seconds: 1, track: 0, start: 0 }, { audio: kick.id, seconds: 1, track: 1, start: 16, skip: 0.5 }];
+    const high = await render('cut');
+    kick.muted = true;
+    const muted = await render('cut');
+    return { two, high: [at(high, 0.5), at(high, 1.1), at(high, 1.7)], muted: muted.every((x) => x === 0), length: high.length / 48000 };
+  });
+  expect(r.two).toEqual([0, 0.05, 0.125, 0, 0.3, 0.45]);
+  expect(r.high).toEqual([0.25, 0, 0.3]);
+  expect(r.muted).toBe(true);
+  expect(r.length).toBe(3.2);
+});
+
+test('un clip de audio suena en vivo desde la mitad y calla al silenciar su canal', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { Channel, Song, createMaster, synthSample } = window.studio;
+    const ctx = new OfflineAudioContext(2, 48000 * 2, 48000);
+    const master = await createMaster(ctx);
+    const channel = await Channel.create(ctx, '', synthSample((i) => i / 48000 / 4, 2), master);
+    channel.volume = 1;
+    const song = new Song();
+    song.bpm = 150;
+    song.addChannel(channel);
+    song.mode = 'song';
+    song.clips.push({ audio: channel, track: 0, start: 4 });
+    song.edited();
+    song.rewind(10);
+    channel.follow({ time: 0, step: 10, stepSeconds: 0.1 });
+    await channel.flush();
+    song.position = () => 18;
+    void ctx.suspend(0.8).then(async () => {
+      channel.muted = true;
+      await channel.flush();
+      await ctx.resume();
+    });
+    const x = (await ctx.startRendering()).getChannelData(0);
+    return [0.2, 0.7, 1.2].map((s) => Number(x[Math.round(s * 48000)].toFixed(3)));
+  });
+  // Desde el paso 10: 0,6 s dentro del sample.
+  expect(r).toEqual([0.2, 0.325, 0]);
+});

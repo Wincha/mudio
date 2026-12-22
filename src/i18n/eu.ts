@@ -347,6 +347,7 @@ export const messages: Messages = {
   'menu.fill': 'Bete {n} urratsetik behin',
   'menu.advancedFill': 'Betetze aurreratua…',
   'menu.slice': 'Zatitu…',
+  'menu.toPlaylist': 'Jarri playlistean',
   'menu.left': 'Biratu ezkerrera',
   'menu.right': 'Biratu eskuinera',
 

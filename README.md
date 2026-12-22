@@ -60,6 +60,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
 - **Playlist** con modo canción: dibujar (P), silenciar (T) y cortar (C) clips, y pistas con nombre y color.
   > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.
+- **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Van a su velocidad original: el tempo no los estira.
+  > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They run at their original speed: the tempo does not stretch them.
 - **Regla**: pulsando en ella eliges dónde empieza a sonar la canción (en el playlist) o el patrón (en el piano roll). Los dos siguen la reproducción.
   > **Ruler**: click it to choose where the song (playlist) or the pattern (piano roll) starts playing. Both follow the playhead.
 - **Graph editor** bajo el rack: nota, velocidad, afinado, balance, retraso y probabilidad de cada paso.

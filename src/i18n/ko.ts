@@ -347,6 +347,7 @@ export const messages: Messages = {
   'menu.fill': '{n}스텝마다 채우기',
   'menu.advancedFill': '고급 채우기…',
   'menu.slice': '슬라이스…',
+  'menu.toPlaylist': '플레이리스트에 놓기',
   'menu.left': '왼쪽으로 회전',
   'menu.right': '오른쪽으로 회전',
 

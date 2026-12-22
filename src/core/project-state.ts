@@ -3,7 +3,7 @@ import { DECLICK_MODES, DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams }
 import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
-import { GATE_MAX, GATE_MIN, STRAIGHT, type ChannelTime, type Pattern, type Player, type Song } from './song.ts';
+import { GATE_MAX, GATE_MIN, STRAIGHT, type ChannelTime, type Clip, type Pattern, type Player, type Song } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -112,6 +112,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 42: el tipo de guitarra (acústica o eléctrica) y los pedales del Guitar Synth. Sin ellos, acústica y sin pedales.
   (p) => p,
+  // 43: los clips de audio del playlist (`audio`, el canal, en vez de `pattern`). Las versiones anteriores se los saltan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -143,6 +145,15 @@ export interface PatternState {
   length?: number;
 }
 
+interface PlacedState { track: number; start: number; length?: number; muted?: boolean }
+/**
+ * Un patrón en el playlist, o el sample de un canal (`audio`), con lo que duraba (`seconds`): se necesita para
+ * saber lo que ocupa sin cargarlo. `skip`, los segundos que se salta.
+ */
+export type ClipState =
+  | PlacedState & { pattern: number; offset?: number; audio?: undefined }
+  | PlacedState & { audio: number; seconds: number; skip?: number; pattern?: undefined };
+
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
 export interface ProjectState {
   version: number;
@@ -157,7 +168,7 @@ export interface ProjectState {
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
   lastPattern: number;
-  clips: { pattern: number; track: number; start: number; length?: number; offset?: number; muted?: boolean }[];
+  clips: ClipState[];
   mutedTracks: number[];
   /** Solo las pistas del playlist con nombre o color. */
   tracks: { track: number; name: string; color?: string }[];
@@ -222,10 +233,15 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
     notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
+  song.bpm = state.bpm;
   song.restore({
     patterns, lanes: unpackLanes(state.lanes), mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
     tracks: state.tracks.map(({ track, ...look }) => [track, look]),
-    clips: state.clips.map(({ pattern, ...clip }) => ({ ...clip, pattern: find(pattern)! })),
+    clips: state.clips.map((c): Clip => {
+      if (c.audio === undefined) return { ...c, pattern: find(c.pattern)! };
+      const { seconds: _, ...clip } = c;
+      return { ...clip, audio: channels[state.channels.findIndex((x) => x.id === c.audio)] };
+    }),
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
   song.swing = state.swing;
@@ -319,13 +335,14 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     pitch: Math.round(number(p.pitch, -MAIN_PITCH, MAIN_PITCH, 0)),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
-    clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number)).map((c) => ({
-      pattern: c.pattern as number,
+    clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number) || channelIds.has(String(c.audio))).map((c): ClipState => ({
       track: Math.round(number(c.track, 0, 99, 0)),
       start: Math.round(number(c.start, 0, 1e5, 0)),
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
-      ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }),
       ...(c.muted === true && { muted: true }),
+      ...(patternIds.has(c.pattern as number)
+        ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }) }
+        : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)

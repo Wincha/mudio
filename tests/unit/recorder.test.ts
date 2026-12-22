@@ -111,7 +111,7 @@ test('en la canción, lo grabado va a un patrón nuevo, en una pista libre y en 
   // Antes de donde empezó, en otra pista porque ahí no hay sitio, o a más de lo que cabe en un patrón: otro clip.
   record(a, { ...note, start: 3 });
   record(a, { ...note, start: 580 });
-  expect(s.clips.slice(2).map((c) => [c.track, c.start, c.pattern.notes.get(a)!.map((n) => n.start)]))
+  expect(s.clips.slice(2).map((c) => [c.track, c.start, c.pattern!.notes.get(a)!.map((n) => n.start)]))
     .toEqual([[0, 32, [5, 18]], [1, 0, [3]], [0, 576, [4]]]);
   expect(s.patterns).toHaveLength(4);
   // El que se estaba editando sigue elegido.

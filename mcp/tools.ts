@@ -112,20 +112,22 @@ export const TOOLS: readonly ToolSpec[] = [
   }),
   tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
   tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),
-  tool('set_playlist', 'Place patterns in the playlist, the song arrangement. By default they replace the clips there were.', {
+  tool('set_playlist', 'Place patterns, and samples as audio clips, in the playlist, the song arrangement. By default they replace the clips there were.', {
     clips: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          pattern: { type: 'integer', minimum: 1 },
+          pattern: { type: 'integer', minimum: 1, description: 'The pattern to place. Give this or channel.' },
+          channel: { type: 'integer', minimum: 1, description: 'Instead of a pattern: an audio clip that plays the sample of this channel once, at its own pitch.' },
           track: { type: 'integer', minimum: 1, maximum: 100, description: 'Playlist track, from 1.' },
           start: { type: 'number', minimum: 0, description: 'In steps from the start of the song (16 per bar).' },
-          length: { type: 'number', minimum: 1, description: 'In steps. Default: the rest of the pattern.' },
+          length: { type: 'number', minimum: 1, description: 'In steps. Default: the rest of the pattern or of the sample.' },
           offset: { type: 'integer', minimum: 0, description: 'Steps of the pattern to skip: the clip plays it from there. Default 0.' },
+          skip: { type: 'number', minimum: 0, description: 'Only for an audio clip: seconds of the sample to skip. Default 0.' },
           muted: { type: 'boolean', description: 'Placed but silent. Default false.' },
         },
-        required: ['pattern', 'track', 'start'],
+        required: ['track', 'start'],
         additionalProperties: false,
       },
     },

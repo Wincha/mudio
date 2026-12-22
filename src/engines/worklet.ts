@@ -1,3 +1,4 @@
+import type { ClipSequence } from '../core/audio-clip.ts';
 import type { ToMixer } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
@@ -24,6 +25,8 @@ export interface WasmEngine extends Engine {
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
   setSteps(sequence: Sequence, note: LiveNote, cut: boolean): void;
+  /** Clips de audio, con la nota de los pasos. */
+  setClips(clips: ClipSequence): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
   /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
@@ -87,6 +90,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     setTable: (oscillator, table) => send({ type: 'table', oscillator, table }),
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
+    setClips: (clips) => send({ type: 'clips', clips }),
     setSample({ sampleRate, channels }) {
       const copy = channels.map((c) => c.slice());
       const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };

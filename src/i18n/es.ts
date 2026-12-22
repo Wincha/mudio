@@ -350,6 +350,7 @@ export const es = {
   'menu.fill': 'Rellenar cada {n} pasos',
   'menu.advancedFill': 'Relleno avanzado…',
   'menu.slice': 'Trocear…',
+  'menu.toPlaylist': 'Poner en el playlist',
   'menu.left': 'Rotar a la izquierda',
   'menu.right': 'Rotar a la derecha',
 

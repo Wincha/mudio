@@ -38,6 +38,8 @@ export interface ChannelActions {
   clone(): void;
   /** Abre el relleno avanzado. */
   fill(): void;
+  /** Lo pone de clip de audio en el playlist. Sin sample, nada. */
+  toPlaylist?: () => void;
   /** Abre el troceador. Sin sample que trocear, nada. */
   slice?: () => void;
   openRoll(): void;
@@ -82,6 +84,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
       { label: t('presets.open'), run: actions.openPreset },
+      { label: t('menu.toPlaylist'), disabled: !actions.toPlaylist, run: () => actions.toPlaylist?.() },
       { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,

@@ -6,7 +6,7 @@
  * Los mensajes de error son para el asistente de IA y van en inglés, como las herramientas.
  */
 import { DEFAULT_VELOCITY, MAX_STEPS, patternLength, STEP_NOTE } from './notes.ts';
-import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
+import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type ClipState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { createSynth, SYNTHS, type SynthId } from './synth.ts';
@@ -129,7 +129,11 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
       steps: p.length ?? patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
       notes: Object.fromEntries(Object.entries(p.notes).map(([id, notes]) => [nameOf.get(id) ?? id, notes.length])),
     })),
-    playlist: state.clips.map(({ track, ...c }) => ({ ...c, track: track + 1 })),
+    playlist: state.clips.map(({ track, ...c }) => {
+      if (c.audio === undefined) return { ...c, track: track + 1 };
+      const { audio, ...clip } = c;
+      return { ...clip, channel: state.channels.findIndex((x) => x.id === audio) + 1, track: track + 1 };
+    }),
   };
 }
 
@@ -242,17 +246,22 @@ function updateChannel(ctx: AssistantContext, args: Args): ToolOutcome {
 function setPlaylist(ctx: AssistantContext, args: Args): ToolOutcome {
   const state = copy(ctx.state);
   const ids = new Set(state.patterns.map((p) => p.id));
-  const clips = list(args, 'clips').map((c, i) => {
+  const clips = list(args, 'clips').map((c, i): ClipState => {
     const pattern = c.pattern as number;
-    if (!ids.has(pattern)) fail(`clips[${i}].pattern ${JSON.stringify(c.pattern)} does not exist`);
+    const channel = c.channel === undefined ? undefined : state.channels[(c.channel as number) - 1] ?? fail(`clips[${i}].channel ${JSON.stringify(c.channel)} does not exist`);
+    if (channel && c.pattern !== undefined) fail(`clips[${i}] needs a pattern or a channel, not both`);
+    if (channel && (channel.synth || channel.midi || channel.visual)) fail(`clips[${i}].channel ${JSON.stringify(c.channel)} has no sample`);
+    if (!channel && !ids.has(pattern)) fail(`clips[${i}].pattern ${JSON.stringify(c.pattern)} does not exist`);
     const track = number(c, 'track', 1, PLAYLIST_TRACKS) ?? fail(`clips[${i}].track is missing`);
     const start = number(c, 'start', 0, Infinity) ?? fail(`clips[${i}].start is missing`);
     const length = number(c, 'length', 1, Infinity);
     const offset = Math.round(number(c, 'offset', 0, Infinity) ?? 0);
-    return {
-      pattern, track: Math.round(track) - 1, start,
-      ...(length !== undefined && { length }), ...(offset > 0 && { offset }), ...(boolean(c, 'muted') && { muted: true }),
-    };
+    const placed = { track: Math.round(track) - 1, start, ...(length !== undefined && { length }), ...(boolean(c, 'muted') && { muted: true }) };
+    if (!channel) return { pattern, ...placed, ...(offset > 0 && { offset }) };
+    const skip = number(c, 'skip', 0, Infinity) ?? 0;
+    // Lo que dura lo pone la aplicación, que tiene el sample.
+    const seconds = ctx.state.clips.flatMap((x) => (x.audio === channel.id ? [x.seconds] : [])).at(0) ?? 0;
+    return { audio: channel.id, seconds, ...placed, ...(skip > 0 && { skip }) };
   });
   state.clips = boolean(args, 'replace') === false ? [...state.clips, ...clips] : clips;
   return { state: checked(state), result: { clips: state.clips.length } };

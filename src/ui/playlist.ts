@@ -1,4 +1,4 @@
-import type { Clip, Pattern, Song } from '../core/song.ts';
+import type { AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight, openRename } from './forms.ts';
@@ -9,6 +9,9 @@ import { patternTint } from './theme.ts';
 import { barsUntil } from '../core/markers.ts';
 import { createMarkers } from './markers.ts';
 import type { View } from './timeline.ts';
+import { dropSound, type Sound } from './sound-drag.ts';
+import { wavePath } from './waveform.ts';
+import type { SampleData } from '../core/types.ts';
 
 const TRACKS = 100;
 
@@ -33,6 +36,11 @@ export interface PlaylistEvents {
   /** Lleva la reproducción de la canción a ese paso. */
   seek(step: number): void;
   patternMenu(pattern: Pattern, x: number, y: number): void;
+  /** Cómo se ve un clip de audio. `from` y `to`, el trozo que suena, en segundos del sample. */
+  audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number };
+  audioMenu(player: Player, x: number, y: number): void;
+  /** Un sonido soltado en una pista: canal nuevo y su clip ahí. */
+  drop(sound: Sound, track: number, start: number): void;
   /** Si sigue la reproducción. Es del programa: se guarda en el entorno. */
   follow: { get(): boolean; set(on: boolean): void };
 }
@@ -72,8 +80,27 @@ export function preview(channels: Iterable<readonly PatternNote[]>, from: number
   return svg;
 }
 
+/** La onda de un clip de audio, estirada a lo que ocupa. */
+function wave({ sample, from, to }: { sample: SampleData; from: number; to: number }, share: [number, number], width: number): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1 1');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const [a, b] = share.map((x) => from + (to - from) * x);
+  svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', wavePath(sample, a, b, Math.max(8, Math.min(600, Math.round(width / 2)))));
+  return svg;
+}
+
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
+  /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
+  let brush: Player | undefined;
+  /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
+  const shareOf = (c: AudioClip): [number, number] => {
+    const whole = c.audio.clipSeconds || 1;
+    const from = Math.min(1, (c.skip ?? 0) / whole);
+    return [from, from + (1 - from) * Math.min(1, song.clipLength(c) / song.naturalLength(c))];
+  };
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
@@ -86,14 +113,18 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
       read: (c) => ({ start: c.start, length: song.clipLength(c), row: c.track }),
       set(c, { start, length, row }) {
         if (start !== undefined) c.start = start;
-        // Con su duración natural vuelve a seguir al patrón.
-        if (length !== undefined) c.length = length === song.patternLength(c.pattern) - (c.offset ?? 0) ? undefined : length;
+        // Con su duración natural vuelve a seguir al patrón, o al sample, del que no puede pasar.
+        if (length !== undefined) c.length = c.audio ? (length >= song.naturalLength(c) - 1e-6 ? undefined : length) : length === song.naturalLength(c) ? undefined : length;
         if (row !== undefined) c.track = row;
       },
       clone: (c) => ({ ...c }),
       add(clips) {
         // Al deshacer, los patrones son otros objetos; y el de lo copiado puede haberse eliminado.
-        const added = clips.flatMap((c) => {
+        const added = clips.flatMap((c): Clip[] => {
+          if (c.audio) {
+            const player = song.playerOf(c.audio.id);
+            return player ? [{ ...c, audio: player }] : [];
+          }
           const pattern = song.patterns.find((x) => x.id === c.pattern.id);
           return pattern ? [{ ...c, pattern }] : [];
         });
@@ -102,18 +133,21 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
       },
       remove(gone) { song.clips.splice(0, Infinity, ...song.clips.filter((c) => !gone.has(c))); },
       create(start, track) {
-        const clip: Clip = { pattern: song.current, track, start };
+        const clip: Clip = brush ? { audio: brush, track, start } : { pattern: song.current, track, start };
         song.clips.push(clip);
         return clip;
       },
       changed: () => song.edited(),
       draw(c) {
         const length = song.clipLength(c);
-        const color = c.pattern.color ?? patternTint(c.pattern.id);
+        const sound = c.audio && audio(c.audio);
+        const color = c.audio ? sound!.color : c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
-        clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
+        if (c.audio) clip.append(make('span', '', sound!.name), wave(sound!, shareOf(c), length * view.px));
+        else clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
+        clip.classList.toggle('audio', c.audio !== undefined);
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
-        clip.classList.toggle('light', isLight(color));
+        clip.classList.toggle('light', color.startsWith('#') && isLight(color));
         clip.classList.toggle('off', song.mutedTracks.has(c.track) || c.muted === true);
         clip.classList.toggle('muted', c.muted === true);
         clip.style.setProperty('--tint', color);
@@ -121,7 +155,12 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
       },
     },
     refresh: () => refresh(),
-    picked: (c) => { if (c.pattern !== song.current) song.select(c.pattern); },
+    picked(c) {
+      if (c.audio === brush && (c.audio || c.pattern === song.current)) return;
+      brush = c.audio;
+      if (c.pattern && c.pattern !== song.current) song.select(c.pattern);
+      else refresh();
+    },
     press(hit, step) {
       if (tool === 'draw') return false;
       if (hit && tool === 'mute') {
@@ -193,13 +232,31 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
   const trackName = (track: number) => song.tracks.get(track)?.name || t('track', { n: track + 1 });
 
   function refresh(): void {
+    const sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
+    if (brush && !song.playerOf(brush.id)) brush = undefined;
+    if (brush && !sounds.includes(brush)) sounds.push(brush);
     picker.replaceChildren(...song.patterns.map((p) => {
       const b = make('button', 'pick', patternName(p));
       b.type = 'button';
-      b.setAttribute('aria-pressed', String(p === song.current));
+      b.setAttribute('aria-pressed', String(!brush && p === song.current));
       b.style.setProperty('--tint', p.color ?? patternTint(p.id));
-      b.onclick = () => song.select(p);
+      b.onclick = () => {
+        brush = undefined;
+        song.select(p);
+      };
       onMenu(b, (x, y) => patternMenu(p, x, y));
+      return b;
+    }), ...sounds.map((player) => {
+      const { name, color } = audio(player);
+      const b = make('button', 'pick audio', name);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(player === brush));
+      b.style.setProperty('--tint', color);
+      b.onclick = () => {
+        brush = player;
+        refresh();
+      };
+      onMenu(b, (x, y) => audioMenu(player, x, y));
       return b;
     }));
     leds.forEach((led, track) => {
@@ -227,6 +284,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
   }
   let numbered = '[]';
 
+  dropSound(lanes, (sound, e) => {
+    const { step, row } = at(e);
+    drop(sound, Math.max(0, Math.min(TRACKS - 1, row)), Math.max(0, grid(step, Math.floor)));
+  });
   lanes.onpointerenter = () => hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');
 

@@ -1,4 +1,5 @@
 import { createWasm } from '../engines/worklet.ts';
+import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import { loopToDsp, WHOLE, type SampleCut } from './sample-loop.ts';
 import { DEFAULT_SHAPE, shapeToDsp, type SamplerShape } from './sampler-shape.ts';
@@ -69,6 +70,8 @@ export interface Instrument {
   setGains(left: number, right: number): void;
   /** Notas que se repiten con el transporte. Su duración solo cuenta con envolvente; sin ella, suena el sample entero. */
   setSteps(sequence: Sequence): void;
+  /** Los clips de audio que toca con el transporte: su sample, desde donde digan. */
+  setClips(clips: ClipSequence): void;
   /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
   setAutomation(sequence: Sequence): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
@@ -124,6 +127,9 @@ export async function createInstrument(
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
+  let clips = NO_CLIPS;
+  /** Los clips llevan la misma nota que los pasos. */
+  const playing = () => sequence.events.length > 0 || clips.events.length > 0 || clips.resume.length > 0;
   /** Lo que se ha enviado ya. */
   let kind: SynthState['id'] | undefined;
   let tables: readonly Float32Array[] = [];
@@ -162,12 +168,12 @@ export async function createInstrument(
       params = mergeParams(params, next);
       sendParams();
       if (next.shape) sendShape();
-      if (sequence.events.length > 0) sendSteps();
+      if (playing()) sendSteps();
     },
     setWheel(semitones) {
       wheel = semitones;
       sendParams();
-      if (sequence.events.length > 0) sendSteps();
+      if (playing()) sendSteps();
     },
     setSample: (next) => engine.setSample(next),
     setSynth(next) {
@@ -183,6 +189,11 @@ export async function createInstrument(
     setSteps(next) {
       sequence = next;
       sendSteps();
+    },
+    setClips(next) {
+      clips = next;
+      sendSteps();
+      engine.setClips(next);
     },
     setAutomation: (next) => engine.setAutomation(next),
     follow: (segment) => engine.follow(segment),

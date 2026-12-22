@@ -1,3 +1,4 @@
+import type { ClipSequence } from '../core/audio-clip.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 
@@ -19,6 +20,8 @@ export type ToProcessor =
   | { type: 'route'; track: number }
   | { type: 'gains'; left: number; right: number }
   | { type: 'steps'; sequence: Sequence; note: LiveNote; cut: boolean }
+  /** Los clips de audio. Usan la nota de los pasos. */
+  | { type: 'clips'; clips: ClipSequence }
   /** Lo que se mueve solo. Ver `core/automation.ts`. */
   | { type: 'automation'; sequence: Sequence }
   | { type: 'transport'; segment: Segment | null }

@@ -347,6 +347,7 @@ export const messages: Messages = {
   'menu.fill': '每 {n} 步填充',
   'menu.advancedFill': '高级填充…',
   'menu.slice': '切片…',
+  'menu.toPlaylist': '放入播放列表',
   'menu.left': '向左轮转',
   'menu.right': '向右轮转',
 

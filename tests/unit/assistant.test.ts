@@ -117,6 +117,15 @@ describe('herramientas para un asistente de IA', () => {
     expect(result.playlist.at(-1)).toEqual({ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true });
   });
 
+  it('set_playlist pone el sample de un canal de clip de audio, y no el de un instrumento', () => {
+    const put = after('set_playlist', { clips: [{ channel: 2, track: 3, start: 8, length: 4, skip: 0.5 }] });
+    expect(put.clips).toEqual([{ audio: put.channels[1].id, seconds: 0, track: 2, start: 8, length: 4, skip: 0.5 }]);
+    const { result } = runTool('get_project', {}, context(put)) as { result: { playlist: object[] } };
+    expect(result.playlist).toEqual([{ channel: 2, seconds: 0, track: 3, start: 8, length: 4, skip: 0.5 }]);
+    expect(() => after('set_playlist', { clips: [{ channel: 99, track: 1, start: 0 }] })).toThrow(/does not exist/);
+    expect(() => after('set_playlist', { clips: [{ channel: 1, pattern: 1, track: 1, start: 0 }] })).toThrow(/not both/);
+  });
+
   it('play, stop, undo y export_audio piden a la aplicación que lo haga', () => {
     expect(runTool('play', { mode: 'song' }, context())).toMatchObject({ action: 'play', mode: 'song' });
     expect(runTool('stop', {}, context())).toMatchObject({ action: 'stop' });

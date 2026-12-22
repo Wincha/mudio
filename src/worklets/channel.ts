@@ -1,6 +1,7 @@
 import { inSeconds } from '../core/envelope.ts';
 import { sliceAt } from '../core/slicer.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
+import { CLIP_STRIDE } from '../core/audio-clip.ts';
 import { OPS } from '../core/automation.ts';
 import { LiveClock } from '../core/live-clock.ts';
 import { StepSequencer, type Hit } from '../core/step-sequencer.ts';
@@ -11,6 +12,8 @@ import type { ToProcessor } from './protocol.ts';
 
 /** Nota en la que un instrumento suena sin transponer. */
 const SYNTH_ROOT = 60;
+/** Vuelta que nunca se repite, en pasos. */
+const ENDLESS = 1e9;
 /** Segundos que se espera al fundido antes de cerrar un canal. */
 const CLOSING = 0.05;
 
@@ -24,6 +27,9 @@ export class ChannelProcessor {
   private nextFrame = currentFrame;
   private readonly clock = new LiveClock(sampleRate);
   private readonly sequencer = new StepSequencer(sampleRate);
+  /** Los clips de audio de la vuelta, y lo que ya había empezado donde se empieza, que suena una vez. */
+  private readonly clips = new StepSequencer(sampleRate, undefined, CLIP_STRIDE);
+  private readonly resumed = new StepSequencer(sampleRate, undefined, CLIP_STRIDE);
   private stepNote?: LiveNote;
   /** Número del instrumento, si el canal toca uno en vez de su sample. */
   private synth?: number;
@@ -70,6 +76,20 @@ export class ChannelProcessor {
     this.play(this.stepNote, frame / sampleRate, key, events[i + 2], events[i + 3], events[i + 4]);
   };
 
+  private readonly hitClip: Hit = (frame, _, events, i) => {
+    const when = frame / sampleRate;
+    const [skip, seconds] = [events[i + 1], events[i + 2]];
+    if (skip < 0) return this.dsp.cut(when);
+    const n = this.stepNote;
+    if (!n || this.muted || this.synth !== undefined) return;
+    // De segundos que se oyen a segundos del sample.
+    const rate = 2 ** ((SYNTH_ROOT - n.root + this.bend) / 12);
+    const start = n.start + skip * rate;
+    const looped = (this.params?.loop.mode ?? 0) > 0;
+    const end = looped ? n.end : Math.min(n.end, start + seconds * rate);
+    if (start < end) this.sound({ ...n, start, end }, when, seconds, SYNTH_ROOT, 1, 0);
+  };
+
   /** `others`: todos los canales con los que puede cortarse, él incluido. */
   constructor(engine: Engine, private readonly port: MessagePort, private readonly others: () => readonly ChannelProcessor[]) {
     this.dsp = engine.dsp;
@@ -95,17 +115,22 @@ export class ChannelProcessor {
       this.dsp.select_channel(this.index);
     }
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
-    const { attack, decay, sustain, release, delay = 0, hold = 0 } = inSeconds<LiveNote['adsr'] | Partial<LiveNote['adsr']> & Note['adsr']>(n.adsr, this.stepSeconds);
     // Troceado: la nota dice qué trozo, y suena a su tono.
-    let { start, end } = n;
     const slices = this.params?.slices;
     if (slices?.length) {
-      const slice = sliceAt(slices, note, end);
+      const slice = sliceAt(slices, note, n.end);
       if (!slice) return;
-      ({ start, end } = slice);
-      note = n.root;
+      this.sound({ ...n, ...slice }, when, key, n.root, velocity, pan);
+    } else {
+      this.sound(n, when, key, note, velocity, pan);
     }
-    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, start, end,
+  }
+
+  /** El sample, de `start` a `end`. */
+  private sound(n: Note | LiveNote, when: number, key: number, note: number, velocity: number, pan: number): void {
+    const live = 'id' in n ? n : undefined;
+    const { attack, decay, sustain, release, delay = 0, hold = 0 } = inSeconds<LiveNote['adsr'] | Partial<LiveNote['adsr']> & Note['adsr']>(n.adsr, this.stepSeconds);
+    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
       delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true),
       live?.declickIn ?? 0, Number(live?.bleed ?? false));
   }
@@ -188,13 +213,17 @@ export class ChannelProcessor {
       this.sequencer.sequence = msg.sequence;
       this.stepNote = msg.note;
       this.cut = msg.cut;
+    } else if (msg.type === 'clips') {
+      const { events, length, offset, resume } = msg.clips;
+      this.clips.sequence = { events, length, offset };
+      this.resumed.sequence = { events: resume, length: ENDLESS, offset: 0 };
     } else if (msg.type === 'transport') {
       this.automation.follow(msg.segment);
       if (msg.segment) {
-        this.sequencer.addSegment(msg.segment);
+        for (const s of [this.sequencer, this.clips, this.resumed]) s.addSegment(msg.segment);
         this.setTempo(msg.segment.stepSeconds);
       } else {
-        this.sequencer.stop();
+        for (const s of [this.sequencer, this.clips, this.resumed]) s.stop();
         this.dsp.stop_all();
         this.settle();
       }
@@ -258,6 +287,9 @@ export class ChannelProcessor {
     this.dsp.select_channel(this.index);
     this.feed();
     this.automation.process(currentFrame, frames);
+    // Antes que las notas: al retomar los clips se calla lo que sonaba, y lo que empieza a la vez no.
+    this.resumed.process(currentFrame, frames, this.hitClip);
+    this.clips.process(currentFrame, frames, this.hitClip);
     this.sequencer.process(currentFrame, frames, this.hit);
   }
 

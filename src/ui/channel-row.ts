@@ -17,6 +17,8 @@ export interface ChannelRow {
   setNow(step: number): void;
   /** Enciende un instante el piloto: el canal acaba de sonar. */
   flash(): void;
+  /** Abre el menú del canal. */
+  menu(x: number, y: number): void;
 }
 
 export interface RowEvents {
@@ -168,6 +170,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   return {
     scrollTo,
     flash,
+    menu: (x, y) => events.menu(x, y),
     el,
     setSelected(selected) {
       el.classList.toggle('selected', selected);

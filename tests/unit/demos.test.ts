@@ -30,7 +30,7 @@ describe('canciones de fábrica', () => {
     const clips = state.clips.toSorted((a, b) => a.start - b.start);
     expect(clips.length).toBeGreaterThanOrEqual(3);
     expect(clips[0].start).toBe(0);
-    for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern));
+    for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern!));
     // Siempre lo mismo.
     expect(build(id)).toEqual(state);
     // Con su autor y su género; el título, el que se le dé.
