@@ -348,6 +348,8 @@ export const es = {
   remove: 'Eliminar',
   close: 'Cerrar',
   minimise: 'Minimizar',
+  maximise: 'Maximizar',
+  unmaximise: 'Restaurar',
   'window.failed': 'No se pudo abrir «{name}»: {error}',
 
   snap: 'Ajuste',

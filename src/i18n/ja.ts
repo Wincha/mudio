@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: '削除',
   close: '閉じる',
   minimise: '最小化',
+  maximise: '最大化',
+  unmaximise: '元のサイズに戻す',
   'window.failed': '「{name}」を開けませんでした:{error}',
 
   snap: 'スナップ',

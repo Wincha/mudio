@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: 'Eliminar',
   close: 'Fechar',
   minimise: 'Minimizar',
+  maximise: 'Maximizar',
+  unmaximise: 'Restaurar',
   'window.failed': 'Não foi possível abrir «{name}»: {error}',
 
   snap: 'Ajuste',

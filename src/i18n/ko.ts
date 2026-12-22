@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: '삭제',
   close: '닫기',
   minimise: '최소화',
+  maximise: '최대화',
+  unmaximise: '이전 크기로',
   'window.failed': '‘{name}’을(를) 열 수 없습니다: {error}',
 
   snap: '스냅',

@@ -123,7 +123,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const sub = document.createElement('span');
   const minimise = button('window-button minimise', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
   const close = button('window-button', 'close', '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>');
-  const title = div('window-title', name, sub, ...(spec.presets ? [spec.presets.el] : []), minimise, close);
+  const maximise = button('window-button maximise', 'maximise', '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>');
+  // Solo si lo que aloja cambia de tamaño.
+  maximise.hidden = true;
+  const title = div('window-title', name, sub, ...(spec.presets ? [spec.presets.el] : []), maximise, minimise, close);
   const tabList = div('window-tabs');
   tabList.setAttribute('role', 'tablist');
   const head = div('window-header', tabList, ...(spec.header ? [spec.header] : []));
@@ -159,6 +162,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       if (closed) return release(tab, gui);
       guis.push({ tab, gui });
       page.append(gui);
+      if (!sizable && getComputedStyle(gui).resize !== 'none') {
+        sizable = gui;
+        maximise.hidden = false;
+      }
     } catch (e) {
       console.error(e);
       page.append(div('window-error', t('window.failed', { name: tab.label(), error: e instanceof Error ? e.message : String(e) })));
@@ -210,6 +217,50 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   };
   minimise.onclick = () => { body.hidden = !body.hidden; };
 
+  /** Lo que se puede estirar, y cómo estaba antes de maximizarla. */
+  let sizable: HTMLElement | undefined;
+  let before: { left: number; top: number; width: string; height: string; maxWidth: string; maxHeight: string } | undefined;
+  /** La estira a lo que se ve del espacio de trabajo. */
+  function fill(): void {
+    if (!sizable) return;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const area = workspace();
+    const left = Math.max(area.left, scrollX);
+    const top = Math.max(area.top, scrollY);
+    const right = Math.min(area.right, scrollX + clientWidth);
+    const bottom = Math.min(area.bottom, scrollY + clientHeight);
+    position.put(left, top);
+    // Lo que ocupa la ventana alrededor de lo que se estira: título, pestañas y bordes.
+    const [aroundX, aroundY] = [el.offsetWidth - sizable.offsetWidth, el.offsetHeight - sizable.offsetHeight];
+    Object.assign(sizable.style, { maxWidth: 'none', maxHeight: 'none', width: `${right - left - aroundX}px`, height: `${bottom - top - aroundY}px` });
+  }
+  function setMaximised(on: boolean): void {
+    if (!sizable || on === (before !== undefined)) return;
+    el.classList.toggle('maximised', on);
+    if (on) {
+      const { width, height, maxWidth, maxHeight } = sizable.style;
+      before = { left: position.left, top: position.top, width, height, maxWidth, maxHeight };
+      body.hidden = false;
+      fill();
+    } else {
+      const { left, top, ...size } = before!;
+      before = undefined;
+      Object.assign(sizable.style, size);
+      position.put(left, top);
+    }
+    maximise.innerHTML = on ? '<svg viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1"/><path d="M4 4V2h6v6H8"/></svg>' : '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>';
+    tag(maximise, 'title', on ? 'unmaximise' : 'maximise');
+    tag(maximise, 'label', on ? 'unmaximise' : 'maximise');
+    placed();
+  }
+  maximise.onclick = () => setMaximised(before === undefined);
+  title.ondblclick = (e) => {
+    if ((e.target as Element).closest('button, input, select')) return;
+    setMaximised(before === undefined);
+  };
+  const refit = () => { if (before) fill(); };
+  addEventListener('resize', refit);
+
   const handle = {
     el, refresh,
     place: () => (unplaced ? undefined : { left: position.left, top: position.top, width: el.offsetWidth }),
@@ -248,6 +299,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     close() {
       if (closed) return;
       closed = true;
+      removeEventListener('resize', refit);
       positions.delete(position);
       open.delete(spec.id);
       if (!unplaced) places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });

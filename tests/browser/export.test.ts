@@ -126,6 +126,8 @@ async function openExport(page: Page) {
 }
 
 test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page }) => {
+  // Exporta de verdad: con la máquina cargada pasa de los 15 s.
+  test.slow();
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
   await page.goto('/');
   await page.locator('.channel').first().locator('.step').first().click();
@@ -258,6 +260,8 @@ test('las pistas sueltas: cada archivo solo lleva lo que pasa por su pista, y to
 });
 
 test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y todos igual de largos', async ({ page }) => {
+  // Cuatro exportaciones seguidas.
+  test.slow();
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);

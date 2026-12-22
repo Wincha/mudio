@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: 'Ezabatu',
   close: 'Itxi',
   minimise: 'Minimizatu',
+  maximise: 'Maximizatu',
+  unmaximise: 'Leheneratu',
   'window.failed': 'Ezin izan da «{name}» ireki: {error}',
 
   snap: 'Doikuntza',

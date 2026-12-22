@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: '删除',
   close: '关闭',
   minimise: '最小化',
+  maximise: '最大化',
+  unmaximise: '还原',
   'window.failed': '无法打开“{name}”:{error}',
 
   snap: '吸附',

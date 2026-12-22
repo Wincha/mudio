@@ -23,6 +23,9 @@ button.preset-name { cursor: pointer; }
 .window-controls { display: flex; align-items: center; gap: 12px; margin-left: auto; padding: 0 14px; }
 /* Con su título y su cabecera, cabe entera debajo de la consola. */
 .window-pages { max-height: calc(100vh - 140px); overflow: auto; }
+/* Maximizada, ocupa lo que se ve del espacio de trabajo: sin los topes de una ventana suelta. */
+.window.maximised { max-width: none; }
+.window.maximised .window-pages { max-height: none; }
 .window-page:not([hidden]) { min-height: 120px; }
 .window-error { padding: 32px 16px; color: var(--warning); }
 

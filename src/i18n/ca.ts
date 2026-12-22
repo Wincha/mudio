@@ -345,6 +345,8 @@ export const messages: Messages = {
   remove: 'Elimina',
   close: 'Tanca',
   minimise: 'Minimitza',
+  maximise: 'Maximitza',
+  unmaximise: 'Restaura',
   'window.failed': 'No s’ha pogut obrir «{name}»: {error}',
 
   snap: 'Ajust',

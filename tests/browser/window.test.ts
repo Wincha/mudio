@@ -273,3 +273,34 @@ test('Escape calla todos los canales', async ({ page }) => {
   });
   expect(stops).toBe(4);
 });
+
+test('las ventanas que cambian de tamaño se maximizan al espacio de trabajo y vuelven como estaban', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  const win = page.getByRole('dialog', { name: 'Playlist' });
+  await expect(win).toBeVisible();
+  const before = (await win.boundingBox())!;
+  await win.getByRole('button', { name: 'Maximizar' }).click();
+  const area = (await page.locator('#workspace').boundingBox())!;
+  const bottom = Math.min(area.y + area.height, 900);
+  const now = (await win.boundingBox())!;
+  expect(Math.abs(now.x - area.x)).toBeLessThan(2);
+  expect(Math.abs(now.y - area.y)).toBeLessThan(2);
+  expect(Math.abs(now.width - area.width)).toBeLessThan(3);
+  expect(Math.abs(now.y + now.height - bottom)).toBeLessThan(3);
+  // Si cambia la pantalla, sigue ocupándola.
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await expect.poll(async () => Math.round((await win.boundingBox())!.width)).toBeLessThan(now.width - 100);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await win.getByRole('button', { name: 'Restaurar' }).click();
+  const back = (await win.boundingBox())!;
+  for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(back[k] - before[k])).toBeLessThan(2);
+  // También con doble clic en el título.
+  await win.locator('.window-title strong').dblclick();
+  await expect(win.getByRole('button', { name: 'Restaurar' })).toBeVisible();
+  await win.locator('.window-title strong').dblclick();
+  await expect(win.getByRole('button', { name: 'Maximizar' })).toBeVisible();
+  // Las que no cambian de tamaño no tienen el botón.
+  const kickWin = await openKick(page);
+  await expect(kickWin.getByRole('button', { name: 'Maximizar' })).toHaveCount(0);
+});

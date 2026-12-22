@@ -180,6 +180,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 
 - **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio.
   > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load.
+- **Ventanas**: se mueven y se minimizan; el playlist, el piano roll y el mixer, además, cambian de tamaño y se maximizan al espacio de trabajo (botón del título o doble clic).
+  > **Windows**: they move and minimize; the playlist, piano roll and mixer also resize and maximize to the workspace (title button or double-click).
 - **Temas**: Ciruela, Imprenta y Petróleo, o los tuyos, con colores e imágenes. Mandos circulares, de arco o de barra.
   > **Themes**: Plum, Print and Petrol, or your own, with colors and images. Round, arc or bar knobs.
 - **Pantallas táctiles**: desplazar con un dedo, zoom con dos, y en el móvil una cosa cada vez, con pestañas abajo.

@@ -125,7 +125,7 @@ html { touch-action: manipulation; }
 [data-compact] .slots-files { width: 44px; height: 36px; padding: 9px 13px; }
 [data-compact] .preset-step { width: 34px; padding: 9px; }
 [data-compact] .window-title .preset-name { line-height: 32px; }
-[data-compact] .window-button.minimise { display: none; }
+[data-compact] :is(.window-button.minimise, .window-button.maximise) { display: none; }
 /* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
 [data-compact=short] .window:not(:has(.effect, .presets)) .window-title { display: none; }
 /* También si se había minimizado como ventana suelta: aquí no habría forma de abrirla. */
