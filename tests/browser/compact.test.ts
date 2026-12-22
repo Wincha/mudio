@@ -112,6 +112,24 @@ test.describe('teléfono', () => {
     }
   });
 
+  test('las pestañas de la guitarra, pedales incluidos, caben a lo ancho', async ({ page }) => {
+    await page.locator('#add').click();
+    await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
+    await page.locator('.channel .name').nth(4).click();
+    const win = page.getByRole('dialog', { name: 'Guitar Synth', exact: true });
+    const wide = () => page.evaluate(() => Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.window *')]
+      .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
+      .map((el) => el.getBoundingClientRect())
+      .map((b) => Math.max(b.right - innerWidth, -b.left))));
+    for (const size of [{ width: 320, height: 568 }, LANDSCAPE]) {
+      await page.setViewportSize(size);
+      for (const name of ['Cuerda y púa', 'Caja y ampli', 'Pedales', 'Varios']) {
+        await win.getByRole('tab', { name, exact: true }).click();
+        await expect.poll(wide, { message: `${name} a ${size.width}` }).toBeLessThan(1);
+      }
+    }
+  });
+
   test('los avisos salen sobre la consola y se van solos', async ({ page }) => {
     const hint = page.locator('#hint');
     await expect(hint).toBeHidden();

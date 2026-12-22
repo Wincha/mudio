@@ -77,8 +77,8 @@ test('la guitarra se añade con sus pestañas y sus presets por categorías', as
   await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
   await page.locator('.channel .name').nth(4).click();
   const win = page.getByRole('dialog', { name: 'Guitar Synth', exact: true });
-  await expect(win.getByRole('tab')).toHaveCount(3);
-  for (const name of ['Cuerda y púa', 'Caja y ampli', 'Varios']) await expect(win.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect(win.getByRole('tab')).toHaveCount(4);
+  for (const name of ['Cuerda y púa', 'Caja y ampli', 'Pedales', 'Varios']) await expect(win.getByRole('tab', { name, exact: true })).toBeVisible();
   await expect(win.getByRole('group', { name: 'Púa', exact: true }).getByRole('slider')).toHaveCount(3);
   await win.locator('.preset-name').click();
   const menu = page.getByRole('menu');
@@ -87,6 +87,9 @@ test('la guitarra se añade con sus pestañas y sus presets por categorías', as
   await expect(win.locator('.preset-name')).toHaveText('Saturada');
   await win.getByRole('tab').nth(1).click();
   await expect(win.getByRole('group', { name: 'Pastilla y ampli', exact: true }).getByRole('slider', { name: 'Empuje' })).toHaveAttribute('aria-valuetext', /22/);
+  await expect(win.getByRole('group', { name: 'Guitarra', exact: true })).toContainText('Eléctrica');
+  await win.getByRole('tab', { name: 'Pedales', exact: true }).click();
+  for (const name of ['Compresor', 'Wah', 'Chorus', 'Phaser', 'Trémolo', 'Delay', 'Reverb']) await expect(win.getByRole('group', { name, exact: true })).toBeVisible();
 });
 
 test('se exporta con la cola de la última nota', async ({ page }) => {

@@ -110,6 +110,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 41: el Guitar Synth (`synth.id` «guitar»). Las versiones anteriores no lo conocen: el canal les queda sin instrumento.
   (p) => p,
+  // 42: el tipo de guitarra (acústica o eléctrica) y los pedales del Guitar Synth. Sin ellos, acústica y sin pedales.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

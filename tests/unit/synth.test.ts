@@ -42,7 +42,11 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
     file: 'guitar', places: {
       DECAY: 'decay', DAMPING: 'damping', TRACKING: 'tracking', RELEASE: 'release', POSITION: 'position', TONE: 'tone', PICK: 'pick',
       BODY: 'body', BODY_FREQ: 'bodyFreq', PICKUP: 'pickup', DRIVE: 'drive', DRIVE_SHAPE: 'driveShape', CUTOFF: 'cutoff', SPREAD: 'spread',
-      OUTPUT: 'output', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade', LFO_PITCH: 'lfoPitch', MONO: 'mono', GLIDE: 'glide',
+      OUTPUT: 'output', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade', LFO_PITCH: 'lfoPitch', MONO: 'mono', GLIDE: 'glide', KIND: 'kind',
+      COMP_ON: 'compOn', COMP: 'comp', WAH_ON: 'wahOn', WAH: 'wah', WAH_RESONANCE: 'wahResonance', CHORUS_ON: 'chorusOn', CHORUS_RATE: 'chorusRate',
+      CHORUS_MIX: 'chorusMix', PHASER_ON: 'phaserOn', PHASER_RATE: 'phaserRate', PHASER_MIX: 'phaserMix', TREMOLO_ON: 'tremoloOn',
+      TREMOLO_RATE: 'tremoloRate', TREMOLO_DEPTH: 'tremoloDepth', DELAY_ON: 'delayOn', DELAY_TIME: 'delayTime', DELAY_FEEDBACK: 'delayFeedback',
+      DELAY_MIX: 'delayMix', REVERB_ON: 'reverbOn', REVERB_SIZE: 'reverbSize', REVERB_MIX: 'reverbMix',
     },
   },
 };
@@ -154,4 +158,8 @@ test('cuánto suena una nota de cada uno', () => {
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 5)).toBe(2.5);
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 1)).toBe(1.5);
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 1, release: 0.5 }), 50)).toBe(16.5);
+  // Con reverb o delay, su cola también.
+  const plain = synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 1);
+  expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5, reverbOn: 1, reverbSize: 1 }), 1)).toBeGreaterThan(plain + 3);
+  expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5, delayOn: 1, delayFeedback: 0.5 }), 1)).toBeGreaterThan(plain + 1);
 });

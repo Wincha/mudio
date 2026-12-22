@@ -16,6 +16,7 @@ type Hint = (text: string) => void;
 const ICONS = {
   body: '<svg viewBox="0 0 24 24"><path d="M2 12h2c1-12 3-12 4 0s3 9 4 0 3-6 4 0 2 3 3 0h3"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><path d="M2 17h4l3-10h6l3 10h4"/><path d="M2 4h20M2 21h20" stroke-dasharray="2 3"/></svg>',
+  pedals: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M9 16h6"/></svg>',
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
   shape: '<svg viewBox="0 0 24 24"><path d="M2 8h8c4 0 4 12 8 12h4"/><path d="M2 20l5-5"/><circle cx="11" cy="8" r="2"/></svg>',
 };
@@ -151,8 +152,16 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
   }, {
     id: 'amp', label: () => t('synth.ampTab'), icon: ICONS.drive,
     createGui: () => page(
-      div('synth-row', group('synth.box', ['body', 'bodyFreq']), group('synth.amp', ['pickup', 'drive', 'driveShape', 'cutoff'])),
+      div('synth-row', group('synth.instrument', ['kind']), group('synth.box', ['body', 'bodyFreq']),
+        group('synth.amp', ['pickup', 'drive', 'driveShape', 'cutoff'])),
       div('synth-row', group('param.output', ['spread', 'output']))),
+  }, {
+    id: 'pedals', label: () => t('synth.pedals'), icon: ICONS.pedals,
+    createGui: () => page(
+      div('synth-row', group('effect.compressor', ['compOn', 'comp']), group('synth.wah', ['wahOn', 'wah', 'wahResonance']),
+        group('effect.chorus', ['chorusOn', 'chorusRate', 'chorusMix']), group('effect.phaser', ['phaserOn', 'phaserRate', 'phaserMix'])),
+      div('synth-row', group('synth.tremolo', ['tremoloOn', 'tremoloRate', 'tremoloDepth']),
+        group('effect.delay', ['delayOn', 'delayTime', 'delayFeedback', 'delayMix']), group('effect.reverb', ['reverbOn', 'reverbSize', 'reverbMix']))),
   }];
 
   const wave = () => createWaveTabs({

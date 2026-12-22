@@ -1,4 +1,4 @@
-import { DRIVES, list, MODES, percent, seconds, type SynthSpec } from './synth-spec.ts';
+import { DRIVES, GUITAR_KINDS, list, MODES, PEDAL, percent, seconds, type SynthSpec } from './synth-spec.ts';
 
 const hertz = (min: number, max: number) => ({ min, max, unit: 'hertz', exp: true }) as const;
 
@@ -27,4 +27,34 @@ export const GUITAR_PARAMS: readonly SynthSpec[] = [
   { id: 'lfoPitch', label: 'pitch', min: 0, max: 2, step: 0.01, unit: 'semitones', reset: 0 },
   { id: 'mono', label: 'mode', ...list(MODES), reset: 0 },
   { id: 'glide', label: 'glide', min: 0, max: 2, step: 0.01, unit: 'seconds', reset: 0 },
+  { id: 'kind', label: 'type', ...list(GUITAR_KINDS), reset: 0 },
+  // Los pedales, en el orden de la cadena.
+  { id: 'compOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'comp', label: 'depth', ...percent, reset: 0.5 },
+  { id: 'wahOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'wah', label: 'depth', ...percent, reset: 0.6 },
+  { id: 'wahResonance', label: 'resonance', ...percent, reset: 0.5 },
+  { id: 'chorusOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'chorusRate', label: 'rate', ...hertz(0.05, 5), reset: 0.8 },
+  { id: 'chorusMix', label: 'mix', ...percent, reset: 0.4 },
+  { id: 'phaserOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'phaserRate', label: 'rate', ...hertz(0.02, 5), reset: 0.4 },
+  { id: 'phaserMix', label: 'mix', ...percent, reset: 0.5 },
+  { id: 'tremoloOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'tremoloRate', label: 'rate', ...hertz(0.5, 15), reset: 5 },
+  { id: 'tremoloDepth', label: 'depth', ...percent, reset: 0.5 },
+  { id: 'delayOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'delayTime', label: 'time', min: 0.25, max: 16, step: 0.25, unit: 'steps', reset: 3 },
+  { id: 'delayFeedback', label: 'feedback', ...percent, max: 0.95, reset: 0.35 },
+  { id: 'delayMix', label: 'mix', ...percent, reset: 0.25 },
+  { id: 'reverbOn', label: 'pedal', ...list(PEDAL), reset: 0 },
+  { id: 'reverbSize', label: 'size', ...percent, reset: 0.5 },
+  { id: 'reverbMix', label: 'mix', ...percent, reset: 0.25 },
 ];
+
+/** Segundos que siguen sonando los pedales cuando ya no suena nada (como `tail_seconds` en `guitar.rs`, a 120 por minuto). */
+export function pedalTail(p: Readonly<Record<string, number>>, stepSeconds = 0.125): number {
+  const delay = p.delayOn ? p.delayTime * stepSeconds * (Math.ceil(Math.log(0.001) / Math.log(Math.min(0.95, Math.max(0.01, p.delayFeedback)))) + 1) : 0;
+  const reverb = p.reverbOn ? 1.5 * (0.6 + 3 * p.reverbSize) : 0;
+  return Math.min(30, delay + reverb);
+}

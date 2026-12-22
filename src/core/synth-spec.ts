@@ -16,6 +16,8 @@ export const BEATS = ['hertz', 'b4', 'b2', 'b1', 'b1_2', 'b1_4', 'b1_8', 'b1_16'
 export const KICK_SHAPES = ['sine', 'triangle', 'square'] as const;
 export const KICK_MODES = ['whole', 'held'] as const;
 export const DRIVES = ['soft', 'hard', 'tube', 'fold'] as const;
+export const GUITAR_KINDS = ['acoustic', 'electric'] as const;
+export const PEDAL = ['off', 'on'] as const;
 
 /** Nombre de cada mando. Varios parámetros pueden llamarse igual, si están en grupos distintos. */
 export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width' | 'voices' | 'detune' | 'spread' | 'random'
@@ -23,10 +25,10 @@ export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width'
   | 'rate' | 'fade' | 'pitch' | 'freq' | 'sweep' | 'time' | 'curve' | 'hold' | 'tail' | 'length' | 'boost' | 'boostFreq'
   | 'table' | 'position' | 'warp' | 'warpAmount' | 'blend' | 'phase' | 'route' | 'mix' | 'series' | 'beat' | 'points' | 'macro' | 'modAmount' | 'own'
   | 'attackTension' | 'decayTension' | 'releaseTension' | 'tempo' | 'drive' | 'sub' | 'lowCut' | 'tone' | 'toneTail' | 'slide' | 'bias' | 'clip' | 'delay' | 'output'
-  | 'damping' | 'pickup';
+  | 'damping' | 'pickup' | 'pedal' | 'depth' | 'feedback' | 'size';
 export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILTERS | typeof MODES | typeof KICK_SHAPES
   | typeof KICK_MODES | typeof DRIVES | typeof TABLES | typeof WARPS | typeof FILTER_ROUTES | typeof WAVE_FILTERS | typeof SERIES
-  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS)[number];
+  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS | typeof GUITAR_KINDS | typeof PEDAL)[number];
 export type SynthSpec = Omit<Spec, 'choices'> & { label: SynthLabel; choices?: readonly SynthChoice[] };
 
 /** Todos los parámetros de una lista, con los que falten o no valgan como de fábrica. */

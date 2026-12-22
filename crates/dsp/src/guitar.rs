@@ -2,10 +2,13 @@
 //! periodo que se realimenta por un filtro de pérdidas de fase lineal (un retardo de una muestra justa) y un pasa-todo
 //! de primer orden para la parte fraccionaria: así queda afinada en cualquier nota. La púa llena la cuerda de ruido
 //! filtrado, con el peine de dónde se pulsa. Después, todas juntas pasan por la caja (resonancias), la saturación y
-//! el filtro del altavoz. Al soltar la tecla, la cuerda se apaga con la mano.
+//! el filtro del altavoz. Al soltar la tecla, la cuerda se apaga con la mano. Acústica, suena su caja; eléctrica, su
+//! pastilla. Detrás van los pedales, como en una guitarra de verdad: compresor y wah antes del amplificador; chorus,
+//! phaser, trémolo, delay y reverb después.
 
 use crate::fx::distortion::Shaper;
 use crate::fx::filters::{one_pole, Biquad, HalfBand};
+use crate::fx::{create_effect, Effect};
 use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::next;
@@ -41,7 +44,37 @@ const LFO_FADE: usize = 16;
 const LFO_PITCH: usize = 17;
 const MONO: usize = 18;
 const GLIDE: usize = 19;
-pub const PARAMS: usize = 20;
+/// Acústica (suena la caja) o eléctrica (la pastilla, con su resonancia).
+const KIND: usize = 20;
+// Los pedales, en el orden de la cadena: si está encendido, y sus mandos.
+const COMP_ON: usize = 21;
+const COMP: usize = 22;
+const WAH_ON: usize = 23;
+/// Cuánto abre el wah con la fuerza de lo que se toca.
+const WAH: usize = 24;
+const WAH_RESONANCE: usize = 25;
+const CHORUS_ON: usize = 26;
+const CHORUS_RATE: usize = 27;
+const CHORUS_MIX: usize = 28;
+const PHASER_ON: usize = 29;
+const PHASER_RATE: usize = 30;
+const PHASER_MIX: usize = 31;
+const TREMOLO_ON: usize = 32;
+const TREMOLO_RATE: usize = 33;
+const TREMOLO_DEPTH: usize = 34;
+const DELAY_ON: usize = 35;
+/// En pasos: va al compás.
+const DELAY_TIME: usize = 36;
+const DELAY_FEEDBACK: usize = 37;
+const DELAY_MIX: usize = 38;
+const REVERB_ON: usize = 39;
+const REVERB_SIZE: usize = 40;
+const REVERB_MIX: usize = 41;
+pub const PARAMS: usize = 42;
+/// Los interruptores de los pedales, en el orden de la cadena.
+const SWITCHES: [usize; 7] = [COMP_ON, WAH_ON, CHORUS_ON, PHASER_ON, TREMOLO_ON, DELAY_ON, REVERB_ON];
+/// Lo más largo que pasa de una vez por los pedales.
+const BLOCK: usize = 4096;
 
 const VOICES: usize = 16;
 /// Muestras entre una puesta al día de tono y pérdidas y la siguiente.
@@ -125,6 +158,48 @@ impl Voice {
     }
 }
 
+/// Los pedales. Los que ya hay en el mezclador dan solo lo mojado: la mezcla la pone el pedal. El wah (que abre con
+/// la fuerza de lo que suena) y el trémolo son propios.
+struct Pedals {
+    comp: Box<dyn Effect>,
+    chorus: Box<dyn Effect>,
+    phaser: Box<dyn Effect>,
+    delay: Box<dyn Effect>,
+    reverb: Box<dyn Effect>,
+    wet: [Vec<f32>; 2],
+    wah: Biquad,
+    level: f32,
+    tremolo: f64,
+    /// Los encendidos en el bloque anterior: al encender uno, empieza sin lo que tuviera de antes.
+    was: [bool; 7],
+    /// Segundos que dura un paso.
+    step: f64,
+    changed: bool,
+    /// Muestras que aún suenan las colas cuando ya no queda ninguna cuerda.
+    tail: f64,
+}
+
+impl Pedals {
+    fn new(rate: f64) -> Self {
+        Pedals {
+            comp: create_effect(6, rate), chorus: create_effect(7, rate), phaser: create_effect(9, rate), delay: create_effect(3, rate),
+            reverb: create_effect(1, rate), wet: [vec![0.0; BLOCK], vec![0.0; BLOCK]], wah: Biquad::new(), level: 0.0, tremolo: 0.0,
+            was: [false; 7], step: 0.125, changed: true, tail: 0.0,
+        }
+    }
+}
+
+/// Lo mojado de un efecto, mezclado con lo que entra.
+fn blend(effect: &mut dyn Effect, [wl, wr]: &mut [Vec<f32>; 2], l: &mut [f32], r: &mut [f32], mix: f32) {
+    let n = l.len();
+    wl[..n].copy_from_slice(l);
+    wr[..n].copy_from_slice(r);
+    effect.process(&mut wl[..n], &mut wr[..n]);
+    for (x, w) in l.iter_mut().zip(&wl[..n]).chain(r.iter_mut().zip(&wr[..n])) {
+        *x += (w - *x) * mix;
+    }
+}
+
 /// Lo que hace la cuerda en un trozo: largo entero de la línea, pasa-todo y pérdidas.
 struct Loop {
     whole: usize,
@@ -153,6 +228,9 @@ pub struct Guitar {
     shapers: [Shaper; 2],
     /// Para saturar al doble de la frecuencia: subir y bajar, de cada lado.
     halves: [[HalfBand; 2]; 2],
+    /// La resonancia de la pastilla de una eléctrica.
+    pickup: Biquad,
+    pedals: Pedals,
 }
 
 impl Guitar {
@@ -162,7 +240,7 @@ impl Guitar {
             rate, voices: vec![Voice::idle(length); VOICES], params: [0.0; PARAMS], tune: 0.0, gains: [1.0; 2], target_gains: [1.0; 2],
             gain_step: (1.0 - (-1.0 / (GAIN_SMOOTH * rate)).exp()) as f32, output: 1.0, counter: 0, now: 0.0,
             body: std::array::from_fn(|_| Biquad::new()), amp: std::array::from_fn(|_| Biquad::new()), cab: std::array::from_fn(|_| Biquad::new()),
-            shapers: Default::default(), halves: Default::default(),
+            shapers: Default::default(), halves: Default::default(), pickup: Biquad::new(), pedals: Pedals::new(rate),
         }
     }
 
@@ -269,7 +347,13 @@ impl Guitar {
             None => (1.0, 1.0),
         };
         let length = v.line.len();
-        let pickup = if p[PICKUP] > 0.0 { ((p[PICKUP] * s.period).round() as usize).clamp(1, length - 1) } else { 0 };
+        // Solo en una eléctrica; sin decir dónde, entre el puente y el mástil.
+        let pickup = if p[KIND] >= 0.5 {
+            let at = if p[PICKUP] > 0.0 { p[PICKUP] } else { 0.15 };
+            ((at * s.period).round() as usize).clamp(1, length - 1)
+        } else {
+            0
+        };
         let scrape = (p[PICK] * v.velocity) as f32 * 0.6;
         let scrape_length = (SCRAPE * rate) as f32;
         // Graves a un lado, agudas al otro.
@@ -348,15 +432,128 @@ impl Guitar {
     }
 
     /// Caja, saturación y altavoz, para todas las cuerdas juntas.
+    /// Los ajustes de los efectos de los pedales, si ha cambiado algo.
+    fn configure(&mut self) {
+        let (p, d) = (&self.params, &mut self.pedals);
+        if !d.changed {
+            return;
+        }
+        d.changed = false;
+        // Cuanto más aprieta, más bajo el umbral, y lo que baja se devuelve en parte.
+        let threshold = 8.0 + 30.0 * p[COMP];
+        let settings: [(&mut Box<dyn Effect>, Vec<f64>); 5] = [
+            (&mut d.comp, vec![-threshold, 4.0, 0.001, 0.2, 6.0, 0.3 * (threshold - 12.0).max(0.0)]),
+            (&mut d.chorus, vec![p[CHORUS_RATE], 0.003, 0.012, 2.0, 0.8]),
+            (&mut d.phaser, vec![p[PHASER_RATE], 1.0, 300.0, 2500.0, 4.0, 0.4, 0.3]),
+            (&mut d.delay, vec![p[DELAY_TIME] * d.step, p[DELAY_FEEDBACK], 4000.0, 0.0]),
+            (&mut d.reverb, vec![p[REVERB_SIZE], 0.6 + 3.0 * p[REVERB_SIZE], 0.01, 150.0, 5000.0, 0.0, 0.0]),
+        ];
+        for (effect, values) in settings {
+            for (i, v) in values.into_iter().enumerate() {
+                effect.set(i, v);
+            }
+        }
+    }
+
+    /// Segundos que siguen sonando los pedales cuando ya no suena nada.
+    fn tail_seconds(&self) -> f64 {
+        let p = &self.params;
+        let delay = if p[DELAY_ON] >= 0.5 {
+            let repeats = (0.001f64.ln() / p[DELAY_FEEDBACK].clamp(0.01, 0.95).ln()).ceil();
+            p[DELAY_TIME] * self.pedals.step * (repeats + 1.0)
+        } else {
+            0.0
+        };
+        let reverb = if p[REVERB_ON] >= 0.5 { 1.5 * (0.6 + 3.0 * p[REVERB_SIZE]) } else { 0.0 };
+        (delay + reverb).min(30.0)
+    }
+
+    /// Los pedales que van antes del amplificador: compresor y wah.
+    fn before_amp(&mut self, l: &mut [f32], r: &mut [f32], on: [bool; 7]) {
+        let (p, rate, d) = (&self.params, self.rate, &mut self.pedals);
+        if on[0] {
+            blend(d.comp.as_mut(), &mut d.wet, l, r, 1.0);
+        }
+        if on[1] {
+            let fall = (-(CHUNK as f64) / (0.12 * rate)).exp() as f32;
+            let q = 2.0 + 6.0 * p[WAH_RESONANCE];
+            // Con más resonancia, más fuerte el pico: se compensa.
+            let gain = (1.4 / q.sqrt()) as f32;
+            for (l, r) in l.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK)) {
+                let peak = l.iter().zip(&*r).fold(0.0f32, |m, (a, b)| m.max((a + b).abs() * 0.5));
+                d.level = if peak > d.level { d.level + (peak - d.level) * 0.6 } else { d.level * fall };
+                let open = (d.level as f64 * p[WAH] * 8.0).min(1.0);
+                d.wah.resonant_low_pass(350.0 * 8f64.powf(open), q, rate);
+                d.wah.process(l, r);
+                l.iter_mut().chain(r.iter_mut()).for_each(|x| *x *= gain);
+            }
+        }
+    }
+
+    /// Los que van después: chorus, phaser, trémolo, delay y reverb.
+    fn after_amp(&mut self, l: &mut [f32], r: &mut [f32], on: [bool; 7]) {
+        let (p, rate, d) = (&self.params, self.rate, &mut self.pedals);
+        if on[2] {
+            blend(d.chorus.as_mut(), &mut d.wet, l, r, p[CHORUS_MIX] as f32);
+        }
+        if on[3] {
+            blend(d.phaser.as_mut(), &mut d.wet, l, r, p[PHASER_MIX] as f32);
+        }
+        if on[4] {
+            let step = p[TREMOLO_RATE] / rate;
+            for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+                let gain = (1.0 - p[TREMOLO_DEPTH] * (0.5 + 0.5 * (d.tremolo * TAU).sin())) as f32;
+                *l *= gain;
+                *r *= gain;
+                d.tremolo = (d.tremolo + step).fract();
+            }
+        }
+        if on[5] {
+            blend(d.delay.as_mut(), &mut d.wet, l, r, p[DELAY_MIX] as f32);
+        }
+        if on[6] {
+            blend(d.reverb.as_mut(), &mut d.wet, l, r, p[REVERB_MIX] as f32);
+        }
+    }
+
     fn finish(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.configure();
+        let on = SWITCHES.map(|i| self.params[i] >= 0.5);
+        {
+            // El que se enciende empieza limpio.
+            let d = &mut self.pedals;
+            for (k, (was, is)) in d.was.into_iter().zip(on).enumerate() {
+                if is && !was {
+                    match k {
+                        0 => d.comp.reset(),
+                        1 => {
+                            d.wah.reset();
+                            d.level = 0.0;
+                        }
+                        2 => d.chorus.reset(),
+                        3 => d.phaser.reset(),
+                        5 => d.delay.reset(),
+                        6 => d.reverb.reset(),
+                        _ => {}
+                    }
+                }
+            }
+            d.was = on;
+        }
         let (p, rate) = (&self.params, self.rate);
-        if p[BODY] > 0.0 {
+        if p[KIND] >= 0.5 {
+            // La pastilla con el cable: una resonancia suave arriba, y nada por encima.
+            self.pickup.resonant_low_pass(3500.0, 1.3, rate);
+            self.pickup.process(l, r);
+        } else if p[BODY] > 0.0 {
             // Las resonancias de la caja: la del aire y las de la tapa.
             for (filter, (times, db)) in self.body.iter_mut().zip([(1.0, 9.0), (2.03, 6.0), (3.1, 4.0)]) {
                 filter.peak(p[BODY_FREQ] * times, db * p[BODY], rate);
                 filter.process(l, r);
             }
         }
+        self.before_amp(l, r, on);
+        let (p, rate) = (&self.params, self.rate);
         if p[DRIVE] > 0.0 {
             // Cuanto más empuje, más se nota la entrada del amplificador.
             let amount = (p[DRIVE] / 24.0).min(1.0);
@@ -385,7 +582,8 @@ impl Guitar {
                 filter.process(l, r);
             }
         }
-        let output = from_db(p[OUTPUT]) as f32;
+        self.after_amp(l, r, on);
+        let output = from_db(self.params[OUTPUT]) as f32;
         let step = (output - self.output) / l.len().max(1) as f32;
         for side in [l, r] {
             let mut gain = self.output;
@@ -401,6 +599,9 @@ impl Guitar {
 impl Instrument for Guitar {
     fn set_param(&mut self, param: usize, value: f64) {
         self.params[param] = value;
+        if param >= COMP_ON {
+            self.pedals.changed = true;
+        }
         if param == OUTPUT && self.silent() {
             self.output = from_db(value) as f32;
         }
@@ -408,6 +609,11 @@ impl Instrument for Guitar {
 
     fn set_tune(&mut self, semitones: f64) {
         self.tune = semitones;
+    }
+
+    fn set_tempo(&mut self, step_seconds: f64) {
+        self.pedals.step = step_seconds;
+        self.pedals.changed = true;
     }
 
     fn set_gains(&mut self, left: f32, right: f32) {
@@ -445,10 +651,25 @@ impl Instrument for Guitar {
     }
 
     fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
+        for (i, (l, r)) in l.chunks_mut(BLOCK).zip(r.chunks_mut(BLOCK)).enumerate() {
+            self.block(l, r, frame + (i * BLOCK) as f64);
+        }
+    }
+}
+
+impl Guitar {
+    /// Un bloque de `BLOCK` muestras como mucho: lo que cabe en los pedales.
+    fn block(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
         self.now = frame + len;
+        // Sin cuerdas, mientras queden colas de los pedales, sigue.
         if self.voices.iter().all(|v| !v.active || v.start_frame >= frame + len) {
-            return;
+            if self.pedals.tail <= 0.0 {
+                return;
+            }
+            self.pedals.tail -= len;
+        } else {
+            self.pedals.tail = self.tail_seconds() * self.rate;
         }
         let mut at = frame;
         for (l, r) in l.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK)) {
@@ -620,7 +841,7 @@ mod tests {
         // Saturada, se aplasta: lo de después del golpe queda más cerca del golpe.
         let sustain = |x: &[f32]| rms(&x[19200..24000]) / rms(&x[240..4800]);
         assert!(sustain(&driven) > sustain(&clean) * 1.5);
-        let pickup = play(&[(PICKUP, 0.2)]);
+        let pickup = play(&[(KIND, 1.0), (PICKUP, 0.2)]);
         assert!((rms(&pickup) - rms(&clean)).abs() > rms(&clean) * 0.05);
     }
 
@@ -643,5 +864,75 @@ mod tests {
         let jumps = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
         assert!(jumps < 0.2, "{jumps}");
         assert!(g.silent());
+    }
+
+    /// Una nota corta, que calla enseguida.
+    fn short(g: &mut Guitar, frames: usize) -> Vec<f32> {
+        g.note_on(&pluck(57.0, 0.0, 0.05));
+        run(g, frames)
+    }
+
+    #[test]
+    fn la_electrica_suena_por_su_pastilla_y_la_acustica_por_su_caja() {
+        let play = |changes: &[(usize, f64)]| {
+            let mut g = guitar(changes);
+            g.note_on(&pluck(52.0, 0.0, 10.0));
+            run(&mut g, 24000)
+        };
+        let acoustic = play(&[(BODY, 0.8), (PICKUP, 0.1)]);
+        // La pastilla no cuenta en una acústica, ni la caja en una eléctrica.
+        assert_eq!(acoustic, play(&[(BODY, 0.8), (PICKUP, 0.3)]));
+        let electric = play(&[(KIND, 1.0), (BODY, 0.8), (PICKUP, 0.1)]);
+        assert_eq!(electric, play(&[(KIND, 1.0), (BODY, 0.0), (PICKUP, 0.1)]));
+        assert_ne!(electric, play(&[(KIND, 1.0), (BODY, 0.0), (PICKUP, 0.3)]));
+    }
+
+    #[test]
+    fn la_reverb_y_el_delay_siguen_sonando_cuando_la_cuerda_calla() {
+        let quiet = [(DECAY, 0.2), (RELEASE, 0.02)];
+        let dry = short(&mut guitar(&quiet), 48000);
+        let mut g = guitar(&[quiet[0], quiet[1], (REVERB_ON, 1.0), (REVERB_SIZE, 0.8), (REVERB_MIX, 0.5)]);
+        let wet = short(&mut g, 48000);
+        assert!(rms(&dry[33600..43200]) < 1e-5);
+        assert!(rms(&wet[33600..43200]) > 1e-4);
+        // El delay va al compás: con pasos de 0,1 s y 4 de retraso, la repetición llega a los 0,4 s.
+        let mut g = guitar(&[quiet[0], quiet[1], (DELAY_ON, 1.0), (DELAY_TIME, 4.0), (DELAY_FEEDBACK, 0.0), (DELAY_MIX, 0.5)]);
+        g.set_tempo(0.1);
+        let echo = short(&mut g, 48000);
+        assert!(rms(&echo[19200..21600]) > rms(&echo[14400..16800]) * 10.0);
+    }
+
+    #[test]
+    fn el_wah_abre_con_la_fuerza_y_el_tremolo_sube_y_baja() {
+        let wah = |velocity: f64| {
+            let mut g = guitar(&[(WAH_ON, 1.0), (WAH, 0.8), (WAH_RESONANCE, 0.5)]);
+            g.note_on(&SynthNote { velocity, ..pluck(45.0, 0.0, 10.0) });
+            let x = run(&mut g, 9600);
+            // Lo agudo frente a todo: con más fuerza, más abierto.
+            let high: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+            rms(&high[480..]) / rms(&x[480..])
+        };
+        assert!(wah(1.0) > wah(0.1) * 1.3, "{} {}", wah(1.0), wah(0.1));
+
+        let mut g = guitar(&[(DECAY, 20.0), (TREMOLO_ON, 1.0), (TREMOLO_RATE, 5.0), (TREMOLO_DEPTH, 1.0)]);
+        g.note_on(&pluck(57.0, 0.0, 10.0));
+        let x = run(&mut g, 48000);
+        let levels: Vec<f64> = x[9600..].chunks(480).map(rms).collect();
+        let (low, high) = levels.iter().fold((f64::MAX, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+        assert!(low < high * 0.1);
+    }
+
+    #[test]
+    fn un_bloque_largo_suena_igual_que_en_trozos() {
+        let settings = [(CHORUS_ON, 1.0), (CHORUS_MIX, 0.5), (CHORUS_RATE, 1.0), (REVERB_ON, 1.0), (REVERB_SIZE, 0.5), (REVERB_MIX, 0.3)];
+        let mut a = guitar(&settings);
+        a.note_on(&pluck(60.0, 0.0, 10.0));
+        let small = run(&mut a, 9984);
+        let mut b = guitar(&settings);
+        b.note_on(&pluck(60.0, 0.0, 10.0));
+        let (mut l, mut r) = (vec![0.0f32; 9984], vec![0.0f32; 9984]);
+        b.process(&mut l, &mut r, 0.0);
+        let error = small.iter().zip(&l).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(error < 1e-3, "{error}");
     }
 }
