@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': 'Convertir en clip audio',
   'freeze.working': 'Conversion de « {name} » en audio…',
   'freeze.done': '« {name} » est maintenant un clip audio. Le canal d’origine est muet',
+  'freeze.doneTrack': '« {name} » est maintenant un clip audio. Ses canaux sont muets',
   'freeze.silent': '« {name} » ne joue ni dans le morceau ni dans ce motif',
   'freeze.name': '{name} (audio)',
   'menu.left': 'Décaler à gauche',

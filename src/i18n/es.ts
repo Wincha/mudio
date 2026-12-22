@@ -365,6 +365,7 @@ export const es = {
   'menu.freeze': 'Pasar a clip de audio',
   'freeze.working': 'Pasando «{name}» a audio…',
   'freeze.done': '«{name}» ya es un clip de audio. El canal original queda silenciado',
+  'freeze.doneTrack': '«{name}» ya es un clip de audio. Sus canales quedan silenciados',
   'freeze.silent': '«{name}» no suena ni en la canción ni en este patrón',
   'freeze.name': '{name} (audio)',
   'menu.left': 'Rotar a la izquierda',

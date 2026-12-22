@@ -94,6 +94,32 @@ test('un canal pasa a clip de audio y queda silenciado, y se deshace de una vez'
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
+test('una pista del mixer pasa a clip de audio por una pista nueva, y calla sus canales', async ({ page }) => {
+  const rows = page.locator('.channel');
+  await rows.first().getByRole('button', { name: 'Paso 1', exact: true }).click();
+  await rows.nth(1).getByRole('button', { name: 'Paso 5', exact: true }).click();
+  // El Clap, a la misma pista que el Kick.
+  const track = rows.nth(1).getByRole('slider', { name: 'Pista de mixer' });
+  await track.press('ArrowDown');
+  await expect(track).toHaveAttribute('aria-valuenow', '1');
+  await page.locator('#open-mixer').click();
+  const strip = page.locator('.strip');
+  await strip.nth(1).locator('.strip-name').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Pasar a clip de audio' }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(playlist(page).locator('.clip')).toHaveCount(1);
+  for (const i of [0, 1]) await expect(rows.nth(i).locator('.led')).toHaveAttribute('aria-pressed', 'false');
+  await expect(rows.nth(2).locator('.led')).toHaveAttribute('aria-pressed', 'true');
+  // La 2 se quedó libre al cambiar el Clap de pista.
+  await expect(rows.nth(4).getByRole('slider', { name: 'Pista de mixer' })).toHaveAttribute('aria-valuenow', '2');
+  await expect(strip.nth(2).locator('.strip-name')).toContainText('(audio)');
+  // Vacía, no hay nada que pasar.
+  await page.locator('#open-mixer').click();
+  await page.locator('#open-mixer').click();
+  await strip.nth(9).locator('.strip-name').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Pasar a clip de audio' })).toBeDisabled();
+});
+
 test('un canal va al playlist desde su menú, y sin sample no puede', async ({ page }) => {
   await page.locator('.channel .name').first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Poner en el playlist' }).click();

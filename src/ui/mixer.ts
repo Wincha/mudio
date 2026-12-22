@@ -23,6 +23,8 @@ export interface MixerHost {
   channels(): Channel[];
   selected(): Channel | undefined;
   hint(text: string): void;
+  /** Pasa a un clip de audio lo que suena por esa pista, con sus efectos. */
+  freeze(track: number, name: string): void;
   /** Con qué se comprimen los archivos que se guarden. */
   compression(): Compression;
 }
@@ -50,7 +52,7 @@ type PageId = 'effects' | 'output';
 let lastPage: PageId = 'effects';
 
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
-export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, compression }: MixerHost): MixerView {
+export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression }: MixerHost): MixerView {
   const area = div('strips');
   /** Canales que entran en una pista. */
   const contents = (i: number) => channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', ');
@@ -137,7 +139,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
             mixer.change(i, { name: next === title() ? track.name : next, color })),
         }],
         [
-          ...(i === MASTER ? [] : [{ label: t('mixer.solo'), run: () => mixer.solo(i) }]),
+          ...(i === MASTER ? [] : [{ label: t('mixer.solo'), run: () => mixer.solo(i) },
+            { label: t('menu.freeze'), disabled: !channels().some((c) => c.mixerTrack === i && !c.muted && !c.midi && !c.visual), run: () => freeze(i, title()) }]),
           {
             label: t('mixer.route', { name: channel?.name ?? '' }), disabled: !channel || channel.mixerTrack === i,
             run: () => { if (channel) channel.mixerTrack = i; },

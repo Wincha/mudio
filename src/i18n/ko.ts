@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': '오디오 클립으로 변환',
   'freeze.working': '‘{name}’ 오디오로 변환 중…',
   'freeze.done': '‘{name}’이(가) 오디오 클립이 되었습니다. 원래 채널은 음소거됩니다',
+  'freeze.doneTrack': '‘{name}’이(가) 오디오 클립이 되었습니다. 해당 채널은 음소거됩니다',
   'freeze.silent': '‘{name}’은(는) 노래나 이 패턴에서 소리가 나지 않습니다',
   'freeze.name': '{name} (오디오)',
   'menu.left': '왼쪽으로 회전',

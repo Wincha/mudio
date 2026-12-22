@@ -192,6 +192,41 @@ export async function freezeChannel(
     channels: state.channels.map((c) => ({ ...c, mixerTrack: 1, muted: c.id !== id })),
     mixer: [{ track: 1, name: '', volume: HEADROOM, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: MASTER, level: 1 }], effects: [] }],
   };
+  return frozen(alone, sampleOf, sampleRate, pattern);
+}
+
+/**
+ * Lo mismo, de una pista del mixer: todos sus canales, con los efectos, el fader y los mandos de la pista, y sin nada de
+ * por dónde pasa después. Lo que le llega de otras pistas no entra: sigue llegando.
+ */
+export async function freezeTrack(
+  state: ProjectState, track: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+): Promise<{ sample: SampleData; step: number } | undefined> {
+  const plain = { name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [], effects: [] };
+  const keep = (key: string) => {
+    const target = parseTarget(key);
+    return target !== undefined && !('main' in target && target.param === 'volume') && !('track' in target && target.track === MASTER);
+  };
+  const only = (lanes: Record<string, number[]> = {}) => Object.fromEntries(Object.entries(lanes).filter(([key]) => keep(key)));
+  const mixer = state.mixer.some((m) => m.track === track) ? state.mixer : [...state.mixer, { ...plain, track }];
+  const tracks = new Set(state.channels.map((c) => c.mixerTrack));
+  return frozen({
+    ...state, volume: 1, lanes: only(state.lanes), patterns: state.patterns.map((p) => ({ ...p, lanes: only(p.lanes), curve: p.curve && keep(p.curve.target) ? p.curve : undefined })),
+    // Los de la general sonarían encima.
+    channels: state.channels.map((c) => (c.mixerTrack === MASTER ? { ...c, muted: true } : c)),
+    mixer: [
+      { ...plain, track: MASTER, volume: HEADROOM },
+      // Las demás suenan sin salir a ningún sitio: puede que un compresor de esta las escuche.
+      ...[...tracks].filter((t) => t !== MASTER && !mixer.some((m) => m.track === t)).map((t) => ({ ...plain, track: t })),
+      ...mixer.filter((m) => m.track !== MASTER).map((m) => ({ ...m, sends: m.track === track ? [{ track: MASTER, level: 1 }] : [] })),
+    ],
+  }, sampleOf, sampleRate, pattern);
+}
+
+/** Lo calcula, lo devuelve a su volumen y quita el silencio de delante y de detrás. */
+async function frozen(
+  alone: ProjectState, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+): Promise<{ sample: SampleData; step: number } | undefined> {
   const { channels: sides } = await renderProject(alone, sampleOf, { pattern, ending: 'tail', sampleRate });
   const [first, last] = [
     Math.min(...sides.map((x) => { const i = x.findIndex((v) => Math.abs(v) > SILENCE); return i < 0 ? Infinity : i; })),

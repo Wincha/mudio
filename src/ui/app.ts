@@ -44,7 +44,7 @@ import { openChoice, openConfirm, openRename } from './forms.ts';
 import { openCurve, refreshCurves } from './curve-window.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
-import { freezeChannel } from '../core/export.ts';
+import { freezeChannel, freezeTrack } from '../core/export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs, moving, show } from './knobs.ts';
@@ -785,35 +785,62 @@ export async function startApp(): Promise<void> {
    * El canal pasado a audio: lo que toca en la canción o, si no está en ella, en el patrón elegido. Queda en un canal
    * nuevo con su clip, por la misma pista, y el de antes, silenciado: para volver atrás basta con encenderlo.
    */
-  async function freeze({ channel, id }: Entry): Promise<void> {
-    hint(t('freeze.working', { name: channel.name }));
+  const freeze = ({ channel, id }: Entry) => toAudio(channel.name, [channel],
+    (state, sampleOf, pattern) => freezeChannel(state, id, sampleOf, ctx.sampleRate, pattern),
+    (copy) => {
+      copy.describe(copy.name, channel.color);
+      copy.mixerTrack = channel.mixerTrack;
+    });
+
+  /** Lo mismo con una pista del mixer, con sus efectos: sale por una pista nueva y limpia, hacia donde iba la de antes. */
+  function freezeStrip(track: number, name: string): Promise<void> {
+    const from = entries.map((e) => e.channel).filter((c) => c.mixerTrack === track && !c.midi && !c.visual);
+    return toAudio(name, from, (state, sampleOf, pattern) => freezeTrack(state, track, sampleOf, ctx.sampleRate, pattern), (copy) => {
+      // La que ya le tocaba por ser un canal nuevo. Sin ninguna libre, la general.
+      if (copy.mixerTrack === MASTER) return;
+      const { sends, color } = mixer.tracks[track];
+      mixer.change(copy.mixerTrack, { name: copy.name, color });
+      if (sends.length === 0) mixer.setSend(copy.mixerTrack, MASTER, undefined);
+      sends.forEach((s, i) => {
+        if (i === 0) mixer.sendOnly(copy.mixerTrack, s.track);
+        mixer.setSend(copy.mixerTrack, s.track, s.level);
+      });
+    });
+  }
+
+  async function toAudio(
+    from: string, channels: readonly Channel[],
+    render: (state: ProjectState, sampleOf: (key: string) => Promise<SampleData>, pattern?: number) => ReturnType<typeof freezeChannel>,
+    place: (copy: Channel) => void,
+  ): Promise<void> {
+    hint(t('freeze.working', { name: from }));
     const mine = opened;
     const state = capture();
     const sampleOf = (key: string) => library.get(key);
-    const inSong = state.clips.length > 0 ? await freezeChannel(state, id, sampleOf, ctx.sampleRate) : undefined;
-    const made = inSong ?? await freezeChannel(state, id, sampleOf, ctx.sampleRate, song.current.id);
-    if (!made) throw new Error(t('freeze.silent', { name: channel.name }));
-    // Mientras se calculaba se ha podido abrir otra canción, o quitar el canal.
-    if (mine !== opened || !entries.some((e) => e.channel === channel)) return;
+    const inSong = state.clips.length > 0 ? await render(state, sampleOf) : undefined;
+    const made = inSong ?? await render(state, sampleOf, song.current.id);
+    if (!made) throw new Error(t('freeze.silent', { name: from }));
+    // Mientras se calculaba se ha podido abrir otra canción, o quitar alguno.
+    if (mine !== opened || !channels.every((c) => entries.some((e) => e.channel === c))) return;
     project.hold(true);
     try {
-      const name = t('freeze.name', { name: channel.name });
+      const name = t('freeze.name', { name: from });
       // Con decimales: puede pasar de cero, y en el mixer se baja.
       const wav = await encodeWav(made.sample, 'float');
       await insertSound(soundOf(new File([wav], `${name.replace(/[\\/:*?"<>|]/g, '_')}.wav`)));
       const { channel: copy } = entries[entries.length - 1];
-      copy.describe(name, channel.color);
-      copy.mixerTrack = channel.mixerTrack;
+      copy.describe(name, copy.color);
+      place(copy);
       copy.volume = 1;
       // El tono general ya va dentro.
       copy.setParams({ mainPitch: false });
       placeFree(copy, made.step + (inSong ? 0 : song.start));
-      channel.muted = true;
+      for (const c of channels) c.muted = true;
     } finally {
       project.hold(false);
     }
     if (!playlist) $('open-playlist').click();
-    hint(t('freeze.done', { name: channel.name }));
+    hint(t(channels.length > 1 ? 'freeze.doneTrack' : 'freeze.done', { name: from }));
   }
   async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, laps: Laps): Promise<void> {
     let n = 1;
@@ -1287,7 +1314,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'mixer', label: () => t('mixer'), icon: '',
         createGui() {
-          mixerView = createMixerView(mixer, { ctx, hint, compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
+          mixerView = createMixerView(mixer, { ctx, hint, freeze: (track, name) => report(freezeStrip(track, name)), compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
           return mixerView.el;
         },
         destroyGui() {

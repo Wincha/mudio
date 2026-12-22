@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': '转为音频剪辑',
   'freeze.working': '正在将“{name}”转为音频…',
   'freeze.done': '“{name}”已成为音频剪辑。原通道已静音',
+  'freeze.doneTrack': '“{name}”已成为音频剪辑。其通道已静音',
   'freeze.silent': '“{name}”在歌曲和此样式中都没有发声',
   'freeze.name': '{name}(音频)',
   'menu.left': '向左轮转',

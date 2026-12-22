@@ -424,12 +424,53 @@ test('un canal pasado a audio suena igual que él, aunque pase de cero, y sabe e
     const pattern = await freezeChannel(state, kick.id, sample, 48000, 1);
     const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)].toFixed(3));
     const nothing = await freezeChannel(state, state.channels[2].id, sample, 48000);
+    // Desde la primera muestra: nada se está subiendo ni bajando todavía.
+    const hat = await freezeChannel({ ...state, patterns: [{ ...state.patterns[0], notes: { [clap.id]: [note(0)] } }], channels: state.channels.map((c) => ({ ...c, volume: 1 })) }, clap.id, sample, 48000, 1);
+    const start = [1, 100, 1000].map((i) => Number(hat!.sample.channels[0][i].toFixed(3)));
     void renderProject;
     return {
       step: song!.step, sides: song!.sample.channels.length, x: [0.05, 0.101, 0.15, 0.25, 0.32, 0.5].map((s) => at(song!.sample.channels[0], s)),
-      pattern: pattern!.step, nothing,
+      pattern: pattern!.step, nothing, start,
     };
   });
   // Empieza en el tiempo de su primera nota: el paso 21 está en el del 20.
-  expect(r).toEqual({ step: 20, sides: 1, x: [0, 0.6, 0.6, 1.2, 1.8, 1.2], pattern: 4, nothing: undefined });
+  expect(r).toEqual({ step: 20, sides: 1, x: [0, 0.6, 0.6, 1.2, 1.8, 1.2], pattern: 4, nothing: undefined, start: [0.6, 0.6, 0.6] });
+});
+
+test('una pista del mixer pasada a audio lleva sus efectos y su fader, y no lo de los demás ni lo de la general', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { freezeTrack, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [kick, clap, hat] = state.channels;
+    for (const c of [kick, clap, hat]) Object.assign(c, { volume: 1 });
+    Object.assign(kick, { mixerTrack: 1 });
+    Object.assign(clap, { mixerTrack: 1 });
+    Object.assign(hat, { mixerTrack: 2 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    state.patterns[0].notes = { [kick.id]: [note(4)], [clap.id]: [note(5)], [hat.id]: [note(0)] };
+    state.volume = 0.5;
+    const plain = { name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false };
+    // Un eco a 0,2 s, entero y sin repetir más; la general, bajada; y la otra pista entra también en esta.
+    state.mixer = [
+      { track: 0, ...plain, volume: 0.5, sends: [], effects: [] },
+      { track: 1, ...plain, inverted: true, sends: [{ track: 5, level: 1 }], effects: [{ slot: 0, id: 'delay', on: true, mix: 0.5, params: { time: 2, feedback: 0 } }] },
+      { track: 2, ...plain, sends: [{ track: 1, level: 1 }], effects: [] },
+      { track: 5, ...plain, volume: 0.2, sends: [{ track: 0, level: 1 }], effects: [] },
+    ];
+    const sample = async () => synthSample(() => 0.4, 0.05);
+    const made = await freezeTrack(state, 1, sample, 48000, 1);
+    const [x] = made!.sample.channels;
+    const at = (seconds: number) => Number(x[Math.round(seconds * 48000)]?.toFixed(2) ?? 0);
+    return { step: made!.step, x: [0.02, 0.08, 0.12, 0.22, 0.32].map(at), nothing: await freezeTrack(state, 3, sample, 48000, 1) };
+  });
+  expect(r.step).toBe(4);
+  expect(r.nothing).toBeUndefined();
+  // Los dos golpes, invertidos, y el eco de cada uno a 0,2 s.
+  expect(r.x[0]).toBeLessThan(-0.1);
+  expect(r.x[1]).toBe(0);
+  expect(r.x[2]).toBe(r.x[0]);
+  expect(r.x[3]).toBeLessThan(-0.05);
+  expect(r.x[4]).toBe(r.x[3]);
 });

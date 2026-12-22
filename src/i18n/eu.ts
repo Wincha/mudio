@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': 'Audio-klip bihurtu',
   'freeze.working': '«{name}» audio bihurtzen…',
   'freeze.done': '«{name}» audio-klip bat da orain. Jatorrizko kanala isilduta geratu da',
+  'freeze.doneTrack': '«{name}» audio-klip bat da orain. Bere kanalak isilduta geratu dira',
   'freeze.silent': '«{name}» ez da entzuten ez abestian ez eredu honetan',
   'freeze.name': '{name} (audioa)',
   'menu.left': 'Biratu ezkerrera',

@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': 'Passar a clip d’àudio',
   'freeze.working': 'Passant «{name}» a àudio…',
   'freeze.done': '«{name}» ja és un clip d’àudio. El canal original queda silenciat',
+  'freeze.doneTrack': '«{name}» ja és un clip d’àudio. Els seus canals queden silenciats',
   'freeze.silent': '«{name}» no sona ni a la cançó ni en aquest patró',
   'freeze.name': '{name} (àudio)',
   'menu.left': 'Gira a l’esquerra',

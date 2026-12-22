@@ -362,6 +362,7 @@ export const messages: Messages = {
   'menu.freeze': 'Passar a clip de áudio',
   'freeze.working': 'A passar «{name}» a áudio…',
   'freeze.done': '«{name}» já é um clip de áudio. O canal original fica silenciado',
+  'freeze.doneTrack': '«{name}» já é um clip de áudio. Os seus canais ficam silenciados',
   'freeze.silent': '«{name}» não toca na canção nem neste padrão',
   'freeze.name': '{name} (áudio)',
   'menu.left': 'Rodar para a esquerda',
