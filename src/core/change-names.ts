@@ -42,7 +42,8 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
     if (!same({ ...old, notes: 0, lanes: 0 }, { ...p, notes: 0, lanes: 0 })) return { kind: 'pattern', pattern: pattern(p) };
   }
 
-  if (!same(before.clips, after.clips) || !same(before.mutedTracks, after.mutedTracks) || !same(before.tracks, after.tracks)) return { kind: 'playlist' };
+  if (!same(before.clips, after.clips) || !same(before.mutedTracks, after.mutedTracks) || !same(before.tracks, after.tracks)
+    || !same(before.markers ?? [], after.markers ?? [])) return { kind: 'playlist' };
   if (!same(before.lanes, after.lanes)) return { kind: 'automation' };
   const tracks = new Set([...before.mixer, ...after.mixer].map((t) => t.track));
   for (const id of [...tracks].sort((a, b) => a - b)) {

@@ -18,6 +18,7 @@ function click(): SampleData {
 /** El metrónomo: un canal que no está en el rack, ni se guarda, ni sale al exportar. */
 export class Metronome {
   private offset?: number;
+  private key = '';
 
   private constructor(private readonly channel: Channel) {
     channel.muted = true;
@@ -31,15 +32,25 @@ export class Metronome {
   get on(): boolean { return !this.channel.muted; }
   set on(v: boolean) { if (v !== this.on) this.channel.muted = !v; }
 
-  /** El paso del transporte en el que empieza un compás. */
-  sync(offset: number): void {
-    if (offset === this.offset) return;
-    this.offset = offset;
-    const events = [0, 1, 2, 3].map((beat) => {
-      const note = beat === 0 ? ACCENT : PLAIN;
-      return { start: beat * BEAT, length: 0, note, gain: LEVEL[note], pan: 0 };
+  /**
+   * El paso del transporte en el que empieza un compás. Con `clicks` (si la canción cambia de compás), sus golpes en
+   * una vuelta de `length` pasos; sin ellos, de 4 en 4.
+   */
+  sync(offset: number, clicks?: readonly { start: number; accent: boolean }[], length = BAR): void {
+    const key = clicks ? `${length}:${clicks.map((c) => `${c.start}${c.accent ? '!' : ''}`).join()}` : '';
+    if (offset === this.offset && key === this.key) return;
+    [this.offset, this.key] = [offset, key];
+    const beats = clicks ?? [0, 1, 2, 3].map((beat) => ({ start: beat * BEAT, accent: beat === 0 }));
+    const events = beats.map(({ start, accent }) => {
+      const note = accent ? ACCENT : PLAIN;
+      return { start, length: 0, note, gain: LEVEL[note], pan: 0 };
     });
-    this.channel.setSequence({ events: pack(events), length: BAR, offset });
+    this.channel.setSequence({ events: pack(events), length: clicks ? length : BAR, offset });
+  }
+
+  /** Al compás de lo que suena: su vuelta, y sus compases si cambian. */
+  syncTo(song: { lapStart: number; loopStart: number; length: number; clicks(): { start: number; accent: boolean }[] | undefined }): void {
+    this.sync(song.lapStart + song.loopStart, song.clicks(), song.length);
   }
 
   follow(segment: Segment | null): void { this.channel.follow(segment); }

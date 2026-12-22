@@ -3,6 +3,7 @@ import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
 import { NO_NOTE_FX, noteFxEvents, type NoteFx } from './note-fx.ts';
+import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } from './markers.ts';
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 
 /** Lo que la canción necesita de un canal. */
@@ -119,6 +120,18 @@ export interface SongContent {
   current: Pattern;
 }
 
+/** Los movimientos de la parte de la canción que empieza en `from`, contados desde ahí, con el valor que traían. */
+function inLoop(lanes: Lanes, from: number, length: number): Lanes {
+  const out: Lanes = new Map();
+  for (const [id, points] of lanes) {
+    const before = valueAt(points, from);
+    const inside = points.filter(([step]) => step >= from && step < from + length).map(([step, v]): Point => [step - from, v]);
+    const all = before !== undefined && inside[0]?.[0] !== 0 ? [[0, before] as Point, ...inside] : inside;
+    if (all.length > 0) out.set(id, all);
+  }
+  return out;
+}
+
 /** Vuelta que nunca llega a repetirse, en pasos. */
 const ENDLESS = 1e9;
 
@@ -138,7 +151,15 @@ export class Song {
   readonly tracks = new Map<number, TrackLook>();
   current: Pattern;
   /** Paso desde el que se reproduce la canción. */
-  start = 0;
+  get start(): number { return this.begin; }
+  set start(step: number) {
+    if (step === this.begin) return;
+    this.begin = step;
+    // Con varios bucles, suena el de donde se empieza.
+    if (this.marks.some((m) => m.kind === 'loop')) this.update();
+  }
+  /** Si un marcador de bucle hace que se repita solo su parte. Al exportar, no. */
+  useLoop = true;
   /** Pasos que dura una vuelta de lo que suena, sea el patrón o la canción. */
   length = STEPS;
   /** Si vuelve a empezar al acabar. Para exportar, no. Hay que llamar a `rewind` tras cambiarlo. */
@@ -149,6 +170,13 @@ export class Song {
   /** Paso por el que va el transporte, contado desde que se pulsó play; `null` si está parado. */
   position: () => number | null = () => null;
   private offset = 0;
+  private begin = 0;
+  /** Donde empieza la vuelta, en pasos de la canción: el principio del bucle, si lo hay. */
+  private from = 0;
+  /** Pasos de todo lo que suena, con bucle o sin él. */
+  private whole = STEPS;
+  private marks: Marker[] = [];
+  private tempo: readonly Point[] = [];
   private shortest = 0;
   private only?: Player;
   private swung = 0;
@@ -190,6 +218,38 @@ export class Song {
 
   /** Paso del transporte en el que empieza una vuelta. */
   get lapStart(): number { return this.offset; }
+
+  /** Pasos de toda la canción (o del patrón), aunque suene solo un bucle. */
+  get end(): number { return this.whole; }
+
+  /** Paso de la canción en el que empieza la vuelta: el del bucle, o el principio. */
+  get loopStart(): number { return this.from; }
+
+  /** Los cambios del tempo (`main.tempo`) de lo que suena, en pasos de la canción, sin bucle. */
+  get tempoPoints(): readonly Point[] { return this.tempo; }
+
+  get markers(): readonly Marker[] { return this.marks; }
+  set markers(markers: readonly Marker[]) {
+    this.marks = sortMarkers(markers);
+    this.update();
+  }
+
+  /**
+   * Los golpes del metrónomo en la vuelta, si la canción cambia de compás (`accent`, el primero de cada compás). Sin
+   * cambios, o en el patrón, nada: van de 4 en 4.
+   */
+  clicks(): { start: number; accent: boolean }[] | undefined {
+    if (this.mode !== 'song' || !hasMeter(this.marks)) return undefined;
+    const [from, end] = [this.from, this.from + this.length];
+    return barsUntil(this.marks, end).flatMap((b) => Array.from({ length: b.beats }, (_, k) => ({ start: b.step + k * beatSteps(b), accent: k === 0 })))
+      .filter(({ start }) => start >= from && start < end)
+      .map(({ start, accent }) => ({ start: start - from, accent }));
+  }
+
+  /** De dónde se empieza a tocar si se pide `index`: con un bucle, dentro de él. */
+  playFrom(index: number): number {
+    return index >= this.from && index < this.from + this.length ? index : this.from;
+  }
 
   addChannel(channel: Player): void {
     this.channels.add(channel);
@@ -381,12 +441,11 @@ export class Song {
   clipLength(clip: Clip): number { return clip.length ?? Math.max(1, this.patternLength(clip.pattern) - (clip.offset ?? 0)); }
 
   /** Lugar dentro de la vuelta de un paso contado desde que se pulsó play. */
-  indexAt(step: number): number { return mod(step - this.offset, this.length); }
+  indexAt(step: number): number { return this.from + mod(step - this.offset - this.from, this.length); }
 
   /** Vuelve a contar desde el principio. Hay que llamarlo antes de arrancar el transporte. */
   rewind(): void {
-    this.offset = 0;
-    this.compile();
+    this.update(true);
   }
 
   private newPattern(): Pattern {
@@ -399,15 +458,21 @@ export class Song {
     return notes;
   }
 
-  private update(): void {
+  private update(fresh = false): void {
     let length = this.patternLength(this.current);
+    let from = 0;
     if (this.mode === 'song') {
       const end = this.clips.reduce((m, c) => Math.max(m, c.start + this.clipLength(c)), 1);
       length = Math.ceil(end / STEPS) * STEPS;
+      this.whole = length;
+      const region = this.loops && this.useLoop ? loopRegion(this.marks, this.begin, length) : undefined;
+      if (region) [from, length] = [region[0], region[1] - region[0]];
     }
     length = Math.max(length, this.shortest);
+    if (this.mode === 'pattern') this.whole = length;
     const at = this.position();
-    if (at === null) {
+    this.from = from;
+    if (at === null || fresh) {
       this.offset = 0;
     } else if (length !== this.length) {
       // La vuelta cambia de tamaño, pero lo que suena sigue en su sitio.
@@ -443,7 +508,10 @@ export class Song {
     const clips = this.clips
       .filter((c) => !c.muted && !this.mutedTracks.has(c.track))
       .map((c) => ({ ...c, length: this.clipLength(c) }));
-    const moves = this.movesOf(clips);
+    const whole = this.movesOf(clips);
+    this.tempo = whole.get(mainTarget('tempo')) ?? [];
+    const { from } = this;
+    const moves = this.mode === 'pattern' ? whole : inLoop(whole, from, this.length);
     const { channels: own } = splitLanes(moves);
     const swings = moves.get(mainTarget('swing'));
     for (const channel of this.channels) {
@@ -465,15 +533,18 @@ export class Song {
             // Lo que empieza fuera del clip no suena, y lo que se sale se corta.
             const at = n.start - skip;
             if (at < 0 || at >= c.length) continue;
-            events.push({ ...noteEvent(n), start: c.start + at, length: Math.min(n.length, c.length - at) });
+            // Con un bucle, solo lo de dentro, contado desde su principio.
+            const start = c.start + at - from;
+            if (start < 0 || start >= this.length) continue;
+            events.push({ ...noteEvent(n), start, length: Math.min(n.length, c.length - at, this.length - start) });
           }
         }
       }
       const loop = this.loops ? this.length : ENDLESS;
       const mine = channel.id === undefined ? undefined : own.get(channel.id);
       const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
-      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings)), length: loop, offset, seed: channel.id ?? 0 });
+      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings)), length: loop, offset: offset + from, seed: channel.id ?? 0 });
     }
-    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset);
+    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset + from);
   }
 }

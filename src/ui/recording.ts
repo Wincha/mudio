@@ -204,7 +204,7 @@ export function createRecording(host: RecordingHost) {
     toggleMetronome();
     click.blur();
   };
-  metronome.sync(song.lapStart);
+  metronome.syncTo(song);
   refresh();
 
   return {

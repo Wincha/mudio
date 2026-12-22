@@ -10,6 +10,7 @@ import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
 import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
+import { readMarkers, type Marker } from './markers.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
@@ -98,6 +99,10 @@ const STEPS: Step[] = [
   (p) => p,
   // 36: la probabilidad de cada nota, el séptimo número. Sin él, suena siempre.
   (p) => p,
+  // 37: el tempo grabado (`main.tempo`), con los demás mandos. Sin él, el de la canción.
+  (p) => p,
+  // 38: los marcadores del playlist (`markers`). Sin ellos, ninguno.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -147,6 +152,8 @@ export interface ProjectState {
   mutedTracks: number[];
   /** Solo las pistas del playlist con nombre o color. */
   tracks: { track: number; name: string; color?: string }[];
+  /** Marcadores del playlist (saltar, bucle y compás), en orden. Sin ellos, ninguno. */
+  markers?: Marker[];
   /** Título, autor, género…: solo lo que tenga texto. */
   info: ProjectInfo;
   /** Los movimientos de los mandos a lo largo de la canción. */
@@ -213,6 +220,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
   song.swing = state.swing;
+  song.markers = state.markers ?? [];
 }
 
 export { GATE_MAX, GATE_MIN };
@@ -314,6 +322,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)
       .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
       .filter((t) => t.name || t.color),
+    ...(readMarkers(p.markers).length > 0 && { markers: readMarkers(p.markers) }),
     info: readInfo(p.info),
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),

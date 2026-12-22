@@ -1,5 +1,5 @@
 import { createMaster } from '../engines/worklet.ts';
-import { atFraction, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
+import { atFraction, mainTarget, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
 import { EFFECTS, paramsOf, toDsp, type Effect } from './effects.ts';
 import { MASTER, Mixer } from './mixer.ts';
@@ -12,7 +12,8 @@ import type { NoteFx } from './note-fx.ts';
 import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
-import { STRIDE, type Sequence } from './step-sequencer.ts';
+import { STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
+import { bpmOf, secondsUntil, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
 import type { SampleData } from './types.ts';
 
 export const ENDINGS = ['tail', 'cut', 'loop'] as const;
@@ -137,11 +138,20 @@ function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, 
 
 /** Segundos de una vuelta de ese patrón o de la canción. */
 export function lapSeconds(state: ProjectState, pattern?: number): number {
-  const { song } = arrange(state, pattern, true);
-  return song.length * stepSeconds(state);
+  const { song, moves } = arrange(state, pattern, true);
+  return secondsUntil(tempoMap(state, moves), song.length);
 }
 
-const stepSeconds = ({ bpm }: ProjectState) => 15 / bpm;
+/** El tempo de la canción con sus cambios. */
+const tempoMap = ({ bpm }: ProjectState, { lanes, length }: { lanes: Lanes; length: number }): TempoMap =>
+  ({ bpm, points: lanes.get(mainTarget('tempo')) ?? [], length, offset: 0 });
+/** Lo más que dura un paso, con el tempo más lento. */
+const slowest = (map: TempoMap) => Math.max(stepSecondsOf(map.bpm), ...map.points.map(([, v]) => stepSecondsOf(Math.round(bpmOf(v)))));
+/** Todos los tramos del tempo hasta ese segundo, desde el principio. */
+function timeline(map: TempoMap, seconds: number): Segment[] {
+  const first: Segment = { time: 0, step: 0, stepSeconds: stepSecondsOf(tempoAt(map, 0)) };
+  return [first, ...tempoSegments(map, first, 1, { time: seconds }).segments];
+}
 
 function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {
   const song = new Song();
@@ -157,6 +167,8 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
   restoreSong(song, state, parts, pattern ?? state.patterns[0].id);
   song.mode = pattern === undefined ? 'song' : 'pattern';
   song.loops = loops;
+  // Se exporta la canción entera, aunque tenga un bucle.
+  song.useLoop = false;
   song.rewind();
   return { song, parts, moves };
 }
@@ -170,7 +182,8 @@ export async function renderProject(
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
-  const lap = song.length * stepSeconds(state);
+  const map = tempoMap(state, moves);
+  const lap = secondsUntil(map, song.length);
 
   // Los que no tocan nada no se montan. Los samples salen ya con sus efectos, para saber cuánto duran.
   const playing = await Promise.all(state.channels.flatMap((c, i) => {
@@ -183,7 +196,7 @@ export async function renderProject(
   signal?.throwIfAborted();
 
   const tail = Math.min(LONGEST_TAIL, 0.1
-    + Math.max(0, ...playing.map(({ sequence, settings, own, sample }) => longestVoice(sequence, longestSettings(settings, own), sample, stepSeconds(state))))
+    + Math.max(0, ...playing.map(({ sequence, settings, own, sample }) => longestVoice(sequence, longestSettings(settings, own), sample, slowest(map))))
     + mixerTail(longestMixer(state, split.mixer)));
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
@@ -192,6 +205,7 @@ export async function renderProject(
   const total = ending === 'tail' ? to + frame(tail) : to;
 
   const ctx = new OfflineAudioContext(2, total, sampleRate);
+  const segments = timeline(map, total / sampleRate);
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
@@ -199,7 +213,7 @@ export async function renderProject(
   if (solo !== undefined) mixer.solo(solo);
   mixer.volume = state.volume;
   mixer.setAutomation(split.mixer, moves.length, 0);
-  mixer.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
+  for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
   const channels = await Promise.all(playing.map(async ({ settings, sequence, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master);
@@ -207,7 +221,7 @@ export async function renderProject(
     channel.restore(settings);
     channel.setSequence(sequence);
     channel.setAutomation(own, moves.length, 0);
-    channel.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
+    for (const s of segments) channel.follow(s);
     await channel.flush();
     return channel;
   }));

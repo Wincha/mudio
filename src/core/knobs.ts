@@ -7,6 +7,7 @@ import { TIME_KNOBS, type Song } from './song.ts';
 import { NOTE_FX_KNOBS } from './note-fx.ts';
 import { knobFraction, knobPosition, type NoteKnob } from './note-knobs.ts';
 import { SYNTHS } from './synth.ts';
+import { bpmOf, fractionOfBpm } from './tempo.ts';
 
 /** Un mando, por dentro: su valor va de 0 a 1, de un extremo a otro de su recorrido. */
 export interface Handle {
@@ -35,13 +36,14 @@ function noteHandle<T>(knobs: readonly NoteKnob<T>[], param: string, read: () =>
   return k && handle(read, write, (v) => knobFraction(k, v), (v) => k.set(read(), knobPosition(k, v)));
 }
 
-/** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. Sin la canción, su swing no está. */
-export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined, song?: Song): Handle | undefined {
+/** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. Sin la canción, su swing no está, ni el tempo sin `tempo`. */
+export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined, song?: Song, tempo?: { bpm: number }): Handle | undefined {
   const target = parseTarget(id);
   if (!target) return undefined;
   const { param } = target;
   if ('main' in target) {
     if (param === 'volume') return handle(() => mixer.volume, (v) => { mixer.volume = v; }, same, same);
+    if (param === 'tempo') return tempo && handle(() => tempo.bpm, (v) => { tempo.bpm = v; }, fractionOfBpm, (v) => Math.round(bpmOf(v)));
     return song && handle(() => song.swing, (v) => { song.swing = v; }, same, same);
   }
   if ('channel' in target) {
@@ -171,8 +173,10 @@ export class Knobs {
   show(at: number | undefined): void {
     const next = new Map<string, number>();
     if (at !== undefined) {
+      // Con un bucle, lo que suena va contado desde su principio.
+      const index = at - this.host.song.loopStart;
       for (const [id, points] of this.lanes) {
-        const value = valueAt(points, at);
+        const value = valueAt(points, index);
         if (value !== undefined) next.set(id, value);
       }
     }

@@ -150,6 +150,10 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
 - **Grabar los mandos**: lo que gires mientras grabas se mueve solo al sonar, y se retoca dibujando.
   > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
+- **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando. Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.
+  > **Changing tempo**: tempo is recorded and drawn like any other knob. Notes, the clock, the metronome, MIDI devices and exports follow it.
+- **Marcadores, bucles y compás**: con clic derecho en la regla del playlist. Un marcador lleva a su sitio con un clic; un bucle hace que la canción repita solo desde él hasta el marcador siguiente; un cambio de compás (2/4 a 12/8) renumera la regla y mueve los acentos del metrónomo. Lo exportado es siempre la canción entera.
+  > **Markers, loops and time signature**: right-click the playlist ruler. A marker takes you there with a click; a loop makes the song repeat only from it to the next marker; a time signature change (2/4 to 12/8) renumbers the ruler and moves the metronome accents. Exports are always the whole song.
 - **Enlazar mandos**: tocas uno de mudio, mueves uno del teclado MIDI y quedan unidos.
   > **Link knobs**: touch a mudio knob, move one on your MIDI controller, and they're linked.
 

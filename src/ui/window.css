@@ -149,8 +149,8 @@ button.preset-name { cursor: pointer; }
 .playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .timeline-tools > div { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
 .timeline-tools { display: flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; background: var(--title); font-size: 12px; }
-.timeline { display: grid; flex: 1; grid-template: 24px auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: var(--sunk); user-select: none; -webkit-touch-callout: none; }
-.timeline.wide-bars { --bars: 24px; grid-template: 24px auto var(--bars) / var(--heads, 100px) auto var(--bars); scrollbar-width: none; overscroll-behavior: contain; }
+.timeline { display: grid; flex: 1; grid-template: var(--ruler, 24px) auto / var(--heads, 100px) auto; justify-content: start; align-content: start; min-height: 0; overflow: auto; background: var(--sunk); user-select: none; -webkit-touch-callout: none; }
+.timeline.wide-bars { --bars: 24px; grid-template: var(--ruler, 24px) auto var(--bars) / var(--heads, 100px) auto var(--bars); scrollbar-width: none; overscroll-behavior: contain; }
 .timeline.wide-bars::-webkit-scrollbar { display: none; }
 /* Lo que se queda quieto al desplazar va en su propia capa: si no, mientras el navegador desplaza, se mueve un
    instante con lo de detrás y lo de detrás se ve encima. */
@@ -165,6 +165,13 @@ button.preset-name { cursor: pointer; }
 .ruler { position: sticky; z-index: 2; top: 0; width: var(--width); background: var(--sunk); cursor: pointer; touch-action: none; }
 .ruler span { position: absolute; padding-left: 3px; border-left: 1px solid var(--line); color: var(--dim); font-size: 11px; line-height: 24px; pointer-events: none; }
 .ruler .strong { color: var(--ink); font-weight: 600; }
+/* En el playlist, debajo de los números, los marcadores. */
+.playlist .timeline { --ruler: 40px; }
+.ruler .marks { position: absolute; inset: 0; pointer-events: none; }
+.marker { position: absolute; top: 24px; left: calc(var(--step) * var(--px) * 1px); max-width: 160px; height: 15px; overflow: hidden; padding: 0 5px; border: none; border-left: 2px solid var(--hot); border-radius: 0 4px 4px 0; background: var(--title); color: var(--ink); font: inherit; font-size: 10px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.marker[data-kind=loop] { border-left-color: var(--good); }
+.marker[data-kind=meter] { border-left-color: var(--accent); }
+.loop-region { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); background: color-mix(in srgb, var(--good) 25%, transparent); }
 .heads { position: sticky; z-index: 2; left: 0; background: var(--title); }
 .head { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: calc(var(--row) * 1px); padding: 0 4px 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .head.off { opacity: 0.6; }

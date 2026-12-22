@@ -155,3 +155,30 @@ test('un mando se añade tocándolo y se dibuja; en la canción van aparte, y si
   await slots.nth(1).locator('.slot-remove').click();
   await expect(events(page).locator('.event-row')).toHaveCount(0);
 });
+
+test('el tempo se graba como un mando: se dibuja, suena y el campo lo sigue', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  const bpm = page.locator('#bpm');
+  await bpm.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(bpm).toHaveValue('131');
+  await page.keyboard.press('Tab');
+  await openEvents(page);
+  await events(page).getByRole('button', { name: 'Añadir «Tempo»' }).click();
+  // La segunda mitad del patrón, a tope.
+  const graph = events(page).locator('.event-graph');
+  const box = (await graph.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.55, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + 1);
+  await page.mouse.up();
+  await expect(bpm).toHaveAttribute('data-moves');
+  await page.locator('#play').click();
+  // Tan deprisa, esa mitad dura poco: se mira en cada fotograma.
+  const reaches = (above: number) => page.waitForFunction((n) => (document.getElementById('bpm') as HTMLInputElement).valueAsNumber > n, above, { polling: 'raf', timeout: 4000 });
+  await reaches(400);
+  await expect(bpm).toHaveValue('131');
+  await page.locator('#stop').click();
+  await expect(bpm).toHaveValue('131');
+});

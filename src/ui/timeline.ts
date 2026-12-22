@@ -16,6 +16,8 @@ export interface View {
 export interface Timeline {
   scroll: HTMLElement;
   ruler: HTMLElement;
+  /** Capa de la regla para lo que se pone encima de los números (los marcadores), que no se borra al redibujarla. */
+  marks: HTMLElement;
   heads: HTMLElement;
   lanes: HTMLElement;
   playhead: HTMLElement;
@@ -23,6 +25,8 @@ export interface Timeline {
   snap: HTMLElement;
   /** Compases que se ven. */
   setBars(count: number): void;
+  /** Vuelve a numerar los compases: han cambiado. */
+  renumber(): void;
   setPosition(step: number): void;
   /** Al nivel de zoom siguiente o anterior. El punto `clientX`, si no el centro, no se mueve. */
   zoom(by: 1 | -1, clientX?: number): void;
@@ -45,14 +49,17 @@ export interface TimelineOptions {
   rowHeight: number;
   zooms: number[];
   snaps: Choice<number>[];
+  /** Dónde empieza cada compás antes de ese paso, con su número. Sin ella, cada 16 pasos. */
+  bars?: (until: number) => readonly { step: number; bar: number }[];
   /** El zoom ha cambiado. */
   onZoom?(): void;
 }
 
 /** Rejilla con regla arriba, cabeceras a la izquierda y zoom: la base del playlist y del piano roll. */
-export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZoom }: TimelineOptions): Timeline {
+export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars: barsOf, onZoom }: TimelineOptions): Timeline {
   const scroll = div('timeline');
   const ruler = div('ruler');
+  const marks = div('marks');
   const heads = div('heads');
   const lanes = div('lanes');
   const playhead = div('playhead');
@@ -76,13 +83,14 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
     scroll.style.setProperty('--px', String(view.px));
     scroll.style.setProperty('--width', `${bars * STEPS * view.px}px`);
     const every = view.px < 2 ? 4 : 1;
-    ruler.replaceChildren(...Array.from({ length: Math.ceil(bars / every) }, (_, i) => {
+    const starts = barsOf?.(bars * STEPS) ?? Array.from({ length: bars }, (_, i) => ({ step: i * STEPS, bar: i + 1 }));
+    ruler.replaceChildren(...starts.filter(({ bar }) => (bar - 1) % every === 0).map(({ step, bar }) => {
       const number = document.createElement('span');
-      if ((i * every) % 4 === 0) number.className = 'strong';
-      number.textContent = String(i * every + 1);
-      number.style.left = `${i * every * STEPS * view.px}px`;
+      if ((bar - 1) % 4 === 0) number.className = 'strong';
+      number.textContent = String(bar);
+      number.style.left = `${step * view.px}px`;
       return number;
-    }));
+    }), marks);
     setPosition(position);
     refreshBars();
   }
@@ -111,7 +119,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, onZo
   requestAnimationFrame(() => scroll.scrollTo(left, top));
 
   return {
-    scroll, ruler, heads, lanes, playhead, snap, setPosition, zoom, zoomTo,
+    scroll, ruler, marks, heads, lanes, playhead, snap, setPosition, zoom, zoomTo, renumber: layout,
     setBars(count) {
       if (count === bars) return;
       bars = count;

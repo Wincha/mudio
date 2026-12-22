@@ -37,7 +37,7 @@ export interface MidiPart {
 
 export interface SenderHost {
   outputs(): readonly MidiOutput[];
-  transport: Pick<Transport, 'segment' | 'positionAt'>;
+  transport: Pick<Transport, 'segment' | 'positionAt' | 'timeAt'>;
   parts(): Iterable<MidiPart>;
   /** Instante del audio que se está oyendo, en segundos. */
   heard(): number;
@@ -118,7 +118,7 @@ export class MidiSender {
     const to = transport.positionAt(this.host.heard() + ahead);
     if (to <= from) return;
     this.done = to;
-    const at = (step: number) => this.wall(segment.time + (step - segment.step) * segment.stepSeconds);
+    const at = (step: number) => this.wall(transport.timeAt(step));
     const outputs = new Map(this.host.outputs().map((o) => [o.name, o]));
     /** `order`: a la misma hora, primero se suelta y al final se toca. */
     const queue: { output: string; data: number[]; time: number; order: number }[] = [];

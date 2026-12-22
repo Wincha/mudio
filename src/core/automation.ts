@@ -19,10 +19,10 @@ export type Lanes = Map<string, Point[]>;
 export type PackedLanes = Record<string, number[]>;
 
 /** Los mandos de la consola que no son de un canal ni de una pista. */
-export const MAIN_PARAMS = ['volume', 'swing'] as const;
+export const MAIN_PARAMS = ['volume', 'swing', 'tempo'] as const;
 export type MainParam = (typeof MAIN_PARAMS)[number];
 export type Target = { channel: number; param: string } | { track: number; slot?: number; param: string } | { main: true; param: MainParam };
-/** El volumen general y el swing de la canción. */
+/** El volumen general, el swing y el tempo de la canción (este último, de `TEMPO_MIN` a `TEMPO_MAX`, en `tempo.ts`). */
 export const mainTarget = (param: MainParam) => `main.${param}`;
 /**
  * `param`: `volume`, `pan`, `pitch`, `muted`, `synth.` o `sampler.` y el parámetro, o uno de lo que hace con sus notas

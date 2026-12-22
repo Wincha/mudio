@@ -6,6 +6,8 @@ import { createGridEditor } from './grid-editor.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
 import { patternTint } from './theme.ts';
+import { barsUntil } from '../core/markers.ts';
+import { createMarkers } from './markers.ts';
 import type { View } from './timeline.ts';
 
 const TRACKS = 100;
@@ -75,8 +77,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
-    rows: TRACKS, follow, rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
+  const { scroll, ruler, marks, renumber, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
+    rows: TRACKS, follow, bars: (until) => barsUntil(song.markers, until), rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: STEPS }, clipboard,
     model: {
@@ -214,8 +216,16 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
 
     const end = song.clips.reduce((m, c) => Math.max(m, c.start + song.clipLength(c)), 0);
     setBars(Math.max(64, Math.ceil(end / STEPS / 16) * 16 + 16));
+    // Los compases se numeran de nuevo solo si cambia alguno.
+    const meters = JSON.stringify(song.markers.filter((m) => m.kind === 'meter'));
+    if (meters !== numbered) {
+      numbered = meters;
+      renumber();
+    }
+    markers?.refresh();
     draw();
   }
+  let numbered = '[]';
 
   lanes.onpointerenter = () => hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');
@@ -232,6 +242,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow }: 
   ruler.onpointerenter = () => hint(t('ruler.tip'));
   ruler.onpointerleave = () => hint('');
 
+  const markers = createMarkers(song, {
+    marks, ruler, hint, seek,
+    stepAt: (x, y) => grid(at({ clientX: x, clientY: y } as MouseEvent).step, Math.round),
+  });
   setPosition(song.start);
   refresh();
   return { el, refresh, setPosition };

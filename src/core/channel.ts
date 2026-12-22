@@ -89,7 +89,8 @@ export class Channel {
   onRelease: (note: number, at: number) => void = () => {};
   /** La rueda de tono de un teclado, para grabarla. */
   onWheel: (turned: number) => void = () => {};
-  private segment: Segment | null = null;
+  /** Los últimos tramos del transporte, para dárselos a otro instrumento. Más de uno si cambia el tempo. */
+  private segments: Segment[] = [];
   private stepSeconds?: number;
   /** Los mandos que se mueven solos, y lo que de eso tiene ya el hilo de audio. */
   private moves: { lanes: ReadonlyMap<string, readonly Point[]>; length: number; offset: number } = { lanes: new Map(), length: STEPS, offset: 0 };
@@ -146,7 +147,7 @@ export class Channel {
     this.sendGains();
     this.sendSteps();
     if (this.automated.events.length > 0) next.setAutomation(this.automated);
-    if (this.segment) next.follow(this.segment);
+    for (const s of this.segments) next.follow(s);
     this.changed();
     // Los mandos han podido moverse mientras cargaba.
     void this.render();
@@ -444,7 +445,8 @@ export class Channel {
 
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void {
-    this.segment = segment;
+    if (!segment) this.segments = [];
+    else this.segments = [...this.segments.slice(-31), segment];
     this.instrument.follow(segment);
     if (!segment && this.automated.events.length > 0) this.sendBase();
   }

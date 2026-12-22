@@ -39,7 +39,8 @@ import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
-import { connectKnobs } from './knobs.ts';
+import { connectKnobs, moving, show } from './knobs.ts';
+import { secondsUntil, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
 import { patternName, trackName } from './names.ts';
@@ -172,6 +173,7 @@ export async function startApp(): Promise<void> {
     const { channels, mixer: rest } = splitLanes(lanes);
     for (const { id, channel } of entries) channel.setAutomation(channels.get(id) ?? new Map(), length, offset);
     mixer.setAutomation(rest, length, offset);
+    transport.map = { points: lanes.get(mainTarget('tempo')) ?? [], length, offset };
   };
   const links = new Links();
   /** Unos mandos cambian de identificador, o se van con quien los tenía. */
@@ -180,14 +182,31 @@ export async function startApp(): Promise<void> {
     links.rename(to);
   };
   mixer.onRename = rename;
-  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf, song) });
+  /** El tempo que tienen los canales y el mixer: el que suena ahora, con sus cambios. */
+  let applied = transport.bpm;
+  function applyTempo(now: number): void {
+    if (now === applied) return;
+    applied = now;
+    mixer.bpm = now;
+    for (const { channel } of entries) channel.setTempo(now);
+  }
+  /** El tempo de la canción, el del campo. */
+  function setBpm(value: number): void {
+    transport.bpm = value;
+    applyTempo(transport.playing ? transport.bpmAt(heardPosition()) : value);
+    exporter.refresh();
+    if (!transport.playing) showClock(paused);
+    project.touch();
+  }
+  const tempoHandle = { get bpm() { return transport.bpm; }, set bpm(value: number) { setBpm(value); } };
+  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf, song, tempoHandle) });
   connectKnobs(knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
   function describe(id: string): string {
     const target = parseTarget(id);
     if (!target) return id;
     const { param } = target;
-    if ('main' in target) return t(param === 'volume' ? 'main.volume' : 'swing');
+    if ('main' in target) return t(param === 'volume' ? 'main.volume' : param === 'tempo' ? 'tempo' : 'swing');
     if ('channel' in target) {
       const channel = channelOf(target.channel);
       const own = param.startsWith('synth.') ? channel?.synth && synthParamName(channel.synth.id, param.slice(6))
@@ -218,7 +237,7 @@ export async function startApp(): Promise<void> {
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
-    channel.setTempo(transport.bpm);
+    channel.setTempo(applied);
     channel.mainPitch = pitch;
     const entry: Entry = {
       id,
@@ -274,7 +293,7 @@ export async function startApp(): Promise<void> {
     channel.onChange(project.touch);
     song.addChannel(channel);
     // Si ya está sonando, entra en el compás.
-    if (transport.segment) channel.follow(transport.segment);
+    for (const s of transport.segments) channel.follow(s);
     select(entry);
   }
 
@@ -346,6 +365,7 @@ export async function startApp(): Promise<void> {
       })),
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
       tracks: [...song.tracks].sort(([a], [b]) => a - b).map(([track, look]) => ({ track, ...look })),
+      ...(song.markers.length > 0 && { markers: song.markers.map((m) => ({ ...m })) }),
       lanes: packLanes(song.lanes),
       mixer: mixer.state,
       links: links.list,
@@ -382,10 +402,10 @@ export async function startApp(): Promise<void> {
     info = state.info;
     infoEditor.refresh();
     restoreSong(song, state, channels, pattern);
-    if (state.bpm !== transport.bpm) transport.bpm = state.bpm;
-    for (const { channel } of entries) channel.setTempo(state.bpm);
-    mixer.bpm = state.bpm;
-    bpm.value = String(state.bpm);
+    transport.bpm = state.bpm;
+    applied = NaN;
+    applyTempo(state.bpm);
+    showTempo();
     showClock();
     if (fresh) {
       song.start = 0;
@@ -440,7 +460,11 @@ export async function startApp(): Promise<void> {
     },
   };
   // En segundo plano el navegador solo despierta la página una vez por segundo: se manda con más adelanto.
-  const sendAhead = () => sender.tick(document.hidden ? 1.5 : 0.15);
+  const sendAhead = () => {
+    // Los cambios de tempo, antes de que les toque.
+    transport.extend(document.hidden ? 2 : 0.5);
+    sender.tick(document.hidden ? 1.5 : 0.15);
+  };
   setInterval(sendAhead, 25);
   document.addEventListener('visibilitychange', sendAhead);
   /** Para avisar a las ventanas de los canales cuando se conecta o se va un equipo. */
@@ -819,13 +843,15 @@ export async function startApp(): Promise<void> {
   createLoad($('cpu'), mixer);
   /** Dónde empieza lo que va a sonar, dentro de la vuelta. */
   const startIndex = () => {
-    const from = song.mode === 'song' ? song.start : patternStart;
-    return from < song.length ? from : 0;
+    if (song.mode === 'song') return song.playFrom(song.start);
+    return patternStart < song.length ? patternStart : 0;
   };
   /** Lo que enseña el piano roll parado: dónde empezará el patrón, si no es al principio. */
   const stoppedRoll = () => (song.mode === 'pattern' && patternStart > 0 ? startIndex() : undefined);
   /** El reloj, en ese paso de la vuelta. */
-  const showClock = (index = startIndex()) => clock.show((index * 15) / transport.bpm, (song.length * 15) / transport.bpm);
+  /** Segundos desde el principio de la canción (o del patrón) hasta ese paso, con los cambios de tempo. */
+  const songSeconds = (index: number) => secondsUntil({ bpm: transport.bpm, points: song.tempoPoints, length: Infinity, offset: 0 }, index);
+  const showClock = (index = startIndex()) => clock.show(songSeconds(index), songSeconds(song.end));
   let playlist: Playlist | undefined;
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
@@ -892,7 +918,9 @@ export async function startApp(): Promise<void> {
     // El cabezal avanza sin saltar de paso en paso. En pausa, se queda donde se paró.
     const exact = index >= 0 ? song.indexAt(position) : transport.playing ? undefined : paused;
     knobs.show(exact);
-    playlist?.setPosition(song.mode === 'song' ? exact ?? song.start : song.start);
+    applyTempo(transport.playing ? transport.bpmAt(position) : transport.bpm);
+    // Con un bucle, parado, se ve dónde empezará: dentro de él.
+    playlist?.setPosition(song.mode === 'song' ? exact ?? startIndex() : song.start);
     // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
     roll?.setPosition(song.mode === 'pattern' ? exact ?? stoppedRoll() : undefined);
     events?.setPosition(exact);
@@ -1184,7 +1212,9 @@ export async function startApp(): Promise<void> {
       shownFixed = song.current.length;
       for (const { row } of entries) row.scrollTo(first);
     }
-    metronome.sync(song.lapStart);
+    metronome.syncTo(song);
+    // Parado, un bucle nuevo mueve dónde se empezará.
+    if (!transport.playing && song.mode === 'song') playlist?.setPosition(paused ?? startIndex());
     swing.refresh();
     current.textContent = patternName(song.current);
     modes.pattern.setAttribute('aria-pressed', String(song.mode === 'pattern'));
@@ -1219,15 +1249,21 @@ export async function startApp(): Promise<void> {
 
   const bpm = $<HTMLInputElement>('bpm');
   const bpmValid = () => bpm.value !== '' && bpm.validity.valid;
+  /** Lo que enseña el campo: mientras suena, el tempo que se mueve solo. */
+  function showTempo(): void {
+    show(bpm, tempo, showTempo);
+    if (document.activeElement !== bpm) bpm.value = String(tempo.get());
+  }
+  // Se graba y se mueve solo como cualquier mando: es `main.tempo`.
+  const tempo = moving({ min: TEMPO_MIN, max: TEMPO_MAX, get: () => transport.bpm, change: setBpm, target: () => mainTarget('tempo') });
   bpm.oninput = () => {
-    if (!bpmValid()) return;
-    transport.bpm = mixer.bpm = bpm.valueAsNumber;
-    for (const { channel } of entries) channel.setTempo(transport.bpm);
-    exporter.refresh();
-    if (!transport.playing) showClock(paused);
-    project.touch();
+    if (bpmValid()) tempo.change(bpm.valueAsNumber);
   };
-  bpm.onchange = () => { if (!bpmValid()) bpm.value = String(transport.bpm); };
+  bpm.onchange = () => {
+    if (!bpmValid()) bpm.value = String(transport.bpm);
+    tempo.release();
+  };
+  showTempo();
 
   const held = new Set<number>();
   function releaseKeys(): void {

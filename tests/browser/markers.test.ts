@@ -1,0 +1,98 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
+const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
+
+/** Abre el playlist y devuelve cómo llegar a un paso de su regla, arriba (números) o abajo (marcadores). */
+async function openRuler(page: Page) {
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  const ruler = playlist(page).locator('.ruler');
+  await expect(ruler).toBeVisible();
+  const lanes = playlist(page).locator('.lanes');
+  const px = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
+  const lanesBox = (await lanes.boundingBox())!;
+  const box = (await ruler.boundingBox())!;
+  const row = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--row')));
+  return {
+    px, at: (step: number) => [lanesBox.x + step * px + 2, box.y + 8] as const,
+    /** Un punto de una pista, para dibujar un clip. */
+    lane: (step: number, track: number) => [lanesBox.x + step * px + 2, lanesBox.y + (track + 0.5) * row] as const,
+  };
+}
+
+async function menuAt(page: Page, [x, y]: readonly [number, number], item: string) {
+  await page.mouse.click(x, y, { button: 'right' });
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test('en la regla se ponen marcadores, se salta a ellos, se renombran y se quitan, con deshacer', async ({ page }) => {
+  const { at } = await openRuler(page);
+  await menuAt(page, at(32), 'Añadir marcador');
+  await page.getByLabel('Nombre').fill('Estribillo');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  const marker = playlist(page).getByRole('button', { name: 'Estribillo' });
+  await expect(marker).toBeVisible();
+  const head = () => playlist(page).locator('.playhead').evaluate((e) => Number((e as HTMLElement).dataset.step));
+  await marker.click();
+  expect(await head()).toBe(32);
+
+  await marker.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Cambiar el nombre' }).click();
+  await page.getByLabel('Nombre').fill('Puente');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(playlist(page).getByRole('button', { name: 'Puente' })).toBeVisible();
+
+  await playlist(page).getByRole('button', { name: 'Puente' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Eliminar' }).click();
+  await expect(playlist(page).locator('.marker')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(playlist(page).getByRole('button', { name: 'Puente' })).toBeVisible();
+});
+
+test('un cambio de compás renumera la regla desde ahí', async ({ page }) => {
+  const { at, px } = await openRuler(page);
+  await menuAt(page, at(16), 'Cambiar el compás');
+  await page.getByRole('menuitemcheckbox', { name: '3/4' }).click();
+  await expect(playlist(page).getByRole('button', { name: 'Compás 3/4' })).toBeVisible();
+  // El 2 empieza en el paso 16, el 3 en el 28 y el 4 en el 40.
+  const lefts = await playlist(page).locator('.ruler > span').evaluateAll((all) =>
+    all.slice(0, 4).map((e) => [e.textContent, parseFloat((e as HTMLElement).style.left)]));
+  expect(lefts).toEqual([['1', 0], ['2', 16 * px], ['3', 28 * px], ['4', 40 * px]]);
+});
+
+test('con un bucle, la canción da vueltas solo por su parte', async ({ page }) => {
+  await page.locator('#bpm').fill('400');
+  const { at, lane } = await openRuler(page);
+  // La canción de fábrica dura un compás: un clip más allá la alarga a cuatro.
+  await page.mouse.click(...lane(50, 4));
+  await page.getByRole('button', { name: 'Modo canción' }).click();
+  await menuAt(page, at(16), 'Añadir bucle');
+  await menuAt(page, at(32), 'Añadir marcador');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(playlist(page).locator('.loop-region')).toBeVisible();
+  const head = () => playlist(page).locator('.playhead').evaluate((e) => Number((e as HTMLElement).dataset.step));
+  // Parado, ya enseña que empezará en el bucle.
+  await expect.poll(head).toBe(16);
+  await page.keyboard.press('Space');
+  // A 400, 16 pasos son 0,6 s: en 2 s da más de tres vueltas sin salirse.
+  const seen = await page.evaluate(() => new Promise<number[]>((done) => {
+    const out: number[] = [];
+    const t0 = performance.now();
+    const look = () => {
+      out.push(Number((document.querySelector('.playlist .playhead') as HTMLElement).dataset.step));
+      if (performance.now() - t0 < 2000) requestAnimationFrame(look);
+      else done(out);
+    };
+    look();
+  }));
+  await page.keyboard.press('Space');
+  expect(Math.min(...seen)).toBeGreaterThanOrEqual(16);
+  expect(Math.max(...seen)).toBeLessThan(32);
+  // Ha vuelto atrás alguna vez: ha dado la vuelta.
+  expect(seen.some((s, i) => i > 0 && s < seen[i - 1] - 4)).toBe(true);
+  expect(await head()).toBe(16);
+});

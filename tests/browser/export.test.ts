@@ -79,6 +79,25 @@ test('el volumen general y el swing grabados también salen en lo exportado', as
   expect(r.swing).toEqual([0.25, 0, 0.25]);
 });
 
+test('el tempo grabado mueve las notas y alarga lo exportado', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s; a 75, 0,2 s.
+    const [, clap] = state.channels;
+    clap.volume = 1;
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    state.patterns[0].notes = { [clap.id]: [note(0), note(4), note(8), note(12)] };
+    state.patterns[0].lanes = { 'main.tempo': [4, (75 - 10) / 512] };
+    const out = (await renderProject(state, async () => synthSample(() => 0.25, 0.02), { pattern: 1, ending: 'cut', sampleRate: 48000 })).channels[0];
+    const at = (seconds: number) => Number(out[Math.round(seconds * 48000)].toFixed(4));
+    return { seconds: out.length / 48000, hits: [0.01, 0.41, 0.81, 1.21, 2.01].map(at) };
+  });
+  expect(r.seconds).toBeCloseTo(0.4 + 12 * 0.2, 3);
+  expect(r.hits).toEqual([0.25, 0.25, 0, 0.25, 0.25]);
+});
+
 test('cancelar a medias acaba enseguida', async ({ page }) => {
   await page.goto('/bench.html');
   const name = await page.evaluate(async () => {
