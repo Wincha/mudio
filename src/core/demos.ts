@@ -75,6 +75,26 @@ class Demo {
     return channel as number;
   }
 
+  /** Retoca el sonido del instrumento del canal, encima de su preset. */
+  sound(channel: number, params: Record<string, number>): void {
+    const own = this.ctx.state.channels[channel - 1];
+    if (own.synth) own.synth = { ...own.synth, params: { ...own.synth.params, ...params } };
+  }
+
+  /** La nota a la que suena tal cual: más alta, más grave. */
+  root(channel: number, root: number): void {
+    this.ctx.state.channels[channel - 1].params.root = root;
+  }
+
+  /** El volumen de la pista del mixer del canal. */
+  trackVolume(channel: number, volume: number): void {
+    const { state } = this.ctx;
+    const track = state.channels[channel - 1].mixerTrack;
+    let own = state.mixer.find((t) => t.track === track);
+    if (!own) state.mixer.push(own = readTrack({ track }));
+    own.volume = volume;
+  }
+
   /** Un patrón nuevo, que queda elegido. Da su número. */
   pattern(name: string, steps?: number): number {
     if (this.patterns++ === 0) this.ctx.state.patterns[0].name = name;
@@ -86,6 +106,11 @@ class Demo {
 
   notes(channel: number, notes: Note[]): void {
     if (notes.length > 0) this.run('write_notes', { channel, pattern: this.ctx.pattern, notes, replace: false });
+  }
+
+  /** La pista del mixer del canal. */
+  trackOf(channel: number): number {
+    return this.ctx.state.channels[channel - 1].mixerTrack;
   }
 
   /** Un efecto en la pista del canal, en la primera ranura libre. */
@@ -179,8 +204,8 @@ function elise(kit: readonly string[]): ProjectState {
   const kick = d.channel('Kick', 'kick', 'hardcore', { volume: 0.55 });
   const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.55 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.45 });
-  const pad = d.channel('Pad', 'wave', 'choir', { volume: 0.7 });
-  const lead = d.channel('Lead', 'wave', 'screech', { volume: 0.8 });
+  const pad = d.channel('Pad', 'wave', 'anthem', { volume: 0.78 });
+  const lead = d.channel('Lead', 'wave', 'hyper', { volume: 0.8 });
   d.effect(lead, 'reverb', { size: 0.6, seconds: 1.8 }, 0.2);
   d.effect(pad, 'reverb', { size: 0.75, seconds: 2.6 }, 0.3);
 
@@ -203,6 +228,8 @@ function elise(kit: readonly string[]): ProjectState {
   d.notes(lead, line(theme));
   chords();
   drums();
+  // Remates del bombo al final de cada frase.
+  d.notes(kick, hits([62, 126, 127], 1));
   const pause = d.pattern('Break');
   // Una octava más abajo y sin bombo, para que vuelva a entrar con fuerza.
   d.notes(lead, line(theme, 0, -12));
@@ -216,12 +243,27 @@ function elise(kit: readonly string[]): ProjectState {
 function mountain(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 170);
   const kick = d.channel('Kick', 'kick', 'makina');
+  d.sound(kick, { drop: 0.07193, curve: 0.22, clickFreq: 1018, clickTime: 0.006995, noiseFreq: 2244 });
+  // Otro bombo encima, por la misma pista: más largo y con más pegada.
+  const punch = d.channel('Kick 2', 'kick', 'makina', { mixer_track: d.trackOf(kick) });
+  d.sound(punch, {
+    freq: 48, sweep: 29, drop: 0.11, curve: 0.25, shape: 1, hold: 0.05, decay: 0.36, clickFreq: 2800, noise: 0.15, noiseFreq: 3500, noiseTime: 0.015,
+    boost1: 4, boostFreq1: 120, drive1: 18, driveShape1: 0, sub: 0, tone: 7000, toneTail: 1500, toneTime: 0.15,
+  });
+  d.root(punch, 59);
   const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.65 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.5 });
-  const bass = d.channel('Bass', 'wave', 'donk', { volume: 0.6 });
-  const hoover = d.channel('Hoover', 'wave', 'hoover', { volume: 0.65 });
-  d.effect(hoover, 'reverb', { size: 0.75, seconds: 2.6 }, 0.2);
+  const bass = d.channel('Bass', 'wave', 'robot', { volume: 0.62 });
+  const hoover = d.channel('Hoover', 'wave', 'hyper', { volume: 0.63, arpeggio: { mode: 'up' } });
+  const stab = d.channel('Stab', 'wave', 'anthem', { volume: 0.62, echo: { count: 1, feed: 0.32, ping_pong: true } });
+  d.sound(stab, { ampRelease: 0.06104, env2Release: 0.0679, env3Release: 0.07326 });
+  d.root(stab, 77);
+  d.effect(kick, 'compressor', { threshold: -36, ratio: 20, attack: 0.001, release: 0.25, knee: 0, makeup: 0, sidechain: 1 });
   d.effect(clap, 'reverb', { size: 0.3, seconds: 0.9, lowCut: 300 }, 0.15);
+  d.effect(bass, 'distortion', { drive: 30, shape: 3, tone: 6913, output: -10 });
+  d.effect(bass, 'autoFilter', { type: 0, cutoff: 200, resonance: 0.2, depth: 5, cycle: 1, shape: 3, phase: 0, spread: 0 });
+  d.trackVolume(bass, 0.8);
+  d.effect(hoover, 'reverb', { size: 0.75, seconds: 2.6 }, 0.2);
 
   const phrase = 'A5:2 B5:2 C6:2 D6:2 E6:2 C6:2 E6:4 | D#6:2 B5:2 D#6:4 D6:2 A#5:2 D6:4'
     + ' | A5:2 B5:2 C6:2 D6:2 E6:2 C6:2 E6:2 A6:2 | G6:2 E6:2 C6:2 E6:2 G6:8';
@@ -236,6 +278,9 @@ function mountain(kit: readonly string[]): ProjectState {
   theme();
   pedal();
   d.notes(kick, hits(FOUR, 8));
+  d.notes(punch, hits(FOUR, 8));
+  // Do a contratiempo, con su eco.
+  d.notes(stab, perBar(Array(8).fill('C4'), (note, at) => OFFBEATS.flatMap((s) => line(`${note}:2`, at + s))));
   d.notes(clap, hits([4, 12], 8));
   d.notes(hat, hits(OFFBEATS, 8));
   d.arrange({ pattern: intro, steps: 128 }, { pattern: drop, steps: 128 }, { pattern: drop, steps: 128 });

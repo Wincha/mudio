@@ -20,9 +20,10 @@ describe('canciones de fábrica', () => {
     expect(readProject(JSON.parse(JSON.stringify(state)))).toEqual(state);
     expect(state.channels.length).toBeGreaterThanOrEqual(5);
     expect(state.patterns.length).toBeGreaterThanOrEqual(2);
-    // Cada canal suena en algún patrón, y por su propia pista del mixer.
+    // Cada canal suena en algún patrón, y por una pista del mixer (dos capas de un bombo pueden compartirla).
     for (const c of state.channels) expect(state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
-    expect(new Set(state.channels.map((c) => c.mixerTrack)).size).toBe(state.channels.length);
+    for (const c of state.channels) expect(c.mixerTrack).toBeGreaterThan(0);
+    expect(new Set(state.channels.map((c) => c.mixerTrack)).size).toBeGreaterThanOrEqual(state.channels.length - 1);
     // El playlist, sin huecos ni solapes: cada clip empieza donde acaba el anterior.
     const clips = state.clips.toSorted((a, b) => a.start - b.start);
     expect(clips.length).toBeGreaterThanOrEqual(3);
