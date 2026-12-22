@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': 'Aukeratu sarrera bat mixerreko pista batean grabatzeko',
   'record.nothing': 'Ez da ezer grabatzeko astirik izan',
   'record.take': 'Grabazioa {n}',
+  'record.takes': '{n} hartualdi. Playlistean, «Moztu»k denak batera zatitzen ditu eta «Isilarazi»k zein entzun aukeratzen du',
   'record.what': 'Zer grabatu',
   'record.what.all': 'Notak eta aginteak',
   'record.what.notes': 'Notak soilik',

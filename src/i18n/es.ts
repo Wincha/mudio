@@ -134,6 +134,7 @@ export const es = {
   'record.noInput': 'Elige una entrada en alguna pista del mixer para grabarla',
   'record.nothing': 'No ha dado tiempo a grabar nada',
   'record.take': 'Grabación {n}',
+  'record.takes': '{n} tomas. En el playlist, «Cortar» las parte todas a la vez y «Silenciar» elige cuál suena',
   'record.what': 'Qué se graba',
   'record.what.all': 'Notas y mandos',
   'record.what.notes': 'Solo notas',

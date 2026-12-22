@@ -101,6 +101,12 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
     const from = Math.min(1, (c.skip ?? 0) / whole);
     return [from, from + (1 - from) * Math.min(1, song.clipLength(c) / song.naturalLength(c))];
   };
+  /** De las tomas de una grabación, cuál es: por su pista, de arriba abajo. */
+  const takeName = (c: AudioClip) => {
+    if (!c.take) return '';
+    const tracks = [...new Set(song.clips.flatMap((x) => (x.audio && x.take === c.take ? [x.track] : [])))].sort((a, b) => a - b);
+    return ` · ${tracks.indexOf(c.track) + 1}`;
+  };
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
@@ -143,7 +149,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
         const sound = c.audio && audio(c.audio);
         const color = c.audio ? sound!.color : c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
-        if (c.audio) clip.append(make('span', '', sound!.name), wave(sound!, shareOf(c), length * view.px));
+        if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, shareOf(c), length * view.px));
         else clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
         clip.classList.toggle('audio', c.audio !== undefined);
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
@@ -163,7 +169,9 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
     },
     press(hit, step) {
       if (tool === 'draw') return false;
-      if (hit && tool === 'mute') {
+      if (hit?.audio && hit.take && hit.muted && tool === 'mute') {
+        song.chooseTake(hit);
+      } else if (hit && tool === 'mute') {
         // Lo elegido va junto: todo como quede el pulsado.
         const muted = hit.muted !== true;
         for (const c of selection.has(hit) ? selection : [hit]) {
@@ -172,7 +180,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
         }
         song.edited();
       } else if (hit && tool === 'cut') {
-        song.split(hit, grid(step, Math.round));
+        song.splitTakes(hit, grid(step, Math.round));
       }
       return true;
     },

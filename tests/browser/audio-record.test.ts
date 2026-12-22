@@ -88,3 +88,36 @@ test('grabar el micro deja un clip de audio en el playlist, en su canal y por su
   await page.keyboard.press('Control+z');
   await expect(page.locator('.channel')).toHaveCount(4);
 });
+
+test('grabar en bucle deja una toma por vuelta: se cortan juntas y se elige cuál suena en cada trozo', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await chooseInput(page);
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  const playlist = page.getByRole('dialog', { name: 'Playlist' });
+  const lanes = (await playlist.locator('.lanes').boundingBox())!;
+  const ruler = (await playlist.locator('.ruler').boundingBox())!;
+  const [px, row] = await playlist.locator('.lanes').evaluate((e) => ['--px', '--row'].map((v) => Number(getComputedStyle(e).getPropertyValue(v))));
+  // La canción está vacía: el bucle es su primer compás, 1,85 s.
+  await page.mouse.click(lanes.x + 2, ruler.y + 8, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Añadir bucle' }).click();
+  await start(page);
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(4600);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.channel')).toHaveCount(5);
+  const state = () => playlist.locator('.clip').evaluateAll((all) => all.map((e) => {
+    const { track, start, length } = (e as HTMLElement).dataset;
+    return [Number(track), Number(start), Number(length), e.classList.contains('muted'), e.querySelector('span')!.textContent];
+  }).sort((a, b) => Number(a[0]) - Number(b[0]) || Number(a[1]) - Number(b[1])));
+  const takes = await state();
+  expect(takes.slice(0, 2)).toEqual([[0, 0, 16, true, 'Grabación 1 · 1'], [1, 0, 16, false, 'Grabación 1 · 2']]);
+  expect(takes.length).toBeLessThanOrEqual(3);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await playlist.getByRole('button', { name: /^Cortar/ }).click();
+  await page.mouse.click(lanes.x + 8 * px, lanes.y + 0.5 * row);
+  await playlist.getByRole('button', { name: /^Silenciar/ }).click();
+  await page.mouse.click(lanes.x + 12 * px, lanes.y + 0.5 * row);
+  expect((await state()).slice(0, 4).map((x) => x.slice(0, 4))).toEqual([[0, 0, 8, true], [0, 8, 8, false], [1, 0, 8, false], [1, 8, 8, true]]);
+});

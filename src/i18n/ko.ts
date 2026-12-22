@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': '녹음하려면 믹서 트랙에서 입력을 선택하세요',
   'record.nothing': '너무 짧아 녹음된 것이 없습니다',
   'record.take': '녹음 {n}',
+  'record.takes': '{n}개 테이크. 플레이리스트에서 ‘자르기’는 모두 한 번에 나누고 ‘음소거’는 재생할 테이크를 고릅니다',
   'record.what': '녹음할 것',
   'record.what.all': '노트와 노브',
   'record.what.notes': '노트만',

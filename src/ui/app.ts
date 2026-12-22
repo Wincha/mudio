@@ -13,7 +13,7 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
-import { AudioTake } from '../core/audio-take.ts';
+import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
 import { encodeWav } from '../core/wav.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
@@ -409,7 +409,7 @@ export async function startApp(): Promise<void> {
         const { track, start, length, muted } = c;
         const placed = { track, start, length, ...(muted && { muted }) };
         return c.audio
-          ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }) }
+          ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }) }
           : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }) };
       }),
       mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
@@ -759,7 +759,7 @@ export async function startApp(): Promise<void> {
     const end = mixer.capture((chunk) => take.push(chunk));
     const mine = opened;
     return {
-      finish(time, step) {
+      finish(time, step, loop) {
         // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
         const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + audioInput.latency) * ctx.sampleRate);
         report((async () => {
@@ -768,9 +768,11 @@ export async function startApp(): Promise<void> {
           if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
           // Se ha abierto otra canción mientras tanto: no es de ella.
           if (mine !== opened) return;
+          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: step, skip: 0 }], best: 0 };
           project.hold(true);
           try {
-            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, step);
+            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, laps);
+            if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
           } finally {
             project.hold(false);
           }
@@ -812,7 +814,7 @@ export async function startApp(): Promise<void> {
     if (!playlist) $('open-playlist').click();
     hint(t('freeze.done', { name: channel.name }));
   }
-  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, step: number): Promise<void> {
+  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, laps: Laps): Promise<void> {
     let n = 1;
     while (entries.some(({ channel }) => channel.name === t('record.take', { n }))) n++;
     const wav = await encodeWav({ sampleRate: ctx.sampleRate, channels }, '24');
@@ -821,7 +823,8 @@ export async function startApp(): Promise<void> {
     // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
     channel.mixerTrack = track;
     channel.volume = 1;
-    placeFree(channel, step);
+    song.placeTakes(channel, laps);
+    project.touch();
   }
 
   /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */

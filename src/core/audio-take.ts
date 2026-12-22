@@ -27,3 +27,29 @@ export class AudioTake {
     return sides;
   }
 }
+
+/** El bucle en el que se ha grabado: sus pasos, y los segundos de la primera vuelta y de las demás. */
+export interface TakeLoop { start: number; end: number; first: number; lap: number }
+
+/** Dónde va cada toma: su paso, los segundos de la grabación que se salta y, si no llega al final de esta, lo que dura. */
+export interface Laps {
+  clips: { start: number; skip: number; length?: number }[];
+  /** La que suena: la última entera. */
+  best: number;
+}
+
+/** Menos segundos que estos al final no son otra toma: es lo que se tarda en parar. */
+const SHORTEST = 0.5;
+
+/** Parte en vueltas lo que se grabó en bucle desde el paso `from`. */
+export function lapsOf(seconds: number, from: number, { start, end, first, lap }: TakeLoop): Laps {
+  const clips: Laps['clips'] = [];
+  let whole = 0;
+  for (let skip = 0; clips.length === 0 || seconds - skip >= SHORTEST; skip = Math.round((first + (clips.length - 1) * lap) * 1e6) / 1e6) {
+    const at = clips.length === 0 ? from : start;
+    const full = seconds - skip >= (clips.length === 0 ? first : lap) - 1e-6;
+    clips.push({ start: at, skip, ...(full && { length: end - at }) });
+    if (full) whole = clips.length;
+  }
+  return { clips, best: Math.max(0, whole - 1) };
+}

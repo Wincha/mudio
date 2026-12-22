@@ -156,6 +156,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Render a channel to audio**: in the channel's menu. What it plays becomes an audio clip in the playlist, with its notes, arpeggio and knob moves baked in, and the original channel is muted. It uses less CPU and can be cut.
 - **Grabar el micro o la entrada de la tarjeta**: elige la entrada en una pista del mixer y graba «Audio de entrada». Queda como clip de audio en el playlist, sin efectos: suena por esa misma pista, con los suyos, y los puedes cambiar después.
   > **Record the mic or the audio interface input**: choose the input on a mixer track and record "Audio input". It becomes an audio clip in the playlist, recorded dry: it plays through that same track, with its effects, so you can change them later.
+- **Tomas**: con un bucle en el playlist, cada vuelta que grabas es una toma en su pista. Suena la última entera. Con «Cortar» se parten todas por el mismo sitio, y con «Silenciar» eliges cuál suena en cada trozo.
+  > **Takes**: with a loop marker in the playlist, each lap you record becomes a take on its own track. The last complete one plays. "Slice" splits them all at the same point, and "Mute" picks which one plays in each part.
 - **Grabar los mandos**: lo que gires mientras grabas se mueve solo al sonar, y se retoca dibujando.
   > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
 - **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando. Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.

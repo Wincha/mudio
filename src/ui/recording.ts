@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { BACKS, RECORD_BARS, RECORD_SNAPS, RECORD_WHAT, type RecordOptions } from '../core/environment.ts';
+import type { TakeLoop } from '../core/audio-take.ts';
 import type { Knobs } from '../core/knobs.ts';
 import { audibleTime } from '../core/live-clock.ts';
 import type { Metronome } from '../core/metronome.ts';
@@ -36,8 +37,8 @@ export interface RecordingHost {
 
 /** Una grabación de la entrada en marcha. */
 export interface AudioCapture {
-  /** Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. */
-  finish(time: number, step: number): void;
+  /** Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. En bucle, cada vuelta es una toma. */
+  finish(time: number, step: number, loop?: TakeLoop): void;
 }
 
 /** Pasos que se deja seguir a la canción mientras se graba audio: que no dé la vuelta. */
@@ -82,7 +83,7 @@ export function createRecording(host: RecordingHost) {
   /** Nada si solo se graban los mandos. */
   let notes: NoteRecorder<Channel> | undefined;
   /** La entrada de audio que se graba, y dónde empieza. */
-  let audio: { capture: AudioCapture; time: number; step: number } | undefined;
+  let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop } | undefined;
   /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
   let solo = false;
   const rollButtons = new Set<HTMLButtonElement>();
@@ -118,7 +119,7 @@ export function createRecording(host: RecordingHost) {
     host.hold(true);
     // Una canción sin nada duraría un compás: se deja sitio para tocar.
     const empty = song.mode === 'song' && song.clips.length === 0;
-    song.least = withAudio ? NEVER_ENDS : options.bars * STEPS || (empty ? MAX_STEPS : 0);
+    song.least = withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
     const playing = transport.playing;
     if (!playing) {
       const stepSeconds = 15 / transport.bpm;
@@ -132,7 +133,8 @@ export function createRecording(host: RecordingHost) {
     if (capture) {
       // En un paso entero, como cualquier clip.
       const step = Math.ceil(from);
-      audio = { capture, step: song.indexAt(step), time: transport.timeAt(step) };
+      const index = song.indexAt(step);
+      audio = { capture, step: index, time: transport.timeAt(step), loop: song.takeLoop(index) };
     }
     if (!inRoll && !withAudio && options.what !== 'notes') knobs.record(from);
     if (withNotes) recordNotes(from);
@@ -165,7 +167,7 @@ export function createRecording(host: RecordingHost) {
     song.least = 0;
     refresh();
     host.hold(false);
-    audio?.capture.finish(audio.time, audio.step);
+    audio?.capture.finish(audio.time, audio.step, audio.loop);
     audio = undefined;
   }
 

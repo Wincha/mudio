@@ -119,6 +119,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 45: el canal que lleva la melodía del karaoke (`melody`). Sin él, ninguno.
   (p) => p,
+  // 46: las tomas de una grabación en bucle (`take` de un clip de audio). Las versiones anteriores ven clips sueltos.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -157,7 +159,7 @@ interface PlacedState { track: number; start: number; length?: number; muted?: b
  */
 export type ClipState =
   | PlacedState & { pattern: number; offset?: number; audio?: undefined }
-  | PlacedState & { audio: number; seconds: number; skip?: number; pattern?: undefined };
+  | PlacedState & { audio: number; seconds: number; skip?: number; take?: number; pattern?: undefined };
 
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
 export interface ProjectState {
@@ -349,7 +351,8 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       ...(c.muted === true && { muted: true }),
       ...(patternIds.has(c.pattern as number)
         ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }) }
-        : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }) }),
+        : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }),
+          ...(Number.isSafeInteger(c.take) && (c.take as number) > 0 && { take: c.take as number }) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)

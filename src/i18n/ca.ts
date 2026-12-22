@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': 'Tria una entrada en alguna pista del mixer per gravar-la',
   'record.nothing': 'No hi ha hagut temps de gravar res',
   'record.take': 'Gravació {n}',
+  'record.takes': '{n} preses. Al playlist, «Tallar» les parteix totes alhora i «Silenciar» tria quina sona',
   'record.what': 'Què es grava',
   'record.what.all': 'Notes i comandaments',
   'record.what.notes': 'Només notes',

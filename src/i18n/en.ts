@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': 'Choose an input on a mixer track to record it',
   'record.nothing': 'There was no time to record anything',
   'record.take': 'Recording {n}',
+  'record.takes': '{n} takes. In the playlist, “Slice” splits them all at once and “Mute” picks which one plays',
   'record.what': 'What to record',
   'record.what.all': 'Notes and knobs',
   'record.what.notes': 'Notes only',

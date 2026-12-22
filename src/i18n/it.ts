@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': 'Scegli un ingresso in una traccia del mixer per registrarlo',
   'record.nothing': 'Non c’è stato tempo di registrare nulla',
   'record.take': 'Registrazione {n}',
+  'record.takes': '{n} take. Nella playlist, «Taglia» le divide tutte insieme e «Silenzia» sceglie quale suona',
   'record.what': 'Cosa registrare',
   'record.what.all': 'Note e manopole',
   'record.what.notes': 'Solo note',

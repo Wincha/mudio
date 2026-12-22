@@ -6,6 +6,7 @@ import { NO_NOTE_FX, noteFxEvents, type NoteFx } from './note-fx.ts';
 import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } from './markers.ts';
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
+import type { Laps, TakeLoop } from './audio-take.ts';
 import { secondsUntil, stepAfter, type TempoMap } from './tempo.ts';
 
 /** Lo que la canción necesita de un canal. */
@@ -105,6 +106,8 @@ export interface AudioClip extends Placed {
   readonly pattern?: undefined;
   /** Segundos que se salta, de los que se oyen: los trozos de un clip cortado. */
   skip?: number;
+  /** Las tomas de una misma grabación llevan el mismo número: se cortan juntas y suena una en cada sitio. */
+  take?: number;
 }
 interface Placed {
   track: number;
@@ -198,6 +201,8 @@ export class Song {
   /** Pasos de todo lo que suena, con bucle o sin él. */
   private whole = STEPS;
   private marks: Marker[] = [];
+  /** El bucle de marcadores que suena, si lo hay. */
+  private looping?: [number, number];
   private tempo: readonly Point[] = [];
   private beats = 130;
   /** Los canales a los que se han mandado clips de audio. */
@@ -380,6 +385,44 @@ export class Song {
     return clip;
   }
 
+  /** Pone las vueltas de una grabación, cada una en su pista. Suena solo la mejor. */
+  placeTakes(audio: Player, { clips, best }: Laps): void {
+    const take = clips.length > 1 ? Math.max(0, ...this.clips.map((c) => (c.audio && c.take) || 0)) + 1 : undefined;
+    clips.forEach(({ start, skip, length }, i) => {
+      const clip: AudioClip = {
+        audio, track: 0, start, ...(length !== undefined && { length }), ...(skip > 0 && { skip }), ...(take && { take }), ...(i !== best && { muted: true }),
+      };
+      clip.track = Math.min(99, this.freeTrack(start, this.clipLength(clip)));
+      this.clips.push(clip);
+    });
+    this.update();
+  }
+
+  /** Las demás tomas de la misma grabación. */
+  private siblings(clip: Clip): Clip[] {
+    return clip.audio && clip.take ? this.clips.filter((c) => c !== clip && c.audio && c.take === clip.take) : [];
+  }
+
+  /** Corta el clip y, si es una toma, las demás por el mismo sitio. */
+  splitTakes(clip: Clip, at: number): void {
+    for (const c of [clip, ...this.siblings(clip)]) this.split(c, at);
+  }
+
+  /** Hace sonar esa toma, y calla las demás donde coinciden con ella. */
+  chooseTake(clip: Clip): void {
+    const end = clip.start + this.clipLength(clip);
+    for (const c of this.siblings(clip)) if (c.start < end && c.start + this.clipLength(c) > clip.start) c.muted = true;
+    delete clip.muted;
+    this.update();
+  }
+
+  /** El bucle en el que suena la canción, con lo que duran la vuelta que empieza en ese paso y las demás. Sin bucle, nada. */
+  takeLoop(from: number): TakeLoop | undefined {
+    if (!this.looping) return undefined;
+    const [start, end] = this.looping;
+    return { start, end, first: this.seconds(from, end), lap: this.seconds(start, end) };
+  }
+
   place(pattern: Pattern, track: number, start: number): PatternClip {
     const clip: PatternClip = { pattern, track, start };
     this.clips.push(clip);
@@ -535,6 +578,7 @@ export class Song {
       length = Math.ceil(end / STEPS) * STEPS;
       this.whole = length;
       const region = this.loops && this.useLoop ? loopRegion(this.marks, this.begin, length) : undefined;
+      this.looping = region;
       if (region) [from, length] = [region[0], region[1] - region[0]];
     }
     length = Math.max(length, this.shortest);

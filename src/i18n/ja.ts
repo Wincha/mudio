@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': '録音するには、ミキサーのトラックで入力を選んでください',
   'record.nothing': '短すぎて何も録音されませんでした',
   'record.take': '録音 {n}',
+  'record.takes': '{n}テイク。プレイリストの「カット」で一度に分割し、「ミュート」で鳴らすテイクを選びます',
   'record.what': '録音するもの',
   'record.what.all': '音符とつまみ',
   'record.what.notes': '音符だけ',

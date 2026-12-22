@@ -131,6 +131,7 @@ export const messages: Messages = {
   'record.noInput': '请先在混音器的某个轨道上选择输入,然后录音',
   'record.nothing': '时间太短,没有录到内容',
   'record.take': '录音 {n}',
+  'record.takes': '{n} 个录音版本。在播放列表中,“切割”会同时切分全部,“静音”用于选择播放哪一个',
   'record.what': '录制内容',
   'record.what.all': '音符和旋钮',
   'record.what.notes': '仅音符',

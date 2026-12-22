@@ -147,3 +147,32 @@ test('los clips de audio se guardan y vuelven; los de un canal que no está, no'
   expect(s.bpm).toBe(130);
   expect(s.clips[0]).toMatchObject({ audio: players[1], skip: 0.25, start: 8 });
 });
+
+test('las tomas se cortan juntas, y al elegir una callan las demás en su sitio', () => {
+  const { s, audio } = song(10);
+  s.placeTakes(audio, { clips: [{ start: 0, skip: 0, length: 16 }, { start: 0, skip: 1.6, length: 16 }, { start: 0, skip: 3.2, length: 16 }], best: 2 });
+  const state = () => s.clips.map((c) => [c.track, c.start, s.clipLength(c), c.muted === true]);
+  expect(state()).toEqual([[0, 0, 16, true], [1, 0, 16, true], [2, 0, 16, false]]);
+  expect(new Set(s.clips.map((c) => c.audio && c.take)).size).toBe(1);
+  // Uno que no es de estas tomas no se toca.
+  const other = s.placeAudio(audio, 5, 0);
+  s.splitTakes(s.clips[0], 8);
+  expect(s.clips.filter((c) => c !== other)).toHaveLength(6);
+  const second = s.clips.find((c) => c.track === 0 && c.start === 8)!;
+  s.chooseTake(second);
+  expect(state().filter(([track]) => track !== 5).sort()).toEqual([
+    [0, 0, 8, true], [0, 8, 8, false], [1, 0, 8, true], [1, 8, 8, true], [2, 0, 8, false], [2, 8, 8, true],
+  ].sort());
+  expect(other.muted).toBeUndefined();
+  // Otra grabación es otro grupo.
+  s.placeTakes(audio, { clips: [{ start: 0, skip: 0 }, { start: 0, skip: 1 }], best: 0 });
+  expect(new Set(s.clips.flatMap((c) => (c.audio && c.take ? [c.take] : [])))).toEqual(new Set([1, 2]));
+});
+
+test('el grupo de tomas se guarda con el clip', () => {
+  const state = defaultProject();
+  state.clips = [{ audio: 1, seconds: 4, track: 0, start: 0, take: 3, muted: true }, { audio: 1, seconds: 4, track: 1, start: 0, take: -1 }];
+  expect(readProject(JSON.parse(JSON.stringify(state))).clips).toEqual([
+    { audio: 1, seconds: 4, track: 0, start: 0, take: 3, muted: true }, { audio: 1, seconds: 4, track: 1, start: 0 },
+  ]);
+});
