@@ -12,6 +12,7 @@ import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
 import { readLyrics, type LyricLine } from './lyrics.ts';
+import { readCurve, type Curve } from './curve.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
@@ -121,6 +122,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 46: las tomas de una grabación en bucle (`take` de un clip de audio). Las versiones anteriores ven clips sueltos.
   (p) => p,
+  // 47: los clips de automatización (`curve` de un patrón). Las versiones anteriores ven un patrón vacío.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -150,6 +153,8 @@ export interface PatternState {
   lanes?: PackedLanes;
   /** Duración fijada a mano, en pasos. Sin ella, automática. */
   length?: number;
+  /** Si es un clip de automatización. */
+  curve?: Curve;
 }
 
 interface PlacedState { track: number; start: number; length?: number; muted?: boolean }
@@ -237,8 +242,8 @@ export const unpackNote = ([start, length, note, fine, velocity, pan, chance]: P
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
-  const patterns = state.patterns.map(({ id, name, color, notes, lanes, length }): Pattern => ({
-    id, name, color, length, lanes: unpackLanes(lanes ?? {}),
+  const patterns = state.patterns.map(({ id, name, color, notes, lanes, length, curve }): Pattern => ({
+    id, name, color, length, ...(curve && { curve }), lanes: unpackLanes(lanes ?? {}),
     notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
@@ -326,6 +331,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     return {
       ...(Object.keys(moves).length > 0 && { lanes: moves }),
       ...(fixed && { length }),
+      ...(readCurve(object(raw).curve) && { curve: readCurve(object(raw).curve) }),
       // Antes el nombre automático se guardaba escrito, en español.
       id: id(key), name: name === `Patrón ${String(key)}` ? '' : text(name), color: color(tint),
       notes: Object.fromEntries(Object.entries(object(notes)).filter(([channel]) => channelIds.has(channel))

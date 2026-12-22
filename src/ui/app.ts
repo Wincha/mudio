@@ -41,6 +41,7 @@ import { kindName, openAddMenu, openChannelMenu, type ChannelKind } from './chan
 import { createChannelRow, type ChannelRow } from './channel-row.ts';
 import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
+import { openCurve, refreshCurves } from './curve-window.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
 import { freezeChannel } from '../core/export.ts';
@@ -397,8 +398,8 @@ export async function startApp(): Promise<void> {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
       }),
-      patterns: song.patterns.map(({ id, name, color, notes, lanes, length }) => ({
-        id, name, color, ...(lanes.size > 0 && { lanes: packLanes(lanes) }), ...(length !== undefined && { length }),
+      patterns: song.patterns.map(({ id, name, color, notes, lanes, length, curve }) => ({
+        id, name, color, ...(curve && { curve }), ...(lanes.size > 0 && { lanes: packLanes(lanes) }), ...(length !== undefined && { length }),
         notes: Object.fromEntries(entries.flatMap(({ id, channel }) => {
           const own = notes.get(channel);
           return own?.length ? [[id, own.map(packNote)]] : [];
@@ -1145,6 +1146,15 @@ export async function startApp(): Promise<void> {
   }
   modes.song.onclick = () => setMode('song');
 
+  const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
+  /** Un clip de automatización para ese mando, en el compás donde empieza la canción, listo para dibujar. */
+  function addCurve(id: string): void {
+    const { pattern } = song.addCurve(id, knobs.fixedOf(id) ?? 0, describe(id), Math.floor(song.start / 16) * 16);
+    project.touch();
+    if (!playlist) $('open-playlist').click();
+    song.select(pattern);
+    editCurve(pattern);
+  }
   function patternMenu(pattern: Pattern, x: number, y: number): void {
     openMenu(x, y, patternName(pattern), [[
       [{
@@ -1156,6 +1166,7 @@ export async function startApp(): Promise<void> {
             song.describe(pattern, name === now ? pattern.name : name, color));
         },
       }],
+      ...(pattern.curve ? [[{ label: t('curve.edit'), run: () => editCurve(pattern) }]] : []),
       [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
       [
         { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
@@ -1301,7 +1312,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'events', label: () => t('events'), icon: '',
         createGui() {
-          events = createEvents({ song, knobs, describe, hint });
+          events = createEvents({ song, knobs, describe, hint, clip: addCurve });
           return events.el;
         },
         destroyGui: () => { events = undefined; },
@@ -1329,7 +1340,7 @@ export async function startApp(): Promise<void> {
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
           playlist = createPlaylist(song, {
-            hint, patternMenu, follow,
+            hint, patternMenu, editCurve, follow,
             audio(player) {
               const channel = player as Channel;
               const { start: from, end } = channel.params;
@@ -1388,6 +1399,7 @@ export async function startApp(): Promise<void> {
       for (const { row } of entries) row.scrollTo(first);
     }
     metronome.syncTo(song);
+    refreshCurves();
     // Parado, un bucle nuevo mueve dónde se empezará.
     if (!transport.playing && song.mode === 'song') playlist?.setPosition(paused ?? startIndex());
     swing.refresh();

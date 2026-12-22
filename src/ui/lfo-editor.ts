@@ -26,8 +26,32 @@ const FIGURES: [Key, LfoPoint[]][] = [
 
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 
-/** Un LFO que se dibuja: puntos que se arrastran y, entre cada dos, otro que curva la línea. */
+/** Un LFO que se dibuja. */
 export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text: string) => void): Control & { figures: HTMLElement } {
+  return createCurveEditor({
+    read: () => (channel.synth ? readLfo(lfo(), channel.synth.params) : undefined),
+    write: (points) => channel.setSynth(lfoShape(lfo(), points)),
+    label: () => t('synth.lfoN', { n: lfo() }), tip: 'synth.lfoTip', max: POINTS, columns: () => COLUMNS,
+    tell: (x, y) => `${Math.round(x * 100)} %, ${Math.round(y * 100)} %`,
+  }, hint);
+}
+
+export interface CurveHost {
+  /** Los puntos, de 0 a 1 en los dos sentidos. Nada si ya no hay curva. */
+  read(): LfoPoint[] | undefined;
+  write(points: LfoPoint[]): void;
+  label(): string;
+  tip: Key;
+  /** Los puntos que caben. */
+  max: number;
+  /** En cuántas partes se divide, para verlo y para que los puntos se peguen. */
+  columns(): number;
+  tell(x: number, y: number): string;
+}
+
+/** Una curva que se dibuja: puntos que se arrastran y, entre cada dos, otro que curva la línea. */
+export function createCurveEditor(host: CurveHost, hint: (text: string) => void): Control & { figures: HTMLElement } {
+  const { write, max } = host;
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'lfo-editor');
   svg.setAttribute('role', 'img');
@@ -37,7 +61,7 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
   area.setAttribute('class', 'lfo-area');
   const line = svg.appendChild(document.createElementNS(NS, 'path'));
   line.setAttribute('class', 'lfo-line');
-  const circles = (className: string, r: number) => Array.from({ length: POINTS }, () => {
+  const circles = (className: string, r: number) => Array.from({ length: max }, () => {
     const c = svg.appendChild(document.createElementNS(NS, 'circle'));
     c.setAttribute('class', className);
     c.setAttribute('r', String(r));
@@ -47,8 +71,7 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
   const nodes = circles('lfo-point', 6);
 
   let width = 320;
-  const read = () => readLfo(lfo(), channel.synth?.params ?? {});
-  const write = (points: LfoPoint[]) => channel.setSynth(lfoShape(lfo(), points));
+  const read = () => host.read() ?? [];
   const toX = (x: number) => PAD + x * (width - 2 * PAD);
   const toY = (y: number) => HEIGHT - PAD - y * (HEIGHT - 2 * PAD);
   const place = (c: SVGCircleElement, x: number, y: number) => {
@@ -57,10 +80,11 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
   };
 
   function refresh(): void {
-    if (!channel.synth) return;
-    svg.setAttribute('aria-label', t('synth.lfoN', { n: lfo() }));
     const points = read();
-    const lines = [...Array.from({ length: COLUMNS + 1 }, (_, i) => `M${toX(i / COLUMNS)} ${PAD}V${HEIGHT - PAD}`),
+    if (points.length < 2) return;
+    svg.setAttribute('aria-label', host.label());
+    const columns = host.columns();
+    const lines = [...Array.from({ length: columns + 1 }, (_, i) => `M${toX(i / columns)} ${PAD}V${HEIGHT - PAD}`),
       ...Array.from({ length: ROWS + 1 }, (_, i) => `M${PAD} ${toY(i / ROWS)}H${width - PAD}`)];
     grid.setAttribute('d', lines.join(''));
     const path = points.slice(1).map((to, i) => {
@@ -97,10 +121,10 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
     };
     const [w, h] = [box.width - 2 * PAD, HEIGHT - 2 * PAD];
     return [
-      near(clamp((e.clientX - box.left - PAD) / w, 0, 1), COLUMNS, w), near(clamp(1 - (e.clientY - box.top - PAD) / h, 0, 1), ROWS, h),
+      near(clamp((e.clientX - box.left - PAD) / w, 0, 1), host.columns(), w), near(clamp(1 - (e.clientY - box.top - PAD) / h, 0, 1), ROWS, h),
     ] as const;
   };
-  const tell = (x: number, y: number) => hint(`${Math.round(x * 100)} %, ${Math.round(y * 100)} %`);
+  const tell = (x: number, y: number) => hint(host.tell(x, y));
 
   /** Lo que se está arrastrando. */
   let moving: { index: number; bend: boolean; y: number } | undefined;
@@ -111,7 +135,7 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
     const bend = bends.indexOf(e.target as SVGCircleElement);
     if (node >= 0) moving = { index: node, bend: false, y: e.clientY };
     else if (bend >= 0) moving = { index: bend, bend: true, y: e.clientY };
-    else if (points.length < POINTS) {
+    else if (points.length < max) {
       const [x, y] = at(e);
       const found = points.findIndex((p) => p[0] > x);
       const index = found < 1 ? points.length - 1 : found;
@@ -160,7 +184,7 @@ export function createLfoEditor(channel: Channel, lfo: () => number, hint: (text
     if (nodes.includes(target as SVGCircleElement) || bends.includes(target as SVGCircleElement)) remove(target as Element);
   };
   onMenu(svg as unknown as HTMLElement, (_x, _y, target) => remove(target));
-  svg.onpointerenter = () => hint(t('synth.lfoTip'));
+  svg.onpointerenter = () => hint(t(host.tip));
   svg.onpointerleave = () => hint('');
   new ResizeObserver(() => {
     if (svg.clientWidth === 0 || svg.clientWidth === width) return;

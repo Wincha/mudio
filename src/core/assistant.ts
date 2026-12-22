@@ -125,7 +125,7 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
       arpeggio: c.noteFx.arp.mode, echoes: c.noteFx.echo.count,
     })),
     patterns: state.patterns.map((p) => ({
-      pattern: p.id, name: p.name,
+      pattern: p.id, name: p.name, ...(p.curve && { automates: p.curve.target }),
       steps: p.length ?? patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
       notes: Object.fromEntries(Object.entries(p.notes).map(([id, notes]) => [nameOf.get(id) ?? id, notes.length])),
     })),

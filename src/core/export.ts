@@ -188,7 +188,7 @@ export async function freezeChannel(
   }));
   // Los demás siguen, callados: la canción dura lo mismo.
   const alone: ProjectState = {
-    ...state, volume: 1, lanes: only(state.lanes), patterns: state.patterns.map((p) => ({ ...p, lanes: only(p.lanes) })),
+    ...state, volume: 1, lanes: only(state.lanes), patterns: state.patterns.map((p) => ({ ...p, lanes: only(p.lanes), curve: p.curve && Object.keys(only({ [p.curve.target]: [] })).length > 0 ? p.curve : undefined })),
     channels: state.channels.map((c) => ({ ...c, mixerTrack: 1, muted: c.id !== id })),
     mixer: [{ track: 1, name: '', volume: HEADROOM, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: MASTER, level: 1 }], effects: [] }],
   };

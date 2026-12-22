@@ -7,6 +7,8 @@ import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } 
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
 import type { Laps, TakeLoop } from './audio-take.ts';
+import { curveAt, sampleCurve, tidy, type Curve } from './curve.ts';
+import type { LfoPoint } from './wave.ts';
 import { secondsUntil, stepAfter, type TempoMap } from './tempo.ts';
 
 /** Lo que la canción necesita de un canal. */
@@ -92,6 +94,8 @@ export interface Pattern {
   readonly lanes: Lanes;
   /** Duración fijada a mano, en pasos. Sin ella, llega hasta el compás de lo último que tiene. */
   length?: number;
+  /** Si es un clip de automatización: el mando que mueve y su dibujo, a lo largo de lo que dura. */
+  curve?: Curve;
 }
 
 /** Un patrón, o el sample de un canal, colocado en el playlist. Posición y duración, en pasos. */
@@ -157,6 +161,8 @@ const ENDLESS = 1e9;
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
+/** Lo que dura un clip de automatización nuevo: cuatro compases. */
+const CURVE_STEPS = 64;
 /** Lo que se tarda en retomar los clips de audio tras un cambio, en segundos: que le dé tiempo a llegar. */
 const RESUME = 0.1;
 /** Qué hacer con lo que ya había empezado: tocarlo desde donde se arranca, retomarlo donde va, o no tocarlo. */
@@ -316,6 +322,7 @@ export class Song {
     const pattern = this.newPattern();
     pattern.color = from.color;
     pattern.length = from.length;
+    pattern.curve = from.curve;
     for (const [channel, notes] of from.notes) pattern.notes.set(channel, notes.map((n) => ({ ...n })));
     for (const [id, points] of from.lanes) pattern.lanes.set(id, [...points]);
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, pattern);
@@ -331,6 +338,20 @@ export class Song {
     this.clips.splice(0, Infinity, ...this.clips.filter((c) => c.pattern !== pattern));
     if (this.current === pattern) this.select(this.patterns[Math.max(0, at - 1)]);
     else this.update();
+  }
+
+  /** Un clip de automatización para ese mando: un patrón con su curva, plana en `value`, colocado donde haya sitio. */
+  addCurve(target: string, value: number, name: string, start: number): PatternClip {
+    const pattern = this.newPattern();
+    Object.assign(pattern, { name, length: CURVE_STEPS, curve: { target, points: [[0, value], [1, value]] } satisfies Curve });
+    this.patterns.push(pattern);
+    return this.place(pattern, Math.min(99, this.freeTrack(start, CURVE_STEPS)), start);
+  }
+
+  setCurve(pattern: Pattern, points: readonly LfoPoint[]): void {
+    if (!pattern.curve) return;
+    pattern.curve = { target: pattern.curve.target, points: points.map(tidy) };
+    this.update();
   }
 
   /** Fija lo que dura, en pasos, o la deja automática con `undefined`. */
@@ -504,7 +525,17 @@ export class Song {
         if (next !== undefined) lanes.set(next, points);
       }
     }
+    const gone: Pattern[] = [];
+    for (const p of this.patterns) {
+      if (!p.curve) continue;
+      const next = to(p.curve.target);
+      any ||= next !== p.curve.target;
+      if (next === undefined) gone.push(p);
+      p.curve = next === undefined ? undefined : { ...p.curve, target: next };
+    }
     if (any) this.update();
+    // Sin mando no son nada, salvo que alguien les haya puesto notas.
+    for (const p of gone) if (p.lanes.size === 0 && [...p.notes.values()].every((n) => n.length === 0)) this.removePattern(p);
   }
 
   /** Swing de la canción, de 0 a 1: cuánto se retrasa el segundo paso de cada pareja. Cada canal recibe su parte. */
@@ -611,6 +642,24 @@ export class Song {
     } else {
       for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!this.lanes.has(id)) add(id, points, c.start, this.clipLength(c), c.offset);
       for (const [id, points] of this.lanes) add(id, points, 0, Infinity);
+    }
+    const curves = this.mode === 'pattern'
+      ? [{ pattern: this.current, start: 0, length: this.patternLength(this.current), offset: 0 }]
+      : clips.map((c) => ({ pattern: c.pattern, start: c.start, length: this.clipLength(c), offset: c.offset ?? 0 })).sort((a, b) => a.start - b.start);
+    // Lo que había sin las curvas: es lo que vuelve cuando acaba una.
+    const base = new Map(moves);
+    for (const { pattern: { curve }, pattern, start, length, offset } of curves) {
+      if (!curve || this.suspended.has(curve.target)) continue;
+      const whole = this.patternLength(pattern);
+      const last = Math.min(length, whole - offset);
+      if (last <= 0) continue;
+      const from = (step: number) => Math.min(1, (offset + step) / whole);
+      const drawn: Point[] = [[start, curveAt(curve.points, from(0))],
+        ...sampleCurve(curve.points, whole).filter(([step]) => step > offset && step < offset + last).map(([step, value]): Point => [step - offset + start, value])];
+      const after = start + last;
+      drawn.push([after, valueAt(base.get(curve.target) ?? [], after) ?? curveAt(curve.points, from(last))]);
+      const rest = (moves.get(curve.target) ?? []).filter(([step]) => step < start || step > after);
+      moves.set(curve.target, [...rest, ...drawn].filter(([step]) => step < end).sort((a, b) => a[0] - b[0]));
     }
     return moves;
   }

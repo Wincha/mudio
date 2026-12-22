@@ -1,4 +1,5 @@
 import type { AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
+import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight, openRename } from './forms.ts';
@@ -36,6 +37,8 @@ export interface PlaylistEvents {
   /** Lleva la reproducción de la canción a ese paso. */
   seek(step: number): void;
   patternMenu(pattern: Pattern, x: number, y: number): void;
+  /** Abre el dibujo de un clip de automatización. */
+  editCurve(pattern: Pattern): void;
   /** Cómo se ve un clip de audio. `from` y `to`, el trozo que suena, en segundos del sample. */
   audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number };
   audioMenu(player: Player, x: number, y: number): void;
@@ -80,6 +83,18 @@ export function preview(channels: Iterable<readonly PatternNote[]>, from: number
   return svg;
 }
 
+/** El dibujo de un clip de automatización, en lo que enseña de su patrón (de 0 a 1). */
+function curveView({ points }: Curve, from: number, to: number, width: number): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1 1');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const parts = Math.max(8, Math.min(400, Math.round(width / 3)));
+  const d = Array.from({ length: parts + 1 }, (_, i) => `L${(i / parts).toFixed(4)} ${(1 - curveAt(points, Math.min(1, from + (to - from) * i / parts))).toFixed(3)}`).join('');
+  svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', `M0 1${d}V1z`);
+  return svg;
+}
+
 /** La onda de un clip de audio, estirada a lo que ocupa. */
 function wave({ sample, from, to }: { sample: SampleData; from: number; to: number }, share: [number, number], width: number): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
@@ -92,7 +107,7 @@ function wave({ sample, from, to }: { sample: SampleData; from: number; to: numb
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
@@ -150,7 +165,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
         const color = c.audio ? sound!.color : c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
         if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, shareOf(c), length * view.px));
-        else clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
+        else if (c.pattern.curve) {
+          const whole = song.patternLength(c.pattern);
+          clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px));
+        } else clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
         clip.classList.toggle('audio', c.audio !== undefined);
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
         clip.classList.toggle('light', color.startsWith('#') && isLight(color));
@@ -203,6 +221,16 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
   tag(toolGroup, 'label', 'playlist.tools');
   toolGroup.append(...toolButtons);
   tools.prepend(toolGroup);
+  // Solo con un clip de automatización elegido.
+  const curveButton = make('button', 'tool');
+  curveButton.type = 'button';
+  curveButton.innerHTML = '<svg viewBox="0 0 16 16"><path d="M2 13C7 13 6 4 9 4s2 5 5 5"/><circle cx="2" cy="13" r="1.3"/><circle cx="14" cy="9" r="1.3"/></svg>';
+  tag(tag(curveButton, 'label', 'curve.edit'), 'title', 'curve.edit');
+  curveButton.onclick = () => {
+    editCurve(song.current);
+    curveButton.blur();
+  };
+  toolGroup.after(curveButton);
   function choose(next: Tool): void {
     tool = next;
     TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
@@ -240,6 +268,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, follow, au
   const trackName = (track: number) => song.tracks.get(track)?.name || t('track', { n: track + 1 });
 
   function refresh(): void {
+    curveButton.hidden = brush !== undefined || !song.current.curve;
     const sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
     if (brush && !song.playerOf(brush.id)) brush = undefined;
     if (brush && !sounds.includes(brush)) sounds.push(brush);

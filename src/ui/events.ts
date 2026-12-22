@@ -10,6 +10,8 @@ export interface EventsHost {
   /** Nombre completo de un mando. */
   describe(id: string): string;
   hint(text: string): void;
+  /** Un clip de automatización para ese mando. */
+  clip(id: string): void;
 }
 
 export interface EventsView {
@@ -29,10 +31,14 @@ function div(className: string, ...children: Node[]): HTMLDivElement {
 }
 
 /** Los mandos que se mueven solos en el patrón o en la canción, cada uno con su dibujo, que se puede retocar. */
-export function createEvents({ song, knobs, describe, hint }: EventsHost): EventsView {
+export function createEvents({ song, knobs, describe, hint, clip }: EventsHost): EventsView {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'key';
+  const asClip = document.createElement('button');
+  asClip.type = 'button';
+  asClip.className = 'key';
+  asClip.onclick = () => { if (knobs.last) clip(knobs.last); };
   const none = div('dim');
   const list = div('event-list');
   const rows = new Map<string, { el: HTMLElement; refresh(): void }>();
@@ -116,11 +122,13 @@ export function createEvents({ song, knobs, describe, hint }: EventsHost): Event
     none.hidden = ids.length > 0;
     const { last } = knobs;
     add.disabled = !last || ids.includes(last);
+    asClip.hidden = !last;
+    if (last) asClip.textContent = t('curve.add', { name: describe(last) });
     add.textContent = last ? t('events.add', { name: describe(last) }) : t('events.touch');
   };
   refresh();
   return {
-    el: div('events', add, none, list), refresh,
+    el: div('events', add, asClip, none, list), refresh,
     setPosition(step) {
       list.classList.toggle('playing', step !== undefined);
       if (step !== undefined) list.style.setProperty('--at', `${(step / song.length) * 100}%`);

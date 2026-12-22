@@ -508,6 +508,10 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .lfo-head .key:last-child { margin-left: auto; }
 .lfo-editor { display: block; width: calc(100% - 8px); height: 120px; margin: 0 4px 10px; border-radius: min(8px, var(--radius)); background: var(--sunk); box-shadow: var(--well); cursor: crosshair; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .lfo-editor [hidden] { display: none; }
+.curve { box-sizing: border-box; width: 100%; padding: 8px 4px 2px; }
+.curve-row { display: flex; gap: 8px; padding: 0 4px 8px; }
+.curve-row .key { padding: 5px 12px; font-size: 12px; }
+.timeline-tools > .tool[hidden], .events > .key[hidden] { display: none; }
 .lfo-grid { fill: none; stroke: var(--line); stroke-width: 1; opacity: .6; }
 .lfo-area { fill: var(--accent); opacity: .16; }
 .lfo-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
