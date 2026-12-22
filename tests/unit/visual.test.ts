@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { actionAt, playingAt, readVisual, sceneAt, VISUAL_ROOT, VISUALS } from '../../src/core/visual.ts';
+import { actionAt, playingAt, readVisual, sceneAt, sceneOf, VISUAL_ROOT, VISUALS } from '../../src/core/visual.ts';
 import { pack, type NoteEvent, type Sequence } from '../../src/core/step-sequencer.ts';
 import { captionsOf } from '../../src/core/visual-draw.ts';
 import { INFO_FIELDS } from '../../src/core/project-state.ts';
@@ -55,7 +55,7 @@ test('el visualizador tiene más formas de pintar el audio, añadidas al final',
 
 test('los rótulos enseñan los campos con nota que tengan texto, con su fundido, y el movimiento que les toque', () => {
   const ids = VISUALS.text.actions.map((a) => a.id);
-  const at = (id: string, progress: number, velocity = 1) => ({ action: ids.indexOf(id), progress, velocity });
+  const at = (id: string, progress: number, velocity = 1) => ({ action: ids.indexOf(id), progress, velocity, length: 4 });
   const info = { title: 'Canción', author: 'Yo', genre: '' };
   const shown = captionsOf([at('title', 0.5), at('genre', 0.5), at('author', 0.02), at('scroll', 0.25)], info);
   expect(shown.lines.map((l) => l.text)).toEqual(['Canción', 'Yo']);
@@ -66,4 +66,17 @@ test('los rótulos enseñan los campos con nota que tengan texto, con su fundido
   expect(captionsOf([at('bounce', 0.5)], info)).toEqual({ lines: [], motion: [] });
   // Todos los campos del proyecto tienen su acción.
   expect(INFO_FIELDS.every((f) => ids.includes(f))).toBe(true);
+});
+
+test('el cambio de escena: de cuál viene y cuánto lleva, para pasar de una a otra deslizando', () => {
+  const scenes = VISUALS.scope.actions.flatMap((a, i) => (a.scene ? [i] : []));
+  const [a, b] = scenes;
+  const s = loop([note(0, 4, a), note(8, 4, b)]);
+  expect(sceneOf('scope', s, 2)).toEqual({ scene: a, from: b, blend: 0.5 });
+  expect(sceneOf('scope', s, 6)).toEqual({ scene: a, from: b, blend: 1 });
+  expect(sceneOf('scope', s, 9)).toEqual({ scene: b, from: a, blend: 0.25 });
+  // Sin notas de escena, la primera, quieta.
+  expect(sceneOf('scope', loop([]), 3)).toEqual({ scene: a, from: a, blend: 1 });
+  // Lo que tapa una nota dice también cuánto dura, en pasos.
+  expect(playingAt(loop([note(0, 8, 3)]), 2)[0].length).toBe(8);
 });

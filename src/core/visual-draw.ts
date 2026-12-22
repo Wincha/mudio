@@ -1,4 +1,5 @@
 import type { ProjectInfo } from './project-state.ts';
+import { blendPoses, MOVES, placeOf, poseAt, skeleton, type Point } from './dancer.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
 /** Un lienzo 2D, en la página o fuera de ella (para exportar). */
@@ -10,8 +11,10 @@ export interface Frame {
   height: number;
   /** Segundos desde que empezó a pintarse: para lo que se mueve solo. */
   time: number;
-  /** La escena puesta y las acciones que están pasando. */
+  /** La escena puesta, de cuál venía y cuánto lleva; y las acciones que están pasando. */
   scene: number;
+  from: number;
+  blend: number;
   playing: readonly Playing[];
   /** La onda de lo que suena, de -1 a 1, y su espectro en bandas, de 0 a 1. */
   wave: Float32Array;
@@ -231,4 +234,59 @@ function drawText(g: Canvas2D, f: Frame): void {
   g.restore();
 }
 
-export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText };
+const DANCER = VISUALS.dancer.actions.map((a) => a.id);
+
+/** El bailarín, con los pasos que suenan juntos y entrando y saliendo suave de cada uno. */
+function drawDancer(g: Canvas2D, f: Frame): void {
+  const { width: w, height: h, params } = f;
+  if (!f.over) {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+  }
+  const moves = f.playing.filter((p) => DANCER[p.action] in MOVES);
+  const pose = moves.length
+    ? blendPoses(moves.map((p) => {
+      const done = p.progress * p.length;
+      // Medio paso para entrar y otro para salir: sin saltos de una postura a otra.
+      return { pose: poseAt(DANCER[p.action], done / 4), weight: Math.min(1, done * 2, (p.length - done) * 2) * Math.min(1, p.velocity * 1.3) };
+    }))
+    : poseAt('', 0);
+  // Quieto, respira.
+  if (!moves.length) pose.y += 0.004 * Math.sin(f.time * 2.2);
+  const tall = h * (0.4 + params.size * 0.5);
+  const body = skeleton(pose, tall);
+  const u = tall / 8;
+  const x0 = w / 2 + (placeOf(f) + (params.offset - 0.5) * 0.6) * w;
+  const ground = h * 0.94;
+  g.save();
+  g.translate(x0, ground);
+  // La sombra, más pequeña cuanto más alto salta.
+  const lift = Math.max(0, -pose.y * 4);
+  g.fillStyle = color(params.hue, 35, 0.45);
+  g.beginPath();
+  g.ellipse(body.hip.x, 0, u * 1.6 * (1 - lift * 0.5), u * 0.3, 0, 0, Math.PI * 2);
+  g.fill();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const line = (width: number, light: number, ...points: Point[]) => {
+    g.strokeStyle = color(params.hue, light);
+    g.lineWidth = width;
+    g.beginPath();
+    points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.stroke();
+  };
+  // De espaldas, el lado derecho queda detrás.
+  const [back, front] = pose.turn >= 0 ? [body.left, body.right] : [body.right, body.left];
+  for (const side of [back, front]) line(u * 0.62, side === back ? 42 : 52, side.hip, side.knee, side.foot);
+  line(u * 1.15, 50, body.hip, body.neck);
+  line(u * 0.95, 50, body.left.hip, body.right.hip);
+  line(u * 0.7, 50, body.left.shoulder, body.right.shoulder);
+  for (const side of [back, front]) line(u * 0.5, side === back ? 48 : 62, side.shoulder, side.elbow, side.hand);
+  g.fillStyle = color(params.hue, 72);
+  g.beginPath();
+  g.arc(body.head.x, body.head.y, u * 0.62, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText, dancer: drawDancer };

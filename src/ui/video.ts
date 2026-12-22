@@ -2,7 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { bands } from '../core/console.ts';
 import type { ProjectInfo } from '../core/project-state.ts';
 import type { Sequence } from '../core/step-sequencer.ts';
-import { actionAt, playingAt, sceneAt, VISUALS, VISUAL_ROOT, type VisualId } from '../core/visual.ts';
+import { actionAt, playingAt, sceneOf, VISUALS, VISUAL_ROOT, type VisualId } from '../core/visual.ts';
 import { DRAWERS } from '../core/visual-draw.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
@@ -47,7 +47,7 @@ export function createVisualTab(channel: Channel, hint: Hint, use: (control: Con
       open.className = 'key';
       tag(open, 'text', 'video.open');
       open.onclick = openVideo;
-      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : 'video.tip'));
+      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : id === 'dancer' ? 'video.danceTip' : 'video.tip'));
       tip.className = 'dim';
       // Qué hace cada nota, para escribirlas en el piano roll.
       const list = el.appendChild(document.createElement('ul'));
@@ -125,7 +125,7 @@ export function toggleVideo(host: VideoHost): void {
             const { id, params } = channel.visual!;
             const sequence = channel.playing;
             DRAWERS[id](g, {
-              width, height, time: (performance.now() - begun) / 1000, scene: sceneAt(id, sequence, host.step(sequence)),
+              width, height, time: (performance.now() - begun) / 1000, ...sceneOf(id, sequence, host.step(sequence)),
               playing: playingAt(sequence, host.step(sequence)), wave, bands: heights, info, params, over: i > 0,
             });
           });

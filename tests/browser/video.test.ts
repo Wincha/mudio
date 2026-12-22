@@ -97,3 +97,21 @@ test('los rótulos enseñan la información del proyecto mientras dura su nota',
   await expect.poll(() => litRows(page), { timeout: 5000 }).toBeGreaterThan(10);
   await page.locator('#play').click();
 });
+
+test('el bailarín se ve en el visor aunque esté parado, y sus notas son sitios y pasos de baile', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Bailarín', exact: true }).click();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await row(page).locator('.name').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Piano roll' }).click();
+  const roll = page.getByRole('dialog', { name: 'Piano roll' });
+  await expect(roll.locator('.piano-key.action')).toHaveCount(19);
+  await expect(roll.locator('.piano-key[data-note="61"]')).toHaveText('A la izquierda');
+  await expect(roll.locator('.piano-key[data-note="66"]')).toHaveText('Brazos arriba');
+  await roll.getByRole('button', { name: 'Cerrar' }).click();
+  await row(page).locator('.name').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Ver el vídeo' }).click();
+  await expect.poll(() => litRows(page)).toBeGreaterThan(100);
+});

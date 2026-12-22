@@ -54,6 +54,20 @@ export const VISUALS = {
       { id: 'hue', min: 0, max: 1, reset: 0.12 },
     ],
   },
+  /** El bailarín: tres sitios (escenas, se desliza de uno a otro) y pasos de muchos estilos, que se pueden juntar. */
+  dancer: {
+    actions: [
+      { id: 'center', scene: true }, { id: 'left', scene: true }, { id: 'right', scene: true },
+      { id: 'groove' }, { id: 'sway' }, { id: 'clap' }, { id: 'armsUp' }, { id: 'disco' }, { id: 'robot' }, { id: 'twist' },
+      { id: 'kick' }, { id: 'jump' }, { id: 'spin' }, { id: 'armWave' }, { id: 'march' }, { id: 'salsa' }, { id: 'shuffle' },
+      { id: 'headbang' }, { id: 'bow' },
+    ],
+    params: [
+      { id: 'size', min: 0, max: 1, reset: 0.6 },
+      { id: 'hue', min: 0, max: 1, reset: 0.55 },
+      { id: 'offset', min: 0, max: 1, reset: 0.5 },
+    ],
+  },
 } satisfies Record<string, VisualSpec>;
 export type VisualId = keyof typeof VISUALS;
 
@@ -79,6 +93,8 @@ export interface Playing {
   action: number;
   progress: number;
   velocity: number;
+  /** Lo que dura la nota, en pasos. */
+  length: number;
 }
 
 const mod = (a: number, b: number) => a - Math.floor(a / b) * b;
@@ -91,24 +107,41 @@ export function playingAt({ events, length, offset }: Sequence, step: number): P
     const start = events[i];
     if (start > at) break;
     const lasts = events[i + 1] || 1;
-    if (at < start + lasts) out.push({ action: Math.round(events[i + 2]) - VISUAL_ROOT, progress: (at - start) / lasts, velocity: events[i + 3] });
+    if (at < start + lasts) out.push({ action: Math.round(events[i + 2]) - VISUAL_ROOT, progress: (at - start) / lasts, velocity: events[i + 3], length: lasts });
   }
   return out;
 }
 
 /** La escena puesta en ese paso: la de la última nota de escena empezada, aunque fuera en la vuelta anterior. */
-export function sceneAt(id: VisualId, { events, length, offset }: Sequence, step: number): number {
+export const sceneAt = (id: VisualId, sequence: Sequence, step: number): number => sceneOf(id, sequence, step).scene;
+
+/** Un cambio de escena: la de ahora, de cuál venía y cuánto lleva (de 0 a 1, lo que dura su nota). */
+export interface SceneChange {
+  scene: number;
+  from: number;
+  blend: number;
+}
+
+/** La escena de ese paso y de dónde viene. Sin notas de escena, la primera, quieta. */
+export function sceneOf(id: VisualId, { events, length, offset }: Sequence, step: number): SceneChange {
   const actions: readonly VisualAction[] = VISUALS[id].actions;
   const at = mod(step - offset, length);
-  let last: number | undefined;
-  let before: number | undefined;
+  const notes: { action: number; start: number; lasts: number }[] = [];
   for (let i = 0; i < events.length; i += STRIDE) {
     const action = Math.round(events[i + 2]) - VISUAL_ROOT;
-    if (!actions[action]?.scene) continue;
-    last = action;
-    if (events[i] <= at) before = action;
+    if (actions[action]?.scene) notes.push({ action, start: events[i], lasts: events[i + 1] || 1 });
   }
-  return before ?? last ?? Math.max(0, actions.findIndex((a) => a.scene));
+  if (!notes.length) {
+    const first = Math.max(0, actions.findIndex((a) => a.scene));
+    return { scene: first, from: first, blend: 1 };
+  }
+  let j = notes.length - 1;
+  while (j >= 0 && notes[j].start > at) j--;
+  // Antes de la primera sigue la última de la vuelta anterior.
+  const now = j >= 0 ? notes[j] : notes[notes.length - 1];
+  const elapsed = j >= 0 ? at - now.start : at + length - now.start;
+  const before = notes[((j >= 0 ? j : notes.length - 1) - 1 + notes.length) % notes.length];
+  return { scene: now.action, from: before.action, blend: Math.min(1, elapsed / now.lasts) };
 }
 
 /** Los de un archivo: un plugin que existe y sus ajustes dentro de su recorrido. */

@@ -4,7 +4,7 @@ import { renderProject, type Ending, type VideoPlan } from './export.ts';
 import type { ProjectState } from './project-state.ts';
 import type { Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
-import { playingAt, sceneAt } from './visual.ts';
+import { playingAt, sceneOf } from './visual.ts';
 import { DRAWERS } from './visual-draw.ts';
 import { muxWebm, type Chunk, type WebmInput } from './webm.ts';
 
@@ -162,7 +162,7 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
     g.fillRect(0, 0, width, height);
     plan.layers.forEach(({ visual, sequence }, k) => {
       DRAWERS[visual.id](g, {
-        width, height, time, scene: sceneAt(visual.id, sequence, step), playing: playingAt(sequence, step),
+        width, height, time, ...sceneOf(visual.id, sequence, step), playing: playingAt(sequence, step),
         wave, bands: smooth, info: state.info ?? {}, params: visual.params, over: k > 0,
       });
     });
