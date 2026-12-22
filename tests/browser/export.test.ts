@@ -375,7 +375,7 @@ test('los clips de audio suenan en su sitio, cortados, y con el tono de su canal
   expect(r.length).toBe(3.2);
 });
 
-test('un clip de audio suena en vivo desde la mitad y calla al silenciar su canal', async ({ page }) => {
+test('un clip de audio suena en vivo desde la mitad y calla al silenciar su canal', async ({ page, browserName }) => {
   await page.goto('/bench.html');
   const r = await page.evaluate(async () => {
     const { Channel, Song, createMaster, synthSample } = window.studio;
@@ -393,7 +393,8 @@ test('un clip de audio suena en vivo desde la mitad y calla al silenciar su cana
     channel.follow({ time: 0, step: 10, stepSeconds: 0.1 });
     await channel.flush();
     song.position = () => 18;
-    void ctx.suspend(0.8).then(async () => {
+    // Firefox no sabe pararse a mitad de un cálculo: allí solo se comprueba por dónde entra.
+    if ('suspend' in ctx) void ctx.suspend(0.8).then(async () => {
       channel.muted = true;
       await channel.flush();
       await ctx.resume();
@@ -402,5 +403,5 @@ test('un clip de audio suena en vivo desde la mitad y calla al silenciar su cana
     return [0.2, 0.7, 1.2].map((s) => Number(x[Math.round(s * 48000)].toFixed(3)));
   });
   // Desde el paso 10: 0,6 s dentro del sample.
-  expect(r).toEqual([0.2, 0.325, 0]);
+  expect(r).toEqual([0.2, 0.325, browserName === 'firefox' ? 0.45 : 0]);
 });
