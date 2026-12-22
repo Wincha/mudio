@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
 import { patternLength } from '../../src/core/notes.ts';
+import { createSynth } from '../../src/core/synth.ts';
+import { WAVE_PRESETS } from '../../src/core/wave-presets.ts';
 import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
 
 const KIT = ['Kick', 'Clap', 'Hat', 'Snare'];
@@ -38,9 +40,35 @@ describe('canciones de fábrica', () => {
   });
 
   it('las clásicas van arregladas como electrónica, cada una de un estilo', () => {
-    expect(DEMOS).toEqual(['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid']);
-    expect(DEMOS.map((id) => DEMO_INFO[id].genre)).toEqual(['House', 'Hardcore', 'Makina', 'Trance', 'Hardstyle', 'Acid techno']);
-    for (const id of DEMOS) expect(build(id).bpm).toBeGreaterThanOrEqual(124);
+    const loud = DEMOS.slice(0, 6);
+    expect(loud).toEqual(['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid']);
+    expect(loud.map((id) => DEMO_INFO[id].genre)).toEqual(['House', 'Hardcore', 'Makina', 'Trance', 'Hardstyle', 'Acid techno']);
+    for (const id of loud) expect(build(id).bpm).toBeGreaterThanOrEqual(124);
+  });
+
+  it('las tranquilas van despacio, con guitarras y sintetizadores', () => {
+    const calm = DEMOS.slice(6) as ('gymnopedie' | 'lofi' | 'sunset' | 'neon')[];
+    expect(calm).toEqual(['gymnopedie', 'lofi', 'sunset', 'neon']);
+    expect(calm.map((id) => DEMO_INFO[id].genre)).toEqual(['Chillout', 'Lo-fi', 'Downtempo', 'Synthwave']);
+    const guitars = { gymnopedie: ['nylon'], lofi: ['clean'], sunset: ['acoustic'], neon: ['crunch', 'solo'] } as const;
+    for (const id of calm) {
+      const state = build(id);
+      expect(state.bpm).toBeLessThanOrEqual(110);
+      const sounds = state.channels.map((c) => JSON.stringify(c.synth?.params));
+      for (const guitar of guitars[id]) expect(sounds).toContain(JSON.stringify(createSynth('wave', WAVE_PRESETS.guitars[guitar]).params));
+      // Y algún sintetizador que no es una guitarra.
+      const others = state.channels.filter((c) => c.synth && !Object.values(WAVE_PRESETS.guitars).some((p) => JSON.stringify(createSynth('wave', p).params) === JSON.stringify(c.synth!.params)));
+      expect(others.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('la Gymnopédie va en 3/4: la melodía empieza fa#, la, sol, fa#, do#, si, do#, re, la', () => {
+    const state = build('gymnopedie');
+    const theme = state.patterns.find((p) => p.name === 'A')!;
+    expect(theme.length! % 12).toBe(0);
+    const melody = notesOf(state, 'Guitar', theme.id).slice(0, 9);
+    expect(melody.map((n) => n.note % 12)).toEqual([6, 9, 7, 6, 1, 11, 1, 2, 9]);
+    expect(melody.map((n) => n.start)).toEqual([4, 8, 12, 16, 20, 24, 28, 32, 36]);
   });
 
   it('Para Elisa va en 4/4: mi, re#, mi, re#, mi, si, re, do en corcheas, y la al compás siguiente', () => {

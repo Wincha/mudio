@@ -6,12 +6,12 @@ import type { SynthId } from './synth.ts';
 
 // Canciones de fábrica, para oír lo que hace el motor nada más abrirlo. Se montan con las mismas
 // herramientas que el asistente de IA, así que valen igual que lo que haría un usuario.
-// Derechos: solo obras de dominio público transcritas aquí (Beethoven, Grieg, Pachelbel, Bach) u originales.
+// Derechos: solo obras de dominio público transcritas aquí (Beethoven, Grieg, Pachelbel, Bach, Satie) u originales.
 // Las clásicas no van tal cual: cada una va arreglada como un estilo de electrónica.
 // Las notas se escriben con C5 = 60, en pasos de semicorchea: 16 por compás.
 
 /** Se guardan por nombre en la lista del navegador: solo se añade. */
-export const DEMOS = ['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid'] as const;
+export const DEMOS = ['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid', 'gymnopedie', 'lofi', 'sunset', 'neon'] as const;
 export type DemoId = (typeof DEMOS)[number];
 
 /** Quién la escribió y cómo va arreglada. Va en la información del proyecto. */
@@ -22,6 +22,10 @@ export const DEMO_INFO: Record<DemoId, { author: string; genre: string }> = {
   canon: { author: 'Johann Pachelbel', genre: 'Trance' },
   toccata: { author: 'Johann Sebastian Bach', genre: 'Hardstyle' },
   acid: { author: 'mudio', genre: 'Acid techno' },
+  gymnopedie: { author: 'Erik Satie', genre: 'Chillout' },
+  lofi: { author: 'mudio', genre: 'Lo-fi' },
+  sunset: { author: 'mudio', genre: 'Downtempo' },
+  neon: { author: 'mudio', genre: 'Synthwave' },
 };
 
 interface Note { start: number; length: number; note: number; velocity?: number }
@@ -93,6 +97,11 @@ class Demo {
     let own = state.mixer.find((t) => t.track === track);
     if (!own) state.mixer.push(own = readTrack({ track }));
     own.volume = volume;
+  }
+
+  /** Tempo, swing o volumen de la canción. */
+  song(changes: { swing?: number; volume?: number }): void {
+    this.run('set_song', changes);
   }
 
   /** Un patrón nuevo, que queda elegido. Da su número. */
@@ -405,7 +414,216 @@ function acid(kit: readonly string[]): ProjectState {
   return d.done();
 }
 
-const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = { ode, elise, mountain, canon, toccata, acid };
+/** Gymnopédie nº 1 de Erik Satie (1888), como chillout: en 3/4, con la guitarra española llevando la melodía. */
+function gymnopedie(kit: readonly string[]): ProjectState {
+  const d = new Demo(kit, 72);
+  const kick = d.channel('Kick', 'kick', 'deep', { volume: 0.45 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.25 });
+  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.55 });
+  const keys = d.channel('Keys', 'wave', 'tines', { volume: 0.5 });
+  const pad = d.channel('Pad', 'wave', 'drift', { volume: 0.35 });
+  const guitar = d.channel('Guitar', 'wave', 'nylon', { volume: 0.8 });
+  d.effect(guitar, 'delay', { time: 4, feedback: 0.3 }, 0.18);
+  d.effect(guitar, 'reverb', { size: 0.8, seconds: 3.2 }, 0.35);
+  d.effect(keys, 'reverb', { size: 0.8, seconds: 3.2 }, 0.3);
+  d.effect(pad, 'chorus', {}, 0.4);
+
+  // Compases de 3 negras (12 pasos), Sol con séptima mayor y Re con séptima mayor, uno y uno.
+  const BAR = 12;
+  const harmony = { G: ['G3', 'B4.D5.F#5', 'G4.B4.D5.F#5'], D: ['D3', 'A4.C#5.F#5', 'F#4.A4.C#5.E5'] };
+  const accompany = (bars: number) => {
+    for (let i = 0; i < bars; i++) {
+      const [root, chord, wide] = harmony[i % 2 ? 'D' : 'G'];
+      d.notes(bass, line(`${root}:${BAR}`, i * BAR));
+      d.notes(keys, line(`${chord}:8`, i * BAR + 4, 0, 0.55));
+      d.notes(pad, line(`${wide}:${BAR}`, i * BAR, 0, 0.5));
+    }
+  };
+  const drums = (bars: number) => {
+    d.notes(kick, hits([0], bars, 0.6, BAR));
+    d.notes(hat, hits([8], bars, 0.5, BAR));
+  };
+  const phrase = '-:4 F#6:4 A6:4 | G6:4 F#6:4 C#6:4 | B5:4 C#6:4 D6:4 | A5:12';
+
+  const intro = d.pattern('Intro', 4 * BAR);
+  accompany(4);
+  const a = d.pattern('A', 8 * BAR);
+  accompany(8);
+  drums(8);
+  d.notes(guitar, line(`${phrase} | F#5:36 | -:12`));
+  const b = d.pattern('B', 8 * BAR);
+  accompany(8);
+  drums(8);
+  d.notes(guitar, line(`${phrase} | C#6:12 | F#6:12 | E6:24`));
+  d.arrange(
+    { pattern: intro, steps: 4 * BAR }, { pattern: a, steps: 8 * BAR }, { pattern: b, steps: 8 * BAR }, { pattern: a, steps: 8 * BAR },
+    { pattern: intro, steps: 4 * BAR },
+  );
+  return d.done();
+}
+
+/** Original de mudio: lo-fi con swing, piano eléctrico y una guitarra eléctrica limpia. */
+function lofi(kit: readonly string[]): ProjectState {
+  const d = new Demo(kit, 82);
+  d.song({ swing: 0.5 });
+  const kick = d.channel('Kick', 'kick', 'k808', { volume: 0.6 });
+  const snare = d.channel('Snare', 'sample', 'Snare', { volume: 0.45 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.3 });
+  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
+  const keys = d.channel('Keys', 'trio', 'electric', { volume: 0.5 });
+  const guitar = d.channel('Guitar', 'wave', 'clean', { volume: 0.7 });
+  d.effect(keys, 'chorus', {}, 0.4);
+  d.effect(keys, 'reverb', { size: 0.6, seconds: 1.8 }, 0.25);
+  d.effect(guitar, 'chorus', {}, 0.35);
+  d.effect(guitar, 'delay', { time: 3, feedback: 0.3 }, 0.2);
+  d.effect(guitar, 'reverb', { size: 0.6, seconds: 1.8 }, 0.25);
+
+  // Re menor 9, Sol 13, Do con 9 y La menor 9.
+  const chords = ['F4.A4.C5.E5', 'F4.B4.E5.A5', 'E4.G4.B4.D5', 'G4.B4.C5.E5'];
+  const roots = ['D3', 'G2', 'C3', 'A2'];
+  const lick = '-:2 A5:2 C6:2 D6:2 E6:4 D6:2 C6:2 | B5:3 A5:1 G5:4 -:4 E5:2 G5:2 | -:2 G5:2 B5:2 D6:2 C6:4 B5:2 G5:2 | A5:6 -:2 E5:2 G5:2 A5:4';
+  const harmony = () => d.notes(keys, perBar(chords, (c, at) => [...line(`${c}:6`, at, 0, 0.55), ...line(`${c}:4`, at + 10, 0, 0.45)]));
+  const beat = () => {
+    d.notes(bass, perBar(roots, (r, at) => line(`${r}:6 -:4 ${r}:3 -:3`, at)));
+    d.notes(kick, hits([0, 7, 10], 4));
+    d.notes(snare, hits([4, 12], 4));
+    d.notes(hat, [...hits([0, 4, 8, 12], 4, 0.5), ...hits(OFFBEATS, 4, 0.3)]);
+  };
+
+  const intro = d.pattern('Intro');
+  harmony();
+  d.notes(guitar, line(lick, 0, 0, 0.6));
+  const main = d.pattern('Beat');
+  harmony();
+  beat();
+  d.notes(guitar, line(lick));
+  // La guitarra, ahora de acompañamiento: las notas del acorde, subiendo y bajando en corcheas.
+  const arps = d.pattern('Beat 2');
+  harmony();
+  beat();
+  d.notes(guitar, perBar(chords, (c, at) => {
+    const notes = c.split('.');
+    return [0, 1, 2, 3, 2, 1, 2, 3].flatMap((n, i) => line(`${notes[n]}:2`, at + i * 2, 12, i % 2 ? 0.5 : 0.65));
+  }));
+  d.arrange({ pattern: intro, steps: 64 }, { pattern: main, steps: 64 }, { pattern: arps, steps: 64 }, { pattern: main, steps: 64 }, { pattern: intro, steps: 64 });
+  return d.done();
+}
+
+/** Un rasgueo: hacia abajo, de la cuerda grave a la aguda; hacia arriba, las de arriba y más flojo. */
+function strum(chord: string, at: number, length: number, up = false): Note[] {
+  const strings = up ? chord.split('.').slice(-4).reverse() : chord.split('.');
+  return strings.map((name, i) => ({ start: at + i * 0.12, length: length - i * 0.12, note: parseNote(name), velocity: up ? 0.5 : 0.75 }));
+}
+
+/** Original de mudio: downtempo con guitarra acústica rasgueada, bajo, fondo y un punteo de sintetizador. */
+function sunset(kit: readonly string[]): ProjectState {
+  const d = new Demo(kit, 100);
+  const kick = d.channel('Kick', 'kick', 'deep', { volume: 0.6 });
+  const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.45 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.35 });
+  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
+  const guitar = d.channel('Guitar', 'wave', 'acoustic', { volume: 0.75 });
+  const pad = d.channel('Pad', 'wave', 'glass', { volume: 0.35 });
+  const pluck = d.channel('Pluck', 'trio', 'pluck', { volume: 0.5 });
+  d.effect(guitar, 'reverb', { size: 0.4, seconds: 1.2 }, 0.2);
+  d.effect(pluck, 'delay', { time: 3, feedback: 0.35, repeats: 1 }, 0.3);
+  d.effect(pluck, 'reverb', { size: 0.7, seconds: 2.4 }, 0.25);
+  d.effect(pad, 'reverb', { size: 0.8, seconds: 3 }, 0.35);
+
+  // Sol, Re, Mi menor y Do, como se cogen en la guitarra.
+  const shapes = ['G3.B3.D4.G4.B4.G5', 'D4.A4.D5.F#5', 'E3.B3.E4.G4.B4.E5', 'C4.E4.G4.C5.E5'];
+  const roots = ['G3', 'D3', 'E3', 'C3'];
+  const pads = ['G4.B4.D5', 'F#4.A4.D5', 'E4.G4.B4', 'E4.G4.C5'];
+  // Abajo, abajo-arriba, arriba-abajo-arriba.
+  const rhythm = () => d.notes(guitar, perBar(shapes, (c, at) => [
+    ...strum(c, at, 4), ...strum(c, at + 4, 2), ...strum(c, at + 6, 4, true), ...strum(c, at + 10, 2, true), ...strum(c, at + 12, 2),
+    ...strum(c, at + 14, 2, true),
+  ]));
+  const fill = () => d.notes(pad, perBar(pads, (c, at) => line(`${c}:16`, at, 0, 0.5)));
+  const beat = () => {
+    d.notes(bass, perBar(roots, (r, at) => line(`${r}:6 -:2 ${r}:4 ${r}:4`, at)));
+    d.notes(kick, hits([0, 10], 4));
+    d.notes(clap, hits([4, 12], 4));
+    d.notes(hat, [...hits(OFFBEATS, 4, 0.6), ...hits([1, 5, 9, 13], 4, 0.3)]);
+  };
+
+  const intro = d.pattern('Intro');
+  rhythm();
+  fill();
+  const verse = d.pattern('Verse');
+  rhythm();
+  fill();
+  beat();
+  const hook = d.pattern('Hook');
+  rhythm();
+  fill();
+  beat();
+  d.notes(pluck, line('D6:2 B5:2 D6:2 E6:4 D6:2 B5:2 A5:2 | A5:2 F#5:2 A5:2 B5:4 A5:2 F#5:2 D5:2 | E5:2 G5:2 B5:2 E6:4 D6:2 B5:2 G5:2'
+    + ' | G5:2 E5:2 G5:2 C6:4 B5:2 A5:2 G5:2'));
+  d.arrange(
+    { pattern: intro, steps: 64 }, { pattern: verse, steps: 64 }, { pattern: hook, steps: 64 }, { pattern: verse, steps: 64 },
+    { pattern: hook, steps: 64 }, { pattern: intro, steps: 64 },
+  );
+  return d.done();
+}
+
+/** Original de mudio: synthwave con guitarra eléctrica, quintas saturadas y un solo. */
+function neon(kit: readonly string[]): ProjectState {
+  const d = new Demo(kit, 108);
+  const kick = d.channel('Kick', 'kick', 'k909', { volume: 0.6 });
+  const snare = d.channel('Snare', 'sample', 'Snare', { volume: 0.55 });
+  const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.3 });
+  const bass = d.channel('Bass', 'trio', 'sub', { volume: 0.6 });
+  const pad = d.channel('Pad', 'wave', 'drift', { volume: 0.4 });
+  const synth = d.channel('Synth', 'trio', 'supersaw', { volume: 0.45 });
+  const rhythm = d.channel('Rhythm', 'wave', 'crunch', { volume: 0.6 });
+  const solo = d.channel('Solo', 'wave', 'solo', { volume: 0.65 });
+  // La caja, con una reverberación grande que se corta: la de los ochenta.
+  d.effect(snare, 'reverb', { size: 0.9, seconds: 2.5, gate: 3 }, 0.4);
+  d.effect(rhythm, 'distortion', { drive: 12, shape: 2, tone: 5000, output: -6 });
+  d.effect(solo, 'distortion', { drive: 10, shape: 2, tone: 6000, output: -6 });
+  d.effect(solo, 'delay', { time: 3, feedback: 0.35, repeats: 1 }, 0.25);
+  d.effect(solo, 'reverb', { size: 0.75, seconds: 2.6 }, 0.25);
+  d.effect(synth, 'delay', { time: 3, feedback: 0.3, repeats: 1 }, 0.2);
+  d.effect(synth, 'reverb', { size: 0.75, seconds: 2.6 }, 0.3);
+  d.effect(pad, 'chorus', {}, 0.4);
+  d.effect(pad, 'reverb', { size: 0.8, seconds: 3 }, 0.3);
+
+  // La menor, Fa, Do y Sol.
+  const power = ['A3.E4.A4', 'F3.C4.F4', 'C4.G4.C5', 'G3.D4.G4'];
+  const roots = ['A2', 'F2', 'C3', 'G2'];
+  const chords = ['A4.C5.E5', 'A4.C5.F5', 'G4.C5.E5', 'G4.B4.D5'];
+  const twice = <T,>(all: T[], times: number) => Array.from({ length: times }, () => all).flat();
+  const band = (times: number) => {
+    // Quintas a corcheas, apagadas con la mano: la primera de cada tiempo, más fuerte.
+    d.notes(rhythm, perBar(twice(power, times), (c, at) => [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => line(`${c}:1.5`, at + i * 2, 0, i % 2 ? 0.6 : 0.85))));
+    d.notes(bass, perBar(twice(roots, times), (r, at) => [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => line(`${r}:2`, at + i * 2, i % 2 ? 12 : 0))));
+    d.notes(pad, perBar(twice(chords, times), (c, at) => line(`${c}:16`, at, 0, 0.5)));
+    d.notes(kick, hits([0, 8, 10], 4 * times));
+    d.notes(snare, hits([4, 12], 4 * times));
+    d.notes(hat, hits([0, 2, 4, 6, 8, 10, 12, 14], 4 * times, 0.45));
+  };
+
+  const intro = d.pattern('Intro');
+  d.notes(pad, perBar(chords, (c, at) => line(`${c}:16`, at, 0, 0.5)));
+  d.notes(bass, perBar(roots, (r, at) => line(`${r}:16`, at)));
+  d.notes(synth, line('A5:6 C6:6 E6:4 | F5:6 A5:6 C6:4 | G5:6 C6:6 E6:4 | G5:6 B5:6 D6:4', 0, 0, 0.7));
+  const verse = d.pattern('Verse');
+  band(1);
+  const lead = d.pattern('Solo');
+  band(2);
+  d.notes(solo, line('E6:3 G6:3 A6:4 G6:2 E6:2 D6:2 | C6:4 D6:2 E6:6 -:2 C6:2 | D6:3 E6:3 G6:6 E6:2 D6:2 | B5:4 D6:2 G5:6 -:4'
+    + ' | A6:2 C7:2 A6:2 G6:2 E6:4 G6:4 | F6:6 E6:2 C6:4 A5:4 | E6:2 G6:2 E6:2 D6:2 C6:4 D6:4 | B5:2 D6:2 G6:4 B6:8'));
+  d.arrange(
+    { pattern: intro, steps: 64 }, { pattern: verse, steps: 64 }, { pattern: lead, steps: 128 }, { pattern: verse, steps: 64 },
+    { pattern: intro, steps: 64 },
+  );
+  return d.done();
+}
+
+const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
+  ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon,
+};
 
 /** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */
 export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): ProjectState =>

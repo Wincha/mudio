@@ -20,6 +20,8 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
   await expect(songs(page).locator('.branch-inside .entry')).toHaveText([
     'Oda a la alegría (Beethoven)House', 'Para Elisa (Beethoven)Hardcore', 'En la gruta del rey de la montaña (Grieg)Makina',
     'Canon en re (Pachelbel)Trance', 'Tocata y fuga en re menor (Bach)Hardstyle', 'Ácido (original de mudio)Acid techno',
+    'Gymnopédie nº 1 (Satie)Chillout', 'Tarde de lluvia (original de mudio)Lo-fi', 'Atardecer (original de mudio)Downtempo',
+    'Neón (original de mudio)Synthwave',
   ]);
 
   // Con cambios sin guardar, pregunta antes, como al abrir un archivo.
