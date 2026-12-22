@@ -106,6 +106,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 39: los canales de vídeo (`visual` de un canal). Sin él, el canal suena.
   (p) => p,
+  // 40: el personaje del bailarín (`look`). Sin él, el maniquí.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

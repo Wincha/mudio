@@ -46,6 +46,15 @@ test('los ajustes de un archivo se leen o se descartan', () => {
   expect('nope' in read.params).toBe(false);
 });
 
+test('el bailarín tiene personajes para elegir: se guardan por su lugar, y el maniquí es el de siempre', () => {
+  const look = VISUALS.dancer.params.find((p) => p.id === 'look')!;
+  expect(look.choices).toEqual(['mannequin', 'anime', 'flamenco', 'disco', 'hiphop', 'ballet', 'robot', 'rocker']);
+  expect([look.min, look.max, look.reset]).toEqual([0, 7, 0]);
+  expect(readVisual({ id: 'dancer', params: { look: 2.4 } })!.params.look).toBe(2);
+  expect(readVisual({ id: 'dancer', params: { look: 99 } })!.params.look).toBe(7);
+  expect(readVisual({ id: 'dancer', params: {} })!.params.look).toBe(0);
+});
+
 test('el visualizador tiene más formas de pintar el audio, añadidas al final', () => {
   const ids = VISUALS.scope.actions.map((a) => a.id);
   // Las de antes no cambian de nota.

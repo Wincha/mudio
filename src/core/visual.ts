@@ -1,3 +1,4 @@
+import { LOOKS } from './dancer-looks.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
 
 /**
@@ -21,6 +22,8 @@ export interface VisualParam {
   min: number;
   max: number;
   reset: number;
+  /** Si es una lista: el valor es su lugar en ella (se guarda así, y solo se añade al final). */
+  choices?: readonly string[];
 }
 
 export interface VisualSpec {
@@ -66,6 +69,7 @@ export const VISUALS = {
       { id: 'size', min: 0, max: 1, reset: 0.6 },
       { id: 'hue', min: 0, max: 1, reset: 0.55 },
       { id: 'offset', min: 0, max: 1, reset: 0.5 },
+      { id: 'look', min: 0, max: LOOKS.length - 1, reset: 0, choices: LOOKS },
     ],
   },
 } satisfies Record<string, VisualSpec>;
@@ -154,7 +158,9 @@ export function readVisual(raw: unknown): VisualState | undefined {
     id,
     params: Object.fromEntries(VISUALS[id].params.map((p) => {
       const v = given[p.id];
-      return [p.id, typeof v === 'number' && Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.reset];
+      if (typeof v !== 'number' || !Number.isFinite(v)) return [p.id, p.reset];
+      const kept = Math.min(p.max, Math.max(p.min, v));
+      return [p.id, 'choices' in p ? Math.round(kept) : kept];
     })),
   };
 }

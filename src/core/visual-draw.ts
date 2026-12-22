@@ -1,5 +1,6 @@
 import type { ProjectInfo } from './project-state.ts';
-import { blendPoses, MOVES, placeOf, poseAt, skeleton, type Point } from './dancer.ts';
+import { LOOK_DRAWERS, LOOKS } from './dancer-looks.ts';
+import { blendPoses, MOVES, placeOf, poseAt, skeleton } from './dancer.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
 /** Un lienzo 2D, en la página o fuera de ella (para exportar). */
@@ -268,24 +269,7 @@ function drawDancer(g: Canvas2D, f: Frame): void {
   g.fill();
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const line = (width: number, light: number, ...points: Point[]) => {
-    g.strokeStyle = color(params.hue, light);
-    g.lineWidth = width;
-    g.beginPath();
-    points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-    g.stroke();
-  };
-  // De espaldas, el lado derecho queda detrás.
-  const [back, front] = pose.turn >= 0 ? [body.left, body.right] : [body.right, body.left];
-  for (const side of [back, front]) line(u * 0.62, side === back ? 42 : 52, side.hip, side.knee, side.foot);
-  line(u * 1.15, 50, body.hip, body.neck);
-  line(u * 0.95, 50, body.left.hip, body.right.hip);
-  line(u * 0.7, 50, body.left.shoulder, body.right.shoulder);
-  for (const side of [back, front]) line(u * 0.5, side === back ? 48 : 62, side.shoulder, side.elbow, side.hand);
-  g.fillStyle = color(params.hue, 72);
-  g.beginPath();
-  g.arc(body.head.x, body.head.y, u * 0.62, 0, Math.PI * 2);
-  g.fill();
+  LOOK_DRAWERS[LOOKS[Math.round(params.look ?? 0)] ?? 'mannequin']({ g, body, pose, u, hue: params.hue, time: f.time });
   g.restore();
 }
 

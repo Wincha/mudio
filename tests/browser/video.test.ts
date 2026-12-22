@@ -17,6 +17,13 @@ const litRows = (page: Page) => viewer(page).locator('canvas').evaluate((c: HTML
   }
   return rows;
 });
+/** Cuántos puntos del visor tienen algo pintado. */
+const litPixels = (page: Page) => viewer(page).locator('canvas').evaluate((c: HTMLCanvasElement) => {
+  const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+  let lit = 0;
+  for (let i = 0; i < data.length; i += 4) if (Math.max(data[i], data[i + 1], data[i + 2]) > 80) lit++;
+  return lit;
+});
 
 async function addVideo(page: Page) {
   await page.goto('/');
@@ -114,4 +121,10 @@ test('el bailarín se ve en el visor aunque esté parado, y sus notas son sitios
   await row(page).locator('.name').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Ver el vídeo' }).click();
   await expect.poll(() => litRows(page)).toBeGreaterThan(100);
+  // Con otro personaje: la flamenca, con su falda, ocupa mucho más.
+  const mannequin = await litPixels(page);
+  await row(page).locator('.name').click();
+  await page.getByRole('button', { name: 'Personaje', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Flamenca', exact: true }).click();
+  await expect.poll(() => litPixels(page)).toBeGreaterThan(mannequin * 1.3);
 });

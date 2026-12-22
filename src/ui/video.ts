@@ -2,12 +2,13 @@ import type { Channel } from '../core/channel.ts';
 import { bands } from '../core/console.ts';
 import type { ProjectInfo } from '../core/project-state.ts';
 import type { Sequence } from '../core/step-sequencer.ts';
-import { actionAt, playingAt, sceneOf, VISUALS, VISUAL_ROOT, type VisualId } from '../core/visual.ts';
+import { actionAt, playingAt, sceneOf, VISUALS, VISUAL_ROOT, type VisualId, type VisualParam } from '../core/visual.ts';
 import { DRAWERS } from '../core/visual-draw.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { noteName } from './piano.ts';
+import { createSelect } from './select.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 
 const ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg>';
@@ -32,14 +33,20 @@ export function createVisualTab(channel: Channel, hint: Hint, use: (control: Con
       const id = channel.visual!.id;
       const row = el.appendChild(document.createElement('div'));
       row.className = 'device-row';
-      for (const p of VISUALS[id].params) {
+      for (const p of VISUALS[id].params as readonly VisualParam[]) {
         const label = `visual.param.${p.id}` as Key;
+        const set = (v: number) => {
+          if (channel.visual) channel.setVisual({ ...channel.visual, params: { ...channel.visual.params, [p.id]: v } });
+        };
+        if (p.choices) {
+          row.append(use(labelled(label, createSelect(label, p.choices.map((c, i) => ({ value: i, label: `visual.choice.${c}` as Key })),
+            () => channel.visual?.params[p.id] ?? p.reset, set))));
+          continue;
+        }
         row.append(use(labelled(label, knob({
           label, min: 0, max: 100, reset: Math.round(p.reset * 100), hint, format: (v) => `${v} %`,
           get: () => Math.round((channel.visual?.params[p.id] ?? p.reset) * 100),
-          change(v) {
-            if (channel.visual) channel.setVisual({ ...channel.visual, params: { ...channel.visual.params, [p.id]: v / 100 } });
-          },
+          change: (v) => set(v / 100),
         }, 'big ring blue'))));
       }
       const open = row.appendChild(document.createElement('button'));
