@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { actionAt, playingAt, readVisual, sceneAt, VISUAL_ROOT, VISUALS } from '../../src/core/visual.ts';
 import { pack, type NoteEvent, type Sequence } from '../../src/core/step-sequencer.ts';
+import { captionsOf } from '../../src/core/visual-draw.ts';
+import { INFO_FIELDS } from '../../src/core/project-state.ts';
 
 const note = (start: number, length: number, action: number, gain = 1): NoteEvent => ({ start, length, note: VISUAL_ROOT + action, gain, pan: 0 });
 const loop = (events: NoteEvent[], length = 16, offset = 0): Sequence => ({ events: pack(events), length, offset });
@@ -42,4 +44,26 @@ test('los ajustes de un archivo se leen o se descartan', () => {
   expect(read.id).toBe('scope');
   expect(read.params.hue).toBe(1);
   expect('nope' in read.params).toBe(false);
+});
+
+test('el visualizador tiene más formas de pintar el audio, añadidas al final', () => {
+  const ids = VISUALS.scope.actions.map((a) => a.id);
+  // Las de antes no cambian de nota.
+  expect(ids.slice(0, 7)).toEqual(['wave', 'bars', 'ring', 'flash', 'title', 'fade', 'shake']);
+  expect(VISUALS.scope.actions.filter((a) => 'scene' in a && a.scene).map((a) => a.id)).toEqual(['wave', 'bars', 'ring', 'mirror', 'stars', 'tunnel']);
+});
+
+test('los rótulos enseñan los campos con nota que tengan texto, con su fundido, y el movimiento que les toque', () => {
+  const ids = VISUALS.text.actions.map((a) => a.id);
+  const at = (id: string, progress: number, velocity = 1) => ({ action: ids.indexOf(id), progress, velocity });
+  const info = { title: 'Canción', author: 'Yo', genre: '' };
+  const shown = captionsOf([at('title', 0.5), at('genre', 0.5), at('author', 0.02), at('scroll', 0.25)], info);
+  expect(shown.lines.map((l) => l.text)).toEqual(['Canción', 'Yo']);
+  expect(shown.lines[0].alpha).toBe(1);
+  expect(shown.lines[1].alpha).toBeLessThan(1);
+  expect(shown.motion).toEqual([{ id: 'scroll', progress: 0.25, velocity: 1 }]);
+  // Sin ningún campo, no hay nada que mover.
+  expect(captionsOf([at('bounce', 0.5)], info)).toEqual({ lines: [], motion: [] });
+  // Todos los campos del proyecto tienen su acción.
+  expect(INFO_FIELDS.every((f) => ids.includes(f))).toBe(true);
 });

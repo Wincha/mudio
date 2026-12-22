@@ -47,7 +47,7 @@ export function createVisualTab(channel: Channel, hint: Hint, use: (control: Con
       open.className = 'key';
       tag(open, 'text', 'video.open');
       open.onclick = openVideo;
-      const tip = el.appendChild(tag(document.createElement('p'), 'text', 'video.tip'));
+      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : 'video.tip'));
       tip.className = 'dim';
       // Qué hace cada nota, para escribirlas en el piano roll.
       const list = el.appendChild(document.createElement('ul'));

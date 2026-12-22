@@ -34,11 +34,24 @@ export const VISUALS = {
     actions: [
       { id: 'wave', scene: true }, { id: 'bars', scene: true }, { id: 'ring', scene: true },
       { id: 'flash' }, { id: 'title' }, { id: 'fade' }, { id: 'shake' },
+      { id: 'mirror', scene: true }, { id: 'stars', scene: true }, { id: 'tunnel', scene: true },
     ],
     params: [
       { id: 'hue', min: 0, max: 1, reset: 0.08 },
       { id: 'trail', min: 0, max: 1, reset: 0.35 },
       { id: 'gain', min: 0, max: 1, reset: 0.5 },
+    ],
+  },
+  /** Rótulos: cada campo de la información del proyecto tiene su nota, y otras lo mueven mientras se ve. */
+  text: {
+    actions: [
+      { id: 'title' }, { id: 'author' }, { id: 'genre' }, { id: 'comments' }, { id: 'url' },
+      { id: 'scroll' }, { id: 'bounce' }, { id: 'zoom' }, { id: 'ripple' },
+    ],
+    params: [
+      { id: 'size', min: 0, max: 1, reset: 0.5 },
+      { id: 'place', min: 0, max: 1, reset: 0.5 },
+      { id: 'hue', min: 0, max: 1, reset: 0.12 },
     ],
   },
 } satisfies Record<string, VisualSpec>;
@@ -85,7 +98,7 @@ export function playingAt({ events, length, offset }: Sequence, step: number): P
 
 /** La escena puesta en ese paso: la de la última nota de escena empezada, aunque fuera en la vuelta anterior. */
 export function sceneAt(id: VisualId, { events, length, offset }: Sequence, step: number): number {
-  const { actions } = VISUALS[id];
+  const actions: readonly VisualAction[] = VISUALS[id].actions;
   const at = mod(step - offset, length);
   let last: number | undefined;
   let before: number | undefined;

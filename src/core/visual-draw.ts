@@ -1,3 +1,4 @@
+import type { ProjectInfo } from './project-state.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
 /** Un lienzo 2D, en la página o fuera de ella (para exportar). */
@@ -15,8 +16,8 @@ export interface Frame {
   /** La onda de lo que suena, de -1 a 1, y su espectro en bandas, de 0 a 1. */
   wave: Float32Array;
   bands: readonly number[];
-  /** Título, autor y género del proyecto. */
-  info: { title?: string; author?: string; genre?: string };
+  /** La información del proyecto: título, autor, género… */
+  info: ProjectInfo;
   params: Record<string, number>;
   /** Encima de otro: sin fondo propio. */
   over: boolean;
@@ -67,6 +68,39 @@ function drawScope(g: Canvas2D, f: Frame): void {
     }
     g.closePath();
     g.stroke();
+  } else if (scene === 'mirror') {
+    // Las bandas desde el centro, a los cuatro lados.
+    const n = f.bands.length;
+    const gap = w / 2 / n;
+    for (let i = 0; i < n; i++) {
+      const tall = Math.min(1, f.bands[i] * gain) * h * 0.45;
+      g.fillStyle = color(hue + i / n / 4, 55 + i);
+      for (const x of [w / 2 + i * gap, w / 2 - (i + 1) * gap]) g.fillRect(x + gap * 0.1, h / 2 - tall, gap * 0.8, tall * 2);
+    }
+  } else if (scene === 'stars') {
+    // Cada estrella sale del centro a su ritmo; con más volumen, más grandes.
+    const level = Math.min(1, f.bands.reduce((a, b) => a + b, 0) / Math.max(1, f.bands.length) * gain * 2);
+    for (let i = 0; i < STARS; i++) {
+      const angle = hash(i) * Math.PI * 2;
+      const z = fract(hash(i + 0.5) + f.time * (0.12 + hash(i + 0.25) * 0.2));
+      const r = z * z * Math.hypot(w, h) / 2;
+      const size = (1 + z * 3) * (1 + level * 2) * h / 600;
+      g.fillStyle = color(hue + hash(i + 0.75) * 0.15, 70, Math.min(1, z * 2));
+      g.fillRect(w / 2 + Math.cos(angle) * r - size / 2, h / 2 + Math.sin(angle) * r - size / 2, size, size);
+    }
+  } else if (scene === 'tunnel') {
+    // Anillos que se acercan, cada uno con una banda.
+    const n = 14;
+    const far = Math.hypot(w, h) / 2;
+    for (let k = 0; k < n; k++) {
+      const depth = (k + fract(f.time * 0.6)) / n;
+      const band = f.bands[Math.floor((1 - depth) * (f.bands.length - 1))] ?? 0;
+      g.strokeStyle = color(hue + depth * 0.3, 60, depth);
+      g.lineWidth = Math.max(1, depth * h / 60 * (1 + band * gain * 2));
+      g.beginPath();
+      g.arc(w / 2, h / 2, depth * depth * far, 0, Math.PI * 2);
+      g.stroke();
+    }
   } else {
     g.beginPath();
     const n = f.wave.length;
@@ -97,4 +131,104 @@ function drawScope(g: Canvas2D, f: Frame): void {
   }
 }
 
-export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope };
+const STARS = 220;
+const fract = (x: number) => x - Math.floor(x);
+/** Un número de 0 a 1 que siempre es el mismo para cada estrella. */
+const hash = (i: number) => fract(Math.sin(i * 127.1 + 311.7) * 43758.5453);
+
+const TEXT = VISUALS.text.actions.map((a) => a.id);
+const FIELDS = new Set(['title', 'author', 'genre', 'comments', 'url']);
+
+/** Un rótulo que se ve: su texto (la primera línea del campo) y lo opaco que está. */
+export interface Caption {
+  text: string;
+  alpha: number;
+}
+
+/** Qué rótulos se ven, en el orden de sus notas, y cómo se mueven. Sin ninguno, nada se mueve. */
+export function captionsOf(playing: readonly Playing[], info: ProjectInfo): { lines: Caption[]; motion: { id: string; progress: number; velocity: number }[] } {
+  const lines = playing
+    .filter((p) => FIELDS.has(TEXT[p.action]))
+    .sort((a, b) => a.action - b.action)
+    .flatMap((p) => {
+      const text = (info[TEXT[p.action] as keyof ProjectInfo] ?? '').split('\n')[0].trim();
+      // Entra y sale fundido, en un octavo de lo que dura.
+      const alpha = Math.min(1, p.progress * 8, (1 - p.progress) * 8) * Math.min(1, p.velocity * 1.3);
+      return text ? [{ text, alpha }] : [];
+    });
+  if (!lines.length) return { lines, motion: [] };
+  const motion = playing.filter((p) => TEXT[p.action] !== undefined && !FIELDS.has(TEXT[p.action]))
+    .map((p) => ({ id: TEXT[p.action], progress: p.progress, velocity: p.velocity }));
+  return { lines, motion };
+}
+
+/** Ida y vuelta de 0 a 1. */
+const zigzag = (x: number) => 1 - Math.abs(fract(x / 2) * 2 - 1);
+
+/** Los rótulos: los campos del proyecto, quietos o moviéndose. */
+function drawText(g: Canvas2D, f: Frame): void {
+  const { width: w, height: h, params } = f;
+  if (!f.over) {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+  }
+  const { lines, motion } = captionsOf(f.playing, f.info);
+  if (!lines.length) return;
+  const moving = (id: string) => motion.find((m) => m.id === id);
+  const [scroll, bounce, zoom, ripple] = ['scroll', 'bounce', 'zoom', 'ripple'].map(moving);
+  const size = h * (0.05 + params.size * 0.16);
+  const gap = size * 1.35;
+  const block = gap * lines.length;
+  g.save();
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  let cx = w / 2;
+  let cy = h * (0.12 + params.place * 0.76);
+  if (bounce) {
+    // Rebota por toda la imagen, sin salirse.
+    cx = w * (0.25 + 0.5 * zigzag(f.time * 0.31));
+    cy = block / 2 + (h - block) * zigzag(f.time * 0.23);
+  }
+  if (zoom) {
+    const scale = 0.4 + zoom.progress * 1.2;
+    g.translate(cx, cy);
+    g.scale(scale, scale);
+    g.translate(-cx, -cy);
+  }
+  lines.forEach((line, i) => {
+    const px = Math.round(size * (i === 0 ? 1 : 0.62));
+    g.font = `${i === 0 ? 700 : 400} ${px}px sans-serif`;
+    const width = g.measureText(line.text).width;
+    // Quieto, lo que no cabe se encoge; desplazándose, cruza entero.
+    const fit = scroll ? 1 : Math.min(1, (w * 0.92) / Math.max(1, width));
+    const x = scroll ? w + width / 2 - (w + width) * scroll.progress : cx;
+    const y = cy + (i - (lines.length - 1) / 2) * gap;
+    g.globalAlpha = line.alpha;
+    g.fillStyle = color(params.hue + i * 0.08, 65);
+    g.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    g.lineWidth = Math.max(2, px / 10);
+    g.save();
+    g.translate(x, y);
+    g.scale(fit, fit);
+    if (!ripple) {
+      g.strokeText(line.text, 0, 0);
+      g.fillText(line.text, 0, 0);
+    } else {
+      // Letra a letra, cada una a su altura de la onda.
+      let at = -width / 2;
+      g.textAlign = 'left';
+      [...line.text].forEach((ch, k) => {
+        const dy = Math.sin(f.time * 6 + k * 0.6) * px * 0.3 * ripple.velocity;
+        g.strokeText(ch, at, dy);
+        g.fillText(ch, at, dy);
+        at += g.measureText(ch).width;
+      });
+      g.textAlign = 'center';
+    }
+    g.restore();
+  });
+  g.restore();
+}
+
+export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText };

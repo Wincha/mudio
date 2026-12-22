@@ -55,7 +55,7 @@ export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => vo
     ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
   openMenu(x, y, title, [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave'), group(t('channel.drums'), 'kick'),
-    group(t('channel.devices'), 'device'), group(t('channel.video'), 'scope'),
+    group(t('channel.devices'), 'device'), group(t('channel.video'), 'scope', 'text'),
   ]], true);
 }
 
