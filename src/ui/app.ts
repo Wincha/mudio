@@ -11,6 +11,7 @@ import { MidiSender } from '../core/midi/sender.ts';
 import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
+import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
 import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
@@ -69,6 +70,7 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
+import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 
@@ -116,6 +118,13 @@ export async function startApp(): Promise<void> {
 
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
+  // El micro o la entrada de la tarjeta, abiertos solo mientras alguna pista los escucha.
+  const audioInput = new AudioInput(ctx, master, (e) => {
+    console.error(e);
+    hint(t('mixer.input.failed'));
+  });
+  const listen = () => audioInput.set(mixer.usesInput ? env.audio.input?.id ?? '' : undefined);
+  mixer.onChange(listen);
   const mainVolume = knob({
     label: 'main.volume', min: 0, max: 100, reset: 100, hint,
     get: () => Math.round(mixer.volume * 100),
@@ -236,6 +245,8 @@ export async function startApp(): Promise<void> {
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
+            slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
+              : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             openRoll: () => toggleRoll(true),
             toggleGraph,
             graph: graph !== undefined,
@@ -489,6 +500,7 @@ export async function startApp(): Promise<void> {
       },
     },
     onChange() {
+      listen();
       sender.clock = env.midi.clock;
       clock.refresh();
       visualizer.refresh();

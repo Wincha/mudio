@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
  * Lo que se toca en tiempo real y se mide al paso. Con la máquina cargada, el audio se queda atrás y las notas caen
  * antes en la canción (como las oiría quien toca), así que va solo, después de lo demás.
  */
-const LIVE = ['recording.test.ts'];
+const LIVE = ['recording.test.ts', 'device.test.ts'];
 const chromium = { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } };
 
 export default defineConfig({

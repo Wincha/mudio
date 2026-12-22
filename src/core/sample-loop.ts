@@ -1,4 +1,5 @@
 import { number } from './effects.ts';
+import { readSlices } from './slicer.ts';
 
 /** El bucle de un sample: ninguno, hacia delante o de ida y vuelta. En el orden del motor. */
 export const LOOPS = ['off', 'forward', 'pingPong'] as const;
@@ -13,15 +14,17 @@ export interface SampleCut {
   loopEnd: number;
   /** Parte del bucle en que el final se mezcla con lo que hay antes del inicio. */
   loopFade: number;
+  /** Troceado: dónde empieza cada trozo, en segundos. Con alguno, cada nota desde C5 toca uno (ver `slicer.ts`). */
+  slices: number[];
 }
 /** Como se guarda: en JSON no hay infinito, y en su lugar va `null`. */
 export type PackedCut = Omit<SampleCut, 'end' | 'loopEnd'> & { end: number | null; loopEnd: number | null };
 
-export const WHOLE: SampleCut = { start: 0, end: Infinity, loop: 'off', loopStart: 0, loopEnd: Infinity, loopFade: 0 };
+export const WHOLE: SampleCut = { start: 0, end: Infinity, loop: 'off', loopStart: 0, loopEnd: Infinity, loopFade: 0, slices: [] };
 
 const finite = (x: number) => (Number.isFinite(x) ? x : null);
-export const packCut = ({ start, end, loop, loopStart, loopEnd, loopFade }: SampleCut): PackedCut =>
-  ({ start, end: finite(end), loop, loopStart, loopEnd: finite(loopEnd), loopFade });
+export const packCut = ({ start, end, loop, loopStart, loopEnd, loopFade, slices }: SampleCut): PackedCut =>
+  ({ start, end: finite(end), loop, loopStart, loopEnd: finite(loopEnd), loopFade, slices: [...slices] });
 
 /** Lee uno guardado, que puede venir de cualquier sitio o ser de antes de que hubiera bucles. */
 export function readCut(raw: Readonly<Record<string, unknown>>): SampleCut {
@@ -30,6 +33,7 @@ export function readCut(raw: Readonly<Record<string, unknown>>): SampleCut {
     start: number(raw.start, 0, 1e6, 0), end: until(raw.end),
     loop: LOOPS.find((x) => x === raw.loop) ?? 'off',
     loopStart: number(raw.loopStart, 0, 1e6, 0), loopEnd: until(raw.loopEnd), loopFade: number(raw.loopFade, 0, 1, 0),
+    slices: readSlices(raw.slices),
   };
 }
 

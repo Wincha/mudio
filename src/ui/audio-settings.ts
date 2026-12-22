@@ -43,9 +43,9 @@ export async function openAudio({ output, rate, buffer }: AudioOptions) {
   return { ctx, failed, started: { rate, buffer } satisfies AudioOptions };
 }
 
-const cards = async () => (await navigator.mediaDevices?.enumerateDevices() ?? [])
-  // La «default» es la del sistema, que ya está en la lista.
-  .filter((d) => d.kind === 'audiooutput' && d.label && d.deviceId && d.deviceId !== 'default');
+const cards = async (kind: MediaDeviceKind) => (await navigator.mediaDevices?.enumerateDevices() ?? [])
+  // La «default» es la del sistema, que ya está en la lista; en Windows, «communications» es la de las llamadas.
+  .filter((d) => d.kind === kind && d.label && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
 
 /** Tarjeta de sonido, frecuencia y búfer. */
 export function createAudioSettings(
@@ -64,6 +64,13 @@ export function createAudioSettings(
     env.audio = id ? { ...rest, output: { id, name } } : rest;
     changed();
   })()));
+  const inputs: Choice<string>[] = [];
+  const input = createSelect('audio.input', inputs, () => env.audio.input?.id ?? '', (id) => {
+    const { input: _, ...rest } = env.audio;
+    const name = inputs.find((o) => o.value === id)?.name ?? '';
+    env.audio = id ? { ...rest, input: { id, name } } : rest;
+    changed();
+  });
   const find = button('audio.output.find', () => report((async () => {
     // Sin este permiso, el navegador no dice ni cuántas tarjetas hay.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -99,9 +106,17 @@ export function createAudioSettings(
     buffer.refresh();
     again.hidden = env.audio.rate === started.rate && env.audio.buffer === started.buffer;
     measure();
-    if (!ctx.setSinkId) return;
     const mine = ++turn;
-    void cards().then((found) => {
+    void cards('audioinput').then((found) => {
+      if (mine !== turn) return;
+      const chosen = env.audio.input;
+      inputs.splice(0, Infinity, { value: '', label: 'audio.output.system' },
+        ...found.map((d): Choice<string> => ({ value: d.deviceId, label: 'audio.input', name: d.label })),
+        ...(chosen && !found.some((d) => d.deviceId === chosen.id) ? [{ value: chosen.id, label: 'audio.input' as const, name: chosen.name }] : []));
+      input.refresh();
+    });
+    if (!ctx.setSinkId) return;
+    void cards('audiooutput').then((found) => {
       if (mine !== turn) return;
       const chosen = env.audio.output;
       outputs.splice(0, Infinity, { value: '', label: 'audio.output.system' },
@@ -118,6 +133,7 @@ export function createAudioSettings(
     el: make('section', 'box audio', make('h3', '', text('audio')),
       ...(ctx.setSinkId ? [row('audio.output', make('div', 'line', output.el, find)), findTip]
         : [row('audio.output', text('audio.output.fixed', 'dim'))]),
+      row('audio.input', input.el), text('audio.input.tip', 'dim'),
       row('audio.rate', rate.el), row('audio.buffer', buffer.el), again, now, text('audio.tip', 'dim')),
     refresh,
   };

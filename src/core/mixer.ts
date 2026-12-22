@@ -11,6 +11,13 @@ export const TRACKS = 126;
 export const MASTER = 0;
 export const MAX_VOLUME = 1.25;
 
+/**
+ * Qué escucha una pista de la entrada de audio (el micro o la de la tarjeta): los dos lados o uno, que suena en los dos.
+ * Se guarda por nombre: solo se añade.
+ */
+export const INPUTS = ['stereo', 'left', 'right'] as const;
+export type TrackInput = typeof INPUTS[number];
+
 /** A qué pista va otra, y con qué nivel. 1 son 0 dB. */
 export interface Send { track: number; level: number }
 
@@ -28,6 +35,8 @@ export interface MixerTrack {
   swapped: boolean;
   /** Con la fase invertida. */
   inverted: boolean;
+  /** Lo que entra en ella de la entrada de audio, con sus efectos; sin nada, ninguna. */
+  input?: TrackInput;
   /** Pistas a las que va, después del fader. De fábrica, solo la general. Nunca forman un círculo. */
   sends: Send[];
   /** Por ranuras, en el orden en que se aplican. Van antes del fader. */
@@ -57,7 +66,9 @@ export type ToMixer =
   /** Los analizadores que se ven, igual. */
   | { type: 'scopes'; slots: number[] }
   /** Volumen general, de 0 a 1. */
-  | { type: 'volume'; volume: number };
+  | { type: 'volume'; volume: number }
+  /** Las pistas que escuchan la entrada de audio: de cada una, su número y el lado (1 los dos, 2 el izquierdo, 3 el derecho). */
+  | { type: 'inputs'; inputs: number[] };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 /** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
@@ -66,7 +77,7 @@ export interface Meters { meters: number[] }
 export interface Scope { scope: [track: number, slot: number]; samples: Float32Array }
 
 const plain = (track: number) => ({
-  name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false,
+  name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, input: undefined,
   sends: track === MASTER ? [] : [{ track: MASTER, level: 1 }] as Send[],
 });
 const fresh = (_: unknown, track: number): MixerTrack => ({ ...plain(track), effects: Array.from({ length: SLOTS }, () => undefined) });
@@ -76,7 +87,7 @@ const sameSends = (a: readonly Send[], b: readonly Send[]) =>
 export const isPlainOutput = (t: MixerTrack, track: number) =>
   t.separation === 0 && !t.swapped && !t.inverted && sameSends(t.sends, plain(track).sends);
 const isFresh = (t: MixerTrack, track: number) => t.name === '' && !t.color && t.volume === 1 && t.pan === 0 && !t.muted
-  && isPlainOutput(t, track) && !t.effects.some(Boolean);
+  && isPlainOutput(t, track) && !t.input && !t.effects.some(Boolean);
 
 /** Lee los envíos de una pista, que pueden venir de cualquier sitio. Sin ellos, va a la general. */
 export function readSends(track: number, raw: unknown): Send[] {
@@ -98,6 +109,7 @@ export function readTrack(raw: object): TrackState {
     track, name: text(t.name ?? ''), color: color(t.color),
     volume: number(t.volume, 0, MAX_VOLUME, 1), pan: number(t.pan, -1, 1, 0), muted: t.muted === true,
     separation: number(t.separation, -1, 1, 0), swapped: t.swapped === true, inverted: t.inverted === true,
+    ...(INPUTS.includes(t.input as TrackInput) && { input: t.input as TrackInput }),
     sends: readSends(track, t.sends), effects: readEffects(t.effects),
   };
 }
@@ -344,10 +356,26 @@ export class Mixer {
   }
 
   change(track: number, to: Partial<Omit<MixerTrack, 'effects' | 'sends'>>): void {
+    const input = this.inputs();
     Object.assign(this.tracks[track], to);
     if (to.muted !== undefined) this.alone = undefined;
     this.send(track);
+    this.sendInputs(input);
     this.changed();
+  }
+
+  /** Si alguna pista escucha la entrada de audio: hace falta abrirla. */
+  get usesInput(): boolean { return this.tracks.some((t) => t.input); }
+
+  /** Pista y lado de las que escuchan la entrada, como las recibe el hilo de audio. */
+  private inputs(): number[] {
+    return this.tracks.flatMap((t, track) => (t.input ? [track, INPUTS.indexOf(t.input) + 1] : []));
+  }
+
+  /** Avisa al hilo de audio si han cambiado las que escuchan la entrada desde `before`. */
+  private sendInputs(before: number[]): void {
+    const now = this.inputs();
+    if (now.length !== before.length || now.some((x, i) => x !== before[i])) this.post({ type: 'inputs', inputs: now });
   }
 
   /** Calla las demás pistas, salvo las que le llegan, las que la llevan fuera y la general. Repetirlo las deja como estaban. */
@@ -394,6 +422,7 @@ export class Mixer {
 
   restore(state: readonly TrackState[]): void {
     this.alone = undefined;
+    const input = this.inputs();
     const before = this.tracks.map((t) => t.sends);
     for (const t of this.tracks) t.sends = [];
     this.tracks.forEach((t, i) => {
@@ -406,6 +435,7 @@ export class Mixer {
       if (!sameSends(t.sends, before[i])) this.sendSends(i);
       for (let slot = 0; slot < SLOTS; slot++) this.restoreEffect(i, slot, effects.find((e) => e.slot === slot));
     });
+    this.sendInputs(input);
     this.changed();
   }
 

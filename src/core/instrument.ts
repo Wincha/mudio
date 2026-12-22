@@ -130,8 +130,10 @@ export async function createInstrument(
   let wheel = 0;
   const root = () => params.root - params.tune - wheel;
   const sendParams = () => {
-    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy, keyFrom, keyTo } = params;
-    engine.setParams({ root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, keyFrom, keyTo, loop: loopToDsp(params) });
+    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy, keyFrom, keyTo, slices } = params;
+    engine.setParams({
+      root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, keyFrom, keyTo, loop: loopToDsp(params), slices,
+    });
   };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
   const engine = await createWasm(ctx, sample, output);

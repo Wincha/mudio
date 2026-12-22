@@ -78,6 +78,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > Resonant filter; envelopes and LFOs (tempo-synced if you like) for volume, pan, pitch, cutoff and resonance.
   - Bucle hacia delante o de ida y vuelta, con fundido. Los puntos de bucle del wav se respetan.
     > Forward or ping-pong loop, with crossfade. Loop points in the wav are kept.
+  - **Troceador** (menú del canal, «Trocear…»): parte el sample por sus golpes, al tempo o en partes iguales. Cada nota desde C5 toca un trozo, y el patrón se llena con todos en su sitio para quedarte con los que quieras.
+    > **Slicer** (channel menu, "Slice…"): chops the sample at its hits, to the tempo or in equal parts. Each note from C5 up plays one slice, and the pattern gets all of them in place so you keep the ones you want.
   - **Antichasquido**: solo el final, un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads.
     > **Declicking**: end only, a barely softened attack, or 20, 100 or 200 ms ramps for pads.
   - **Zona de teclas**: arrastra en la regla del teclado del canal para elegir en qué notas suena.
@@ -108,6 +110,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Mixer** with 125 tracks and Master: volume, pan, stereo separation, phase, solo and meters. Limiter on the output.
 - **Envíos**: una pista va a varias, cada una con su nivel, para agrupar una batería o compartir una reverb.
   > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
+- **Entrada de audio** en cualquier pista: el micro o la entrada de la tarjeta (los dos lados o uno) suena por ella con sus efectos. El equipo se elige en los ajustes de audio.
+  > **Audio input** on any track: the microphone or the sound card input (both sides or one) plays through it with its effects. Pick the device in the audio settings.
 - **Efectos de pista**, hasta 10 por pista: reverb (también a contratiempo y cortada), distorsión, delay al tempo y ecualizador. Los que no suenan no gastan.
   > **Track effects**, up to 10 per track: reverb (also off-beat and gated), distortion, tempo-synced delay and EQ. Idle effects cost nothing.
 - **Compresor** con cadena lateral: puede escuchar otra pista, como el bombo que hace bombear el bajo, aunque esa pista no suene en la general.
@@ -358,6 +362,8 @@ Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
   > Saving over the same file, remembering folders and recent projects: Chrome and Edge only. In Firefox, every save is a download and folders are picked again after reloading.
 - Elegir la tarjeta de sonido depende del navegador: donde no se puede, suena por la del sistema.
   > Choosing the audio device depends on the browser: where it can't, the system one is used.
+- El micro y la entrada de audio, como el MIDI, solo en `https` o `localhost`.
+  > The microphone and audio input, like MIDI, only on `https` or `localhost`.
 - MIDI por cable: Chrome, Edge y Firefox. Por Bluetooth: Chrome y Edge, en PC y Android. En iPhone y iPad ningún navegador deja usar MIDI.
   > USB MIDI: Chrome, Edge and Firefox. Bluetooth MIDI: Chrome and Edge, on desktop and Android. No browser allows MIDI on iPhone and iPad.
 
@@ -382,8 +388,8 @@ pnpm test
 
 - Para probar el MIDI no hace falta ningún equipo: `tests/midi/fake-midi.ts` simula uno, por cable y por Bluetooth.
   > Testing MIDI needs no hardware: `tests/midi/fake-midi.ts` simulates a USB and Bluetooth device.
-- Las pruebas que tocan en tiempo real (grabar) van solas y al final: con la máquina cargada, el audio se queda atrás.
-  > Tests that play in real time (recording) run alone and last: on a busy machine, audio falls behind.
+- Las pruebas que tocan en tiempo real (grabar y los equipos MIDI) van solas y al final: con la máquina cargada, el audio se queda atrás.
+  > Tests that play in real time (recording and MIDI gear) run alone and last: on a busy machine, audio falls behind.
 - `/bench.html` es una página de desarrollo que compara motores de audio; `pnpm bench` hace las mismas medidas desde la consola.
   > `/bench.html` is a development page that compares audio engines; `pnpm bench` runs the same measurements from the command line.
 

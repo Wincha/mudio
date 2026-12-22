@@ -34,8 +34,8 @@ test('los puntos de bucle salen del wav, estén donde estén', () => {
   }
 });
 
-test('el bucle se guarda en el proyecto, y en los presets con su sample', async () => {
-  const cut = { start: 0.1, end: Infinity, loop: 'pingPong', loopStart: 0.2, loopEnd: 0.4, loopFade: 0.3 } as const;
+test('el bucle y los trozos se guardan en el proyecto, y en los presets con su sample', async () => {
+  const cut = { start: 0.1, end: Infinity, loop: 'pingPong' as const, loopStart: 0.2, loopEnd: 0.4, loopFade: 0.3, slices: [0.1, 0.3] };
   const state = defaultProject();
   expect(state.channels[0].params).toMatchObject({ end: null, loop: 'off', loopEnd: null });
   state.channels[0].params = { ...state.channels[0].params, ...packCut(cut) };

@@ -14,6 +14,7 @@ test.use({
 
 test('el afinador escucha el micro, y su La es el del tono general', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.slot.empty .slot-name').first().click();
   await page.getByRole('menu').getByText('Afinador', { exact: true }).click();
@@ -40,4 +41,42 @@ test('el afinador escucha el micro, y su La es el del tono general', async ({ pa
   // Al soltar el micro vuelve a mirar la pista, que no suena.
   await win.getByRole('button', { name: 'Micro' }).click();
   await expect(note).toHaveText('—', { timeout: 10_000 });
+});
+
+test('una pista con entrada suena con el micro y sus efectos, y sin ninguna que lo escuche se cierra', async ({ page }) => {
+  // Para saber si el micro sigue abierto.
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const streams: MediaStream[] = [];
+    Object.assign(window, { streams });
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      const stream = await open(constraints);
+      streams.push(stream);
+      return stream;
+    };
+  });
+  const live = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams
+    .flatMap((s) => s.getTracks()).filter((track) => track.readyState === 'live').length);
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#open-mixer').click();
+  await page.locator('.strip').nth(1).locator('.strip-name').click();
+  await page.locator('.slot.empty .slot-name').first().click();
+  await page.getByRole('menu').getByText('Afinador', { exact: true }).click();
+  const win = page.getByRole('dialog', { name: 'Afinador', exact: true });
+  const note = win.locator('.tuner-note');
+  await expect(note).toHaveText('—');
+  expect(await live()).toBe(0);
+  const input = page.getByRole('button', { name: 'Entrada' });
+  await input.click();
+  await page.getByRole('menuitemcheckbox', { name: 'Estéreo' }).click();
+  await expect(input).toHaveText('Estéreo');
+  // Lo oye el afinador de la pista, sin su botón de micro.
+  await expect(note).toHaveText('A5');
+  await expect(win.getByRole('button', { name: 'Micro' })).toHaveAttribute('aria-pressed', 'false');
+  expect(await live()).toBeGreaterThan(0);
+  await input.click();
+  await page.getByRole('menuitemcheckbox', { name: 'Ninguna' }).click();
+  await expect(note).toHaveText('—', { timeout: 10_000 });
+  await expect.poll(live).toBe(0);
 });

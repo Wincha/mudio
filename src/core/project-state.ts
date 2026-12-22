@@ -92,6 +92,10 @@ const STEPS: Step[] = [
   (p) => p,
   // 33: el afinador.
   (p) => p,
+  // 34: la entrada de audio de cada pista del mixer. Sin ella, ninguna.
+  (p) => p,
+  // 35: los trozos del sample de un canal (`slices`, en sus ajustes). Sin ellos, ninguno.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

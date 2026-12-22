@@ -16,7 +16,8 @@ const SILENCE = 0.001;
 
 /**
  * Todo lo que suena, en un solo nodo: los canales, el mezclador y el limitador. Un nodo por canal gastaba
- * más en pasar el sonido de uno a otro que en calcularlo. Lo que entra por fuera va directo a la general.
+ * más en pasar el sonido de uno a otro que en calcularlo. Lo que entra por la primera entrada va directo a la general;
+ * por la segunda llega la entrada de audio (el micro), que va a las pistas que la escuchan.
  */
 class MasterProcessor extends AudioWorkletProcessor {
   private readonly engine: Engine;
@@ -26,6 +27,8 @@ class MasterProcessor extends AudioWorkletProcessor {
   /** Los medidores de efectos que se ven: pista y ranura, seguidas. */
   private meters: number[] = [];
   private scopes: number[] = [];
+  /** Las pistas que escuchan la entrada de audio, con su lado: ver `ToMixer`. */
+  private inputs: number[] = [];
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
@@ -80,12 +83,14 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.meters = data.slots;
     } else if (data.type === 'scopes') {
       this.scopes = data.slots;
+    } else if (data.type === 'inputs') {
+      this.inputs = data.inputs;
     } else {
       this.watched = data.on;
     }
   }
 
-  process([input]: Float32Array[][], [out]: Float32Array[][]): boolean {
+  process([input, audio]: Float32Array[][], [out]: Float32Array[][]): boolean {
     const began = Date.now();
     const { engine } = this;
     const frames = out[0].length;
@@ -102,6 +107,16 @@ class MasterProcessor extends AudioWorkletProcessor {
       sides[0].set(input[0]);
       sides[1].set(input[1]);
       engine.dsp.mix_track(0, frames);
+    }
+    // Siempre llega en estéreo: un micro mono suena igual en los dos lados.
+    if (audio?.length > 0) {
+      const { out: sides } = engine;
+      for (let i = 0; i < this.inputs.length; i += 2) {
+        const side = this.inputs[i + 1];
+        sides[0].set(audio[side === 3 ? 1 : 0]);
+        sides[1].set(audio[side === 2 ? 0 : 1]);
+        engine.dsp.mix_track(this.inputs[i], frames);
+      }
     }
     engine.dsp.mix_end(frames);
     engine.copyTo(out, frames);

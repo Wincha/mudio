@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { gainOf, Mixer, readSends, TRACKS, type TrackState } from '../../src/core/mixer.ts';
+import { gainOf, Mixer, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
 
 const create = () => {
   const sent: unknown[] = [];
@@ -120,4 +120,31 @@ test('los envíos de un archivo se corrigen, y los que cierran un círculo se qu
     ({ track, name: '', volume: 1, pan: 0, muted: false, ...plain, sends: [{ track: to, level: 1 }], effects: [] });
   mixer.restore([state(1, 2), state(2, 3), state(3, 1)]);
   expect([1, 2, 3].map((i) => mixer.tracks[i].sends.length)).toEqual([1, 1, 0]);
+});
+
+test('una pista escucha la entrada de audio, entera o un lado; se guarda, y el hilo de audio sabe cuáles', () => {
+  const { mixer, sent } = create();
+  expect(mixer.usesInput).toBe(false);
+  mixer.change(2, { input: 'stereo' });
+  mixer.change(5, { input: 'right' });
+  // Pista y lado: 1 los dos, 2 el izquierdo y 3 el derecho.
+  expect(sent.at(-1)).toEqual({ type: 'inputs', inputs: [2, 1, 5, 3] });
+  expect(mixer.usesInput).toBe(true);
+  expect(mixer.state.map((t) => [t.track, t.input])).toEqual([[2, 'stereo'], [5, 'right']]);
+  // Cambiar otra cosa no la vuelve a mandar.
+  sent.length = 0;
+  mixer.change(2, { volume: 0.5 });
+  expect(sent.filter((m) => (m as { type: string }).type === 'inputs')).toEqual([]);
+  const saved = mixer.state;
+  mixer.change(2, { input: undefined });
+  expect(sent.at(-1)).toEqual({ type: 'inputs', inputs: [5, 3] });
+  mixer.restore([]);
+  expect(sent.at(-1)).toEqual({ type: 'inputs', inputs: [] });
+  expect(mixer.usesInput).toBe(false);
+  expect(mixer.state).toEqual([]);
+  mixer.restore(saved);
+  expect(sent).toContainEqual({ type: 'inputs', inputs: [2, 1, 5, 3] });
+  expect(readTrack({ track: 3, input: 'left' }).input).toBe('left');
+  expect(readTrack({ track: 3, input: 'mic' }).input).toBeUndefined();
+  expect(readTrack({ track: 3 }).input).toBeUndefined();
 });

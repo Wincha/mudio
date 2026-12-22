@@ -1,4 +1,5 @@
 import { inSeconds } from '../core/envelope.ts';
+import { sliceAt } from '../core/slicer.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
 import { LiveClock } from '../core/live-clock.ts';
@@ -95,7 +96,16 @@ export class ChannelProcessor {
     }
     if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
     const { attack, decay, sustain, release, delay = 0, hold = 0 } = inSeconds<LiveNote['adsr'] | Partial<LiveNote['adsr']> & Note['adsr']>(n.adsr, this.stepSeconds);
-    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, n.start, n.end,
+    // Troceado: la nota dice qué trozo, y suena a su tono.
+    let { start, end } = n;
+    const slices = this.params?.slices;
+    if (slices?.length) {
+      const slice = sliceAt(slices, note, end);
+      if (!slice) return;
+      ({ start, end } = slice);
+      note = n.root;
+    }
+    this.dsp.note_on(live?.id ?? -1, when, n.duration, note, n.root - this.bend, velocity, start, end,
       delay, attack, hold, decay, sustain, release, live?.declick ?? 0, pan, key, Number(live?.gated ?? true),
       live?.declickIn ?? 0, Number(live?.bleed ?? false));
   }

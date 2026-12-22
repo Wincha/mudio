@@ -51,8 +51,9 @@ const masters = new WeakMap<AudioNode, Promise<never>>();
 /** Mezclador y salida general con limitador. Los canales que se creen con él como salida suenan dentro. Ver `core/mixer.ts`. */
 export async function createMaster(ctx: BaseAudioContext): Promise<AudioWorkletNode> {
   const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
+  // Dos entradas: lo que va directo a la general y la entrada de audio, que va a las pistas que la escuchan.
   const node = new AudioWorkletNode(ctx, 'master', {
-    channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
+    numberOfInputs: 2, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
   });
   masters.set(node, failure(node));
   node.connect(ctx.destination);

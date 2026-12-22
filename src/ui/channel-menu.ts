@@ -36,6 +36,8 @@ export interface ChannelActions {
   clone(): void;
   /** Abre el relleno avanzado. */
   fill(): void;
+  /** Abre el troceador. Sin sample que trocear, nada. */
+  slice?: () => void;
   openRoll(): void;
   toggleGraph(): void;
   /** Si el graph editor está abierto. */
@@ -75,6 +77,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
       { label: t('presets.open'), run: actions.openPreset },
+      { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),

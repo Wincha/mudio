@@ -12,8 +12,8 @@ export interface MixerFile {
 export const MIXER_EXTENSION = '.mdmixer';
 export const MIXER_TYPE = 'application/x-mudio-mixer';
 const DOCUMENT = 'mixer.json';
-/** Con las reglas de `project-state.ts`. Las pistas son las del proyecto: lo que cambie en ellas allí, también aquí. La 2 añade el repetidor; la 3, el compresor; la 4, chorus, flanger, phaser y filtro con LFO; la 5, puerta, de-esser y limitador; la 6, el vocoder; la 7, el corte; la 8, el analizador; la 9, el afinador. */
-const FORMAT: Format = { name: 'mudio-mixer', version: 9, compatible: 1 };
+/** Con las reglas de `project-state.ts`. Las pistas son las del proyecto: lo que cambie en ellas allí, también aquí. La 2 añade el repetidor; la 3, el compresor; la 4, chorus, flanger, phaser y filtro con LFO; la 5, puerta, de-esser y limitador; la 6, el vocoder; la 7, el corte; la 8, el analizador; la 9, el afinador; la 10, la entrada de audio de cada pista. */
+const FORMAT: Format = { name: 'mudio-mixer', version: 10, compatible: 1 };
 
 export const encodeMixer = ({ whole, tracks }: MixerFile, compression: Compression): Promise<Blob> => pack(
   FORMAT, [{ name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify({ whole, tracks }, null, 2)) }], { compression }, MIXER_TYPE);

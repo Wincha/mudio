@@ -55,6 +55,8 @@ export interface LiveParams {
   keyTo: number;
   /** Bucle del sample mientras dura la tecla. El modo, en el orden de `LOOPS`; el fundido, de 0 a 1 de lo que mide. */
   loop: { mode: number; start: number; end: number; fade: number };
+  /** Dónde empieza cada trozo del sample, en segundos: con alguno, cada nota desde C5 toca uno, sin transponer. */
+  slices?: number[];
 }
 
 /** Nota con lo que solo entiende el motor WASM. */

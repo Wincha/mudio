@@ -9,8 +9,8 @@ const pick = async (page: Page, select: string, option: string) => {
 
 /** Una tarjeta además de la del sistema, que solo dice su nombre con permiso para el micrófono. */
 const fakeCards = (page: Page, gone = false) => page.addInitScript((gone) => {
-  const w = window as unknown as { sinks: string[]; micClosed: number };
-  Object.assign(w, { sinks: [], micClosed: 0 });
+  const w = window as unknown as { sinks: string[]; micClosed: number; asked: unknown[] };
+  Object.assign(w, { sinks: [], micClosed: 0, asked: [] });
   let allowed = localStorage.getItem('permiso') === 'sí';
   Object.assign(AudioContext.prototype, {
     async setSinkId(id: string) {
@@ -23,7 +23,8 @@ const fakeCards = (page: Page, gone = false) => page.addInitScript((gone) => {
     ...(allowed ? [{ deviceId: 'default', label: 'Por defecto' }, { deviceId: 'abc', label: 'Interfaz USB' }] : [{ deviceId: '', label: '' }])
       .map((d) => ({ kind: 'audiooutput', ...d })),
   ] as MediaDeviceInfo[];
-  navigator.mediaDevices.getUserMedia = async () => {
+  navigator.mediaDevices.getUserMedia = async (constraints) => {
+    w.asked.push(constraints?.audio);
     allowed = true;
     localStorage.setItem('permiso', 'sí');
     return { getTracks: () => [{ stop: () => { w.micClosed++; } }] } as unknown as MediaStream;
@@ -74,6 +75,26 @@ test('la tarjeta de sonido se elige al momento y se recuerda', async ({ page }) 
   await expect(audio(page).getByRole('button', { name: 'Tarjeta de sonido' })).toContainText('Interfaz USB');
   await pick(page, 'Tarjeta de sonido', 'La del sistema');
   await expect.poll(() => page.evaluate('sinks')).toEqual(['abc', '']);
+});
+
+test('la entrada de audio se elige, se recuerda y es la que abren las pistas que la escuchan', async ({ page }) => {
+  await fakeCards(page);
+  await open(page);
+  await page.locator('#settings').click();
+  await expect(audio(page).getByRole('button', { name: 'Entrada' })).toContainText('La del sistema');
+  await pick(page, 'Entrada', 'Micrófono');
+  await page.waitForTimeout(500);
+  await open(page);
+  await page.locator('#settings').click();
+  await expect(audio(page).getByRole('button', { name: 'Entrada' })).toContainText('Micrófono');
+  // Mientras ninguna pista la escucha, no se abre.
+  expect(await page.evaluate('asked')).toEqual([]);
+  await page.locator('#settings').click();
+  await page.locator('#open-mixer').click();
+  await page.locator('.strip').nth(1).locator('.strip-name').click();
+  await page.locator('.slots').getByRole('button', { name: 'Entrada' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Estéreo' }).click();
+  await expect.poll(() => page.evaluate('asked')).toEqual([expect.objectContaining({ deviceId: { exact: 'micro' }, echoCancellation: false })]);
 });
 
 test('si la tarjeta ya no está, avisa y suena por la del sistema', async ({ page }) => {

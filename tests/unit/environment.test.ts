@@ -8,7 +8,7 @@ import { openZip } from '../../src/core/zip.ts';
 const json = (x: object | string) => new TextEncoder().encode(typeof x === 'string' ? x : JSON.stringify(x)).buffer;
 
 test('el entorno se guarda y vuelve, con las carpetas pendientes de autorizar', async () => {
-  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], songFolders: [{ name: 'Temas', files: [] }], browser: false, ghosts: false, follow: false, audio: { rate: 96000, buffer: 40, output: { id: 'abc', name: 'Interfaz' } }, midi: { cable: true, clock: true }, record: { what: 'knobs' as const, metronome: true, countIn: false, snap: 0.5 as const, bars: 4 as const, back: 'click' as const }, console: { clock: 'remaining' as const, visualizer: 'wave' as const }, assistant: { enabled: true, port: 9000 }, theme: 'print', knobs: 'bar' as const, themes: [], presets: { 'effect.reverb': [{ name: 'Mía', values: { size: 0.2 } }] }, agreement: accept('gl') };
+  const env = { language: 'gl' as const, embedSamples: false, folders: [{ name: 'Baterías', files: [] }], songFolders: [{ name: 'Temas', files: [] }], browser: false, ghosts: false, follow: false, audio: { rate: 96000, buffer: 40, output: { id: 'abc', name: 'Interfaz' }, input: { id: 'def', name: 'Micro USB' } }, midi: { cable: true, clock: true }, record: { what: 'knobs' as const, metronome: true, countIn: false, snap: 0.5 as const, bars: 4 as const, back: 'click' as const }, console: { clock: 'remaining' as const, visualizer: 'wave' as const }, assistant: { enabled: true, port: 9000 }, theme: 'print', knobs: 'bar' as const, themes: [], presets: { 'effect.reverb': [{ name: 'Mía', values: { size: 0.2 } }] }, agreement: accept('gl') };
   const file = await (await encodeEnvironment({ ...env, compression: 'store' })).arrayBuffer();
   expect(await decodeEnvironment(file)).toEqual({ environment: { ...env, compression: 'store', folders: [{ name: 'Baterías' }], songFolders: [{ name: 'Temas' }], audio: { rate: 96000, buffer: 40 } }, app: expect.any(String), newer: false });
   expect([...openZip(new Uint8Array(file)).keys()]).toEqual(['manifest.json', 'environment.json']);
@@ -24,6 +24,9 @@ test('un entorno ajeno se corrige o se rechaza, también los de antes, que eran 
   expect((await read({ assistant: { enabled: 'sí', port: 80 } })).assistant).toEqual({ enabled: false, port: 7377 });
   // Una frecuencia que no existe impediría arrancar.
   expect((await read({ audio: { rate: 5, buffer: 'x', output: 3 } })).audio).toEqual({});
+  // Los equipos de entrada y salida solo valen en este navegador: no van en el archivo, pero se leen de la sesión.
+  expect((await read({ audio: { input: { id: 'def', name: 'Micro USB' }, output: { id: '', name: 'x' } } })).audio).toEqual({ input: { id: 'def', name: 'Micro USB' } });
+  expect((await read({ audio: { input: { id: 7, name: 'x' } } })).audio).toEqual({});
   await expect(read({ kind: 'otro' })).rejects.toThrow();
   for (const bad of ['null', 'nada', '{}', '']) await expect(decodeEnvironment(json(bad))).rejects.toThrow();
 });

@@ -3,7 +3,7 @@ import type { Channel } from '../core/channel.ts';
 import type { Compression } from '../core/codecs.ts';
 import { isMixer } from '../core/folders.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
-import { gainOf, MASTER, MAX_VOLUME, TRACKS, type Mixer } from '../core/mixer.ts';
+import { gainOf, INPUTS, MASTER, MAX_VOLUME, TRACKS, type Mixer, type TrackInput } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
@@ -16,6 +16,7 @@ import { followLevels, formatDb, place } from './meter.ts';
 import { trackName } from './names.ts';
 import { createMixerFiles } from './mixer-files.ts';
 import { openMenu } from './popup.ts';
+import { createSelect, type Choice } from './select.ts';
 
 export interface MixerHost {
   ctx: AudioContext;
@@ -105,6 +106,14 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
   /** La pista cuyos efectos se ven. Va detrás del canal elegido mientras no se elija otra. */
   let current = MASTER;
   let followed: number | undefined;
+  // Lo que entra en la pista del micro o de la tarjeta, arriba de sus efectos.
+  const inputChoices: Choice<TrackInput | 'none'>[] = [
+    { value: 'none', label: 'mixer.input.none' }, ...INPUTS.map((value) => ({ value, label: `mixer.input.${value}` as const }))];
+  const input = createSelect('mixer.input', inputChoices, () => mixer.tracks[current].input ?? 'none',
+    (value) => mixer.change(current, { input: value === 'none' ? undefined : value }));
+  const inputRow = div('track-input', tag(document.createElement('span'), 'text', 'mixer.input'), input.el);
+  tag(inputRow, 'title', 'mixer.input.tip');
+  effects.el.prepend(inputRow);
 
   const strips = mixer.tracks.map((track, i) => {
     const title = () => trackName(i, track.name);
@@ -254,6 +263,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, c
     for (const s of strips) s.refresh();
     effects.show(current);
     routing.show(current);
+    input.refresh();
     showTitle();
   };
   const later = () => {

@@ -30,6 +30,8 @@ export const BUFFERS = [10, 20, 40, 80, 160];
 export interface AudioOptions {
   /** Tarjeta de sonido. Su identificador solo vale en este navegador. */
   output?: { id: string; name: string };
+  /** De dónde llega la entrada de audio (micro o tarjeta), igual. Sin ella, la del sistema. */
+  input?: { id: string; name: string };
   rate?: number;
   buffer?: number;
 }
@@ -143,6 +145,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 13: si el playlist y el piano roll siguen la reproducción. Sin ello, sí.
   (p) => p,
+  // 14: de dónde llega la entrada de audio. Como la tarjeta, no va en el archivo.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -154,7 +158,7 @@ export function encodeEnvironment({ agreement, folders, songFolders, themes, aud
   const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
   const document = {
     ...rest, folders: folders.map(({ name }) => ({ name })), songFolders: songFolders.map(({ name }) => ({ name })),
-    audio: { ...audio, output: undefined }, themes: packed.map((x) => x.document), tables: tablesIn(rest.presets),
+    audio: { ...audio, output: undefined, input: undefined }, themes: packed.map((x) => x.document), tables: tablesIn(rest.presets),
   };
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) }, ...packed.flatMap((x) => x.files)],
@@ -189,10 +193,15 @@ const readFolders = (raw: unknown): UserFolder[] => (Array.isArray(raw) ? raw as
   .flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : []));
 
 function readAudio(raw: unknown): AudioOptions {
-  const { output, rate, buffer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  const { id, name } = (typeof output === 'object' && output !== null ? output : {}) as Record<string, unknown>;
+  const { output, input, rate, buffer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const device = (x: unknown) => {
+    const { id, name } = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>;
+    return typeof id === 'string' && id && typeof name === 'string' ? { id, name: name.slice(0, 200) } : undefined;
+  };
+  const [out, into] = [device(output), device(input)];
   return {
-    ...(typeof id === 'string' && id && typeof name === 'string' && { output: { id, name: name.slice(0, 200) } }),
+    ...(out && { output: out }),
+    ...(into && { input: into }),
     ...(SAMPLE_RATES.includes(rate as number) && { rate: rate as number }),
     ...(BUFFERS.includes(buffer as number) && { buffer: buffer as number }),
   };

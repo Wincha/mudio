@@ -38,6 +38,7 @@ test('sin permiso para el micro, el afinador lo dice y vuelve a la pista', async
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'));
   });
   await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
   const win = await addTuner(page);
   const mic = win.getByRole('button', { name: 'Micro' });
   await mic.click();
