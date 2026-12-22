@@ -140,6 +140,39 @@ export const WAVE_PRESETS = {
       ...matrix(['env2', 'position1', 0.4], ['env2', 'cutoff1', 0.2]),
     },
   },
+  /** El golpe de la púa es ruido que dura lo que el envolvente 3; la cuerda se apaga cerrando el filtro con el 2. */
+  guitars: {
+    nylon: {
+      output: 0.56, position1: 0.45, level1: 0.8, voices1: 2, detune1: 4, spread1: 0.3, random1: 0, position2: 0.2, level2: 0.15, coarse2: 12,
+      random2: 0, noiseTone: 0.65, filter1: filter('low12'), cutoff1: 900, resonance1: 0.05, tracking1: 0.6, ampAttack: 0.001, ampDecay: 1.8,
+      ampSustain: 0, ampRelease: 0.35, env2Attack: 0.001, env2Decay: 0.35, env3Attack: 0.001, env3Decay: 0.025,
+      ...matrix(['env3', 'noiseLevel', 0.25], ['env2', 'cutoff1', 0.35], ['velocity', 'cutoff1', 0.1], ['macro1', 'cutoff1', 0.3]),
+    },
+    acoustic: {
+      output: 0.77, position1: SAW, level1: 0.7, voices1: 2, detune1: 6, spread1: 0.5, random1: 0, table2: table('harmonics'), position2: 0.5,
+      level2: 0.25, coarse2: 12, random2: 0, noiseTone: 0.8, filter1: filter('low12'), cutoff1: 1600, resonance1: 0.08, tracking1: 0.6,
+      ampAttack: 0.001, ampDecay: 2.2, ampSustain: 0, ampRelease: 0.4, env2Attack: 0.001, env2Decay: 0.25, env3Attack: 0.001, env3Decay: 0.02,
+      ...matrix(['env3', 'noiseLevel', 0.35], ['env2', 'cutoff1', 0.45], ['velocity', 'cutoff1', 0.12], ['macro1', 'cutoff1', 0.3]),
+    },
+    clean: {
+      output: 0.55, position1: 0.8, level1: 0.7, voices1: 2, detune1: 7, spread1: 0.6, random1: 0, position2: SQUARE, level2: 0.3, fine2: -6,
+      random2: 0, filter1: filter('low24'), cutoff1: 2200, resonance1: 0.15, tracking1: 0.5, ampAttack: 0.002, ampDecay: 3, ampSustain: 0.35,
+      ampRelease: 0.3, env2Attack: 0.001, env2Decay: 0.18, lfoRate1: 5, lfoFade1: 0.6,
+      ...matrix(['env2', 'cutoff1', 0.3], ['lfo1', 'pitch', 0.008, true], ['macro1', 'cutoff1', 0.3]),
+    },
+    crunch: {
+      output: 0.72, position1: SAW, level1: 0.7, voices1: 2, detune1: 9, spread1: 0.7, random1: 0, position2: SAW, level2: 0.4, fine2: 8,
+      filter1: filter('low12'), cutoff1: 3200, resonance1: 0.1, drive1: 0.85, filter2: filter('high'), cutoff2: 90, series: 1, ampAttack: 0.003,
+      ampDecay: 2, ampSustain: 0.6, ampRelease: 0.2, env2Attack: 0.001, env2Decay: 0.12, lfoRate1: 5, lfoFade1: 0.6,
+      ...matrix(['env2', 'cutoff1', 0.2], ['lfo1', 'pitch', 0.01, true], ['macro1', 'drive1', 0.15]),
+    },
+    solo: {
+      output: 0.7, position1: SAW, level1: 0.8, voices1: 2, detune1: 6, spread1: 0.4, random1: 0, position2: SQUARE, level2: 0.3, coarse2: 12,
+      filter1: filter('low12'), cutoff1: 2800, resonance1: 0.25, drive1: 1, filter2: filter('high'), cutoff2: 120, series: 1, mono: MONO,
+      glide: 0.04, ampAttack: 0.003, ampDecay: 1.5, ampSustain: 0.85, ampRelease: 0.25, env2Attack: 0.001, env2Decay: 0.15, lfoRate1: 5.5,
+      lfoFade1: 0.5, ...matrix(['env2', 'cutoff1', 0.15], ['lfo1', 'pitch', 0.02, true], ['macro1', 'cutoff1', 0.3]),
+    },
+  },
   effects: {
     launch: {
       output: 2, position1: SAW, level1: 0.4, voices1: 9, detune1: 50, spread1: 1, noiseLevel: 0.5, noiseRoute: SECOND, filter2: filter('band'),
