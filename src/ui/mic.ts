@@ -12,8 +12,16 @@ export async function listenPitch(ctx: AudioContext, heard: (hz: number | undefi
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { ...(device && { deviceId: { exact: device } }), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
-  await ctx.resume();
-  const source = ctx.createMediaStreamSource(stream);
+  const stop = () => stream.getTracks().forEach((track) => track.stop());
+  let source: MediaStreamAudioSourceNode;
+  try {
+    await ctx.resume();
+    source = ctx.createMediaStreamSource(stream);
+  } catch (e) {
+    // Hay navegadores que no juntan un micro con un contexto de otra frecuencia: que no se quede abierto.
+    stop();
+    throw e;
+  }
   const analyser = ctx.createAnalyser();
   analyser.fftSize = WINDOW;
   source.connect(analyser);
@@ -31,7 +39,7 @@ export async function listenPitch(ctx: AudioContext, heard: (hz: number | undefi
   return () => {
     cancelAnimationFrame(frame);
     source.disconnect();
-    stream.getTracks().forEach((track) => track.stop());
+    stop();
   };
 }
 

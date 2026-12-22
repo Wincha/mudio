@@ -80,3 +80,24 @@ test('una pista con entrada suena con el micro y sus efectos, y sin ninguna que 
   await expect(note).toHaveText('—', { timeout: 10_000 });
   await expect.poll(live).toBe(0);
 });
+
+test('si el micro no se puede conectar, se suelta y se dice', async ({ page }) => {
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (options) => {
+      const stream = await open(options);
+      (window as unknown as { given: MediaStream }).given = stream;
+      return stream;
+    };
+    AudioContext.prototype.createMediaStreamSource = () => { throw new DOMException('', 'NotSupportedError'); };
+  });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#open-mixer').click();
+  await page.locator('.slot.empty .slot-name').first().click();
+  await page.getByRole('menu').getByText('Afinador', { exact: true }).click();
+  const win = page.getByRole('dialog', { name: 'Afinador', exact: true });
+  await win.getByRole('button', { name: 'Micro' }).click();
+  await expect(win.locator('.tuner-status')).toContainText('Sin micro');
+  expect(await page.evaluate(() => (window as unknown as { given: MediaStream }).given.getTracks().map((x) => x.readyState))).toEqual(['ended']);
+});

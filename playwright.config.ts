@@ -27,7 +27,7 @@ export default defineConfig({
     {
       // Cada proceso tarda en arrancar, y a rachas mucho más: menos a la vez y con más plazo.
       name: 'firefox', testMatch: '*.test.ts', workers: 4, timeout: 45_000, expect: { timeout: 15_000 },
-      use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
+      use: { browserName: 'firefox', actionTimeout: 10_000, launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
     },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.
     // Salida nula: el audio de WSL acumula hasta 1 s de retraso. La latencia real se mide en el navegador del usuario.
