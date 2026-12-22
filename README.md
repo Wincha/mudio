@@ -96,8 +96,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Wave Synth**: wavetable synth with two oscillators of up to 16 voices, two filters, three envelopes, four drawable LFOs and four macros.
   - Se modula arrastrando una fuente a un mando, o con la matriz de 16 filas.
     > Modulate by dragging a source onto a knob, or with the 16-row matrix.
-  - Tablas propias, dibujadas a mano o sacadas de un audio. 29 presets.
-    > Your own tables, drawn by hand or taken from audio. 29 presets.
+  - Tablas propias, dibujadas a mano o sacadas de un audio. 34 presets, con guitarras: española, acústica, eléctrica limpia, saturada y de solo.
+    > Your own tables, drawn by hand or taken from audio. 34 presets, guitars included: nylon, acoustic, clean electric, crunch and lead.
 - **Kick Synth**: bombos con barrido de tono, clic, ruido, cola y saturación. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass y cajas de ritmos (808, 909, 707, 606, CR-78).
   > **Kick Synth**: kicks with pitch sweep, click, noise, tail and saturation. 48 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass and drum machines (808, 909, 707, 606, CR-78).
 - **Tono general**, junto al swing: sube o baja todos los canales que lo siguen.
@@ -168,16 +168,16 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
 - **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits) o FLAC (16 o 24), más deprisa que en tiempo real.
   > **Export** the song or a pattern to WAV (16, 24 or 32-bit) or FLAC (16 or 24-bit), faster than real time.
-- **Bailarín**: otro canal de vídeo, con un muñeco que baila. Cada nota es un paso (rebote, balanceo, palmas, brazos arriba, disco, robot, twist, patadas, salto, giro, ola de brazos, marcha, salsa, shuffle, cabeceo y reverencia) que dura lo que la nota, al compás; varios a la vez se juntan. Las notas de sitio lo llevan deslizándose a la izquierda, al centro o a la derecha. Encima de otros canales de vídeo, se pinta sobre ellos.
-  > **Dancer**: another video channel, with a dancing figure. Each note is a move (groove, sway, clap, arms up, disco, robot, twist, kicks, jump, spin, arm wave, march, salsa, shuffle, headbang and bow) lasting as long as the note, in time; several at once combine. Place notes slide it to the left, center or right. Placed after other video channels, it is drawn over them.
+- **Bailarín**: otro canal de vídeo, con un muñeco que baila. Cada nota es un paso (rebote, balanceo, palmas, brazos arriba, disco, robot, twist, patadas, salto, giro, ola de brazos, marcha, salsa, shuffle, cabeceo y reverencia) que dura lo que la nota, al compás; varios a la vez se juntan. Las notas de sitio lo llevan deslizándose a la izquierda, al centro o a la derecha. Encima de otros canales de vídeo, se pinta sobre ellos. Se elige su personaje: maniquí, anime, flamenca, disco, hip hop, bailarina, robot o rockero.
+  > **Dancer**: another video channel, with a dancing figure. Each note is a move (groove, sway, clap, arms up, disco, robot, twist, kicks, jump, spin, arm wave, march, salsa, shuffle, headbang and bow) lasting as long as the note, in time; several at once combine. Place notes slide it to the left, center or right. Placed after other video channels, it is drawn over them. Pick its character: mannequin, anime, flamenco, disco, hip hop, ballerina, robot or rocker.
 - **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium y Firefox actuales).
   > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium and Firefox).
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
-- **Seis canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle) y un acid techno propio.
-  > **Six demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle) and an original acid techno track.
+- **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas.
+  > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars.
 
 ### Interfaz
 > Interface
@@ -419,8 +419,8 @@ pnpm test
   > mudio's license covers the program, not what you make with it. You can publish and sell your songs without paying or crediting anyone.
 - Los sonidos incluidos (Kick, Clap, Hat y Snare) se pueden usar libremente en cualquier obra, también comercial.
   > The bundled sounds (Kick, Clap, Hat and Snare) are free to use in any work, commercial included.
-- Las canciones de fábrica son obras de dominio público (Beethoven, Grieg, Pachelbel y Bach) arregladas para mudio, más una original: úsalas como punto de partida.
-  > The demo songs are public-domain works (Beethoven, Grieg, Pachelbel and Bach) arranged for mudio, plus an original one: use them as a starting point.
+- Las canciones de fábrica son obras de dominio público (Beethoven, Grieg, Pachelbel, Bach y Satie) arregladas para mudio, más otras originales: úsalas como punto de partida.
+  > The demo songs are public-domain works (Beethoven, Grieg, Pachelbel, Bach and Satie) arranged for mudio, plus original ones: use them as a starting point.
 - Los sonidos que cargues tú conservan su propia licencia: comprueba que puedes usarlos.
   > Sounds you load keep their own license: make sure you're allowed to use them.
 
