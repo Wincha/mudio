@@ -356,6 +356,11 @@ export const es = {
   'menu.advancedFill': 'Relleno avanzado…',
   'menu.slice': 'Trocear…',
   'menu.toPlaylist': 'Poner en el playlist',
+  'menu.freeze': 'Pasar a clip de audio',
+  'freeze.working': 'Pasando «{name}» a audio…',
+  'freeze.done': '«{name}» ya es un clip de audio. El canal original queda silenciado',
+  'freeze.silent': '«{name}» no suena ni en la canción ni en este patrón',
+  'freeze.name': '{name} (audio)',
   'menu.left': 'Rotar a la izquierda',
   'menu.right': 'Rotar a la derecha',
 

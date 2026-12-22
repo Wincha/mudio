@@ -71,6 +71,29 @@ test('un sonido soltado en el playlist es un clip de audio en su sitio, se corta
   await expect.poll(async () => (await clips(page)).length).toBe(2);
 });
 
+test('un canal pasa a clip de audio y queda silenciado, y se deshace de una vez', async ({ page }) => {
+  await page.locator('.channel').first().getByRole('button', { name: 'Paso 5', exact: true }).click();
+  const freeze = async () => {
+    await page.locator('.channel .name').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Pasar a clip de audio' }).click();
+  };
+  await freeze();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await expect(page.locator('.channel .name').nth(4)).toHaveText('Kick (audio)');
+  await expect(playlist(page).locator('.clip')).toContainText('Kick (audio)');
+  expect((await clips(page))[0].slice(0, 2)).toEqual([0, 4]);
+  const led = page.locator('.channel').first().locator('.led');
+  await expect(led).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(led).toHaveAttribute('aria-pressed', 'true');
+  // Uno que no toca nada se queda como está.
+  await page.locator('.channel .name').nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Pasar a clip de audio' }).click();
+  await expect(page.locator('#hint')).toContainText('no suena');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
 test('un canal va al playlist desde su menú, y sin sample no puede', async ({ page }) => {
   await page.locator('.channel .name').first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Poner en el playlist' }).click();

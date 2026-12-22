@@ -2,7 +2,7 @@ import { createMaster } from '../engines/worklet.ts';
 import { atFraction, mainTarget, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
 import { EFFECTS, paramsOf, toDsp, type Effect } from './effects.ts';
-import { MASTER, Mixer } from './mixer.ts';
+import { gainOf, MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
@@ -14,7 +14,7 @@ import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
-import { bpmOf, secondsUntil, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
+import { bpmOf, secondsUntil, stepAfter, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
 import type { SampleData } from './types.ts';
 import type { VisualState } from './visual.ts';
 
@@ -167,6 +167,43 @@ const slowest = (map: TempoMap) => Math.max(stepSecondsOf(map.bpm), ...map.point
 function timeline(map: TempoMap, seconds: number): Segment[] {
   const first: Segment = { time: 0, step: 0, stepSeconds: stepSecondsOf(tempoAt(map, 0)) };
   return [first, ...tempoSegments(map, first, 1, { time: seconds }).segments];
+}
+
+/** A lo que se baja un canal para pasarlo a audio: así ni el limitador lo toca. Después se sube lo mismo. */
+const HEADROOM = 0.3;
+
+/**
+ * Lo que suena de un canal en la canción (o en un patrón), solo y sin pasar por el mixer: con sus notas, sus mandos y
+ * sus ajustes. Va del tiempo en el que empieza a sonar (`step`) al final de su cola. Si no suena, nada.
+ */
+export async function freezeChannel(
+  state: ProjectState, id: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+): Promise<{ sample: SampleData; step: number } | undefined> {
+  const only = (lanes: Record<string, number[]> = {}) => Object.fromEntries(Object.entries(lanes).filter(([key]) => {
+    const target = parseTarget(key);
+    if (!target || 'track' in target) return false;
+    return 'main' in target ? target.param !== 'volume' : target.channel === id && target.param !== 'muted';
+  }));
+  // Los demás siguen, callados: la canción dura lo mismo.
+  const alone: ProjectState = {
+    ...state, volume: 1, lanes: only(state.lanes), patterns: state.patterns.map((p) => ({ ...p, lanes: only(p.lanes) })),
+    channels: state.channels.map((c) => ({ ...c, mixerTrack: 1, muted: c.id !== id })),
+    mixer: [{ track: 1, name: '', volume: HEADROOM, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: MASTER, level: 1 }], effects: [] }],
+  };
+  const { channels: sides } = await renderProject(alone, sampleOf, { pattern, ending: 'tail', sampleRate });
+  const [first, last] = [
+    Math.min(...sides.map((x) => { const i = x.findIndex((v) => Math.abs(v) > SILENCE); return i < 0 ? Infinity : i; })),
+    Math.max(...sides.map((x) => x.findLastIndex((v) => Math.abs(v) > SILENCE))),
+  ];
+  if (last < 0) return undefined;
+  const map = tempoMap(alone, arrange(alone, pattern, false).moves);
+  const step = Math.floor((stepAfter(map, first / sampleRate) + 1e-3) / 4) * 4;
+  const from = Math.round(secondsUntil(map, step) * sampleRate);
+  const up = 1 / gainOf(HEADROOM);
+  const cut = sides.map((x) => x.slice(from, last + 1).map((v) => v * up));
+  // Con los dos lados iguales, basta uno.
+  const channels = cut[0].every((v, i) => v === cut[1][i]) ? [cut[0]] : cut;
+  return { sample: { sampleRate, channels }, step };
 }
 
 function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {

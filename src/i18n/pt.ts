@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': 'Preenchimento avançado…',
   'menu.slice': 'Fatiar…',
   'menu.toPlaylist': 'Pôr na playlist',
+  'menu.freeze': 'Passar a clip de áudio',
+  'freeze.working': 'A passar «{name}» a áudio…',
+  'freeze.done': '«{name}» já é um clip de áudio. O canal original fica silenciado',
+  'freeze.silent': '«{name}» não toca na canção nem neste padrão',
+  'freeze.name': '{name} (áudio)',
   'menu.left': 'Rodar para a esquerda',
   'menu.right': 'Rodar para a direita',
 

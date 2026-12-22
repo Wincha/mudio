@@ -41,6 +41,7 @@ import { toggleChannelWindow } from './channel-window.ts';
 import { openChoice, openConfirm, openRename } from './forms.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createExport } from './export.ts';
+import { freezeChannel } from '../core/export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs, moving, show } from './knobs.ts';
@@ -273,6 +274,7 @@ export async function startApp(): Promise<void> {
             remove: () => remove(entry),
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
             toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => toPlaylist(channel) : undefined,
+            freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(freeze(entry)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             openRoll: () => toggleRoll(true),
@@ -741,6 +743,40 @@ export async function startApp(): Promise<void> {
         })());
       },
     };
+  }
+  /**
+   * El canal pasado a audio: lo que toca en la canción o, si no está en ella, en el patrón elegido. Queda en un canal
+   * nuevo con su clip, por la misma pista, y el de antes, silenciado: para volver atrás basta con encenderlo.
+   */
+  async function freeze({ channel, id }: Entry): Promise<void> {
+    hint(t('freeze.working', { name: channel.name }));
+    const mine = opened;
+    const state = capture();
+    const sampleOf = (key: string) => library.get(key);
+    const inSong = state.clips.length > 0 ? await freezeChannel(state, id, sampleOf, ctx.sampleRate) : undefined;
+    const made = inSong ?? await freezeChannel(state, id, sampleOf, ctx.sampleRate, song.current.id);
+    if (!made) throw new Error(t('freeze.silent', { name: channel.name }));
+    // Mientras se calculaba se ha podido abrir otra canción, o quitar el canal.
+    if (mine !== opened || !entries.some((e) => e.channel === channel)) return;
+    project.hold(true);
+    try {
+      const name = t('freeze.name', { name: channel.name });
+      // Con decimales: puede pasar de cero, y en el mixer se baja.
+      const wav = await encodeWav(made.sample, 'float');
+      await insertSound(soundOf(new File([wav], `${name.replace(/[\\/:*?"<>|]/g, '_')}.wav`)));
+      const { channel: copy } = entries[entries.length - 1];
+      copy.describe(name, channel.color);
+      copy.mixerTrack = channel.mixerTrack;
+      copy.volume = 1;
+      // El tono general ya va dentro.
+      copy.setParams({ mainPitch: false });
+      placeFree(copy, made.step + (inSong ? 0 : song.start));
+      channel.muted = true;
+    } finally {
+      project.hold(false);
+    }
+    if (!playlist) $('open-playlist').click();
+    hint(t('freeze.done', { name: channel.name }));
   }
   async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, step: number): Promise<void> {
     let n = 1;

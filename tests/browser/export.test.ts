@@ -405,3 +405,31 @@ test('un clip de audio suena en vivo desde la mitad y calla al silenciar su cana
   // Desde el paso 10: 0,6 s dentro del sample.
   expect(r).toEqual([0.2, 0.325, browserName === 'firefox' ? 0.45 : 0]);
 });
+
+test('un canal pasado a audio suena igual que él, aunque pase de cero, y sabe en qué tiempo empieza', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { freezeChannel, renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    // Los dos bajos a la vez pasarían de cero: el limitador no tiene que tocarlo.
+    state.patterns[0].notes = { [kick.id]: [note(5), note(6), note(7)], [clap.id]: [note(0)] };
+    state.clips = [{ pattern: 1, track: 0, start: 16 }];
+    state.mixer = [{ track: 1, name: '', volume: 0.5, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }], effects: [] }];
+    const sample = async () => synthSample(() => 0.6, 0.35);
+    const song = await freezeChannel(state, kick.id, sample, 48000);
+    const pattern = await freezeChannel(state, kick.id, sample, 48000, 1);
+    const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)].toFixed(3));
+    const nothing = await freezeChannel(state, state.channels[2].id, sample, 48000);
+    void renderProject;
+    return {
+      step: song!.step, sides: song!.sample.channels.length, x: [0.05, 0.101, 0.15, 0.25, 0.32, 0.5].map((s) => at(song!.sample.channels[0], s)),
+      pattern: pattern!.step, nothing,
+    };
+  });
+  // Empieza en el tiempo de su primera nota: el paso 21 está en el del 20.
+  expect(r).toEqual({ step: 20, sides: 1, x: [0, 0.6, 0.6, 1.2, 1.8, 1.2], pattern: 4, nothing: undefined });
+});

@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': 'Advanced fill…',
   'menu.slice': 'Slice…',
   'menu.toPlaylist': 'Place in the playlist',
+  'menu.freeze': 'Render to an audio clip',
+  'freeze.working': 'Rendering “{name}” to audio…',
+  'freeze.done': '“{name}” is now an audio clip. The original channel is muted',
+  'freeze.silent': '“{name}” does not play in the song or in this pattern',
+  'freeze.name': '{name} (audio)',
   'menu.left': 'Rotate left',
   'menu.right': 'Rotate right',
 

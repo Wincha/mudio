@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': '高级填充…',
   'menu.slice': '切片…',
   'menu.toPlaylist': '放入播放列表',
+  'menu.freeze': '转为音频剪辑',
+  'freeze.working': '正在将“{name}”转为音频…',
+  'freeze.done': '“{name}”已成为音频剪辑。原通道已静音',
+  'freeze.silent': '“{name}”在歌曲和此样式中都没有发声',
+  'freeze.name': '{name}(音频)',
   'menu.left': '向左轮转',
   'menu.right': '向右轮转',
 

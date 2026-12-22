@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': '高度な塗りつぶし…',
   'menu.slice': 'スライス…',
   'menu.toPlaylist': 'プレイリストに置く',
+  'menu.freeze': 'オーディオクリップに変換',
+  'freeze.working': '「{name}」をオーディオに変換中…',
+  'freeze.done': '「{name}」はオーディオクリップになりました。元のチャンネルはミュートされています',
+  'freeze.silent': '「{name}」はソングにもこのパターンにも音がありません',
+  'freeze.name': '{name}(オーディオ)',
   'menu.left': '左へローテート',
   'menu.right': '右へローテート',
 

@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': 'Remplissage avancé…',
   'menu.slice': 'Découper…',
   'menu.toPlaylist': 'Placer dans la playlist',
+  'menu.freeze': 'Convertir en clip audio',
+  'freeze.working': 'Conversion de « {name} » en audio…',
+  'freeze.done': '« {name} » est maintenant un clip audio. Le canal d’origine est muet',
+  'freeze.silent': '« {name} » ne joue ni dans le morceau ni dans ce motif',
+  'freeze.name': '{name} (audio)',
   'menu.left': 'Décaler à gauche',
   'menu.right': 'Décaler à droite',
 

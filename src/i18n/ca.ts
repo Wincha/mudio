@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': 'Emplenament avançat…',
   'menu.slice': 'Trossejar…',
   'menu.toPlaylist': 'Posar al playlist',
+  'menu.freeze': 'Passar a clip d’àudio',
+  'freeze.working': 'Passant «{name}» a àudio…',
+  'freeze.done': '«{name}» ja és un clip d’àudio. El canal original queda silenciat',
+  'freeze.silent': '«{name}» no sona ni a la cançó ni en aquest patró',
+  'freeze.name': '{name} (àudio)',
   'menu.left': 'Gira a l’esquerra',
   'menu.right': 'Gira a la dreta',
 

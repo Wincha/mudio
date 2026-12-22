@@ -353,6 +353,11 @@ export const messages: Messages = {
   'menu.advancedFill': 'Betetze aurreratua…',
   'menu.slice': 'Zatitu…',
   'menu.toPlaylist': 'Jarri playlistean',
+  'menu.freeze': 'Audio-klip bihurtu',
+  'freeze.working': '«{name}» audio bihurtzen…',
+  'freeze.done': '«{name}» audio-klip bat da orain. Jatorrizko kanala isilduta geratu da',
+  'freeze.silent': '«{name}» ez da entzuten ez abestian ez eredu honetan',
+  'freeze.name': '{name} (audioa)',
   'menu.left': 'Biratu ezkerrera',
   'menu.right': 'Biratu eskuinera',
 
