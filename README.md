@@ -182,6 +182,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load.
 - **Ventanas**: se mueven y se minimizan; el playlist, el piano roll y el mixer, además, cambian de tamaño y se maximizan al espacio de trabajo (botón del título o doble clic).
   > **Windows**: they move and minimize; the playlist, piano roll and mixer also resize and maximize to the workspace (title button or double-click).
+- **Canales de vídeo**: «Añadir canal → Vídeo → Visualizador» crea un canal que no suena: cada nota es una acción (desde C5: onda, barras y círculo, que se quedan hasta la siguiente escena; destello, título del proyecto, fundido y sacudida, que duran lo que la nota). En el piano roll, las teclas y las notas dicen su acción. «Ver el vídeo» (en su ventana o su menú) abre el visor, que pinta con lo que suena y se puede maximizar; varios canales de vídeo se pintan uno encima de otro, en el orden del rack.
+  > **Video channels**: "Add channel → Video → Visualizer" creates a silent channel where each note is an action (from C5: wave, bars and ring, which stay until the next scene; flash, project title, fade and shake, which last as long as the note). In the piano roll, keys and notes show their action. "Show the video" (in its window or menu) opens the viewer, which draws along with the sound and can be maximized; several video channels are layered in rack order.
 - **Temas**: Ciruela, Imprenta y Petróleo, o los tuyos, con colores e imágenes. Mandos circulares, de arco o de barra.
   > **Themes**: Plum, Print and Petrol, or your own, with colors and images. Round, arc or bar knobs.
 - **Pantallas táctiles**: desplazar con un dedo, zoom con dos, y en el móvil una cosa cada vez, con pestañas abajo.
@@ -243,6 +245,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 | Retocar los mandos grabados | «Ver los eventos grabados», en el panel de grabar, y dibujar encima |
 | Enlazar un mando con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve el otro |
 | Tocar un sintetizador externo | Añadir canal → «Equipo MIDI», y elegir la salida, el canal y el programa |
+| Ver un vídeo de la música | Añadir canal → «Visualizador», escribir sus acciones en el piano roll y «Ver el vídeo» |
 | Que el equipo siga el tempo | «Mandar el tempo a los equipos», en Configuración |
 
 > | To | How |

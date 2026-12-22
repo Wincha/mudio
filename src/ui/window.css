@@ -225,6 +225,7 @@ button.preset-name { cursor: pointer; }
 .piano-key { box-sizing: border-box; height: calc(var(--row) * 1px); padding-right: 4px; border-bottom: 1px solid #9aa5ab; background: #dfe6e9; color: #39444a; font-size: 10px; line-height: calc(var(--row) * 1px - 1px); text-align: right; cursor: pointer; touch-action: none; }
 .piano-key.black { width: 62%; border-bottom-color: #14191c; background: #23292d; }
 .piano-key:active { background: var(--hot); }
+.piano-key.action { width: auto; overflow: hidden; border-bottom-color: var(--line); background: var(--box); color: var(--ink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .note, .frame { position: absolute; box-sizing: border-box; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: calc(var(--length) * var(--px) * 1px); height: calc(var(--rows, 1) * var(--row) * 1px); pointer-events: none; }
 .note { height: calc(var(--row) * 1px - 1px); padding: 0 3px; overflow: hidden; border-radius: min(6px, var(--radius)); color: #14191c; box-shadow: inset 0 1px 0 #ffffff8c, inset 0 -2px 0 #00000033, 0 1px 3px #0000004d; font-size: 10px; line-height: calc(var(--row) * 1px - 1px); white-space: nowrap;
   background: linear-gradient(#ffffff40, #fff0 50%, #00000026) color-mix(in srgb, var(--channel) calc(40% + var(--strength) * 60%), var(--lane)); }
@@ -542,6 +543,16 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .device-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
 .device-row .control { align-items: flex-start; }
 .device-row > :first-child { flex: 0 1 240px; }
+.tab-visual { display: flex; flex-direction: column; gap: 12px; padding: 12px; max-width: 520px; }
+.tab-visual .device-row > :first-child { flex: none; }
+.tab-visual .device-row > .key { align-self: center; padding: 6px 14px; }
+.visual-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.visual-actions b { display: inline-block; min-width: 3em; color: var(--accent); }
+/* El visor: se estira, y así se puede maximizar. Su fondo es el del vídeo. */
+.video-view { position: relative; box-sizing: border-box; width: 705px; height: 396px; min-width: 400px; min-height: 160px; max-width: max(705px, 100vw - 34px); overflow: hidden; resize: both; background: var(--sunk); }
+.video-view canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.video-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: var(--dim); }
+.video-empty[hidden] { display: none; }
 .device-row .select-box { width: 100%; }
 .midi-clock { margin: 12px 0; }
 

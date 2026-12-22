@@ -5,6 +5,7 @@ import { t, tag } from '../i18n/index.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
 import { noteName } from './piano.ts';
+import { noteAction } from './video.ts';
 import { openMenu, type MenuGroup } from './popup.ts';
 import { createSelect } from './select.ts';
 import type { View } from './timeline.ts';
@@ -109,12 +110,12 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         // La que no siempre suena, más tenue cuanto menos probable.
         note.classList.toggle('maybe', n.chance !== undefined && n.chance < 1);
         if (n.chance !== undefined) note.style.setProperty('--chance', String(n.chance));
-        note.textContent = noteName(n.note);
+        note.textContent = noteAction(channel, n.note) ?? noteName(n.note);
         return note;
       },
     },
     refresh: () => refresh(),
-    hover: (_, row) => hint(t('roll.notes', { note: noteName(ROWS - 1 - row) })),
+    hover: (_, row) => hint(t('roll.notes', { note: noteAction(channel, ROWS - 1 - row) ?? noteName(ROWS - 1 - row) })),
     picked(n) {
       last.velocity = n.velocity;
       last.pan = n.pan;
@@ -265,7 +266,18 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   }
 
   // --- notas ---
+  /** En un canal de vídeo, cada tecla dice su acción; en los demás, la octava. */
+  function labelKeys(): void {
+    for (const key of heads.children as HTMLCollectionOf<HTMLElement>) {
+      const note = Number(key.dataset.note);
+      const action = noteAction(channel, note);
+      key.classList.toggle('action', action !== undefined);
+      key.textContent = action ?? (note % 12 === 0 ? noteName(note) : '');
+    }
+  }
+
   function refresh(): void {
+    labelKeys();
     setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     draw();
     drawGhosts();

@@ -1,0 +1,114 @@
+import { STRIDE, type Sequence } from './step-sequencer.ts';
+
+/**
+ * Canales de vídeo: no suenan (su sample es el vacío, como el de un equipo MIDI), y cada nota es una acción del
+ * plugin que los pinta. Las notas se compilan como las de cualquier canal, así que la acción de cada paso sale de su
+ * secuencia: igual al tocar que al exportar.
+ */
+
+/** C5: la nota de la primera acción. */
+export const VISUAL_ROOT = 60;
+
+export interface VisualAction {
+  /** Se guarda en las notas por su lugar en la lista: solo se añade al final. */
+  id: string;
+  /** Una escena se queda puesta hasta la siguiente; lo demás dura lo que la nota. */
+  scene?: boolean;
+}
+
+export interface VisualParam {
+  id: string;
+  min: number;
+  max: number;
+  reset: number;
+}
+
+export interface VisualSpec {
+  actions: readonly VisualAction[];
+  params: readonly VisualParam[];
+}
+
+/** Los plugins de vídeo. Se guardan por nombre: solo se añaden. */
+export const VISUALS = {
+  scope: {
+    actions: [
+      { id: 'wave', scene: true }, { id: 'bars', scene: true }, { id: 'ring', scene: true },
+      { id: 'flash' }, { id: 'title' }, { id: 'fade' }, { id: 'shake' },
+    ],
+    params: [
+      { id: 'hue', min: 0, max: 1, reset: 0.08 },
+      { id: 'trail', min: 0, max: 1, reset: 0.35 },
+      { id: 'gain', min: 0, max: 1, reset: 0.5 },
+    ],
+  },
+} satisfies Record<string, VisualSpec>;
+export type VisualId = keyof typeof VISUALS;
+
+export interface VisualState {
+  id: VisualId;
+  params: Record<string, number>;
+}
+
+export const isVisual = (id: unknown): id is VisualId => typeof id === 'string' && Object.hasOwn(VISUALS, id);
+
+export function createVisual(id: VisualId): VisualState {
+  return { id, params: Object.fromEntries(VISUALS[id].params.map((p) => [p.id, p.reset])) };
+}
+
+/** La acción de esa nota, si la tiene. */
+export function actionAt(id: VisualId, note: number): VisualAction | undefined {
+  const i = Math.round(note) - VISUAL_ROOT;
+  return i >= 0 ? VISUALS[id].actions[i] : undefined;
+}
+
+/** Una acción que está pasando: su número, lo que lleva hecho (de 0 a 1) y su fuerza. */
+export interface Playing {
+  action: number;
+  progress: number;
+  velocity: number;
+}
+
+const mod = (a: number, b: number) => a - Math.floor(a / b) * b;
+
+/** Las acciones de las notas que tapan ese paso del transporte, en el orden de la vuelta. */
+export function playingAt({ events, length, offset }: Sequence, step: number): Playing[] {
+  const at = mod(step - offset, length);
+  const out: Playing[] = [];
+  for (let i = 0; i < events.length; i += STRIDE) {
+    const start = events[i];
+    if (start > at) break;
+    const lasts = events[i + 1] || 1;
+    if (at < start + lasts) out.push({ action: Math.round(events[i + 2]) - VISUAL_ROOT, progress: (at - start) / lasts, velocity: events[i + 3] });
+  }
+  return out;
+}
+
+/** La escena puesta en ese paso: la de la última nota de escena empezada, aunque fuera en la vuelta anterior. */
+export function sceneAt(id: VisualId, { events, length, offset }: Sequence, step: number): number {
+  const { actions } = VISUALS[id];
+  const at = mod(step - offset, length);
+  let last: number | undefined;
+  let before: number | undefined;
+  for (let i = 0; i < events.length; i += STRIDE) {
+    const action = Math.round(events[i + 2]) - VISUAL_ROOT;
+    if (!actions[action]?.scene) continue;
+    last = action;
+    if (events[i] <= at) before = action;
+  }
+  return before ?? last ?? Math.max(0, actions.findIndex((a) => a.scene));
+}
+
+/** Los de un archivo: un plugin que existe y sus ajustes dentro de su recorrido. */
+export function readVisual(raw: unknown): VisualState | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const { id, params } = raw as Record<string, unknown>;
+  if (!isVisual(id)) return undefined;
+  const given = typeof params === 'object' && params !== null ? params as Record<string, unknown> : {};
+  return {
+    id,
+    params: Object.fromEntries(VISUALS[id].params.map((p) => {
+      const v = given[p.id];
+      return [p.id, typeof v === 'number' && Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.reset];
+    })),
+  };
+}

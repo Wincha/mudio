@@ -3,6 +3,7 @@ import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
 } from './instrument.ts';
 import { knobMessage, strength, type MidiOut, type SentKnob } from './midi/sender.ts';
+import type { VisualState } from './visual.ts';
 import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
@@ -35,6 +36,8 @@ export interface ChannelSettings {
   synth?: SynthState;
   /** Si está, lo toca un equipo externo. */
   midi?: MidiOut;
+  /** Si está, es un canal de vídeo: no suena, y sus notas son acciones de este plugin. */
+  visual?: VisualState;
   /** Swing, retraso y duración máxima de sus notas. */
   time: ChannelTime;
   /** Arpegiador, eco y seguimiento de sus notas. */
@@ -57,6 +60,8 @@ export class Channel {
   synth?: SynthState;
   /** El equipo externo que lo toca, en vez de sonar aquí. */
   midi?: MidiOut;
+  /** El plugin de vídeo que pinta sus notas, en vez de sonar. */
+  visual?: VisualState;
   private timing: ChannelTime = STRAIGHT;
   private noteEffects: NoteFx = NO_NOTE_FX;
   /** Lo que hay que mandarle ya. */
@@ -138,6 +143,7 @@ export class Channel {
     this.source = source;
     this.synth = undefined;
     this.midi = undefined;
+    this.visual = undefined;
     this.sample = sample;
     this.made = { source, fx };
     if (other) this.fx = other;
@@ -200,8 +206,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time, noteFx } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, time, noteFx };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, visual, time, noteFx } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, visual, time, noteFx };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -224,6 +230,7 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.midi = to.midi;
+    this.visual = to.visual;
     if (!sameTime(this.timing, to.time) || JSON.stringify(this.noteEffects) !== JSON.stringify(to.noteFx)) {
       this.timing = to.time;
       this.noteEffects = to.noteFx;
@@ -432,6 +439,7 @@ export class Channel {
   /** Cambia ajustes del sintetizador. Un canal que no era ese pasa a serlo, con los demás de fábrica. */
   setSynth(changes: SynthParams = {}, id: SynthId = this.synth?.id ?? 'trio'): void {
     this.midi = undefined;
+    this.visual = undefined;
     this.synth = this.synth?.id === id ? { id, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
     this.instrument.setSynth(this.synth);
     this.changed();
@@ -456,8 +464,18 @@ export class Channel {
     if (this.midi) this.silence();
     if (this.synth) this.instrument.setSynth(undefined);
     this.synth = undefined;
+    this.visual = undefined;
     this.midi = midi;
     if (midi.program !== undefined) this.onSend(midi, [0xc0 | midi.channel, midi.program]);
+    this.changed();
+  }
+
+  /** Pasa a ser un canal de vídeo con ese plugin, o cambia sus ajustes. No suena: su sample es el vacío. */
+  setVisual(visual: VisualState): void {
+    if (this.synth) this.instrument.setSynth(undefined);
+    this.synth = undefined;
+    this.midi = undefined;
+    this.visual = visual;
     this.changed();
   }
 

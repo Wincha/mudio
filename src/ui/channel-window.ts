@@ -17,6 +17,7 @@ import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
 import { createDeviceTab, type Devices } from './device-tab.ts';
 import { createMiscTab } from './misc-tab.ts';
+import { createVisualTab } from './video.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 
@@ -49,6 +50,8 @@ export interface ChannelWindowEvents {
   devices: Devices;
   /** Lo que dura ahora un paso. */
   stepSeconds(): number;
+  /** Abre el visor del vídeo. */
+  video(): void;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -178,10 +181,10 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
   };
   let destroyWave = () => {};
 
-  const kindOf = () => (channel.midi ? 'device' : channel.synth?.id);
+  const kindOf = () => (channel.midi ? 'device' : channel.visual ? 'visual' : channel.synth?.id);
   const kind = kindOf();
-  const synth = kind && kind !== 'device' ? createSynthUi(channel, kind, hint, events.openPreset) : undefined;
-  const presets = kind === 'device' ? undefined : synth?.presets ?? createPresetBar({
+  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset) : undefined;
+  const presets = kind === 'device' || kind === 'visual' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],
     get: () => samplerValues(channel.fx, channel.params), complete: completeSamplerValues,
@@ -192,6 +195,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   });
   const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
+    : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video), createMiscTab(channel, hint, put)]
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),

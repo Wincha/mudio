@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { burnNotes, noteFxUsed } from '../core/note-fx.ts';
 import { AUDIO_EXTENSIONS } from '../core/folders.ts';
 import type { SynthId } from '../core/synth.ts';
+import { isVisual, type VisualId } from '../core/visual.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
 import { openConfirm, openRename } from './forms.ts';
@@ -21,8 +22,9 @@ export function pickSample(chosen: (file: File) => void): void {
   input.click();
 }
 
-export type ChannelKind = 'sample' | 'device' | SynthId;
-export const kindName = (kind: ChannelKind) => t(kind === 'sample' || kind === 'device' ? kind : `synth.${kind}`);
+export type ChannelKind = 'sample' | 'device' | SynthId | VisualId;
+export const kindName = (kind: ChannelKind) =>
+  t(kind === 'sample' || kind === 'device' ? kind : isVisual(kind) ? `visual.${kind}` : `synth.${kind}`);
 
 export interface ChannelActions {
   load(file: File): void;
@@ -39,6 +41,8 @@ export interface ChannelActions {
   /** Abre el troceador. Sin sample que trocear, nada. */
   slice?: () => void;
   openRoll(): void;
+  /** Abre el visor, si es un canal de vídeo. */
+  video?: () => void;
   toggleGraph(): void;
   /** Si el graph editor está abierto. */
   graph: boolean;
@@ -51,7 +55,7 @@ export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => vo
     ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
   openMenu(x, y, title, [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave'), group(t('channel.drums'), 'kick'),
-    group(t('channel.devices'), 'device'),
+    group(t('channel.devices'), 'device'), group(t('channel.video'), 'scope'),
   ]], true);
 }
 
@@ -69,6 +73,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: t('roll'), shortcut: 'F7', run: actions.openRoll },
       { label: t('graph'), shortcut: 'Ctrl+K', checked: actions.graph, run: actions.toggleGraph },
+      ...(actions.video ? [{ label: t('video.open'), run: actions.video }] : []),
     ],
     [
       { label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) },

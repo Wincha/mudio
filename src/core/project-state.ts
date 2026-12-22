@@ -13,6 +13,7 @@ import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
+import { readVisual } from './visual.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
@@ -102,6 +103,8 @@ const STEPS: Step[] = [
   // 37: el tempo grabado (`main.tempo`), con los demás mandos. Sin él, el de la canción.
   (p) => p,
   // 38: los marcadores del playlist (`markers`). Sin ellos, ninguno.
+  (p) => p,
+  // 39: los canales de vídeo (`visual` de un canal). Sin él, el canal suena.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -267,7 +270,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx), synth: readSynth(c.synth), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
+      fx: readSampleFx(c.fx), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         ...packCut(readCut(params)),

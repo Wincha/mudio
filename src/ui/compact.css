@@ -183,6 +183,7 @@ html { touch-action: manipulation; }
 [data-compact] .piano .white, [data-compact] .piano .black { -webkit-touch-callout: none; }
 
 /* --- piano roll, playlist y mixer --- */
+[data-compact] .video-view { width: auto; height: auto; aspect-ratio: 16 / 9; min-width: 0; max-width: none; resize: none; }
 [data-compact] :is(.roll, .playlist, .mixer) { width: auto; height: 100%; min-width: 0; min-height: 0; max-width: none; resize: none; }
 [data-compact] .roll { --heads: 52px; }
 [data-compact] .timeline-tools > div > span { display: none; }

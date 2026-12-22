@@ -21,6 +21,8 @@ import { defaultSampleFx } from '../core/sample-fx.ts';
 import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import { createSynth, readSynthParams } from '../core/synth.ts';
+import { createVisual, isVisual } from '../core/visual.ts';
+import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
 import { Song, type Pattern } from '../core/song.ts';
@@ -247,7 +249,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo });
         },
         menu(x, y) {
           select(entry);
@@ -267,6 +269,7 @@ export async function startApp(): Promise<void> {
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             openRoll: () => toggleRoll(true),
+            video: channel.visual ? openVideo : undefined,
             toggleGraph,
             graph: graph !== undefined,
           });
@@ -656,6 +659,7 @@ export async function startApp(): Promise<void> {
     if (kind === 'sample' || !channel.synth) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
     if (!entries.includes(entry)) return;
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
     channel.describe(kindName(kind), channel.color);
     channel.fineTune = 0;
@@ -681,9 +685,11 @@ export async function startApp(): Promise<void> {
   async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
     const channel = await Channel.create(ctx, name, sample, master);
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth({}, kind);
     else channel.setParams(loopOf(sample));
-    if (kind !== 'device') channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
+    // Ni los equipos ni el vídeo suenan: no necesitan pista.
+    if (kind !== 'device' && !isVisual(kind)) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const at = before ? entries.indexOf(before) : -1;
     add(channel, at < 0 ? entries.length : at);
     markSilent();
@@ -846,6 +852,17 @@ export async function startApp(): Promise<void> {
     if (song.mode === 'song') return song.playFrom(song.start);
     return patternStart < song.length ? patternStart : 0;
   };
+  /** El visor de los canales de vídeo. */
+  function openVideo(): void {
+    toggleVideo({
+      layers: () => entries.map((e) => e.channel),
+      // Parado, donde empezará, contado como la secuencia: desde el principio de la vuelta.
+      step: (sequence) => (transport.playing ? heardPosition()
+        : sequence.offset + (paused ?? startIndex()) - (song.mode === 'song' ? song.loopStart : 0)),
+      info: () => info,
+      source: master,
+    });
+  }
   /** Lo que enseña el piano roll parado: dónde empezará el patrón, si no es al principio. */
   const stoppedRoll = () => (song.mode === 'pattern' && patternStart > 0 ? startIndex() : undefined);
   /** El reloj, en ese paso de la vuelta. */

@@ -44,7 +44,7 @@ export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 
     found.add(track);
     for (const to of sends.get(track) ?? []) visit(to);
   };
-  for (const c of channels) if (!c.muted) visit(c.mixerTrack);
+  for (const c of channels) if (!c.muted && !c.visual) visit(c.mixerTrack);
   return [...found].sort((a, b) => a - b);
 }
 
@@ -189,7 +189,7 @@ export async function renderProject(
   const playing = await Promise.all(state.channels.flatMap((c, i) => {
     const { sequence } = parts[i];
     const own: Moves = split.channels.get(c.id) ?? new Map();
-    if ((c.muted && !own.has('muted')) || sequence.events.length === 0) return [];
+    if ((c.muted && !own.has('muted')) || c.visual || sequence.events.length === 0) return [];
     const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, own, sample: await renderSample(await sampleOf(c.sample), c.fx) });
     return [load()];
   }));

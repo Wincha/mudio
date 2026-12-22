@@ -227,3 +227,13 @@ test('la probabilidad de una nota se guarda solo si no es segura, y se corrige',
   const read = readProject(JSON.parse(JSON.stringify(p))).patterns[0].notes[p.channels[0].id].map(unpackNote);
   expect(read.map((n) => n.chance)).toEqual([0.4, undefined, 0]);
 });
+
+test('un canal de vídeo se guarda con sus ajustes corregidos, y uno que no existe se queda en canal normal', () => {
+  const base = defaultProject();
+  const p = readProject({ ...base, channels: [
+    { ...base.channels[0], visual: { id: 'scope', params: { hue: 2, trail: 0.5, gain: 'x' } } },
+    { ...base.channels[1], visual: { id: 'nada', params: {} } },
+  ] });
+  expect(p.channels[0].visual).toEqual({ id: 'scope', params: { hue: 1, trail: 0.5, gain: 0.5 } });
+  expect(p.channels[1].visual).toBeUndefined();
+});
