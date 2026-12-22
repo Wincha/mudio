@@ -162,6 +162,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
 - **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits) o FLAC (16 o 24), más deprisa que en tiempo real.
   > **Export** the song or a pattern to WAV (16, 24 or 32-bit) or FLAC (16 or 24-bit), faster than real time.
+- **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`.
+  > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
 - **Seis canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle) y un acid techno propio.

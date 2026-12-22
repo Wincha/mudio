@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { openZip } from '../../src/core/zip.ts';
 
 test('lo exportado es lo que suena: canción, finales y bucle', async ({ page }) => {
   await page.goto('/bench.html');
@@ -212,4 +213,55 @@ test('lo exportado lleva la información del proyecto, y se sigue abriendo', asy
     (await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)).length)), [wav, flac]);
   expect(lengths[0]).toBeGreaterThan(0);
   expect(lengths[1]).toBe(lengths[0]);
+});
+
+test('las pistas sueltas: cada archivo solo lleva lo que pasa por su pista, y todos duran lo mismo', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 0,1 s.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(clap, { volume: 1, mixerTrack: 2 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    state.patterns[0].notes = { [kick.id]: [note(0)], [clap.id]: [note(4)] };
+    const sample = async (id: string) => synthSample(() => (id === 'kit:Kick' ? 0.25 : 0.5), id === 'kit:Kick' ? 0.2 : 1);
+    const at = (x: Float32Array, seconds: number) => Number(x[Math.round(seconds * 48000)].toFixed(4));
+    const render = async (solo?: number) => (await renderProject(state, sample, { pattern: 1, ending: 'tail', sampleRate: 48000, solo })).channels[0];
+    const [kickOnly, clapOnly] = [await render(1), await render(2)];
+    return {
+      kick: [at(kickOnly, 0.1), at(kickOnly, 0.5)], clap: [at(clapOnly, 0.1), at(clapOnly, 0.5)],
+      same: kickOnly.length === clapOnly.length,
+    };
+  });
+  expect(r).toEqual({ kick: [0.25, 0], clap: [0, 0.5], same: true });
+});
+
+test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y todos igual de largos', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.locator('.channel').nth(1).locator('.step').nth(4).click();
+  await openExport(page);
+  await win(page).getByRole('button', { name: 'Pistas' }).click();
+  await page.getByRole('menu').getByText('Cada pista aparte (.zip)').click();
+  await expect(win(page).locator('.export-info')).toContainText('4 pistas');
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('WAV de 16 bits').click();
+  const download = page.waitForEvent('download');
+  await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.zip');
+  const inside = openZip(new Uint8Array(await readFile(await file.path())));
+  expect([...inside.keys()]).toEqual(['001 Kick.wav', '002 Clap.wav', '003 Hat.wav', '004 Snare.wav']);
+  const files = await Promise.all([...inside.values()].map(async (read) => [...new Uint8Array(await read())]));
+  const heard = await page.evaluate(async (files) => Promise.all(files.map(async (f) => {
+    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer);
+    return [audio.length, Math.max(...audio.getChannelData(0)) > 0.1];
+  })), files);
+  expect(new Set(heard.map(([length]) => length)).size).toBe(1);
+  // Solo suenan las pistas del Kick y del Clap.
+  expect(heard.map(([, loud]) => loud)).toEqual([true, true, false, false]);
 });

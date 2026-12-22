@@ -30,6 +30,21 @@ export interface RenderOptions {
   /** De 0 a 1. */
   progress?(done: number): void;
   signal?: AbortSignal;
+  /** Solo lo que pasa por esa pista del mixer, como con su «solo»: para sacar las pistas sueltas. Duran todas lo mismo. */
+  solo?: number;
+}
+
+/** Las pistas que salen sueltas: las que reciben un canal que suena y las que reciben de ellas. Sin la general. */
+export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 'mixer'>): number[] {
+  const sends = new Map(mixer.map((t) => [t.track, t.sends.map((s) => s.track)]));
+  const found = new Set<number>();
+  const visit = (track: number) => {
+    if (track === MASTER || found.has(track)) return;
+    found.add(track);
+    for (const to of sends.get(track) ?? []) visit(to);
+  };
+  for (const c of channels) if (!c.muted) visit(c.mixerTrack);
+  return [...found].sort((a, b) => a - b);
 }
 
 /** Por debajo se da por silencio: -100 dB. */
@@ -151,7 +166,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
  * Si se cancela, rechaza con `AbortError`.
  */
 export async function renderProject(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal }: RenderOptions,
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo }: RenderOptions,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
@@ -181,6 +196,7 @@ export async function renderProject(
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
   mixer.restore(state.mixer);
+  if (solo !== undefined) mixer.solo(solo);
   mixer.volume = state.volume;
   mixer.setAutomation(split.mixer, moves.length, 0);
   mixer.follow({ time: 0, step: 0, stepSeconds: stepSeconds(state) });
@@ -208,7 +224,8 @@ export async function renderProject(
   const buffer = await Promise.race([ctx.startRendering(), stopped]);
   const sides = [0, 1].map((c) => buffer.getChannelData(c));
   let end = to;
-  if (ending === 'tail') {
+  // Las pistas sueltas, todas igual de largas: si no, no cuadran al juntarlas.
+  if (ending === 'tail' && solo === undefined) {
     for (const x of sides) {
       let last = total - 1;
       while (last >= end && Math.abs(x[last]) < SILENCE) last--;
