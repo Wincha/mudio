@@ -15,6 +15,8 @@ import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
 import { AudioTake } from '../core/audio-take.ts';
 import { encodeWav } from '../core/wav.ts';
+import type { LyricLine } from '../core/lyrics.ts';
+import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type ClipState, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
@@ -45,7 +47,7 @@ import { freezeChannel } from '../core/export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
 import { connectKnobs, moving, show } from './knobs.ts';
-import { secondsUntil, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
+import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
 import { patternName, trackName } from './names.ts';
@@ -256,7 +258,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost });
         },
         menu(x, y) {
           select(entry);
@@ -352,6 +354,36 @@ export async function startApp(): Promise<void> {
 
   /** Título, autor, género…: lo que se sabe de la canción, aparte de cómo suena. */
   let info: ProjectInfo = {};
+  /** La letra, y quien la enseña. */
+  let lyrics: LyricLine[] = [];
+  const lyricsShown = new Set<() => void>();
+  const setLyrics = (lines: LyricLine[]) => {
+    lyrics = lines;
+    for (const show of lyricsShown) show();
+  };
+  const songMap = () => ({ bpm: transport.bpm, points: song.tempoPoints, length: Infinity, offset: 0 });
+  /** El paso de la canción que se oye o, parada, donde empezará. */
+  const songStep = () => (transport.playing ? song.indexAt(heardPosition()) : paused ?? startIndex());
+  const lyricsHost: LyricsHost = {
+    get: () => lyrics,
+    set(lines) {
+      setLyrics(lines);
+      project.touch();
+    },
+    onChange(listener) {
+      lyricsShown.add(listener);
+      return () => lyricsShown.delete(listener);
+    },
+    step: songStep, playing: () => transport.playing,
+    play() {
+      setMode('song');
+      void resume();
+    },
+    seek: (step) => seekSong(step),
+    secondsOf: (step) => secondsUntil(songMap(), step),
+    stepOf: (seconds) => stepAfter(songMap(), seconds),
+    info: () => info, name: () => project.name || t('file.untitled'),
+  };
   function capture(): ProjectState {
     return {
       version: PROJECT_VERSION,
@@ -419,6 +451,7 @@ export async function startApp(): Promise<void> {
     mainPitch.refresh();
     links.list = state.links;
     info = state.info;
+    setLyrics(state.lyrics ?? []);
     infoEditor.refresh();
     restoreSong(song, state, channels, pattern);
     transport.bpm = state.bpm;
@@ -967,6 +1000,7 @@ export async function startApp(): Promise<void> {
       step: (sequence) => (transport.playing ? heardPosition()
         : sequence.offset + (paused ?? startIndex()) - (song.mode === 'song' ? song.loopStart : 0)),
       info: () => info,
+      lyrics: () => lyrics, songStep,
       source: master,
     });
   }
@@ -1270,6 +1304,13 @@ export async function startApp(): Promise<void> {
   }
   knobs.onMove = () => events?.refresh();
 
+  /** Lleva la canción a ese paso. */
+  function seekSong(step: number): void {
+    song.start = step;
+    if (transport.playing && song.mode === 'song') start();
+    else if (song.mode === 'song' && paused !== undefined) halt(step);
+    else playlist?.setPosition(step);
+  }
   $('open-playlist').onclick = () => {
     const opened = findWindow('playlist');
     if (opened) {
@@ -1290,12 +1331,7 @@ export async function startApp(): Promise<void> {
             },
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(dropClip(sound, track, start)),
-            seek(step) {
-              song.start = step;
-              if (transport.playing && song.mode === 'song') start();
-              else if (song.mode === 'song' && paused !== undefined) halt(step);
-              else playlist?.setPosition(step);
-            },
+            seek: seekSong,
           });
           return playlist.el;
         },

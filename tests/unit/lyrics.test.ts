@@ -1,0 +1,82 @@
+import { expect, test } from 'vitest';
+import { formatLrc, lyricsAt, mark, mergeText, parseLrc, readLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
+import { defaultProject, readProject } from '../../src/core/project-state.ts';
+import { describeChange } from '../../src/core/change-names.ts';
+
+// A 150 BPM, un paso son 0,1 s.
+const stepOf = (s: number) => s * 10;
+const secondsOf = (step: number) => step / 10;
+
+test('lee un .lrc: etiquetas, desfase, varias marcas por línea, y palabra a palabra', () => {
+  const { lines, title, author } = parseLrc([
+    '\ufeff[ti:Mi canción]', '[ar: Yo]', '[offset:+500]', '[00:02.50]Hola mundo', '[01:00.5][00:10.00]Estribillo', '',
+    '[00:20]<00:20.00>Una <00:21.00>dos <00:22.00>tres', '[00:30.00]',
+  ].join('\r\n'), stepOf);
+  expect([title, author]).toEqual(['Mi canción', 'Yo']);
+  // Un desfase positivo adelanta la letra.
+  expect(lines).toEqual([
+    { step: 20, text: 'Hola mundo' }, { step: 95, text: 'Estribillo' },
+    { step: 195, text: 'Una dos tres', words: [195, 205, 215] }, { step: 295, text: '' }, { step: 600, text: 'Estribillo' },
+  ]);
+});
+
+test('un texto sin marcas también vale: líneas por colocar', () => {
+  expect(parseLrc('Una\n\n  Dos  \n', stepOf).lines).toEqual([{ text: 'Una' }, { text: '' }, { text: 'Dos' }]);
+});
+
+test('lo que se escribe en un .lrc se vuelve a leer igual', () => {
+  const lines: LyricLine[] = [{ step: 20, text: 'Hola mundo' }, { step: 625, text: 'Una dos', words: [625, 630] }, { text: 'Sin colocar' }, { step: 700, text: '' }];
+  const lrc = formatLrc(lines, secondsOf, { title: 'T', author: 'A' });
+  expect(lrc).toContain('[01:02.50]<01:02.50>Una <01:03.00>dos');
+  expect(parseLrc(lrc, stepOf)).toEqual({ lines: lines.filter((l) => l.step !== undefined), title: 'T', author: 'A' });
+});
+
+test('qué línea toca, cuánto se ha cantado y cuál viene', () => {
+  const lines: LyricLine[] = [{ step: 16, text: 'aa bb' }, { step: 32, text: 'cc dd', words: [32, 40] }, { step: 48, text: '' }, { step: 64, text: 'fin' }, { text: 'suelta' }];
+  expect(lyricsAt(lines, 4)).toEqual({ now: undefined, sung: 0, next: lines[0], wait: 12 });
+  // Sin palabras, avanza por igual hasta la siguiente.
+  expect(lyricsAt(lines, 24)).toMatchObject({ now: lines[0], sung: 0.5, next: lines[1] });
+  // Con palabras: a la mitad de la primera (y su espacio), y a la mitad de la segunda.
+  expect(lyricsAt(lines, 36).sung).toBeCloseTo(1.5 / 5);
+  expect(lyricsAt(lines, 44).sung).toBeCloseTo(4 / 5);
+  // Una línea vacía borra.
+  expect(lyricsAt(lines, 50)).toEqual({ now: undefined, sung: 0, next: lines[3], wait: 14 });
+  // La última no se eterniza: dos compases y se va.
+  expect(lyricsAt(lines, 80)).toMatchObject({ now: lines[3], sung: 0.5, next: undefined });
+  expect(lyricsAt(lines, 97).now).toBeUndefined();
+});
+
+test('al cambiar el texto, cada línea conserva su sitio', () => {
+  const lines: LyricLine[] = [{ step: 0, text: 'uno' }, { step: 16, text: 'dos tres', words: [16, 20] }, { step: 32, text: 'cuatro' }];
+  expect(mergeText(lines, 'uno\nnueva\ndos tres\ncuatro')).toEqual([lines[0], { text: 'nueva' }, lines[1], lines[2]]);
+  expect(mergeText(lines, 'uno\ncuatro')).toEqual([lines[0], lines[2]]);
+  // Corregir una palabra no pierde las marcas; añadir otra, solo las de palabras.
+  expect(mergeText(lines, 'uno\ndos trez\ncuatro')[1]).toEqual({ step: 16, text: 'dos trez', words: [16, 20] });
+  expect(mergeText(lines, 'uno\ndos tres más\ncuatro')[1]).toEqual({ step: 16, text: 'dos tres más' });
+});
+
+test('marcar va línea a línea o palabra a palabra, y dice por dónde sigue', () => {
+  let lines: LyricLine[] = [{ text: 'uno dos' }, { text: '' }, { text: 'tres' }];
+  let at = { line: 0, word: 0 };
+  // Las vacías sin colocar son separaciones de estrofa: se saltan.
+  ({ lines, at } = mark(lines, at, 10, false));
+  expect([lines[0], at]).toEqual([{ step: 10, text: 'uno dos' }, { line: 2, word: 0 }]);
+  ({ lines, at } = mark(lines, { line: 0, word: 0 }, 12, true));
+  expect([lines[0], at]).toEqual([{ step: 12, text: 'uno dos' }, { line: 0, word: 1 }]);
+  ({ lines, at } = mark(lines, at, 15, true));
+  expect([lines[0], at]).toEqual([{ step: 12, text: 'uno dos', words: [12, 15] }, { line: 2, word: 0 }]);
+  ({ lines, at } = mark(lines, at, 20, false));
+  expect(at.line).toBe(3);
+  expect(mark(lines, at, 30, false).lines).toEqual(lines);
+  expect(unmark(lines, 0)[0]).toEqual({ text: 'uno dos' });
+});
+
+test('la letra se guarda con el proyecto, y lo raro se descarta', () => {
+  expect(readLyrics([{ step: 4, text: 'a b', words: [4, 6] }, { step: -3, text: 'c' }, { text: 7 }, { step: 1, text: 'd', words: [1, 2, 3] }, null]))
+    .toEqual([{ step: 4, text: 'a b', words: [4, 6] }, { text: 'c' }, { step: 1, text: 'd' }]);
+  const before = defaultProject();
+  const after = { ...before, lyrics: [{ step: 4, text: 'a' }] };
+  expect(readProject(JSON.parse(JSON.stringify(after))).lyrics).toEqual(after.lyrics);
+  expect(readProject(JSON.parse(JSON.stringify(before))).lyrics).toBeUndefined();
+  expect(describeChange(before, after)).toEqual({ kind: 'lyrics' });
+});

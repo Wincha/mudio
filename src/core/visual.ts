@@ -72,6 +72,15 @@ export const VISUALS = {
       { id: 'look', min: 0, max: LOOKS.length - 1, reset: 0, choices: LOOKS },
     ],
   },
+  /** La letra del proyecto, que se va iluminando. Está siempre; sus notas la esconden. */
+  karaoke: {
+    actions: [{ id: 'hide' }],
+    params: [
+      { id: 'size', min: 0, max: 1, reset: 0.5 },
+      { id: 'place', min: 0, max: 1, reset: 0.75 },
+      { id: 'hue', min: 0, max: 1, reset: 0.12 },
+    ],
+  },
 } satisfies Record<string, VisualSpec>;
 export type VisualId = keyof typeof VISUALS;
 

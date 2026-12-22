@@ -17,6 +17,7 @@ import { createPresetBar } from './presets.ts';
 import { createSynthUi } from './synth.ts';
 import { createDeviceTab, type Devices } from './device-tab.ts';
 import { createMiscTab } from './misc-tab.ts';
+import type { LyricsHost } from './lyrics.ts';
 import { createVisualTab } from './video.ts';
 import { createWaveform } from './waveform.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -52,6 +53,8 @@ export interface ChannelWindowEvents {
   stepSeconds(): number;
   /** Abre el visor del vídeo. */
   video(): void;
+  /** La letra del proyecto, que se edita en los canales de karaoke. */
+  lyrics: LyricsHost;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -195,7 +198,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     },
   });
   const tabs = kind === 'device' ? [createDeviceTab(channel, events.devices, hint, put)]
-    : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video), createMiscTab(channel, hint, put)]
+    : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video, events.lyrics), createMiscTab(channel, hint, put)]
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),

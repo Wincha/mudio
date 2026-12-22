@@ -1,6 +1,7 @@
 import type { ProjectInfo } from './project-state.ts';
 import { LOOK_DRAWERS, LOOKS } from './dancer-looks.ts';
 import { blendPoses, MOVES, placeOf, poseAt, skeleton } from './dancer.ts';
+import { lyricsAt, type LyricLine } from './lyrics.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
 /** Un lienzo 2D, en la página o fuera de ella (para exportar). */
@@ -22,6 +23,9 @@ export interface Frame {
   bands: readonly number[];
   /** La información del proyecto: título, autor, género… */
   info: ProjectInfo;
+  /** La letra, y el paso de la canción que suena. */
+  lyrics: readonly LyricLine[];
+  songStep: number;
   params: Record<string, number>;
   /** Encima de otro: sin fondo propio. */
   over: boolean;
@@ -273,4 +277,64 @@ function drawDancer(g: Canvas2D, f: Frame): void {
   g.restore();
 }
 
-export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText, dancer: drawDancer };
+/** Desde cuántos pasos antes se ve la línea que viene, y los tiempos que se cuentan con puntos. */
+const [READY, COUNT] = [16, 3];
+
+/** El karaoke: la línea que se canta, iluminándose, y debajo la siguiente. Tras un silencio, la que viene con su cuenta atrás. */
+function drawKaraoke(g: Canvas2D, f: Frame): void {
+  const { width: w, height: h, params } = f;
+  if (!f.over) {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+  }
+  if (f.playing.some((p) => VISUALS.karaoke.actions[p.action]?.id === 'hide')) return;
+  const { now, sung, next, wait } = lyricsAt(f.lyrics, f.songStep);
+  const main = now ?? (wait <= READY ? next : undefined);
+  if (!main) return;
+  const size = h * (0.05 + params.size * 0.1);
+  const y = h * (0.12 + params.place * 0.76);
+  g.save();
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  g.lineJoin = 'round';
+  const line = (text: string, cy: number, px: number, alpha: number, done: number) => {
+    g.font = `700 ${Math.round(px)}px sans-serif`;
+    // Lo que no cabe se encoge.
+    const fit = Math.min(1, (w * 0.92) / Math.max(1, g.measureText(text).width));
+    g.font = `700 ${Math.max(1, Math.floor(px * fit))}px sans-serif`;
+    const width = g.measureText(text).width;
+    const x = (w - width) / 2;
+    g.globalAlpha = alpha;
+    g.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+    g.lineWidth = Math.max(2, px / 8);
+    g.strokeText(text, x, cy);
+    g.fillStyle = '#fff';
+    g.fillText(text, x, cy);
+    if (done <= 0) return;
+    // Lo cantado, letra a letra y sin saltos: hasta la última entera, más su parte de la que va.
+    const letters = done * text.length;
+    const whole = Math.floor(letters);
+    const [from, to] = [g.measureText(text.slice(0, whole)).width, g.measureText(text.slice(0, whole + 1)).width];
+    g.save();
+    g.beginPath();
+    g.rect(x - px, cy - px, px + from + (to - from) * (letters - whole), px * 2);
+    g.clip();
+    g.fillStyle = color(params.hue, 60);
+    g.fillText(text, x, cy);
+    g.restore();
+  };
+  line(main.text, y, size, 1, now ? sung : 0);
+  if (now && next && wait <= READY * 2) line(next.text, y + size * 1.25, size * 0.6, 0.6, 0);
+  const dots = Math.ceil(wait / 4);
+  if (!now && dots <= COUNT) {
+    g.fillStyle = color(params.hue, 60);
+    for (let i = 0; i < dots; i++) {
+      g.beginPath();
+      g.arc(w / 2 + (i - (dots - 1) / 2) * size * 0.6, y - size, size * 0.14, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.restore();
+}
+
+export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText, dancer: drawDancer, karaoke: drawKaraoke };

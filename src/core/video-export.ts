@@ -94,7 +94,7 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
   const { pattern, ending, size, signal, progress } = options;
   const chosen = await videoCodec(size);
   if (!chosen) throw new Error('No video encoder');
-  let plan: VideoPlan = { layers: [], segments: [{ time: 0, step: 0, stepSeconds: 0.125 }], start: 0 };
+  let plan: VideoPlan = { layers: [], segments: [{ time: 0, step: 0, stepSeconds: 0.125 }], length: 16, start: 0 };
   // El audio, primero: un tercio de la barra.
   const audio = await renderProject(state, sampleOf, {
     pattern, ending, sampleRate: RATE, signal, plan: (p) => { plan = p; }, progress: (done) => progress?.(done / 3),
@@ -163,7 +163,8 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
     plan.layers.forEach(({ visual, sequence }, k) => {
       DRAWERS[visual.id](g, {
         width, height, time, ...sceneOf(visual.id, sequence, step), playing: playingAt(sequence, step),
-        wave, bands: smooth, info: state.info ?? {}, params: visual.params, over: k > 0,
+        wave, bands: smooth, info: state.info ?? {}, lyrics: state.lyrics ?? [],
+        songStep: ending === 'loop' ? step % plan.length : step, params: visual.params, over: k > 0,
       });
     });
     const frame = new VideoFrame(canvas, { timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / FPS) });

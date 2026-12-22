@@ -6,6 +6,8 @@ import { actionAt, playingAt, sceneOf, VISUALS, VISUAL_ROOT, type VisualId, type
 import { DRAWERS } from '../core/visual-draw.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
+import type { LyricLine } from '../core/lyrics.ts';
+import { createLyricsEditor, type LyricsHost } from './lyrics.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { noteName } from './piano.ts';
 import { createSelect } from './select.ts';
@@ -24,8 +26,10 @@ export function noteAction(channel: Channel, note: number): string | undefined {
 }
 
 /** La pestaña de un canal de vídeo: sus ajustes, qué hace cada nota y el botón del visor. */
-export function createVisualTab(channel: Channel, hint: Hint, use: (control: Control) => HTMLElement, openVideo: () => void): WindowTab {
+export function createVisualTab(channel: Channel, hint: Hint, use: (control: Control) => HTMLElement, openVideo: () => void, lyrics: LyricsHost): WindowTab {
+  let leave = () => {};
   return {
+    destroyGui: () => leave(),
     id: 'visual', label: () => t('video'), icon: ICON,
     createGui() {
       const el = document.createElement('div');
@@ -54,8 +58,13 @@ export function createVisualTab(channel: Channel, hint: Hint, use: (control: Con
       open.className = 'key';
       tag(open, 'text', 'video.open');
       open.onclick = openVideo;
-      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : id === 'dancer' ? 'video.danceTip' : 'video.tip'));
+      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : id === 'dancer' ? 'video.danceTip' : id === 'karaoke' ? 'video.karaokeTip' : 'video.tip'));
       tip.className = 'dim';
+      if (id === 'karaoke') {
+        const editor = createLyricsEditor(lyrics, hint);
+        leave = editor.destroy;
+        el.append(editor.el);
+      }
       // Qué hace cada nota, para escribirlas en el piano roll.
       const list = el.appendChild(document.createElement('ul'));
       list.className = 'visual-actions';
@@ -77,6 +86,9 @@ export interface VideoHost {
   /** El paso del transporte que se oye en esa secuencia, o donde está parada. */
   step(sequence: Sequence): number;
   info(): ProjectInfo;
+  lyrics(): readonly LyricLine[];
+  /** El paso de la canción que se oye o, parada, donde empezará. */
+  songStep(): number;
   /** Lo que suena, para la onda y el espectro. */
   source: AudioNode;
 }
@@ -128,12 +140,13 @@ export function toggleVideo(host: VideoHost): void {
           analyser.getFloatFrequencyData(spectrum);
           bands(spectrum, analyser.context.sampleRate, 32, heights);
           const info = host.info();
+          const [lyrics, songStep] = [host.lyrics(), host.songStep()];
           layers.forEach((channel, i) => {
             const { id, params } = channel.visual!;
             const sequence = channel.playing;
             DRAWERS[id](g, {
               width, height, time: (performance.now() - begun) / 1000, ...sceneOf(id, sequence, host.step(sequence)),
-              playing: playingAt(sequence, host.step(sequence)), wave, bands: heights, info, params, over: i > 0,
+              playing: playingAt(sequence, host.step(sequence)), wave, bands: heights, info, lyrics, songStep, params, over: i > 0,
             });
           });
         };

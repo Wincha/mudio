@@ -43,6 +43,8 @@ export interface RenderOptions {
 export interface VideoPlan {
   layers: { visual: VisualState; sequence: Sequence }[];
   segments: Segment[];
+  /** Pasos que dura una vuelta de la canción o del patrón. */
+  length: number;
   /** Segundos del cálculo donde empieza lo que se devuelve (en bucle, no es el principio). */
   start: number;
 }
@@ -262,7 +264,7 @@ export async function renderProject(
   const segments = timeline(map, total / sampleRate);
   plan?.({
     layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence }] : [])),
-    segments, start: from / sampleRate,
+    segments, length: song.length, start: from / sampleRate,
   });
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);

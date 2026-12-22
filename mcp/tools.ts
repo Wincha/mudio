@@ -110,6 +110,21 @@ export const TOOLS: readonly ToolSpec[] = [
       additionalProperties: false,
     },
   }),
+  tool('set_lyrics', 'Replace the lyrics, shown by a karaoke video channel. Lines without a step are text the user still has to place.', {
+    lines: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'One sung line. Empty text with a step clears the screen.' },
+          step: { type: 'number', minimum: 0, description: 'Where it starts, in steps from the start of the song (16 per bar).' },
+          words: { type: 'array', items: { type: 'number' }, description: 'Where each word starts, in the same steps; the first equals step.' },
+        },
+        required: ['text'],
+        additionalProperties: false,
+      },
+    },
+  }, ['lines']),
   tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
   tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),
   tool('set_playlist', 'Place patterns, and samples as audio clips, in the playlist, the song arrangement. By default they replace the clips there were.', {

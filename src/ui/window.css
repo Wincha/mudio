@@ -548,6 +548,20 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .tab-visual { display: flex; flex-direction: column; gap: 12px; padding: 12px; max-width: 520px; }
 .tab-visual .device-row > :first-child { flex: none; }
 .tab-visual .device-row > .key { align-self: center; padding: 6px 14px; }
+.lyrics { display: flex; flex-direction: column; gap: 8px; }
+.lyrics textarea { box-sizing: border-box; width: 100%; min-height: 80px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); font: inherit; color: inherit; resize: vertical; }
+.lyrics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.lyrics-row .key { padding: 6px 12px; }
+.lyrics-row .key:disabled { opacity: 0.45; }
+.lyrics-tap { flex: 1 1 200px; min-height: 40px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; }
+.lyrics-lines { max-height: 180px; margin: 0; padding: 0; overflow-y: auto; border-radius: 4px; background: var(--sunk); list-style: none; }
+.lyrics-lines[hidden] { display: none; }
+.lyrics-lines li { display: flex; border-left: 3px solid transparent; }
+.lyrics-lines li[data-next] { border-color: var(--accent); }
+.lyrics-lines li[data-now] { background: var(--hover); }
+.lyrics-lines button { min-height: 28px; padding: 2px 8px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.lyrics-lines button:first-child { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.lyrics-lines b { display: inline-block; min-width: 4.5em; color: var(--dim); font-variant-numeric: tabular-nums; font-weight: 400; }
 .visual-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 .visual-actions b { display: inline-block; min-width: 3em; color: var(--accent); }
 /* El visor: se estira, y así se puede maximizar. Su fondo es el del vídeo. */

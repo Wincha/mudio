@@ -11,6 +11,7 @@ import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
+import { readLyrics, type LyricLine } from './lyrics.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
@@ -114,6 +115,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 43: los clips de audio del playlist (`audio`, el canal, en vez de `pattern`). Las versiones anteriores se los saltan.
   (p) => p,
+  // 44: la letra (`lyrics`) y el canal de vídeo que la enseña (`karaoke`). Sin ella, ninguna.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -174,6 +177,8 @@ export interface ProjectState {
   tracks: { track: number; name: string; color?: string }[];
   /** Marcadores del playlist (saltar, bucle y compás), en orden. Sin ellos, ninguno. */
   markers?: Marker[];
+  /** La letra, para el karaoke. Sin ella, ninguna. */
+  lyrics?: LyricLine[];
   /** Título, autor, género…: solo lo que tenga texto. */
   info: ProjectInfo;
   /** Los movimientos de los mandos a lo largo de la canción. */
@@ -349,6 +354,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
       .filter((t) => t.name || t.color),
     ...(readMarkers(p.markers).length > 0 && { markers: readMarkers(p.markers) }),
+    ...(readLyrics(p.lyrics).length > 0 && { lyrics: readLyrics(p.lyrics) }),
     info: readInfo(p.info),
     lanes: readLanes(p.lanes),
     mixer: list(p.mixer).map(object).map(readTrack),

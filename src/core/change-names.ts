@@ -3,7 +3,7 @@ import type { ProjectState } from './project-state.ts';
 /** Lo que dice la lista del historial de cada paso. Solo datos: la interfaz lo traduce. */
 export interface ChangeName {
   kind: 'start' | 'change' | 'tempo' | 'volume' | 'swing' | 'pitch' | 'added' | 'removed' | 'order' | 'channel' | 'notes'
-    | 'patternAdded' | 'patternRemoved' | 'pattern' | 'automation' | 'playlist' | 'mixer' | 'links' | 'info';
+    | 'patternAdded' | 'patternRemoved' | 'pattern' | 'automation' | 'playlist' | 'mixer' | 'links' | 'info' | 'lyrics';
   /** Nombre del canal. */
   channel?: string;
   pattern?: { id: number; name: string };
@@ -52,5 +52,6 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
   }
   if (!same(before.links, after.links)) return { kind: 'links' };
   if (!same(before.info, after.info)) return { kind: 'info' };
+  if (!same(before.lyrics ?? [], after.lyrics ?? [])) return { kind: 'lyrics' };
   return { kind: 'change' };
 }

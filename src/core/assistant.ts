@@ -117,7 +117,7 @@ const checked = (state: ProjectState) => readProject(JSON.parse(JSON.stringify(s
 function describeProject({ state, pattern, mode, playing }: AssistantContext) {
   const nameOf = new Map(state.channels.map((c) => [String(c.id), c.name]));
   return {
-    info: state.info, bpm: state.bpm, swing: state.swing, volume: state.volume, mode, playing, pattern,
+    info: state.info, ...(state.lyrics && { lyrics: state.lyrics }), bpm: state.bpm, swing: state.swing, volume: state.volume, mode, playing, pattern,
     channels: state.channels.map((c, i) => ({
       channel: i + 1, name: c.name, instrument: instrumentOf(c), ...(c.synth ? {} : { sample: c.sample }),
       volume: c.volume, pan: c.pan, muted: c.muted, mixer_track: c.mixerTrack,
@@ -337,6 +337,17 @@ const TOOLS: Record<string, Tool> = {
     }
     const done = checked(state);
     return { state: done, result: { bpm: done.bpm, swing: done.swing, volume: done.volume, info: done.info } };
+  },
+
+  set_lyrics(ctx, args) {
+    const state = copy(ctx.state);
+    state.lyrics = list(args, 'lines').map((line, i) => {
+      if (typeof line.text !== 'string') return fail(`lines[${i}].text is missing`);
+      const step = number(line, 'step', 0, Infinity);
+      return { text: line.text, ...(step !== undefined && { step }), ...(Array.isArray(line.words) && { words: line.words as number[] }) };
+    });
+    const done = checked(state);
+    return { state: done, result: { lyrics: done.lyrics ?? [] } };
   },
 
   add_pattern(ctx, args) {
