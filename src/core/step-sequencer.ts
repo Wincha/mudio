@@ -7,10 +7,12 @@ export interface NoteEvent {
   note: number;
   gain: number;
   pan: number;
+  /** De 0 a 1, lo probable que es que suene en cada vuelta. Sin ella, siempre. */
+  chance?: number;
 }
 
 /** Números por nota en `Sequence.events`, en el orden de `NoteEvent`. */
-export const STRIDE = 5;
+export const STRIDE = 6;
 
 /** Lo que toca un canal, en bucle. */
 export interface Sequence {
@@ -20,34 +22,53 @@ export interface Sequence {
   length: number;
   /** Paso del transporte en el que empieza una vuelta. */
   offset: number;
+  /** Para las notas con probabilidad: con la misma, suenan las mismas en cada vuelta. */
+  seed?: number;
 }
 
 export function pack(events: NoteEvent[]): Float64Array {
   return Float64Array.from([...events].sort((a, b) => a.start - b.start)
-    .flatMap((e) => [e.start, e.length, e.note, e.gain, e.pan]));
+    .flatMap((e) => [e.start, e.length, e.note, e.gain, e.pan, e.chance ?? 1]));
+}
+
+/** De 0 a 1, siempre lo mismo para la misma semilla, vuelta y nota. */
+export function roll(seed: number, round: number, start: number, note: number): number {
+  let h = Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(round | 0, 0x85ebca6b)
+    ^ Math.imul(Math.round(start * 960), 0xc2b2ae35) ^ Math.imul(Math.round(note * 100), 0x27d4eb2f);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x846ca68b);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 
 /**
  * Recorre las notas que empiezan en [from, to), en pasos del transporte. Con tramos seguidos, cada
- * nota sale una sola vez. `visit` recibe su paso y su lugar en `events`.
+ * nota sale una sola vez, y la que tiene probabilidad, solo en las vueltas que le toca. `visit` recibe su paso
+ * y su lugar en `events`. `stride`, los números de cada evento: otro que el de las notas no tiene probabilidad.
  */
 export function eventsIn(
-  { events, length, offset }: Sequence, from: number, to: number, visit: (step: number, index: number) => void,
+  { events, length, offset, seed = 0 }: Sequence, from: number, to: number, visit: (step: number, index: number) => void,
+  stride = STRIDE,
 ): void {
-  const count = events.length / STRIDE;
+  const count = events.length / stride;
   if (count === 0) return;
   for (let base = offset + Math.floor((from - offset) / length) * length; base < to; base += length) {
     let low = 0;
     let high = count;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (base + events[middle * STRIDE] >= from) high = middle;
+      if (base + events[middle * stride] >= from) high = middle;
       else low = middle + 1;
     }
     for (; low < count; low++) {
-      const step = base + events[low * STRIDE];
+      const at = low * stride;
+      const step = base + events[at];
       if (step >= to) return;
-      visit(step, low * STRIDE);
+      if (stride === STRIDE && events[at + 5] < 1
+        && roll(seed, Math.round((base - offset) / length), events[at], events[at + 2]) >= events[at + 5]) continue;
+      visit(step, at);
     }
   }
 }
@@ -83,7 +104,7 @@ export class StepSequencer {
   };
 
   /** `late`: segundos a partir de los que algo que llega tarde se salta. */
-  constructor(private readonly sampleRate: number, private readonly late = LATE_SECONDS) {}
+  constructor(private readonly sampleRate: number, private readonly late = LATE_SECONDS, private readonly stride = STRIDE) {}
 
   get playing(): boolean { return this.segments.length > 0; }
   /** Paso del transporte hasta el que se ha tocado. */
@@ -109,7 +130,7 @@ export class StepSequencer {
       const to = this.stepAt(limit);
       const from = Math.max(this.done, this.stepAt(frame - this.late * this.sampleRate));
       if (to > from) {
-        eventsIn(this.sequence, from, to, this.fire);
+        eventsIn(this.sequence, from, to, this.fire, this.stride);
         this.done = to;
       }
       if (limit === end) return;

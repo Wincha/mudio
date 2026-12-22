@@ -9,7 +9,7 @@ export class AutomationPlayer {
 
   constructor(sampleRate: number, private readonly apply: (op: number, a: number, b: number, c: number) => void) {
     // Uno que llegue tarde hay que ponerlo igual: de él depende cómo suena todo lo que viene detrás.
-    this.sequencer = new StepSequencer(sampleRate, Infinity);
+    this.sequencer = new StepSequencer(sampleRate, Infinity, STRIDE);
   }
 
   /** Los eventos nuevos. Si está sonando, se pone lo que toque ahora. */

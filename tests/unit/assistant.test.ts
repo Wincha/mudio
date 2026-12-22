@@ -45,6 +45,14 @@ describe('herramientas para un asistente de IA', () => {
     expect(after('clear_notes', { channel: 3 }, more).patterns[0].notes[3]).toBeUndefined();
   });
 
+  it('write_notes y get_notes llevan la probabilidad de cada nota, que solo se guarda si no es segura', () => {
+    const state = after('write_notes', { channel: 1, notes: [{ start: 0, chance: 0.5 }, { start: 1, chance: 1 }, { start: 2 }] });
+    expect(state.patterns[0].notes[state.channels[0].id]).toEqual([[0, 0, 60, 0, 0.78, 0, 0.5], [1, 0, 60, 0, 0.78, 0], [2, 0, 60, 0, 0.78, 0]]);
+    const read = runTool('get_notes', { channel: 1 }, context(state)).result as { notes: { chance: number }[] };
+    expect(read.notes.map((n) => n.chance)).toEqual([0.5, 1, 1]);
+    expect(() => runTool('write_notes', { channel: 1, notes: [{ start: 0, chance: 2 }] }, context())).toThrow(/chance/);
+  });
+
   it('los datos que no valen se rechazan con un mensaje que dice por qué', () => {
     expect(() => runTool('write_notes', { channel: 9, notes: [] }, context())).toThrow(/channel/i);
     expect(() => runTool('write_notes', { channel: 1, notes: [{ start: -1 }] }, context())).toThrow(/start/);

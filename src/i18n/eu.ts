@@ -202,6 +202,7 @@ export const messages: Messages = {
   velocity: 'Abiadura',
   fine: 'Afinazio fina',
   shift: 'Atzerapena',
+  chance: 'Probabilitatea',
   start: 'Hasiera',
   end: 'Amaiera',
   delay: 'Itxaron',

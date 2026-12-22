@@ -149,7 +149,7 @@ export class MidiSender {
       for (const knob of KNOBS) {
         const points = lanes.get(knob);
         if (!points) continue;
-        const events = Float64Array.from(points.flatMap(([step, value]) => [step, value, 0, 0, 0]));
+        const events = Float64Array.from(points.flatMap(([step, value]) => [step, value, 0, 0, 0, 1]));
         eventsIn({ events, length, offset }, from, to, (step, i) => push(output, MOVES[knob](channel, events[i + 1]), at(step), 2));
       }
       const muted = lanes.get('muted');

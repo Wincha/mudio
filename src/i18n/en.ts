@@ -202,6 +202,7 @@ export const messages: Messages = {
   velocity: 'Velocity',
   fine: 'Fine pitch',
   shift: 'Shift',
+  chance: 'Chance',
   start: 'Start',
   end: 'End',
   delay: 'Delay',

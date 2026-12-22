@@ -80,6 +80,53 @@ test('los valores del graph editor se oyen', async ({ page }) => {
   expect(r).toEqual([0.5, 0.5, 0, 0, 0.25]);
 });
 
+test('una nota con probabilidad suena unas veces sí y otras no, y lo mismo cada vez', async ({ page }) => {
+  await page.goto('/bench.html');
+  const heard = (chance: number) => page.evaluate(async (chance) => {
+    const { Channel, Transport, synthSample } = window.studio;
+    const ctx = new OfflineAudioContext(1, 48000 * 2, 48000);
+    const transport = new Transport(ctx, 150);
+    const c = await Channel.create(ctx, 'P', synthSample((i) => (i < 100 ? 0.5 : 0), 0.01), ctx.destination);
+    for (let s = 0; s < 16; s++) c.setStep(s, true);
+    for (const n of c.notes) n.chance = chance;
+    c.edited();
+    transport.play();
+    c.follow(transport.segment);
+    await c.flush();
+    const data = (await ctx.startRendering()).getChannelData(0);
+    const at = (s: number) => Math.round(transport.segment!.time * 48000 + s * 4800) + 50;
+    return Array.from({ length: 16 }, (_, s) => (data[at(s)] > 0.1 ? 1 : 0)).join('');
+  }, chance);
+  expect(await heard(1)).toBe('1'.repeat(16));
+  expect(await heard(0)).toBe('0'.repeat(16));
+  const half = await heard(0.5);
+  const count = [...half].filter((x) => x === '1').length;
+  expect(count).toBeGreaterThan(2);
+  expect(count).toBeLessThan(14);
+  expect(await heard(0.5)).toBe(half);
+});
+
+test('la probabilidad de cada paso se cambia en el graph editor y se ve en el piano roll', async ({ page }) => {
+  for (const n of [1, 2]) await step(page, 0, n).click();
+  await row(page, 0).locator('.select').click();
+  await page.getByRole('button', { name: 'Graph editor' }).click();
+  await graph(page).getByRole('tab', { name: 'Probabilidad' }).click();
+  const column = (n: number) => graph(page).getByRole('slider', { name: `Paso ${n}`, exact: true });
+  await expect(column(1)).toHaveAttribute('aria-valuenow', '100');
+  await expect(column(1)).toHaveAttribute('aria-valuetext', '100 %');
+  await column(1).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(column(1)).toHaveAttribute('aria-valuenow', '97');
+  // Con el clic derecho vuelve a ser segura.
+  await column(2).focus();
+  await page.keyboard.press('ArrowDown');
+  await column(2).click({ button: 'right' });
+  await expect(column(2)).toHaveAttribute('aria-valuenow', '100');
+  const { win } = await openRoll(page, 0);
+  await expect(win.locator('.note')).toHaveCount(2);
+  await expect(win.locator('.note.maybe')).toHaveCount(1);
+});
+
 async function openRoll(page: Page, i: number) {
   await row(page, i).locator('.name').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Piano roll' }).click();

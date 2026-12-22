@@ -40,6 +40,15 @@ export const VALUES: NoteValue[] = [
     get: (n) => Math.round((n.start - stepOf(n)) * 100), set: (n, v) => { n.start = stepOf(n) + v / 100; },
     format: (n) => t('unit.ofStep', { n }),
   },
+  {
+    label: 'chance', min: 0, max: 100, reset: 100, origin: 0,
+    get: (n) => Math.round((n.chance ?? 1) * 100),
+    set: (n, v) => {
+      if (v >= 100) delete n.chance;
+      else n.chance = Math.max(0, v) / 100;
+    },
+    format: (v) => `${v} %`,
+  },
 ];
 export const VELOCITY = VALUES[1];
 

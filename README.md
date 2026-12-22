@@ -62,8 +62,10 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.
 - **Regla**: pulsando en ella eliges dónde empieza a sonar la canción (en el playlist) o el patrón (en el piano roll). Los dos siguen la reproducción.
   > **Ruler**: click it to choose where the song (playlist) or the pattern (piano roll) starts playing. Both follow the playhead.
-- **Graph editor** bajo el rack: nota, velocidad, afinado, balance y retraso de cada paso.
-  > **Graph editor** under the rack: note, velocity, fine pitch, pan and shift of each step.
+- **Graph editor** bajo el rack: nota, velocidad, afinado, balance, retraso y probabilidad de cada paso.
+  > **Graph editor** under the rack: note, velocity, fine pitch, pan, shift and chance of each step.
+- **Probabilidad por nota**: en el graph editor o en el carril del piano roll. Una nota al 50 % suena en unas vueltas sí y en otras no, siempre en las mismas, así que lo exportado suena como lo que se oye. En el piano roll se ve más tenue.
+  > **Chance per note**: in the graph editor or the piano roll lane. A note at 50% plays on some passes of the loop and not on others, always the same ones, so the export sounds like what you hear. In the piano roll it looks fainter.
 - **Swing** del rack, y en cada canal cuánto le llega, un retraso y una duración máxima de sus notas.
   > **Swing** for the rack, plus per-channel swing amount, note delay and maximum note length.
 - **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. Se pueden escribir en las notas.

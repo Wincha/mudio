@@ -96,6 +96,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 35: los trozos del sample de un canal (`slices`, en sus ajustes). Sin ellos, ninguno.
   (p) => p,
+  // 36: la probabilidad de cada nota, el séptimo número. Sin él, suena siempre.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -104,8 +106,8 @@ export const PROJECT_VERSION = STEPS.length + 1;
  */
 export const PROJECT_COMPATIBLE = 1;
 
-/** Inicio, duración, nota, afinado fino, velocidad y panorama. */
-export type PackedNote = [number, number, number, number, number, number];
+/** Inicio, duración, nota, afinado fino, velocidad, panorama y, si no es segura, la probabilidad. */
+export type PackedNote = [number, number, number, number, number, number] | [number, number, number, number, number, number, number];
 
 export interface ChannelState extends Omit<ChannelSettings, 'params'> {
   id: number;
@@ -191,9 +193,11 @@ function readPlaces(raw: unknown): Record<string, Place> | undefined {
   return Object.fromEntries(places);
 }
 
-export const packNote = (n: PatternNote): PackedNote => [n.start, n.length, n.note, n.fine, n.velocity, n.pan];
-export const unpackNote = ([start, length, note, fine, velocity, pan]: PackedNote): PatternNote =>
-  ({ start, length, note, fine, velocity, pan });
+export const packNote = (n: PatternNote): PackedNote => (n.chance !== undefined && n.chance < 1
+  ? [n.start, n.length, n.note, n.fine, n.velocity, n.pan, n.chance]
+  : [n.start, n.length, n.note, n.fine, n.velocity, n.pan]);
+export const unpackNote = ([start, length, note, fine, velocity, pan, chance]: PackedNote): PatternNote =>
+  ({ start, length, note, fine, velocity, pan, ...(chance !== undefined && { chance }) });
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
@@ -319,11 +323,13 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
 }
 
 function readNote(raw: unknown): PackedNote {
-  const [start, length, note, fine, velocity, pan] = list(raw);
-  return [
+  const [start, length, note, fine, velocity, pan, chance] = list(raw);
+  const read: PackedNote = [
     number(start, 0, MAX_STEPS - 0.01, 0), number(length, 0, MAX_STEPS, 0), Math.round(number(note, 0, 127, 60)),
     number(fine, -100, 100, 0), number(velocity, 0, 1, 0.78), number(pan, -1, 1, 0),
   ];
+  const sure = chance === undefined ? 1 : number(chance, 0, 1, 1);
+  return sure < 1 ? [...read, sure] as PackedNote : read;
 }
 
 function object(x: unknown): Record<string, unknown> {

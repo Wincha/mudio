@@ -22,11 +22,13 @@ export interface PatternNote {
   velocity: number;
   /** De -1 a 1. */
   pan: number;
+  /** De 0 a 1, lo probable que es que suene en cada vuelta. Sin ella, siempre. */
+  chance?: number;
 }
 
 /** La nota como la entiende el hilo de audio. */
 export const noteEvent = (n: PatternNote): NoteEvent =>
-  ({ start: n.start, length: n.length, note: n.note + n.fine / 100, gain: n.velocity / DEFAULT_VELOCITY, pan: n.pan });
+  ({ start: n.start, length: n.length, note: n.note + n.fine / 100, gain: n.velocity / DEFAULT_VELOCITY, pan: n.pan, ...(n.chance !== undefined && { chance: n.chance }) });
 
 export const stepNote = (start: number): PatternNote =>
   ({ start, length: 0, note: STEP_NOTE, fine: 0, velocity: DEFAULT_VELOCITY, pan: 0 });

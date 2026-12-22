@@ -202,6 +202,7 @@ export const messages: Messages = {
   velocity: '벨로시티',
   fine: '미세 조정',
   shift: '시프트',
+  chance: '확률',
   start: '시작',
   end: '끝',
   delay: '딜레이',

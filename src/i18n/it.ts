@@ -202,6 +202,7 @@ export const messages: Messages = {
   velocity: 'Velocità',
   fine: 'Accordatura fine',
   shift: 'Ritardo',
+  chance: 'Probabilità',
   start: 'Inizio',
   end: 'Fine',
   delay: 'Attesa',

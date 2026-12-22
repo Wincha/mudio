@@ -205,6 +205,7 @@ export const es = {
   velocity: 'Velocidad',
   fine: 'Afinado fino',
   shift: 'Retraso',
+  chance: 'Probabilidad',
   start: 'Inicio',
   end: 'Fin',
   delay: 'Espera',

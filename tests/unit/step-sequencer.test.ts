@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { stepNote, patternLength } from '../../src/core/notes.ts';
-import { eventsIn, pack, StepSequencer } from '../../src/core/step-sequencer.ts';
+import { eventsIn, pack, StepSequencer, STRIDE } from '../../src/core/step-sequencer.ts';
 import { Transport } from '../../src/core/transport.ts';
 
 const SR = 48000;
@@ -116,4 +116,29 @@ test('eventsIn reparte cada nota en un solo tramo, también al cruzar la vuelta'
     from = to;
   }
   expect(seen).toEqual([5.1, 15.95, 16, 21.1, 31.95, 32, 37.1]);
+});
+
+test('una nota con probabilidad suena unas vueltas sí y otras no, las mismas con la misma semilla', () => {
+  const once = (chance: number, seed?: number) =>
+    ({ events: pack([{ start: 0.5, length: 0, note: 60, gain: 1, pan: 0, chance }]), length: 1, offset: 0, seed });
+  const heard = (s: ReturnType<typeof once>, step = 400) => {
+    const out: number[] = [];
+    for (let from = 0; from < 400; from += step) eventsIn(s, from, from + step, (at) => out.push(at));
+    return out;
+  };
+  expect(heard(once(1))).toHaveLength(400);
+  expect(heard(once(0))).toHaveLength(0);
+  const half = heard(once(0.5, 7));
+  expect(half.length).toBeGreaterThan(160);
+  expect(half.length).toBeLessThan(240);
+  expect(heard(once(0.25, 7)).length).toBeLessThan(half.length);
+  // Lo mismo en tramos cortos, como en el hilo de audio, y otra cosa con otra semilla.
+  expect(heard(once(0.5, 7), 0.37)).toEqual(half);
+  expect(heard(once(0.5, 8))).not.toEqual(half);
+});
+
+test('la probabilidad viaja con la nota y, sin ella, suena siempre', () => {
+  const events = pack([{ start: 0, length: 0, note: 60, gain: 1, pan: 0 }, { start: 1, length: 0, note: 60, gain: 1, pan: 0, chance: 0.3 }]);
+  expect(events.length).toBe(2 * STRIDE);
+  expect([events[STRIDE - 1], events[2 * STRIDE - 1]]).toEqual([1, 0.3]);
 });

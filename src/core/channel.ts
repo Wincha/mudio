@@ -46,7 +46,7 @@ const SETTLE = 80;
 
 const sameTime = (a: ChannelTime, b: ChannelTime) => a.swing === b.swing && a.shift === b.shift && a.gate === b.gate;
 
-const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.length === b.length
+const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.length === b.length && a.seed === b.seed
   && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i]);
 
 /** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */

@@ -47,6 +47,7 @@ export const TOOLS: readonly ToolSpec[] = [
           velocity: unit('Default 0.78.'),
           pan: { type: 'number', minimum: -1, maximum: 1, description: '-1 left, 1 right. Default 0.' },
           fine: { type: 'number', minimum: -100, maximum: 100, description: 'Fine tune in cents. Default 0.' },
+          chance: unit('Probability that the note plays on each pass of the loop, the same passes every time. Default 1 (always).'),
         },
         required: ['start'],
         additionalProperties: false,

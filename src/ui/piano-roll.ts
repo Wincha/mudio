@@ -106,6 +106,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         note.classList.toggle('step-note', n.length === 0);
         Object.assign(note.dataset, { start: n.start, length: n.length, note: n.note });
         note.style.setProperty('--strength', String(n.velocity));
+        // La que no siempre suena, más tenue cuanto menos probable.
+        note.classList.toggle('maybe', n.chance !== undefined && n.chance < 1);
+        if (n.chance !== undefined) note.style.setProperty('--chance', String(n.chance));
         note.textContent = noteName(n.note);
         return note;
       },

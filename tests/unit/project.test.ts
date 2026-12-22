@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { History } from '../../src/core/history.ts';
 import { accept } from '../../src/core/agreement.ts';
 import { decodeProject, encodeProject, SONG_HEAD, songInfo } from '../../src/core/project-file.ts';
-import { defaultProject, PROJECT_VERSION, readProject } from '../../src/core/project-state.ts';
+import { defaultProject, packNote, PROJECT_VERSION, readProject, unpackNote } from '../../src/core/project-state.ts';
 import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { openZip, zip } from '../../src/core/zip.ts';
 
@@ -215,4 +215,15 @@ test('el tono general y si cada canal lo sigue se guardan; sin ellos, a cero y s
   const { pitch: __, ...before } = state;
   expect(readProject({ ...before }).pitch).toBe(0);
   expect(readProject({ ...state, pitch: 5000 }).pitch).toBe(1200);
+});
+
+test('la probabilidad de una nota se guarda solo si no es segura, y se corrige', () => {
+  const note = { start: 0, length: 0, note: 60, fine: 0, velocity: 0.78, pan: 0 };
+  expect(packNote(note)).toHaveLength(6);
+  expect(packNote({ ...note, chance: 1 })).toHaveLength(6);
+  expect(unpackNote(packNote({ ...note, chance: 0.4 }))).toEqual({ ...note, chance: 0.4 });
+  const p = defaultProject();
+  p.patterns[0].notes[p.channels[0].id] = [[0, 0, 60, 0, 0.78, 0, 0.4], [1, 0, 60, 0, 0.78, 0, 7], [2, 0, 60, 0, 0.78, 0, -1]] as never;
+  const read = readProject(JSON.parse(JSON.stringify(p))).patterns[0].notes[p.channels[0].id].map(unpackNote);
+  expect(read.map((n) => n.chance)).toEqual([0.4, undefined, 0]);
 });

@@ -202,6 +202,7 @@ export const messages: Messages = {
   velocity: '力度',
   fine: '微调',
   shift: '延后',
+  chance: '概率',
   start: '起点',
   end: '终点',
   delay: '延迟',
