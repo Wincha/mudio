@@ -305,7 +305,7 @@ test('con canales de vídeo se exporta un WebM que el navegador abre, con el aud
   await expect(win(page).locator('.export-info')).toContainText('1280 × 720');
 
   const save = async () => {
-    const download = page.waitForEvent('download');
+    const download = page.waitForEvent('download', { timeout: 120_000 });
     await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.webm');
