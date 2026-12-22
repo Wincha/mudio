@@ -24,12 +24,24 @@ export interface RecordingHost {
   /** Empieza a reproducir, tras esos segundos. */
   play(delay: number): void;
   patternMode(): void;
+  songMode(): void;
+  /** Empieza a guardar la entrada de audio. Sin ninguna pista que la escuche, nada. */
+  capture(): AudioCapture | undefined;
   /** Enseña los movimientos grabados. */
   openEvents(): void;
   /** Todo lo que cambie mientras tanto se deshace de una vez. */
   hold(on: boolean): void;
   hint(text: string): void;
 }
+
+/** Una grabación de la entrada en marcha. */
+export interface AudioCapture {
+  /** Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. */
+  finish(time: number, step: number): void;
+}
+
+/** Pasos que se deja seguir a la canción mientras se graba audio: que no dé la vuelta. */
+const NEVER_ENDS = 1e5;
 
 export type Recording = ReturnType<typeof createRecording>;
 
@@ -69,6 +81,8 @@ export function createRecording(host: RecordingHost) {
   let active = false;
   /** Nada si solo se graban los mandos. */
   let notes: NoteRecorder<Channel> | undefined;
+  /** La entrada de audio que se graba, y dónde empieza. */
+  let audio: { capture: AudioCapture; time: number; step: number } | undefined;
   /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
   let solo = false;
   const rollButtons = new Set<HTMLButtonElement>();
@@ -90,16 +104,21 @@ export function createRecording(host: RecordingHost) {
 
   async function start(inRoll: boolean): Promise<void> {
     const channel = host.selected();
-    const withNotes = inRoll || options.what !== 'knobs';
+    const withAudio = !inRoll && options.what === 'audio';
+    const withNotes = !withAudio && (inRoll || options.what !== 'knobs');
     if (active || (withNotes && !channel)) return;
     await ctx.resume();
     if (active) return;
+    const capture = withAudio ? host.capture() : undefined;
+    if (withAudio && !capture) return host.hint(t('record.noInput'));
+    // Lo que se graba va a un clip del playlist.
+    if (withAudio) host.songMode();
     if (inRoll) host.patternMode();
     solo = inRoll;
     host.hold(true);
     // Una canción sin nada duraría un compás: se deja sitio para tocar.
     const empty = song.mode === 'song' && song.clips.length === 0;
-    song.least = options.bars * STEPS || (empty ? MAX_STEPS : 0);
+    song.least = withAudio ? NEVER_ENDS : options.bars * STEPS || (empty ? MAX_STEPS : 0);
     const playing = transport.playing;
     if (!playing) {
       const stepSeconds = 15 / transport.bpm;
@@ -110,10 +129,15 @@ export function createRecording(host: RecordingHost) {
     const from = playing ? now() : transport.segment!.step;
     // Después de arrancar, que termina lo que se estuviera grabando.
     active = true;
-    if (!inRoll && options.what !== 'notes') knobs.record(from);
+    if (capture) {
+      // En un paso entero, como cualquier clip.
+      const step = Math.ceil(from);
+      audio = { capture, step: song.indexAt(step), time: transport.timeAt(step) };
+    }
+    if (!inRoll && !withAudio && options.what !== 'notes') knobs.record(from);
     if (withNotes) recordNotes(from);
     refresh();
-    host.hint(withNotes ? t('record.now', { channel: channel!.name }) : t('record.now.knobs'));
+    host.hint(withAudio ? t('record.now.audio') : withNotes ? t('record.now', { channel: channel!.name }) : t('record.now.knobs'));
   }
 
   function recordNotes(from: number): void {
@@ -141,6 +165,8 @@ export function createRecording(host: RecordingHost) {
     song.least = 0;
     refresh();
     host.hold(false);
+    audio?.capture.finish(audio.time, audio.step);
+    audio = undefined;
   }
 
   const toggle = (inRoll = false) => (active ? stop() : void start(inRoll));

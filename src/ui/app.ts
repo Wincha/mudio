@@ -13,6 +13,8 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
+import { AudioTake } from '../core/audio-take.ts';
+import { encodeWav } from '../core/wav.ts';
 import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type ClipState, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
@@ -61,7 +63,7 @@ import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
-import { createRecording, type Recording } from './recording.ts';
+import { createRecording, type AudioCapture, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
@@ -169,6 +171,9 @@ export async function startApp(): Promise<void> {
   const entries: Entry[] = [];
   let selected: Entry | undefined;
   let created = 0;
+
+  /** Cuántas canciones se han abierto: para no dejar en una lo que es de otra. */
+  let opened = 0;
 
   const channelOf = (id: number) => entries.find((e) => e.id === id)?.channel;
   song.onAutomation = (lanes, length, offset) => {
@@ -393,7 +398,10 @@ export async function startApp(): Promise<void> {
     await Promise.all(channels.map((channel, i) =>
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 
-    if (fresh) halt();
+    if (fresh) {
+      halt();
+      opened++;
+    }
     for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
     channels.forEach((channel, i) => {
       const { id } = state.channels[i];
@@ -700,13 +708,55 @@ export async function startApp(): Promise<void> {
     add(channel, at < 0 ? entries.length : at);
     markSilent();
   }
-  /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */
-  function toPlaylist(channel: Channel): void {
-    const clip = song.placeAudio(channel, 0, song.start);
-    clip.track = -1;
-    clip.track = Math.min(99, song.freeTrack(clip.start, song.clipLength(clip)));
+  function placeFree(channel: Channel, start: number): void {
+    const clip = song.placeAudio(channel, -1, start);
+    clip.track = Math.min(99, song.freeTrack(start, song.clipLength(clip)));
     song.edited();
     project.touch();
+  }
+
+  /** Graba la entrada de audio: un canal y un clip por cada pista que la escucha, con lo suyo y por ella. */
+  function captureInput(): AudioCapture | undefined {
+    const tracks = mixer.tracks.flatMap(({ input }, track) => (input ? [{ input, track }] : []));
+    if (tracks.length === 0) return undefined;
+    const take = new AudioTake();
+    const end = mixer.capture((chunk) => take.push(chunk));
+    const mine = opened;
+    return {
+      finish(time, step) {
+        // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
+        const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + audioInput.latency) * ctx.sampleRate);
+        report((async () => {
+          await end();
+          const sides = take.cut(from);
+          if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
+          // Se ha abierto otra canción mientras tanto: no es de ella.
+          if (mine !== opened) return;
+          project.hold(true);
+          try {
+            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, step);
+          } finally {
+            project.hold(false);
+          }
+        })());
+      },
+    };
+  }
+  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, step: number): Promise<void> {
+    let n = 1;
+    while (entries.some(({ channel }) => channel.name === t('record.take', { n }))) n++;
+    const wav = await encodeWav({ sampleRate: ctx.sampleRate, channels }, '24');
+    await insertSound(soundOf(new File([wav], `${t('record.take', { n })}.wav`)));
+    const { channel } = entries[entries.length - 1];
+    // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
+    channel.mixerTrack = track;
+    channel.volume = 1;
+    placeFree(channel, step);
+  }
+
+  /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */
+  function toPlaylist(channel: Channel): void {
+    placeFree(channel, song.start);
     if (!playlist) $('open-playlist').click();
   }
   /** Un sonido en una pista del playlist: su canal y su clip, en un solo paso. */
@@ -1247,6 +1297,8 @@ export async function startApp(): Promise<void> {
       start(delay);
     },
     patternMode: () => setMode('pattern'),
+    songMode: () => setMode('song'),
+    capture: captureInput,
     hold: project.hold,
   });
 

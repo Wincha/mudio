@@ -1,3 +1,4 @@
+import type { InputChunk } from '../core/audio-take.ts';
 import { SCOPE } from '../core/analyzer.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
@@ -11,6 +12,8 @@ import type { WasmOptions } from './protocol.ts';
 
 /** Cada cuántos segundos se manda el nivel: una vez por fotograma. */
 const REPORT = 1 / 60;
+/** Frames de cada trozo de la entrada que se manda al grabar: unos 85 ms. */
+const CHUNK = 4096;
 /** Por debajo no se avisa: es silencio para el medidor. */
 const SILENCE = 0.001;
 
@@ -29,6 +32,9 @@ class MasterProcessor extends AudioWorkletProcessor {
   private scopes: number[] = [];
   /** Las pistas que escuchan la entrada de audio, con su lado: ver `ToMixer`. */
   private inputs: number[] = [];
+  /** Lo que se está grabando de la entrada, hasta llenar un trozo. */
+  private take?: { frame: number; filled: number; sides: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] };
+  private capturing = false;
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
@@ -83,6 +89,12 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.meters = data.slots;
     } else if (data.type === 'scopes') {
       this.scopes = data.slots;
+    } else if (data.type === 'capture') {
+      this.capturing = data.on;
+      if (!data.on) {
+        this.sendTake();
+        this.port.postMessage('captured');
+      }
     } else if (data.type === 'inputs') {
       this.inputs = data.inputs;
     } else {
@@ -108,6 +120,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       sides[1].set(input[1]);
       engine.dsp.mix_track(0, frames);
     }
+    if (this.capturing) this.capture(audio, frames);
     // Siempre llega en estéreo: un micro mono suena igual en los dos lados.
     if (audio?.length > 0) {
       const { out: sides } = engine;
@@ -127,6 +140,22 @@ class MasterProcessor extends AudioWorkletProcessor {
     const load = this.load.block(Date.now() - began);
     if (load !== undefined) this.port.postMessage({ load });
     return true;
+  }
+
+  /** Guarda lo que entra. Sin nada conectado no se manda nada: será silencio. */
+  private capture(audio: Float32Array[] | undefined, frames: number): void {
+    if (!audio?.length) return this.sendTake();
+    const take = this.take ??= { frame: currentFrame, filled: 0, sides: [new Float32Array(CHUNK), new Float32Array(CHUNK)] };
+    take.sides.forEach((side, i) => side.set(audio[i], take.filled));
+    take.filled += frames;
+    if (take.filled + frames > CHUNK) this.sendTake();
+  }
+  private sendTake(): void {
+    if (!this.take) return;
+    const { frame, filled, sides } = this.take;
+    this.take = undefined;
+    const input: InputChunk = { frame, sides: [sides[0].subarray(0, filled), sides[1].subarray(0, filled)] };
+    this.port.postMessage({ input }, sides.map((x) => x.buffer));
   }
 
   /** Dice a los efectos en qué paso empieza el bloque. Antes de que empiece la canción, como parada. */

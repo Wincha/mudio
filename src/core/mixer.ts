@@ -1,3 +1,4 @@
+import type { InputChunk } from './audio-take.ts';
 import {
   createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
 } from './effects.ts';
@@ -68,7 +69,9 @@ export type ToMixer =
   /** Volumen general, de 0 a 1. */
   | { type: 'volume'; volume: number }
   /** Las pistas que escuchan la entrada de audio: de cada una, su número y el lado (1 los dos, 2 el izquierdo, 3 el derecho). */
-  | { type: 'inputs'; inputs: number[] };
+  | { type: 'inputs'; inputs: number[] }
+  /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
+  | { type: 'capture'; on: boolean };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 /** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
@@ -150,8 +153,10 @@ export class Mixer {
   private readonly scopes = new Map<number, Set<(samples: Float32Array) => void>>();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | { load: number } | Meters | Scope>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | { input: InputChunk } | { load: number } | Meters | Scope>) => {
       if (data === 'pong') this.pings.shift()?.();
+      else if (data === 'captured') this.captured();
+      else if ('input' in data) this.taking(data.input);
       else if ('load' in data) for (const listener of this.loads) listener(data.load);
       else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples);
       else if ('meters' in data) {
@@ -181,6 +186,18 @@ export class Mixer {
   onLevels(listener: (levels: Levels) => void): () => void {
     this.levels.add(listener);
     return () => this.levels.delete(listener);
+  }
+
+  private taking: (chunk: InputChunk) => void = () => {};
+  private captured: () => void = () => {};
+  /** Recibe lo que entra por la entrada de audio, sin pasar por los efectos. Devuelve cómo parar, que espera a lo último. De uno en uno. */
+  capture(listener: (chunk: InputChunk) => void): () => Promise<void> {
+    this.taking = listener;
+    this.post({ type: 'capture', on: true });
+    return () => new Promise((done) => {
+      this.captured = done;
+      this.post({ type: 'capture', on: false });
+    });
   }
 
   /**

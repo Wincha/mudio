@@ -152,6 +152,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
 - **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
+- **Grabar el micro o la entrada de la tarjeta**: elige la entrada en una pista del mixer y graba «Audio de entrada». Queda como clip de audio en el playlist, sin efectos: suena por esa misma pista, con los suyos, y los puedes cambiar después.
+  > **Record the mic or the audio interface input**: choose the input on a mixer track and record "Audio input". It becomes an audio clip in the playlist, recorded dry: it plays through that same track, with its effects, so you can change them later.
 - **Grabar los mandos**: lo que gires mientras grabas se mueve solo al sonar, y se retoca dibujando.
   > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
 - **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando. Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.

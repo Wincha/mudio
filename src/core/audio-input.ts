@@ -6,6 +6,8 @@ export class AudioInput {
   /** El equipo abierto o que se está abriendo ('' el del sistema); sin nada, cerrada. */
   private device: string | undefined;
   private turn = 0;
+  /** Lo que tarda en llegar lo que entra, en segundos, si el navegador lo dice. */
+  latency = 0;
   private release = () => {};
 
   constructor(private readonly ctx: AudioContext, private readonly into: AudioNode, private readonly failed: (e: unknown) => void) {}
@@ -39,6 +41,8 @@ export class AudioInput {
     try {
       const source = this.ctx.createMediaStreamSource(stream);
       source.connect(this.into, 0, 1);
+      const { latency } = stream.getAudioTracks()[0].getSettings() as MediaTrackSettings & { latency?: number };
+      this.latency = Math.min(0.5, latency || 0);
       this.release = () => {
         source.disconnect();
         stop();

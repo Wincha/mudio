@@ -130,6 +130,19 @@ test.describe('teléfono', () => {
     }
   });
 
+  test('el panel de grabar, con sus cuatro opciones, cabe a lo ancho', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('#record').click();
+    const panel = page.getByRole('dialog', { name: 'Grabar' });
+    await expect(panel.getByRole('button', { name: 'Audio de entrada' })).toBeVisible();
+    for (const b of await panel.getByRole('button').all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  });
+
   test('los avisos salen sobre la consola y se van solos', async ({ page }) => {
     const hint = page.locator('#hint');
     await expect(hint).toBeHidden();

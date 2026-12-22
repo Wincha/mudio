@@ -50,8 +50,8 @@ export const RECORD_SNAPS = [0, 0.25, 0.5, 1, 2, 4] as const;
 export const RECORD_BARS = [0, 1, 2, 4, 8, 16] as const;
 /** Qué suena al grabar en el piano roll: solo el metrónomo, el patrón, o los dos. */
 export const BACKS = ['both', 'click', 'loop'] as const;
-/** Qué se graba: las notas que se tocan, los mandos que se mueven, o las dos cosas. */
-export const RECORD_WHAT = ['all', 'notes', 'knobs'] as const;
+/** Qué se graba: las notas que se tocan, los mandos que se mueven, las dos cosas, o la entrada de audio. Por nombre: solo se añade. */
+export const RECORD_WHAT = ['all', 'notes', 'knobs', 'audio'] as const;
 
 /** Cómo se graba. */
 export interface RecordOptions {
@@ -146,6 +146,8 @@ const STEPS: Step[] = [
   // 13: si el playlist y el piano roll siguen la reproducción. Sin ello, sí.
   (p) => p,
   // 14: de dónde llega la entrada de audio. Como la tarjeta, no va en el archivo.
+  (p) => p,
+  // 15: grabar la entrada de audio (`audio` en lo que se graba). Las versiones anteriores graban notas y mandos.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
