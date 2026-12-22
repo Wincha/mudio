@@ -194,6 +194,8 @@ button.preset-name { cursor: pointer; }
 .clip.light { color: #14191c; }
 .clip.off { opacity: 0.4; }
 .clip.muted { filter: grayscale(1); }
+/* La miniatura de una foto o un vídeo, repetida como una película. */
+.film { height: calc(var(--row) * 1px - 16px); background-size: auto 100%; background-repeat: repeat-x; }
 .pick.audio { border-left-style: double; }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
 .clip svg { display: block; width: 100%; height: calc(var(--row) * 1px - 18px); fill: currentColor; }

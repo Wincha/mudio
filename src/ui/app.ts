@@ -13,6 +13,9 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
+import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
+import { pickAny } from './files.ts';
+import { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type ClipState, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
@@ -165,6 +168,7 @@ export async function startApp(): Promise<void> {
   let mixerView: MixerView | undefined;
   $('meter').append(createMeter(ctx, mixer, hint));
   const library = new SampleLibrary(ctx);
+  const media = new MediaFiles(library);
   let started = false;
   const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
   // Con el dedo, los navegadores no cuentan como gesto el `pointerdown`, sino levantarlo.
@@ -484,7 +488,9 @@ export async function startApp(): Promise<void> {
       project.touch();
     },
   });
-  const missingNow = () => library.missingOf(entries.map(({ channel }) => library.idOf(channel.source)));
+  /** Los archivos que usa un canal: su sample y, si es una foto o un vídeo, el suyo. */
+  const filesOf = (channel: Channel) => [library.idOf(channel.source), ...(channel.visual?.media ? [channel.visual.media.id] : [])];
+  const missingNow = () => library.missingOf(entries.flatMap(({ channel }) => filesOf(channel)));
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
@@ -594,26 +600,27 @@ export async function startApp(): Promise<void> {
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
     list: () => missingNow().map((ref) => ({
-      ref, users: entries.filter(({ channel }) => library.idOf(channel.source) === ref.id).map(({ channel }) => channel.name),
+      ref, users: entries.filter(({ channel }) => filesOf(channel).includes(ref.id)).map(({ channel }) => channel.name),
     })),
     async provide(ref, file) {
       await decoding(file, library.provide(ref.id, file));
+      media.forget(ref.id);
     },
     found: project.relink,
     addFolder: () => settings.addFolder('folders'),
     hint,
   });
   const exporter = createExport({
-    capture, sampleRate: ctx.sampleRate, sample: (id) => library.get(id),
+    capture, sampleRate: ctx.sampleRate, sample: (id) => library.get(id), media,
     pattern: () => ({ id: song.current.id, name: patternName(song.current) }),
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
   });
-  const isEmpty = (channel: Channel) => !channel.synth && !channel.midi && library.idOf(channel.source) === EMPTY;
+  const isEmpty = (channel: Channel) => !channel.visual?.media && !channel.synth && !channel.midi && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
   function markSilent(): void {
     for (const { channel, row } of entries) {
-      row.el.classList.toggle('missing', library.missingOf([library.idOf(channel.source)]).length > 0);
+      row.el.classList.toggle('missing', library.missingOf(filesOf(channel)).length > 0);
       row.el.classList.toggle('empty', isEmpty(channel));
     }
     browser?.refresh();
@@ -646,6 +653,7 @@ export async function startApp(): Promise<void> {
   }
 
   async function load(entry: Entry, sound: Sound): Promise<void> {
+    if (mediaKind(sound.name)) return audioClips.addMedia(sound);
     const preset = await presetIn(sound);
     if (preset) return openPreset(entry, preset);
     const sample = await read(sound);
@@ -702,6 +710,7 @@ export async function startApp(): Promise<void> {
    * los efectos de nota, los grupos de corte, las voces y la zona de teclas: lo que no es del instrumento.
    */
   async function replace(entry: Entry, kind: ChannelKind): Promise<void> {
+    if (kind === 'media') return pickMedia();
     const { channel } = entry;
     const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
     // El sample que hubiera no se queda en el proyecto.
@@ -750,10 +759,31 @@ export async function startApp(): Promise<void> {
       await insertSound(sound);
       return entries[entries.length - 1].channel;
     },
+    insertMedia,
     sample: (id) => library.get(id), opened: () => opened, latency: () => audioInput.latency,
     showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
   });
+  /** Una foto o un vídeo: su canal y, si tiene sonido, otro que lo toca. Los dos usan el mismo archivo. */
+  async function insertMedia(sound: Sound): Promise<Channel[]> {
+    const kind = mediaKind(sound.name);
+    if (!kind || typeof sound.source === 'string') throw new Error(t('media.failed', { file: sound.name }));
+    const file = await sound.source();
+    const about = await MediaFiles.describe(file, sound.name, kind).catch((e: unknown) => {
+      console.error(e);
+      throw new Error(t('media.failed', { file: sound.name }));
+    });
+    const audio = kind === 'video' ? await library.add(file).catch(() => undefined) : undefined;
+    const id = audio ? library.idOf(audio) : await library.keep(file);
+    await insert(title(sound), await library.get(EMPTY), undefined, 'media');
+    const seen = entries[entries.length - 1].channel;
+    seen.setVisual({ ...createVisual('media'), media: { id, ...about } });
+    markSilent();
+    if (!audio) return [seen];
+    await insert(title(sound), audio);
+    return [seen, entries[entries.length - 1].channel];
+  }
   async function insertSound(sound: Sound): Promise<void> {
+    if (mediaKind(sound.name)) return audioClips.addMedia(sound);
     const preset = await presetIn(sound);
     if (!preset) return insert(title(sound), await read(sound));
     // Antes de crear el canal, para no dejar uno vacío.
@@ -762,7 +792,12 @@ export async function startApp(): Promise<void> {
     await openPreset(entries[entries.length - 1], preset);
   }
   /** Un canal vacío, en el que cargar un sample, o un sintetizador. */
-  const insertNew = async (kind: ChannelKind, before?: Entry) => insert(kindName(kind), await library.get(EMPTY), before, kind);
+  const insertNew = async (kind: ChannelKind, before?: Entry) => (kind === 'media' ? pickMedia() : insert(kindName(kind), await library.get(EMPTY), before, kind));
+  /** Pide el archivo: un canal de foto o vídeo sin ninguno no sería nada. */
+  async function pickMedia(): Promise<void> {
+    const file = await pickAny(MEDIA_EXTENSIONS.join(','));
+    if (file) await audioClips.addMedia(soundOf(file));
+  }
   $('add').onclick = () => {
     const { left, bottom } = $('add').getBoundingClientRect();
     // Si no cabe debajo, el menú se recoloca solo.
@@ -919,7 +954,9 @@ export async function startApp(): Promise<void> {
       step: (sequence) => (transport.playing ? heardPosition()
         : sequence.offset + (paused ?? startIndex()) - (song.mode === 'song' ? song.loopStart : 0)),
       info: () => info,
-      lyrics: () => lyrics, songStep,
+      lyrics: () => lyrics, songStep, media,
+      // Los clips van contados desde donde empieza la vuelta.
+      seconds: (step) => lyricsHost.secondsOf(step + (song.mode === 'song' ? song.loopStart : 0)),
       channels: () => entries.map((e) => e.channel), playing: () => transport.playing,
       stepSeconds: () => 15 / applied, device: () => env.audio.input?.id ?? '',
       source: master,
@@ -932,6 +969,7 @@ export async function startApp(): Promise<void> {
   const songSeconds = (index: number) => secondsUntil({ bpm: transport.bpm, points: song.tempoPoints, length: Infinity, offset: 0 }, index);
   const showClock = (index = startIndex()) => clock.show(songSeconds(index), songSeconds(song.end), transport.playing);
   let playlist: Playlist | undefined;
+  media.onReady = () => playlist?.refresh();
   /** Posición ya mostrada, en pasos del transporte. */
   let shown = 0;
   let frame = 0;
@@ -1262,7 +1300,8 @@ export async function startApp(): Promise<void> {
             audio(player) {
               const channel = player as Channel;
               const { start: from, end } = channel.params;
-              return { name: channel.name, color: colorOf(entries.find((e) => e.channel === channel)!), sample: channel.sample, from, to: Math.min(end, channel.seconds) };
+              return { name: channel.name, color: colorOf(entries.find((e) => e.channel === channel)!), sample: channel.sample, from, to: Math.min(end, channel.seconds),
+                ...(channel.visual?.media && { thumb: media.thumb(channel.visual.media) }) };
             },
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),

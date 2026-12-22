@@ -1,4 +1,5 @@
 import { LOOKS } from './dancer-looks.ts';
+import { FITS, LOOKS as FILTERS, MOTIONS, readMedia, type MediaRef } from './media.ts';
 import { STRIDE, type Sequence } from './step-sequencer.ts';
 
 /**
@@ -74,6 +75,24 @@ export const VISUALS = {
       { id: 'look', min: 0, max: LOOKS.length - 1, reset: 0, choices: LOOKS },
     ],
   },
+  /** Una foto o un vídeo. Se ve en sus clips del playlist, o mientras dura su nota. */
+  media: {
+    actions: [{ id: 'show' }],
+    params: [
+      { id: 'fit', min: 0, max: FITS.length - 1, reset: 0, choices: FITS },
+      { id: 'motion', min: 0, max: MOTIONS.length - 1, reset: 0, choices: MOTIONS },
+      { id: 'filter', min: 0, max: FILTERS.length - 1, reset: 0, choices: FILTERS },
+      { id: 'fade', min: 0, max: 1, reset: 0 },
+      { id: 'opacity', min: 0, max: 1, reset: 1 },
+      { id: 'scale', min: 0, max: 1, reset: 0.5 },
+      { id: 'offset', min: 0, max: 1, reset: 0.5 },
+      { id: 'place', min: 0, max: 1, reset: 0.5 },
+      { id: 'brightness', min: 0, max: 1, reset: 0.5 },
+      { id: 'contrast', min: 0, max: 1, reset: 0.5 },
+      { id: 'saturation', min: 0, max: 1, reset: 0.5 },
+      { id: 'blur', min: 0, max: 1, reset: 0 },
+    ],
+  },
   /** La letra del proyecto, que se va iluminando. Está siempre; sus notas la esconden. */
   karaoke: {
     actions: [{ id: 'hide' }],
@@ -90,6 +109,8 @@ export type VisualId = keyof typeof VISUALS;
 export interface VisualState {
   id: VisualId;
   params: Record<string, number>;
+  /** El archivo, en los de foto o vídeo. */
+  media?: MediaRef;
 }
 
 export const isVisual = (id: unknown): id is VisualId => typeof id === 'string' && Object.hasOwn(VISUALS, id);
@@ -163,11 +184,12 @@ export function sceneOf(id: VisualId, { events, length, offset }: Sequence, step
 /** Los de un archivo: un plugin que existe y sus ajustes dentro de su recorrido. */
 export function readVisual(raw: unknown): VisualState | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
-  const { id, params } = raw as Record<string, unknown>;
+  const { id, params, media } = raw as Record<string, unknown>;
   if (!isVisual(id)) return undefined;
   const given = typeof params === 'object' && params !== null ? params as Record<string, unknown> : {};
+  const file = id === 'media' ? readMedia(media) : undefined;
   return {
-    id,
+    id, ...(file && { media: file }),
     params: Object.fromEntries(VISUALS[id].params.map((p) => {
       const v = given[p.id];
       if (typeof v !== 'number' || !Number.isFinite(v)) return [p.id, p.reset];

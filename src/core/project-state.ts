@@ -124,6 +124,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 47: los clips de automatización (`curve` de un patrón). Las versiones anteriores ven un patrón vacío.
   (p) => p,
+  // 48: los canales de foto o vídeo (`media`), con su archivo entre los del proyecto. Las versiones anteriores ven un canal vacío.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

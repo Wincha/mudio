@@ -1,5 +1,6 @@
 import { decodeSample } from './decode.ts';
 import { createKit } from './kit.ts';
+import { mediaKind } from './media.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
 import type { SampleData } from './types.ts';
 
@@ -22,15 +23,31 @@ export class SampleLibrary {
     this.keys.set(SILENCE, EMPTY);
   }
 
-  /** Lee un archivo del usuario y se lo queda. */
+  /** Lee un archivo del usuario y se lo queda. Lanza, sin cambiar nada, si no tiene sonido que se pueda leer. */
   async add(file: File): Promise<SampleData> {
-    return this.provide(crypto.randomUUID(), file);
+    const id = crypto.randomUUID();
+    const bytes = await file.arrayBuffer();
+    const sample = await this.decode(bytes);
+    this.files.set(id, { id, name: file.name, bytes });
+    return this.remember(id, sample);
+  }
+
+  /** Se queda un archivo que no es de sonido: una foto o un vídeo. Devuelve su clave. */
+  async keep(file: File): Promise<string> {
+    const id = crypto.randomUUID();
+    this.files.set(id, { id, name: file.name, bytes: await file.arrayBuffer() });
+    return id;
   }
 
   /** Pone ese archivo como el sample de esa clave. Lanza, sin cambiar nada, si no se puede leer. */
   async provide(id: string, file: File): Promise<SampleData> {
     const bytes = await file.arrayBuffer();
-    const sample = await this.decode(bytes);
+    const { sampleRate } = this.ctx;
+    // Una foto, o un vídeo mudo, no tiene sonido que leer.
+    const sample = await this.decode(bytes).catch((e: unknown) => {
+      if (!mediaKind(file.name)) throw e;
+      return { sampleRate, channels: [new Float32Array(Math.round(sampleRate / 10))] };
+    });
     this.files.set(id, { id, name: file.name, bytes });
     this.missing.delete(id);
     return this.remember(id, sample);

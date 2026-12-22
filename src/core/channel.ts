@@ -399,10 +399,16 @@ export class Channel {
 
   /** Segundos que se oyen del sample: el fragmento, a su tono. Un instrumento, un equipo o un vídeo, nada. */
   get clipSeconds(): number {
-    if (this.synth || this.midi || this.visual) return 0;
+    if (this.visual) return this.visual.media?.seconds ?? 0;
+    if (this.synth || this.midi) return 0;
     const { start, end, root, tune } = this.params;
     return Math.max(0, Math.min(end, this.seconds) - start) * 2 ** ((root - tune - STEP_NOTE) / 12);
   }
+
+  /** Una foto dura lo que se quiera. */
+  get clipStretches(): boolean { return this.visual?.media?.kind === 'image'; }
+  /** Sus clips, como los tiene quien los toca. */
+  get playingClips(): ClipSequence { return this.sentClips; }
 
   /** Los clips de audio que toca. Lo que ya sonaba sigue, salvo que cambien sus clips. */
   setClips(clips: ClipSequence | undefined): void {
@@ -419,7 +425,8 @@ export class Channel {
       next.resume = NO_CLIPS.resume;
     }
     this.sentClips = next;
-    this.instrument.setClips(next);
+    // Los de una foto o un vídeo solo se ven.
+    if (!this.visual) this.instrument.setClips(next);
   }
 
   /** Los mandos que se mueven solos mientras suena, por parámetro, en una vuelta como la de `setSequence`. */

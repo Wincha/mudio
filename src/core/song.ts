@@ -19,6 +19,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   noteFx?: NoteFx;
   /** Segundos que dura su sample tal como suena, para ponerlo de clip de audio. Sin sample, nada. */
   readonly clipSeconds?: number;
+  /** Si sus clips pueden durar más que eso: una foto. */
+  readonly clipStretches?: boolean;
   /** Los clips de audio que toca. Sin ninguno en el playlist, nada. */
   setClips?(clips: ClipSequence | undefined): void;
 };

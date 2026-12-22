@@ -4,6 +4,7 @@ import { renderProject, type Ending, type VideoPlan } from './export.ts';
 import type { ProjectState } from './project-state.ts';
 import type { Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
+import { mediaAt, type MediaRef } from './media.ts';
 import { playingAt, sceneOf } from './visual.ts';
 import { DRAWERS } from './visual-draw.ts';
 import { muxWebm, type Chunk, type WebmInput } from './webm.ts';
@@ -68,6 +69,8 @@ export interface VideoOptions {
   size: VideoSize;
   /** Con el audio, o solo la imagen. */
   audio: boolean;
+  /** La imagen de una foto o un vídeo en ese segundo suyo. */
+  media?(ref: MediaRef, time: number): Promise<CanvasImageSource | undefined>;
   progress?(done: number): void;
   signal?: AbortSignal;
 }
@@ -94,7 +97,7 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
   const { pattern, ending, size, signal, progress } = options;
   const chosen = await videoCodec(size);
   if (!chosen) throw new Error('No video encoder');
-  let plan: VideoPlan = { layers: [], segments: [{ time: 0, step: 0, stepSeconds: 0.125 }], length: 16, start: 0 };
+  let plan: VideoPlan = { layers: [], seconds: (step) => step / 8, segments: [{ time: 0, step: 0, stepSeconds: 0.125 }], length: 16, start: 0 };
   // El audio, primero: un tercio de la barra.
   const audio = await renderProject(state, sampleOf, {
     pattern, ending, sampleRate: RATE, signal, plan: (p) => { plan = p; }, progress: (done) => progress?.(done / 3),
@@ -158,12 +161,18 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
     // Como el `AnalyserNode` del visor, las bandas bajan poco a poco.
     for (let b = 0; b < BANDS; b++) smooth[b] = Math.max(bands[b], smooth[b] * 0.6 + bands[b] * 0.4);
     const step = stepAt(plan.segments, plan.start + time);
+    // Los vídeos hay que llevarlos antes a su sitio: pintar no puede esperar.
+    const shown = await Promise.all(plan.layers.map(async ({ visual: { media }, sequence, clips }) => {
+      const moment = media && mediaAt({ clips, notes: sequence, total: media.seconds, seconds: plan.seconds, step });
+      const source = moment && await options.media?.(media, moment.time);
+      return source ? { source, width: media!.width, height: media!.height, moment } : undefined;
+    }));
     g.fillStyle = '#000';
     g.fillRect(0, 0, width, height);
     plan.layers.forEach(({ visual, sequence }, k) => {
       DRAWERS[visual.id](g, {
         width, height, time, ...sceneOf(visual.id, sequence, step), playing: playingAt(sequence, step),
-        wave, bands: smooth, info: state.info ?? {}, lyrics: state.lyrics ?? [],
+        wave, bands: smooth, info: state.info ?? {}, lyrics: state.lyrics ?? [], media: shown[k],
         songStep: ending === 'loop' ? step % plan.length : step, params: visual.params, over: k > 0,
       });
     });

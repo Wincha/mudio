@@ -8,6 +8,7 @@ import type { SampleData } from '../core/types.ts';
 import { encodeWav } from '../core/wav.ts';
 import { t } from '../i18n/index.ts';
 import type { AudioCapture } from './recording.ts';
+import { mediaKind } from '../core/media.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
 export interface AudioClipsHost {
@@ -21,6 +22,8 @@ export interface AudioClipsHost {
   channels(): Channel[];
   /** Un canal nuevo al final del rack con ese sonido. */
   insert(sound: Sound): Promise<Channel>;
+  /** Los de una foto o un vídeo: el que se ve y, si suena, el de su sonido. */
+  insertMedia(sound: Sound): Promise<Channel[]>;
   capture(): ProjectState;
   sample(id: string): Promise<SampleData>;
   /** Cuántas canciones se han abierto: si cambia mientras se trabaja, lo hecho ya no es de esta. */
@@ -149,9 +152,24 @@ export function createAudioClips(host: AudioClipsHost) {
   }
   /** Un sonido en una pista del playlist: su canal y su clip, en un solo paso. */
   async function dropClip(sound: Sound, track: number, start: number): Promise<void> {
+    if (mediaKind(sound.name)) return addMedia(sound, start, track);
     const channel = await host.insert(sound);
     if (channel.clipSeconds > 0) song.placeAudio(channel, track, start);
   }
 
-  return { toPlaylist, dropClip, captureInput, freeze, freezeStrip };
+  /** Una foto o un vídeo, con su clip ahí o donde empieza la canción. Su sonido va en la primera pista con sitio. */
+  async function addMedia(sound: Sound, start = song.start, track?: number): Promise<void> {
+    project.hold(true);
+    try {
+      const [seen, heard] = await host.insertMedia(sound);
+      if (track === undefined) placeFree(seen, start);
+      else song.placeAudio(seen, track, start);
+      if (heard) placeFree(heard, start);
+    } finally {
+      project.hold(false);
+    }
+    host.showPlaylist();
+  }
+
+  return { addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip };
 }

@@ -41,7 +41,9 @@ export interface RenderOptions {
 
 /** Lo que necesita el vídeo de lo exportado: las capas, en el orden del rack, y los tramos del tempo. */
 export interface VideoPlan {
-  layers: { visual: VisualState; sequence: Sequence }[];
+  layers: { visual: VisualState; sequence: Sequence; clips: ClipSequence }[];
+  /** Segundos desde el principio de la vuelta hasta ese paso. */
+  seconds(step: number): number;
   segments: Segment[];
   /** Pasos que dura una vuelta de la canción o del patrón. */
   length: number;
@@ -298,7 +300,8 @@ export async function renderProject(
   const ctx = new OfflineAudioContext(2, total, sampleRate);
   const segments = timeline(map, total / sampleRate);
   plan?.({
-    layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence }] : [])),
+    layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence, clips: parts[i].clips }] : [])),
+    seconds: (step) => secondsUntil(map, step),
     segments, length: song.length, start: from / sampleRate,
   });
   const master = await createMaster(ctx);

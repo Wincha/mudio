@@ -98,7 +98,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let warned = false;
 
   const unsaved = () => history.state !== saved;
-  const idsOf = (state: string) => (JSON.parse(state) as ProjectState).channels.map((c) => c.sample);
+  const idsOf = (state: string) => (JSON.parse(state) as ProjectState).channels.flatMap((c) => [c.sample, ...(c.visual?.media ? [c.visual.media.id] : [])]);
   const samplesOf = (state: string) => library.filesOf(idsOf(state));
   const missingOf = (state: string) => library.missingOf(idsOf(state));
 

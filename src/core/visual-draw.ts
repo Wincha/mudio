@@ -2,6 +2,7 @@ import type { ProjectInfo } from './project-state.ts';
 import { LOOK_DRAWERS, LOOKS } from './dancer-looks.ts';
 import { blendPoses, MOVES, placeOf, poseAt, skeleton } from './dancer.ts';
 import { lyricsAt, type LyricLine } from './lyrics.ts';
+import { fadeOf, FITS, LOOKS as FILTERS, MOTIONS, motionOf, placeMedia, type MediaMoment } from './media.ts';
 import type { MelodyNote } from './singing.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
@@ -27,6 +28,8 @@ export interface Frame {
   /** La letra, y el paso de la canción que suena. */
   lyrics: readonly LyricLine[];
   songStep: number;
+  /** La foto o el vídeo que toca, si toca alguno y ya está abierto. */
+  media?: { source: CanvasImageSource; width: number; height: number; moment: MediaMoment };
   /** Lo que se está cantando, si se puntúa: solo en el visor. */
   singing?: Singing;
   params: Record<string, number>;
@@ -389,4 +392,35 @@ function drawKaraoke(g: Canvas2D, f: Frame): void {
   g.restore();
 }
 
-export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText, dancer: drawDancer, karaoke: drawKaraoke };
+/** Lo más que duran los fundidos, en segundos. */
+const LONGEST_FADE = 3;
+const TINTS: Record<(typeof FILTERS)[number], string> = { normal: '', mono: 'grayscale(1)', sepia: 'sepia(1)', negative: 'invert(1)' };
+
+/** Una foto o un vídeo, en su sitio, con su movimiento, sus fundidos y sus retoques. */
+function drawMedia(g: Canvas2D, { width: w, height: h, params, over, media }: Frame): void {
+  if (!over) {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+  }
+  if (!media) return;
+  const { moment } = media;
+  const alpha = fadeOf(moment, params.fade * LONGEST_FADE) * params.opacity;
+  if (alpha <= 0) return;
+  const box = placeMedia(media.width, media.height, w, h, FITS[params.fit]);
+  const motion = motionOf(MOTIONS[params.motion], moment.done / (moment.done + moment.left));
+  const scale = motion.scale * params.scale * 2;
+  const [width, height] = [box.width * scale, box.height * scale];
+  const x = w / 2 - width / 2 + motion.x * box.width + (params.offset - 0.5) * w;
+  const y = h / 2 - height / 2 + motion.y * box.height + (params.place - 0.5) * h;
+  // Cada filtro obliga a otra pasada: solo los que cambian algo.
+  const filters = [TINTS[FILTERS[params.filter]],
+    ...(['brightness', 'contrast', 'saturation'] as const).map((id) => (params[id] === 0.5 ? '' : `${id === 'saturation' ? 'saturate' : id}(${params[id] * 2})`)),
+    params.blur > 0 ? `blur(${(params.blur * h / 20).toFixed(1)}px)` : ''].filter(Boolean);
+  g.save();
+  g.globalAlpha = alpha;
+  if (filters.length > 0) g.filter = filters.join(' ');
+  g.drawImage(media.source, x, y, width, height);
+  g.restore();
+}
+
+export const DRAWERS: Record<VisualId, (g: Canvas2D, f: Frame) => void> = { scope: drawScope, text: drawText, dancer: drawDancer, karaoke: drawKaraoke, media: drawMedia };

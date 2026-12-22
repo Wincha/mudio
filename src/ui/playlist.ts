@@ -42,7 +42,7 @@ export interface PlaylistEvents {
   /** Un clip de automatización para el último mando tocado, con su nombre. Sin ninguno, nada. */
   newCurve(): { name: string; make(): void } | undefined;
   /** Cómo se ve un clip de audio. `from` y `to`, el trozo que suena, en segundos del sample. */
-  audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number };
+  audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number; thumb?: string };
   audioMenu(player: Player, x: number, y: number): void;
   /** Un sonido soltado en una pista: canal nuevo y su clip ahí. */
   drop(sound: Sound, track: number, start: number): void;
@@ -146,7 +146,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       set(c, { start, length, row }) {
         if (start !== undefined) c.start = start;
         // Con su duración natural vuelve a seguir al patrón, o al sample, del que no puede pasar.
-        if (length !== undefined) c.length = c.audio ? (length >= song.naturalLength(c) - 1e-6 ? undefined : length) : length === song.naturalLength(c) ? undefined : length;
+        if (length !== undefined) c.length = c.audio?.clipStretches ? length : c.audio ? (length >= song.naturalLength(c) - 1e-6 ? undefined : length) : length === song.naturalLength(c) ? undefined : length;
         if (row !== undefined) c.track = row;
       },
       clone: (c) => ({ ...c }),
@@ -175,8 +175,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         const off = `${song.mutedTracks.has(c.track)} ${c.muted === true}`;
         const place = `${c.start} ${length} ${c.track} ${off} ${view.px}`;
         if (c.audio) {
-          const { name, color, sample, from, to } = audio(c.audio);
-          return `${place} ${c.skip} ${c.audio.clipSeconds} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)}`;
+          const { name, color, sample, from, to, thumb } = audio(c.audio);
+          return `${place} ${c.skip} ${c.audio.clipSeconds} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length}`;
         }
         const { pattern } = c;
         return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
@@ -186,7 +186,11 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         const sound = c.audio && audio(c.audio);
         const color = c.audio ? sound!.color : c.pattern.color ?? patternTint(c.pattern.id);
         const clip = make('div', 'clip');
-        if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, shareOf(c), length * view.px));
+        if (sound?.thumb) {
+          const film = make('div', 'film');
+          film.style.backgroundImage = `url(${sound.thumb})`;
+          clip.append(make('span', '', sound.name), film);
+        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, shareOf(c), length * view.px));
         else if (c.pattern.curve) {
           const whole = song.patternLength(c.pattern);
           clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px));

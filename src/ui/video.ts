@@ -10,6 +10,8 @@ import { melodyOf, SingingScore, type MelodyNote } from '../core/singing.ts';
 import { a4Of } from '../core/pitch.ts';
 import { listenPitch, MIC_ICON } from './mic.ts';
 import { tuning } from './tuner.ts';
+import { mediaAt } from '../core/media.ts';
+import type { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import { createLyricsEditor, type LyricsHost } from './lyrics.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
@@ -72,7 +74,7 @@ export function createVisualTab(channel: Channel, hint: Hint, use: (control: Con
       open.className = 'key';
       tag(open, 'text', 'video.open');
       open.onclick = openVideo;
-      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : id === 'dancer' ? 'video.danceTip' : id === 'karaoke' ? 'video.karaokeTip' : 'video.tip'));
+      const tip = el.appendChild(tag(document.createElement('p'), 'text', id === 'text' ? 'video.textTip' : id === 'dancer' ? 'video.danceTip' : id === 'karaoke' ? 'video.karaokeTip' : id === 'media' ? 'video.mediaTip' : 'video.tip'));
       tip.className = 'dim';
       if (id === 'karaoke') {
         const editor = createLyricsEditor(lyrics, hint);
@@ -103,6 +105,9 @@ export interface VideoHost {
   lyrics(): readonly LyricLine[];
   /** El paso de la canción que se oye o, parada, donde empezará. */
   songStep(): number;
+  media: MediaFiles;
+  /** Segundos desde el principio de la vuelta hasta ese paso de ella. */
+  seconds(step: number): number;
   /** Todos los canales: de uno sale la melodía del karaoke. */
   channels(): Channel[];
   playing(): boolean;
@@ -238,15 +243,20 @@ export function toggleVideo(host: VideoHost): void {
           layers.forEach((channel, i) => {
             const { id, params } = channel.visual!;
             const sequence = channel.playing;
+            const { media: file } = channel.visual!;
+            const moment = file && mediaAt({ clips: channel.playingClips, notes: sequence, total: file.seconds, seconds: host.seconds, step: host.step(sequence) });
+            const source = file && host.media.live(channel.id, file, moment, host.playing());
+            const media = source && moment ? { source, width: file.width, height: file.height, moment } : undefined;
             DRAWERS[id](g, {
               width, height, time: (performance.now() - begun) / 1000, ...sceneOf(id, sequence, host.step(sequence)),
-              playing: playingAt(sequence, host.step(sequence)), wave, bands: heights, info, lyrics, songStep, singing, params, over: i > 0,
+              playing: playingAt(sequence, host.step(sequence)), wave, bands: heights, info, lyrics, songStep, singing, media, params, over: i > 0,
             });
           });
         };
         draw();
         stop = () => {
           quiet();
+          host.media.rest();
           cancelAnimationFrame(frame);
           host.source.disconnect(analyser);
         };

@@ -6,6 +6,7 @@ import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts';
+import type { MediaFiles } from './media.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { canSave, download, pickDestination, writeFile, type FileKind } from './files.ts';
 import { createSelect } from './select.ts';
@@ -19,6 +20,7 @@ export interface ExportHost {
   /** Nombre que se propone para el archivo. */
   name(): string;
   sample(id: string): Promise<SampleData>;
+  media: MediaFiles;
   /** Samples del proyecto que faltan. */
   missing(): number;
   sampleRate: number;
@@ -159,9 +161,14 @@ export function createExport(host: ExportHost) {
         let file: Blob;
         if (video) {
           if (!await videoCodec(size)) throw new Error(t('export.noVideo'));
-          file = await renderVideo(state, host.sample, {
-            pattern: pattern?.id, ending, size, audio: sound, signal, progress: (done) => { bar.value = done; },
-          });
+          const frames = host.media.frames();
+          try {
+            file = await renderVideo(state, host.sample, {
+              pattern: pattern?.id, ending, size, audio: sound, signal, progress: (done) => { bar.value = done; }, media: frames.at,
+            });
+          } finally {
+            frames.close();
+          }
         } else if (split === 'stems') {
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
