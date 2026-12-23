@@ -1,3 +1,5 @@
+import { SCALES } from './melody.ts';
+
 /** Ranuras de cada pista. Tiene que coincidir con `SLOTS` de `mixer.rs`. */
 export const SLOTS = 10;
 /** El delay más largo que hace el motor, en segundos. */
@@ -30,6 +32,10 @@ const gain = { min: -18, max: 18, reset: 0, unit: 'decibels', step: 0.1 } as con
  * Los efectos y sus parámetros, en el orden y las unidades que espera el motor. `kind` es su número
  * allí y `mix`, la mezcla con la que entran. Los identificadores se guardan en los proyectos.
  */
+/** Las doce notas, y las escalas en las que se corrige. */
+const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+const SCALE_IDS = Object.keys(SCALES) as (keyof typeof SCALES)[];
+
 export const EFFECTS = {
   reverb: {
     kind: 1, mix: 0.3, params: [
@@ -204,6 +210,17 @@ export const EFFECTS = {
       { id: 'floor', min: -120, max: -30, reset: -90, step: 1, unit: 'decibels' },
       { id: 'smoothing', ...percent, reset: 0.6 },
       { id: 'span', min: 0.002, max: 0.04, reset: 0.01, unit: 'seconds', exp: true },
+    ],
+  },
+  // Corrector de tono: lleva una voz a la nota de la escala. Las escalas, en el orden de `SCALES`, que solo crece.
+  pitcher: {
+    kind: 18, mix: 1, params: [
+      { id: 'key', min: 0, max: 11, reset: 0, step: 1, choices: KEYS },
+      { id: 'scale', min: 0, max: SCALE_IDS.length - 1, reset: 0, step: 1, choices: SCALE_IDS },
+      { id: 'retune', min: 0, max: 0.4, reset: 0.03, step: 0.005, unit: 'seconds' },
+      { id: 'amount', ...percent, reset: 1 },
+      { id: 'transpose', min: -12, max: 12, reset: 0, step: 1, unit: 'semitones' },
+      { id: 'tuning', min: -100, max: 100, reset: 0, step: 1, unit: 'cents' },
     ],
   },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono

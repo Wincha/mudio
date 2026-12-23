@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { SCALES } from '../../src/core/melody.ts';
 import { expect, test } from 'vitest';
 import { EFFECTS, EFFECT_IDS, positionOf, positionsOf, readEffects, SLOTS, toDsp, valueAt } from '../../src/core/effects.ts';
 import { Mixer } from '../../src/core/mixer.ts';
@@ -99,4 +101,11 @@ test('al llevar un efecto a otra ranura, los de en medio le hacen sitio sin perd
   expect(changes).toBe(1);
   mixer.moveEffect(1, 0, 3);
   expect(order()).toEqual(['reverb', 'distortion', 'delay', 'eq']);
+});
+
+test('las escalas del corrector de tono son las de siempre, en su orden y con sus notas', () => {
+  const rust = readFileSync('crates/dsp/src/fx/pitcher.rs', 'utf8');
+  const bits = [.../const SCALES: \[u16; \d+\] = \[([\s\S]*?)\];/.exec(rust)![1].matchAll(/0b([01_]+)/g)].map(([, b]) => [...b.replaceAll('_', '')].reverse().flatMap((x, i) => (x === '1' ? [i] : [])));
+  expect(bits).toEqual(Object.values(SCALES));
+  expect(EFFECTS.pitcher.params[1].choices).toEqual(Object.keys(SCALES));
 });

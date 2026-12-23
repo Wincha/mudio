@@ -251,7 +251,11 @@ function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => v
     return labelled(label, movingSelect(label, choices, now, change, target, p.max));
   }
   if (p.choices) {
-    return labelled(label, movingSelect(label, p.choices.map((c, value) => ({ value, label: `choice.${c}` as const })), now, change, target));
+    return labelled(label, movingSelect(label, p.choices.map((c, value) => ({
+      value, label: `${p.id === 'scale' ? 'scale' : 'choice'}.${c}` as Key,
+      // Las notas se llaman igual en todos los idiomas.
+      ...(p.id === 'key' && { name: c }),
+    })), now, change, target));
   }
   return specKnob(p, label, now, change, hint, undefined, target);
 }

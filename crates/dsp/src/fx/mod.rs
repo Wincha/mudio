@@ -14,6 +14,7 @@ pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
 mod phaser;
+mod pitcher;
 mod repeater;
 mod reverb;
 pub mod sample;
@@ -129,6 +130,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         16 => Box::new(analyzer::Analyzer::new()),
         // El afinador manda lo mismo que el analizador: lo que cambia es su ventana.
         17 => Box::new(analyzer::Analyzer::new()),
+        18 => Box::new(pitcher::Pitcher::new(rate)),
         _ => return None,
     })
 }

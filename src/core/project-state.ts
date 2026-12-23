@@ -134,6 +134,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 51: samples estirados (`stretch` de un canal). Las versiones anteriores los tocan como se grabaron.
   (p) => p,
+  // 52: corrector de tono.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

@@ -124,6 +124,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
 - **Entrada de audio** en cualquier pista: el micro o la entrada de la tarjeta (los dos lados o uno) suena por ella con sus efectos. El equipo se elige en los ajustes de audio.
   > **Audio input** on any track: the microphone or the sound card input (both sides or one) plays through it with its effects. Pick the device in the audio settings.
+- **Corrector de tono**: efecto de pista que lleva una voz a la nota de la escala que elijas, en vivo. Despacio suena natural y conserva el vibrato; al momento, da el efecto robot. También transporta hasta una octava.
+  > **Pitch corrector**: a track effect that pulls a voice to the notes of the scale you choose, live. Slow sounds natural and keeps the vibrato; instant gives the robot effect. It also transposes up to an octave.
 - **Efectos de pista**, hasta 10 por pista: reverb (también a contratiempo y cortada), distorsión, delay al tempo y ecualizador. Los que no suenan no gastan.
   > **Track effects**, up to 10 per track: reverb (also off-beat and gated), distortion, tempo-synced delay and EQ. Idle effects cost nothing.
 - **Compresor** con cadena lateral: puede escuchar otra pista, como el bombo que hace bombear el bajo, aunque esa pista no suene en la general.

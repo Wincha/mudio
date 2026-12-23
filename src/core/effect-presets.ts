@@ -195,6 +195,16 @@ export const EFFECT_PRESETS = {
       reverseChops: { grid: 2, pattern: 0, fill: 2 },
     },
   },
+  pitcher: {
+    voice: {
+      pitchNatural: { retune: 0.12, amount: 0.8 },
+      pitchTight: { retune: 0.015 },
+      pitchRobot: { retune: 0 },
+      pitchGentle: { retune: 0.25, amount: 0.6 },
+      pitchHigh: { retune: 0.03, transpose: 12 },
+      pitchLow: { retune: 0.03, transpose: -12 },
+    },
+  },
   analyzer: {
     mix: {
       fastSpectrum: { smoothing: 0.2 },
