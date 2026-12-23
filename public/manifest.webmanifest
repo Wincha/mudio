@@ -1,0 +1,18 @@
+{
+  "name": "mudio",
+  "short_name": "mudio",
+  "description": "DAW online gratis y de código abierto · Free open-source online DAW",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#251a30",
+  "theme_color": "#35263f",
+  "categories": ["music", "productivity"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "file_handlers": [{ "action": "/", "accept": { "application/x-web-studio": [".mudio"], "audio/midi": [".mid", ".midi"] } }],
+  "launch_handler": { "client_mode": "focus-existing" }
+}

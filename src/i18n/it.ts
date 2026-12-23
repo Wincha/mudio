@@ -777,6 +777,10 @@ export const messages: Messages = {
   'agreement.accept': 'Accetta e inizia',
   about: 'Informazioni',
   'about.tip': 'mudio è software libero, con licenza AGPL-3.0. Il codice, la licenza e le istruzioni sono su GitHub.',
+  install: 'Installa mudio',
+  'install.tip': 'Nella sua finestra, e per aprire i file .mudio con un doppio clic',
+  'update.ready': 'È pronta una nuova versione di mudio',
+  'update.now': 'Aggiorna',
   'about.link': 'mudio su GitHub',
   'about.accepted': 'Accordo accettato: {date}',
 

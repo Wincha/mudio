@@ -777,6 +777,10 @@ export const messages: Messages = {
   'agreement.accept': '接受并开始',
   about: '关于',
   'about.tip': 'mudio 是自由软件，采用 AGPL-3.0 许可证。代码、许可证和说明都在 GitHub 上。',
+  install: '安装 mudio',
+  'install.tip': '在独立窗口中运行，并可双击打开 .mudio 文件',
+  'update.ready': 'mudio 有新版本',
+  'update.now': '更新',
   'about.link': 'GitHub 上的 mudio',
   'about.accepted': '已接受协议：{date}',
 

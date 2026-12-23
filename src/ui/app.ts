@@ -50,6 +50,7 @@ import { createSettings } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showError, showHint as hint } from './hint.ts';
+import { goOffline, keepAwake } from './install.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
@@ -844,6 +845,8 @@ export async function startApp(): Promise<void> {
     sender.follow(segment);
     sendAhead();
   };
+  const awake = keepAwake(() => transport.playing);
+  addEventListener('visibilitychange', awake);
   /** Con `live`, lo que se lance en él, en vez del patrón o la canción. */
   function start(delay = 0, from = startIndex(), live?: Launcher): void {
     recording?.stop();
@@ -857,6 +860,7 @@ export async function startApp(): Promise<void> {
     shown = from;
     frame ||= requestAnimationFrame(showPosition);
     play.setAttribute('aria-pressed', 'true');
+    awake();
   }
   /** Para. Con `at`, en pausa ahí; si no, vuelve al principio. */
   function halt(at?: number): void {
@@ -866,6 +870,7 @@ export async function startApp(): Promise<void> {
     song.live = undefined;
     paused = at;
     play.setAttribute('aria-pressed', 'false');
+    awake();
     cancelAnimationFrame(frame);
     showPosition();
   }
@@ -1427,6 +1432,11 @@ export async function startApp(): Promise<void> {
   addEventListener('blur', releaseKeys);
 
   await project.start();
+  goOffline(project.settle);
+  // Un archivo abierto desde el sistema, con mudio instalado.
+  (window as { launchQueue?: { setConsumer(open: (launch: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue?.setConsumer(({ files: [file] }) => {
+    if (file) project.openFile(() => file.getFile(), file);
+  });
   assistant.sync();
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));

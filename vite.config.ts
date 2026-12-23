@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // Aislamiento de origen: habilita SharedArrayBuffer y relojes de más precisión.
@@ -9,12 +12,36 @@ const headers = {
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 
+/** Le dice al service worker qué archivos tiene esta versión. El banco no es de la aplicación, y las fuentes ya van en woff2. */
+const offline: Plugin = {
+  name: 'offline',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const files = ['/', ...readdirSync('public').map((f) => `/${f}`), ...Object.keys(bundle)
+      .filter((f) => !/^(sw\.js|.*\.html|.*\.woff|assets\/bench-.*)$/.test(f)).map((f) => `/${f}`)].sort();
+    const page = bundle['index.html'];
+    const hash = createHash('sha256').update(files.join()).update(page?.type === 'asset' ? page.source : '').digest('hex').slice(0, 12);
+    const worker = bundle['sw.js'];
+    if (worker?.type !== 'chunk') throw new Error('Falta el service worker');
+    worker.code = worker.code.replace('__FILES__', JSON.stringify({ version: hash, files }));
+  },
+};
+
 export default defineConfig({
+  plugins: [offline],
   define: { __VERSION__: JSON.stringify(version) },
   server: { headers },
   preview: { headers },
   worker: { format: 'es' },
-  build: { target: 'es2023', rollupOptions: { input: ['index.html', 'bench.html'] } },
+  build: {
+    target: 'es2023',
+    rollupOptions: {
+      input: { index: 'index.html', bench: 'bench.html', sw: 'src/service-worker.ts' },
+      // El service worker manda sobre la carpeta en la que está, y siempre se llama igual.
+      output: { entryFileNames: ({ name }) => (name === 'sw' ? 'sw.js' : 'assets/[name]-[hash].js') },
+    },
+  },
   // Uno por núcleo se estorban: tarda más, y las pruebas pesadas se pasan de tiempo.
   test: { include: ['tests/unit/**/*.test.ts'], maxWorkers: 8 },
 });

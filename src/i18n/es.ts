@@ -780,6 +780,10 @@ export const es = {
   'agreement.accept': 'Aceptar y empezar',
   about: 'Acerca de',
   'about.tip': 'mudio es software libre, con licencia AGPL-3.0. El código, la licencia y las instrucciones están en GitHub.',
+  install: 'Instalar mudio',
+  'install.tip': 'En su propia ventana, y para abrir los archivos .mudio con doble clic',
+  'update.ready': 'Hay una versión nueva de mudio',
+  'update.now': 'Actualizar',
   'about.link': 'mudio en GitHub',
   'about.accepted': 'Acuerdo aceptado: {date}',
 

@@ -23,6 +23,7 @@ import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 import { showError } from './hint.ts';
 import { openConfirm } from './forms.ts';
+import { install, installable, onInstallable } from './install.ts';
 
 const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, also: [OLD_ENVIRONMENT_EXTENSION], type: ENVIRONMENT_TYPE };
 const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, also: [OLD_THEME_EXTENSION], type: THEME_TYPE };
@@ -252,6 +253,10 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       changed();
       report(setLanguage(code));
     });
+    const installer = make('div', 'line', button('install', install), text('install.tip', 'dim'));
+    const offer = () => { installer.hidden = !installable(); };
+    onInstallable(offer);
+    offer();
     const embed = make('input', '');
     embed.type = 'checkbox';
     embed.onchange = () => {
@@ -303,7 +308,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
         make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
       make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')),
-      make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), repository(),
+      make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), installer, repository(),
         text('agreement.warranty', 'dim'),
         ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));
   }

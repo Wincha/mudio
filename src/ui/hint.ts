@@ -49,9 +49,8 @@ export function showHint(text: string): void {
 const ERROR_STAYS = 12000;
 let notice: HTMLElement | undefined;
 let leaving = 0;
-/** Dice que algo ha salido mal. Va aparte de la ayuda, que cambia con solo mover el ratón, y se queda hasta que se cierra o pasa un rato. */
-export function showError(text: string): void {
-  showHint(text);
+/** Pone un aviso, que sustituye al que hubiera. Contesta cómo quitarlo. */
+function notify(text: string, ...more: HTMLElement[]): () => void {
   if (!notice) {
     notice = document.createElement('div');
     notice.className = 'notice';
@@ -67,12 +66,31 @@ export function showError(text: string): void {
   close.className = 'window-button';
   close.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
   tag(close, 'label', 'close');
+  clearTimeout(leaving);
   const gone = () => {
     clearTimeout(leaving);
     box.replaceChildren();
   };
   close.onclick = gone;
-  box.replaceChildren(line, close);
-  clearTimeout(leaving);
-  leaving = window.setTimeout(gone, ERROR_STAYS);
+  box.replaceChildren(line, ...more, close);
+  return gone;
+}
+
+/** Dice que algo ha salido mal. Va aparte de la ayuda, que cambia con solo mover el ratón, y se queda hasta que se cierra o pasa un rato. */
+export function showError(text: string): void {
+  showHint(text);
+  leaving = window.setTimeout(notify(text), ERROR_STAYS);
+}
+
+/** Algo que se ofrece, sin prisa: se queda hasta que se elige o se cierra. */
+export function showNotice(text: string, action: string, run: () => void): void {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'key';
+  button.textContent = action;
+  const gone = notify(text, button);
+  button.onclick = () => {
+    gone();
+    run();
+  };
 }

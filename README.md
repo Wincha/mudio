@@ -266,6 +266,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **11 languages**: Spanish, English, Catalan, Galician, Basque, French, Italian, Portuguese, Chinese, Japanese and Korean.
 - **Asistente de IA**: con el servidor MCP de mudio, un asistente puede componer en la canción abierta mientras la escuchas.
   > **AI assistant**: with mudio's MCP server, an assistant can compose in the open song while you listen.
+- **Sin conexión e instalable**: tras abrirlo una vez, mudio funciona sin internet. En Chrome y Edge se puede instalar (Configuración › Acerca de) y abrir los `.mudio` y `.mid` con doble clic. Cuando hay una versión nueva, avisa y cambias cuando quieras. En el móvil, la pantalla no se apaga mientras suena.
+  > **Offline and installable**: after opening it once, mudio works without internet. In Chrome and Edge you can install it (Settings › About) and open `.mudio` and `.mid` files with a double click. When there is a new version it tells you, and you switch when you like. On phones, the screen stays on while it plays.
 
 ### Por dentro
 > Under the hood

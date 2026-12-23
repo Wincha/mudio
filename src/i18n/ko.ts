@@ -777,6 +777,10 @@ export const messages: Messages = {
   'agreement.accept': '동의하고 시작',
   about: '정보',
   'about.tip': 'mudio는 AGPL-3.0 라이선스의 자유 소프트웨어입니다. 코드, 라이선스, 안내는 GitHub에 있습니다.',
+  install: 'mudio 설치',
+  'install.tip': '전용 창에서 실행되고 .mudio 파일을 두 번 클릭해 열 수 있습니다',
+  'update.ready': 'mudio 새 버전이 있습니다',
+  'update.now': '업데이트',
   'about.link': 'GitHub의 mudio',
   'about.accepted': '약관 동의: {date}',
 

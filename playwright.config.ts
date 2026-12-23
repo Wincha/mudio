@@ -21,6 +21,8 @@ export default defineConfig({
     actionTimeout: 3_000,
     // El idioma sale del navegador, y los tests buscan los controles por su nombre en español.
     locale: 'es-ES',
+    // Cada prueba empieza de cero: guardar la aplicación entera en cada una no aporta nada. La que lo prueba lo permite.
+    serviceWorkers: 'block',
     // Por número: «localhost» puede ser otra dirección, y en Windows Firefox pierde 2 s en probar la que no es.
     baseURL: 'http://127.0.0.1:4173',
     // Con el acuerdo de uso ya aceptado. Lo que pasa antes lo prueba agreement.test.ts.
