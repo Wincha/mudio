@@ -1,3 +1,5 @@
+import { NOTE_NAMES, parseChord, progression, PROGRESSIONS, type ProgressionId } from '../core/chords.ts';
+import { STEPS } from '../core/notes.ts';
 import { loopRegion, type Marker, type MarkerKind } from '../core/markers.ts';
 import type { Song } from '../core/song.ts';
 import { t, tag } from '../i18n/index.ts';
@@ -21,6 +23,7 @@ export interface MarkersHost {
 /** Lo que dice un marcador: su nombre, o lo que es. */
 export function markerLabel(m: Marker): string {
   if (m.kind === 'meter') return `${m.beats}/${m.unit}`;
+  if (m.kind === 'chord') return m.name;
   return m.name || t(m.kind === 'loop' ? 'marker.loop' : 'marker.jump');
 }
 
@@ -39,12 +42,31 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: 
     }))]]);
   }
 
+  /** Pide un acorde por su nombre. */
+  const askChord = (now: string, x: number, y: number, done: (name: string) => void) =>
+    openName(now, t('accept'), x, y, done, (name) => (parseChord(name) ? undefined : t('chords.unknown', { name })));
+  /** Una progresión desde ese paso, a un compás por acorde: primero cuál, y después en qué tónica. */
+  function progressionMenu(x: number, y: number, step: number): void {
+    const place = (id: ProgressionId, root: number) => {
+      const added = progression(id, root).map((name, i): Marker => ({ step: step + i * STEPS, kind: 'chord', name }));
+      const gone = new Set(added.map((m) => m.step));
+      set([...song.markers.filter((m) => !(m.kind === 'chord' && gone.has(m.step))), ...added]);
+    };
+    openMenu(x, y, t('chords.progression'), [[(Object.keys(PROGRESSIONS) as ProgressionId[]).map((id) => ({
+      label: `${t(`chords.${id}`)} · ${progression(id, PROGRESSIONS[id].minor ? 9 : 0).join(' ')}`,
+      run: () => openMenu(x, y, t('melody.root'), [[NOTE_NAMES.map((name, root) => ({ label: name, run: () => place(id, root) }))]]),
+    }))]]);
+  }
+
   onMenu(ruler, (x, y) => {
     const step = stepAt(x, y);
     openMenu(x, y, t('markers'), [[[
       { label: t('marker.add'), run: () => openName(t('marker.jump'), t('accept'), x, y, (name) => add('jump', step, { name: named(name) })) },
       { label: t('marker.addLoop'), run: () => add('loop', step) },
       { label: t('marker.addMeter'), run: () => meterMenu(x, y, undefined, (beats, unit) => add('meter', step, { beats, unit })) },
+    ], [
+      { label: t('chords.add'), run: () => askChord('C', x, y, (name) => add('chord', step, { name })) },
+      { label: t('chords.progression'), run: () => progressionMenu(x, y, step) },
     ]]]);
   });
 
@@ -65,6 +87,7 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: 
     onMenu(b, (x, y) => openMenu(x, y, markerLabel(m), [[
       m.kind === 'meter'
         ? [{ label: t('marker.addMeter'), run: () => meterMenu(x, y, m, (beats, unit) => change(m, { beats, unit })) }]
+        : m.kind === 'chord' ? [{ label: t('marker.rename'), run: () => askChord(m.name, x, y, (name) => change(m, { name })) }]
         : [{ label: t('marker.rename'), run: () => openName(markerLabel(m), t('accept'), x, y, (name) => change(m, { name: named(name) })) }],
       [{ label: t('remove'), run: () => set(song.markers.filter((x) => x !== m)) }],
     ]]));
@@ -80,6 +103,8 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: 
       shade.style.setProperty('--from', String(region[0]));
       shade.style.setProperty('--steps', String(region[1] - region[0]));
     }
+    // Los acordes van en su propia fila, que solo está si los hay.
+    ruler.toggleAttribute('data-chords', song.markers.some((m) => m.kind === 'chord'));
     marks.replaceChildren(shade, ...song.markers.map(view));
   }
   refresh();

@@ -170,8 +170,14 @@ button.preset-name { cursor: pointer; }
 .ruler .strong { color: var(--ink); font-weight: 600; }
 /* En el playlist, debajo de los números, los marcadores. */
 .playlist .timeline { --ruler: 40px; }
+.playlist .timeline:has(.ruler[data-chords]) { --ruler: 56px; }
 .ruler .marks { position: absolute; inset: 0; pointer-events: none; }
 .marker { position: absolute; top: 24px; left: calc(var(--step) * var(--px) * 1px); max-width: 160px; height: 15px; overflow: hidden; padding: 0 5px; border: none; border-left: 2px solid var(--hot); border-radius: 0 4px 4px 0; background: var(--title); color: var(--ink); font: inherit; font-size: 10px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+/* Los acordes, en otra fila: suelen caer donde ya hay un marcador. */
+.marker[data-kind=chord] { top: 40px; border-left-color: var(--hot); font-weight: 600; }
+.chord-layer { position: absolute; inset: 0; pointer-events: none; --chord-note: color-mix(in srgb, var(--accent) 16%, #0000); --chord-root: color-mix(in srgb, var(--accent) 30%, #0000); }
+.chord-span { position: absolute; top: 0; bottom: 0; left: calc(var(--start) * var(--px) * 1px); width: calc(var(--length) * var(--px) * 1px); box-sizing: border-box; border-left: 1px solid var(--accent); }
+.chord-span span { position: sticky; top: 2px; padding: 0 4px; color: var(--dim); font-size: 10px; font-weight: 600; }
 .marker[data-kind=loop] { border-left-color: var(--good); }
 .marker[data-kind=meter] { border-left-color: var(--accent); }
 .loop-region { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); background: color-mix(in srgb, var(--good) 25%, transparent); }

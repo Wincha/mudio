@@ -1,3 +1,4 @@
+import { fitToChords, type ChordSpan } from '../core/chords.ts';
 import type { Channel } from '../core/channel.ts';
 import { CONTOURS, generateMelody, GRIDS, MELODY_DEFAULTS, SCALES, type MelodyOptions, type ScaleId } from '../core/melody.ts';
 import type { PatternNote } from '../core/notes.ts';
@@ -11,6 +12,8 @@ const GRID_NAMES = ['1/32', '1/16', '1/8', '1/8', '1/4'];
 const MAX_SEED = 9999;
 export const DICE = '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 5.5h0M10.5 5.5h0M8 8h0M5.5 10.5h0M10.5 10.5h0" stroke-width="2.2"/></svg>';
 
+/** Si la melodía se ajusta a los acordes de la canción. */
+let following = true;
 /** Lo último que se eligió, hasta que se recarga la página. */
 let options: MelodyOptions = { ...MELODY_DEFAULTS };
 
@@ -18,6 +21,8 @@ export interface MelodyHost {
   hint(text: string): void;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
+  /** Los acordes de la canción en este patrón. */
+  chords(): readonly ChordSpan[];
 }
 
 function div(className: string, ...content: Node[]): HTMLElement {
@@ -50,7 +55,7 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
   };
   const refresh = () => { for (const c of controls) c.refresh(); };
   const generate = () => {
-    channel.notes.splice(0, Infinity, ...generateMelody(options, original));
+    channel.notes.splice(0, Infinity, ...fitToChords(generateMelody(options, original), options.notes && following ? host.chords() : []).map((n) => ({ ...n })));
     channel.edited();
   };
   const set = (change: Partial<MelodyOptions>) => {
@@ -81,6 +86,23 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
     el.append(led, tag(document.createElement('span'), 'text', label));
     el.onclick = () => set({ [id]: !options[id] });
     return use({ el, refresh: () => { for (const x of [el, led]) x.setAttribute('aria-pressed', String(options[id])); } });
+  };
+  /** Solo si la canción tiene acordes en este patrón. */
+  const follow = () => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'check';
+    const led = document.createElement('i');
+    led.className = 'option';
+    el.append(led, tag(document.createElement('span'), 'text', 'chords.follow'));
+    el.onclick = () => {
+      following = !following;
+      set({});
+    };
+    return use({ el, refresh() {
+      el.hidden = host.chords().length === 0;
+      for (const x of [el, led]) x.setAttribute('aria-pressed', String(following));
+    } });
   };
   const select = <T>(label: Key, choices: { value: T; label: Key; args?: Record<string, string> }[], get: () => T, change: (value: T) => void) =>
     use(labelled(label, createSelect(label, choices, get, change)));
@@ -120,7 +142,7 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
         count('leap', 'melody.leap', 0, 12, (v) => t('melody.degrees', { n: v })),
         select('melody.contour', CONTOURS.map((value) => ({ value, label: `contour.${value}` as const })), () => options.contour, (contour) => set({ contour })),
         count('stack', 'melody.stack', 1, 4), amount('repeat', 'melody.repeat'), amount('accent', 'melody.accent')),
-      div('line melody-line', check('glue', 'melody.glue'), check('startOnRoot', 'melody.startOnRoot'), check('endOnRoot', 'melody.endOnRoot'), seed('seed')));
+      div('line melody-line', check('glue', 'melody.glue'), check('startOnRoot', 'melody.startOnRoot'), check('endOnRoot', 'melody.endOnRoot'), follow(), seed('seed')));
     const levels = box(check('levels', 'melody.levels'), 'melody.levels.tip',
       div('line melody-line', amount('velocity', 'melody.velocity'), amount('pan', 'melody.pan'), amount('fine', 'melody.fine'),
         check('bipolar', 'melody.bipolar'), check('reset', 'melody.resetLevels'), seed('levelsSeed')));

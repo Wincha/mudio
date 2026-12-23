@@ -124,6 +124,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
 - **Entrada de audio** en cualquier pista: el micro o la entrada de la tarjeta (los dos lados o uno) suena por ella con sus efectos. El equipo se elige en los ajustes de audio.
   > **Audio input** on any track: the microphone or the sound card input (both sides or one) plays through it with its effects. Pick the device in the audio settings.
+- **Acordes de la canción**: con clic derecho en la regla del playlist, uno a uno o una progresión entera (pop, jazz, cadencia andaluza…) en la tónica que elijas. El piano roll sombrea sus notas, el generador de melodías los sigue, y desde sus herramientas se escriben como notas o se ajusta a ellos lo que ya hay.
+  > **Song chords**: right-click the playlist ruler, one by one or a whole progression (pop, jazz, Andalusian cadence…) in the key you choose. The piano roll shades their notes, the melody generator follows them, and its tools can write them as notes or fit existing notes to them.
 - **Corrector de tono**: efecto de pista que lleva una voz a la nota de la escala que elijas, en vivo. Despacio suena natural y conserva el vibrato; al momento, da el efecto robot. También transporta hasta una octava.
   > **Pitch corrector**: a track effect that pulls a voice to the notes of the scale you choose, live. Slow sounds natural and keeps the vibrato; instant gives the robot effect. It also transposes up to an octave.
 - **Efectos de pista**, hasta 10 por pista: reverb (también a contratiempo y cortada), distorsión, delay al tempo y ecualizador. Los que no suenan no gastan.

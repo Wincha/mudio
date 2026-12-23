@@ -139,6 +139,13 @@ describe('herramientas para un asistente de IA', () => {
     expect(gone.clips).toEqual([]);
   });
 
+  it('set_chords pone los acordes de la canción sin tocar los demás marcadores', () => {
+    const state = { ...defaultProject(), markers: [{ step: 0, kind: 'jump' as const, name: 'A' }, { step: 0, kind: 'chord' as const, name: 'C' }] };
+    const put = after('set_chords', { chords: [{ step: 0, name: 'Am' }, { step: 16, name: 'F' }] }, state);
+    expect(put.markers).toEqual([{ step: 0, kind: 'jump', name: 'A' }, { step: 0, kind: 'chord', name: 'Am' }, { step: 16, kind: 'chord', name: 'F' }]);
+    expect(() => after('set_chords', { chords: [{ step: 0, name: 'X9' }] })).toThrow(/not a chord/);
+  });
+
   it('play, stop, undo y export_audio piden a la aplicación que lo haga', () => {
     expect(runTool('play', { mode: 'song' }, context())).toMatchObject({ action: 'play', mode: 'song' });
     expect(runTool('stop', {}, context())).toMatchObject({ action: 'stop' });

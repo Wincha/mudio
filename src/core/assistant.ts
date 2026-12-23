@@ -9,6 +9,8 @@ import { DEFAULT_VELOCITY, MAX_STEPS, patternLength, STEP_NOTE } from './notes.t
 import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type ClipState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
+import { parseChord } from './chords.ts';
+import type { Marker } from './markers.ts';
 import { channelTarget, MAIN_PARAMS, mainTarget } from './automation.ts';
 import { MAX_CURVE_POINTS } from './curve.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
@@ -133,6 +135,7 @@ function describeProject({ state, pattern, mode, playing }: AssistantContext) {
       steps: p.length ?? patternLength(Object.values(p.notes).map((notes) => notes.map(unpackNote))),
       notes: Object.fromEntries(Object.entries(p.notes).map(([id, notes]) => [nameOf.get(id) ?? id, notes.length])),
     })),
+    ...(state.markers?.some((m) => m.kind === 'chord') && { chords: state.markers.filter((m) => m.kind === 'chord').map(({ step, name }) => ({ step, name })) }),
     playlist: state.clips.map(({ track, ...c }) => {
       if (c.audio === undefined) return { ...c, track: track + 1 };
       const { audio, ...clip } = c;
@@ -384,6 +387,17 @@ const TOOLS: Record<string, Tool> = {
     state.clips.push({ pattern: id, start, track: track >= 0 ? track : Math.max(0, Array.from({ length: PLAYLIST_TRACKS }, (_, i) => i).findIndex((i) => !used.has(i))) });
     const done = checked(state);
     return { state: done, result: { pattern: id, track: done.clips.at(-1)!.track + 1 } };
+  },
+
+  set_chords(ctx, args) {
+    const state = copy(ctx.state);
+    const chords = list(args, 'chords').map((c, i): Marker => {
+      const name = string(c, 'name') ?? fail(`chords[${i}].name is missing`);
+      if (!parseChord(name)) fail(`chords[${i}].name ${JSON.stringify(name)} is not a chord: write C, Am, F#m7, Bbmaj7…`);
+      return { step: Math.round(number(c, 'step', 0, Infinity) ?? fail(`chords[${i}].step is missing`)), kind: 'chord', name };
+    });
+    state.markers = [...(state.markers ?? []).filter((m) => m.kind !== 'chord'), ...chords];
+    return { state: checked(state), result: { chords: chords.length } };
   },
 
   add_pattern(ctx, args) {

@@ -147,6 +147,20 @@ export const TOOLS: readonly ToolSpec[] = [
     track: { type: 'integer', minimum: 1, maximum: 100, description: 'Playlist track. Default: the first empty one.' },
     name: { type: 'string' },
   }, ['param', 'points']),
+  tool('set_chords', 'Replace the chords of the song, each lasting until the next. The piano roll shows them and the melody generator follows them; they make no sound.', {
+    chords: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          step: { type: 'integer', minimum: 0, description: 'In steps from the start of the song (16 per bar).' },
+          name: { type: 'string', description: 'Like C, Am, F#m7 or Bbmaj7.' },
+        },
+        required: ['step', 'name'],
+        additionalProperties: false,
+      },
+    },
+  }, ['chords']),
   tool('add_pattern', 'Add an empty pattern and select it.', { name: { type: 'string' } }),
   tool('select_pattern', 'Select the pattern that the rack shows and plays in pattern mode.', { pattern }, ['pattern']),
   tool('set_playlist', 'Place patterns, and samples as audio clips, in the playlist, the song arrangement. By default they replace the clips there were.', {

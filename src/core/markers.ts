@@ -2,10 +2,10 @@ import { MAX_STEPS, STEPS } from './notes.ts';
 
 /**
  * Marcadores del playlist: `jump`, un sitio con nombre al que saltar; `loop`, el principio de un bucle que acaba en
- * el siguiente marcador de saltar o de bucle (o al final); `meter`, un cambio de compás. Se guardan por nombre: solo
+ * el siguiente marcador de saltar o de bucle (o al final); `meter`, un cambio de compás; `chord`, un acorde (su nombre, «Am7»), hasta el siguiente. Se guardan por nombre: solo
  * se añade.
  */
-export const MARKER_KINDS = ['jump', 'loop', 'meter'] as const;
+export const MARKER_KINDS = ['jump', 'loop', 'meter', 'chord'] as const;
 export type MarkerKind = (typeof MARKER_KINDS)[number];
 
 export interface Marker {
@@ -23,7 +23,7 @@ export const [MAX_BEATS, UNITS] = [32, [2, 4, 8, 16] as const];
 export const COMMON = { beats: 4, unit: 4 };
 export const MAX_NAME = 60;
 
-const ends = (m: Marker) => m.kind !== 'meter';
+const ends = (m: Marker) => m.kind === 'jump' || m.kind === 'loop';
 
 /** El bucle de lo que empieza en `start`, en una canción de `length` pasos: el suyo o, si no, el primero. */
 export function loopRegion(markers: readonly Marker[], start: number, length: number): [number, number] | undefined {

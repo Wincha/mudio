@@ -13,6 +13,7 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { MASTER, Mixer } from '../core/mixer.ts';
+import { chordsIn, type ChordSpan } from '../core/chords.ts';
 import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
 import { pickAny } from './files.ts';
 import { MediaFiles } from './media.ts';
@@ -30,7 +31,7 @@ import { createVisual, isVisual } from '../core/visual.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
-import { Song, type Pattern } from '../core/song.ts';
+import { Song, type Clip, type Pattern } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import type { SampleData } from '../core/types.ts';
 import { VERSION } from '../core/version.ts';
@@ -1094,6 +1095,12 @@ export async function startApp(): Promise<void> {
   }
   modes.song.onclick = () => setMode('song');
 
+  /** Los acordes de la canción en el patrón elegido: los de donde se toca por primera vez. */
+  function patternChords(): ChordSpan[] {
+    const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
+    const from = first?.pattern ? first.start - (first.offset ?? 0) : 0;
+    return chordsIn(song.markers, from, from + song.patternLength(song.current));
+  }
   const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
   /** Un clip de automatización para ese mando, en el compás donde empieza la canción, listo para dibujar. */
   function addCurve(id: string): void {
@@ -1189,10 +1196,10 @@ export async function startApp(): Promise<void> {
           tag(tag(generator, 'label', 'melody.open'), 'title', 'melody.open');
           generator.onclick = () => {
             generator.blur();
-            if (selected) openMelody(selected.channel, { hint, hold: project.hold });
+            if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords });
           };
           roll = createPianoRoll(selected!.channel, {
-            hint,
+            hint, chords: patternChords,
             channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
             ghosts: {
               get: () => env.ghosts,
@@ -1364,6 +1371,7 @@ export async function startApp(): Promise<void> {
     events?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
+    roll?.drawChords();
     exporter.refresh();
     if (!transport.playing) showClock(paused);
     project.touch();

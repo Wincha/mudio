@@ -190,6 +190,9 @@ pre { white-space: pre-wrap; }
 .menu [aria-checked=true]::before { content: '✓'; position: absolute; left: 8px; }
 .menu kbd { margin-left: auto; font: italic 12px var(--font); opacity: 0.7; }
 .form { display: flex; align-items: center; gap: 12px; padding: 12px; }
+.form p { flex: 1 0 100%; margin: 0; max-width: 260px; color: var(--hot); font-size: 12px; }
+.form p:empty { display: none; }
+.form:has(p:not(:empty)) { flex-wrap: wrap; }
 .form.choice { flex-wrap: wrap; width: min-content; min-width: min(380px, 100vw); }
 .form label { display: flex; align-items: center; gap: 6px; }
 .form input[type=text] { width: 130px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); }

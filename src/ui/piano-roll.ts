@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import { chordNotes, fitToChords, inChord, type ChordSpan } from '../core/chords.ts';
 import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
@@ -30,6 +31,8 @@ export interface RollHost {
   follow: { get(): boolean; set(on: boolean): void };
   /** El patrón empieza a sonar en ese paso: se ha pulsado ahí en la regla. */
   seek(step: number): void;
+  /** Los acordes de la canción en el patrón que se edita. */
+  chords(): readonly ChordSpan[];
 }
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
@@ -41,6 +44,8 @@ const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2
 export interface PianoRoll {
   el: HTMLElement;
   show(channel: Channel): void;
+  /** Los acordes pueden haber cambiado. */
+  drawChords(): void;
   /** Sin valor, no hay nada sonando que seguir. */
   setPosition(step: number | undefined): void;
   destroy(): void;
@@ -187,8 +192,13 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
       })) },
       [{ label: t('roll.ghosts'), checked: ghosts, run: () => { host.ghosts.set(!ghosts); refresh(); } }],
     ];
+    const spans = host.chords();
+    const song = [
+      { label: t('chords.write'), disabled: spans.length === 0, run: () => more(chordNotes(spans)) },
+      { label: t('chords.fit'), disabled: spans.length === 0, run: () => { const all = targets(); replace(all, fitToChords(all, spans).map((n) => ({ ...n }))); } },
+    ];
     const chords = (Object.keys(CHORDS) as ChordName[]).map((name) => ({ label: t(`chord.${name}`), run: () => more(chord(targets(), CHORDS[name])) }));
-    openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('roll.chord'), items: chords }]]);
+    openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('chords'), items: song }, { title: t('roll.chord'), items: chords }]]);
   }
   const toolsButton = document.createElement('button');
   toolsButton.type = 'button';
@@ -276,8 +286,38 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     }
   }
 
+  /** Los acordes de la canción debajo de las notas: cada fila que es de uno, sombreada, y su tónica, más. */
+  const shades = document.createElement('div');
+  shades.className = 'chord-layer';
+  lanes.prepend(shades);
+  let shaded = '';
+  function drawChords(): void {
+    const spans = host.chords();
+    const key = JSON.stringify(spans);
+    if (key === shaded) return;
+    shaded = key;
+    shades.replaceChildren(...spans.map((c) => {
+      const el = document.createElement('div');
+      el.className = 'chord-span';
+      el.style.setProperty('--start', String(c.start));
+      el.style.setProperty('--length', String(c.end - c.start));
+      // De arriba abajo, una octava que se repite.
+      const stops = Array.from({ length: 12 }, (_, i) => {
+        const note = ROWS - 1 - i;
+        const paint = !inChord(c, note) ? '#0000' : (note - c.root) % 12 === 0 ? 'var(--chord-root)' : 'var(--chord-note)';
+        return `${paint} calc(var(--row) * ${i}px) calc(var(--row) * ${i + 1}px)`;
+      });
+      el.style.backgroundImage = `repeating-linear-gradient(${stops.join(',')})`;
+      const name = document.createElement('span');
+      name.textContent = c.name;
+      el.append(name);
+      return el;
+    }));
+  }
+
   function refresh(): void {
     labelKeys();
+    drawChords();
     setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     draw();
     drawGhosts();
@@ -354,6 +394,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     requestAnimationFrame(() => { scroll.scrollTop = (ROWS - 0.5 - middle) * (lanes.offsetHeight / ROWS) - scroll.clientHeight / 2; });
   }
   return {
+    drawChords,
     el, show,
     setPosition(step) {
       playhead.hidden = step === undefined;

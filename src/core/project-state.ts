@@ -136,6 +136,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 52: corrector de tono.
   (p) => p,
+  // 53: acordes de la canción, como marcadores (`chord`). Las versiones anteriores se los saltan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
