@@ -110,7 +110,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         // La que no siempre suena, más tenue cuanto menos probable.
         note.classList.toggle('maybe', n.chance !== undefined && n.chance < 1);
         if (n.chance !== undefined) note.style.setProperty('--chance', String(n.chance));
-        note.textContent = noteAction(channel, n.note) ?? noteName(n.note);
+        note.textContent = noteAction(channel, n.note) ?? (channel.synth?.id === 'voice' && n.text ? n.text : noteName(n.note));
         return note;
       },
     },

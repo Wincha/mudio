@@ -24,12 +24,15 @@ export interface PatternNote {
   pan: number;
   /** De 0 a 1, lo probable que es que suene en cada vuelta. Sin ella, siempre. */
   chance?: number;
+  /** La sílaba que canta, si el canal es una voz. Con un guion delante, sigue una palabra. Ver `speech.ts`. */
+  text?: string;
 }
 
 /** La nota como la entiende el hilo de audio. */
 export function noteEvent(n: PatternNote): NoteEvent {
   const e: NoteEvent = { start: n.start, length: n.length, note: n.note + n.fine / 100, gain: n.velocity / DEFAULT_VELOCITY, pan: n.pan };
   if (n.chance !== undefined) e.chance = n.chance;
+  if (n.text) e.text = n.text;
   return e;
 }
 

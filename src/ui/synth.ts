@@ -9,6 +9,7 @@ import { movingSelect } from './knobs.ts';
 import { createPiano, followsMain, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createWaveTabs } from './wave.ts';
+import { joinText, splitText, spread } from '../core/speech.ts';
 import type { WindowTab } from './window.ts';
 
 type Hint = (text: string) => void;
@@ -17,6 +18,7 @@ const ICONS = {
   body: '<svg viewBox="0 0 24 24"><path d="M2 12h2c1-12 3-12 4 0s3 9 4 0 3-6 4 0 2 3 3 0h3"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><path d="M2 17h4l3-10h6l3 10h4"/><path d="M2 4h20M2 21h20" stroke-dasharray="2 3"/></svg>',
   pedals: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M9 16h6"/></svg>',
+  voice: '<svg viewBox="0 0 24 24"><path d="M3 12c3-5 6-6 9-4 3-2 6-1 9 4-3 5-6 6-9 6s-6-1-9-6z"/><path d="M3 12h18"/></svg>',
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
   shape: '<svg viewBox="0 0 24 24"><path d="M2 8h8c4 0 4 12 8 12h4"/><path d="M2 20l5-5"/><circle cx="11" cy="8" r="2"/></svg>',
 };
@@ -136,7 +138,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       div('synth-row', group('pitch', ['shape', 'freq', 'sweep', 'sweepHold', 'drop', 'curve', 'slide']),
         group('envelope.volume', ['hold', 'decay', 'tail', 'length', 'release', 'mode'])),
       div('synth-row', group('synth.click', ['click', 'clickFreq', 'clickTime']), group('choice.noise', ['noise', 'noiseFreq', 'noiseTime']),
-        group('synth.voice', ['voice', 'voiceFreq', 'voiceDelay', 'voiceRise']))),
+        group('synth.tailVoice', ['voice', 'voiceFreq', 'voiceDelay', 'voiceRise']))),
   }, {
     id: 'drive', label: () => t('synth.driving'), icon: ICONS.drive,
     createGui: () => page(
@@ -164,12 +166,53 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
         group('effect.delay', ['delayOn', 'delayTime', 'delayFeedback', 'delayMix']), group('effect.reverb', ['reverbOn', 'reverbSize', 'reverbMix']))),
   }];
 
+  /** Lo que canta: el texto se reparte en las notas del patrón, de la primera a la última. */
+  function singing(): HTMLElement {
+    const text = document.createElement('textarea');
+    text.rows = 4;
+    tag(text, 'label', 'voice.text');
+    const info = div('dim');
+    const show = () => {
+      if (document.activeElement !== text) text.value = joinText(channel.notes);
+      text.placeholder = t('voice.placeholder');
+      const notes = new Set(channel.notes.map((n) => n.start)).size;
+      info.textContent = t(notes === 0 ? 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value).length });
+    };
+    text.oninput = () => {
+      const said = spread(channel.notes.map((n) => n.start), text.value);
+      channel.notes.forEach((n, i) => {
+        if (said[i]) n.text = said[i];
+        else delete n.text;
+      });
+      channel.edited();
+      show();
+    };
+    // Otro patrón, otras notas o deshacer.
+    const leave = channel.onChange(() => (text.isConnected ? show() : shown && leave()));
+    let shown = false;
+    requestAnimationFrame(() => { shown = true; });
+    show();
+    const el = div('lyrics', text, info);
+    return el;
+  }
+  const voice = (): WindowTab[] => [{
+    id: 'voice', label: () => t('synth.voiceTab'), icon: ICONS.voice,
+    createGui: () => page(
+      singing(),
+      div('synth-row', group('synth.timbre', ['size', 'tone', 'breath', 'voicing', 'growl']), group('synth.consonants', ['consonants', 'slow']))),
+  }, {
+    id: 'singing', label: () => t('synth.singingTab'), icon: ICONS.oscillators,
+    createGui: () => page(
+      div('synth-row', group('synth.notes', ['mono', 'glide', 'scoop', 'human']), group('synth.vibrato', ['vibrato', 'vibratoRate', 'vibratoDelay'])),
+      div('synth-row', group('envelope.volume', ['attack', 'release']), group('synth.choir', ['choir', 'detune', 'spread']), group('param.output', ['output']))),
+  }];
+
   const wave = () => createWaveTabs({
     channel, hint, use, page, control: make, nameOf: (id) => paramLabel(SYNTHS.wave.params.find((x) => x.id === id)!.label),
   });
 
   return {
-    tabs: { trio, kick, wave, guitar }[synth](),
+    tabs: { trio, kick, wave, guitar, voice }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
       title: () => channel.name, open,

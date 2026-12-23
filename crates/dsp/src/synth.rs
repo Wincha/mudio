@@ -613,7 +613,7 @@ mod tests {
     }
 
     fn note(note: f64) -> SynthNote {
-        SynthNote { id: note, when: 0.0, key: f64::INFINITY, note, velocity: 1.0, pan: 0.0 }
+        SynthNote { id: note, when: 0.0, key: f64::INFINITY, note, velocity: 1.0, pan: 0.0, say: 0.0 }
     }
 
     fn run_blocks(s: &mut Synth, from: usize, frames: usize, block: usize) -> [Vec<f32>; 2] {

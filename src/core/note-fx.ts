@@ -144,7 +144,7 @@ function arpeggiate(events: NoteEvent[], mode: ArpMode, at: (step: number) => Ar
     const order = cycle(mode, octaves);
     const note = mode === 'random' ? order[Math.floor(pick() * order.length)] : order[Math.floor(index / arp.repeat) % order.length];
     const from = base.get(note) ?? [...base.values()].find((e) => (note - e.note) % 12 === 0)!;
-    out.push({ start: t, length: arp.time * arp.gate, note, gain: from.gain, pan: from.pan, ...(from.chance !== undefined && { chance: from.chance }) });
+    out.push({ start: t, length: arp.time * arp.gate, note, gain: from.gain, pan: from.pan, ...(from.chance !== undefined && { chance: from.chance }), ...(from.text && { text: from.text }) });
     index++;
     // La siguiente, al ritmo, o antes si empieza una nota.
     const next = t + arp.time;
@@ -194,7 +194,7 @@ export function burnNotes(notes: PatternNote[], fx: NoteFx, loop: number): { not
   if (!noteFxUsed(fx)) return { notes, fx };
   const played = noteFxEvents(notes.map(noteEvent), fx, loop).map((e): PatternNote => {
     const note = Math.round(e.note);
-    return { start: e.start, length: e.length, note, fine: Math.round((e.note - note) * 100) || 0, velocity: Math.min(1, e.gain * DEFAULT_VELOCITY), pan: e.pan, ...(e.chance !== undefined && { chance: e.chance }) };
+    return { start: e.start, length: e.length, note, fine: Math.round((e.note - note) * 100) || 0, velocity: Math.min(1, e.gain * DEFAULT_VELOCITY), pan: e.pan, ...(e.chance !== undefined && { chance: e.chance }), ...(e.text && { text: e.text }) };
   });
   return {
     notes: played,

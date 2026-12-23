@@ -10,6 +10,7 @@ pub mod mixer;
 pub mod sampler;
 pub mod shape;
 pub mod synth;
+pub mod voice;
 pub mod wave;
 pub mod wavetable;
 
@@ -260,9 +261,9 @@ pub extern "C" fn synth_tune(semitones: f64) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64) {
+pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64, say: f64) {
     if let Some((_, s)) = &mut channel().synth {
-        s.note_on(&SynthNote { id, when, key, note, velocity, pan });
+        s.note_on(&SynthNote { id, when, key, note, velocity, pan, say });
     }
 }
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Song, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
+import { STRIDE } from '../../src/core/step-sequencer.ts';
 
 /** Una canción que cuenta cuántas veces se recalculan las notas y los movimientos. */
 function counted() {
@@ -45,8 +46,8 @@ test('compilar rápido da lo mismo: orden, cortes y probabilidad', () => {
   s.clips[0].length = 12;
   s.place(s.current, 1, 16);
   // Paso, duración, nota, fuerza, panorama y probabilidad.
-  expect(events.length).toBe(4 * 6);
-  expect([0, 1, 2, 3].map((i) => events.slice(i * 6, i * 6 + 6))).toEqual([
+  expect(events.length).toBe(4 * STRIDE);
+  expect([0, 1, 2, 3].map((i) => events.slice(i * STRIDE, i * STRIDE + 6))).toEqual([
     // Cortada por el clip; en el segundo, que dura lo que el patrón, entera.
     [2, 10, 60.5, 1, 0.5, 1], [8, 0, 60, 1, 0, 0.5], [18, 20, 60.5, 1, 0.5, 1], [24, 0, 60, 1, 0, 0.5],
   ]);

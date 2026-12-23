@@ -776,7 +776,9 @@ export class Song {
       const loop = this.loops ? this.length : ENDLESS;
       const mine = channel.id === undefined ? undefined : own.get(channel.id);
       const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
-      channel.setSequence({ events: pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings)), length: loop, offset: offset + from, seed: channel.id ?? 0 });
+      const words = [''];
+      const packed = pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings), words);
+      channel.setSequence({ events: packed, ...(words.length > 1 && { words }), length: loop, offset: offset + from, seed: channel.id ?? 0 });
     }
   }
 }

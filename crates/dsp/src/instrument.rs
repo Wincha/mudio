@@ -3,6 +3,7 @@
 use crate::guitar::Guitar;
 use crate::kick::Kick;
 use crate::synth::Synth;
+use crate::voice::Voice;
 use crate::wave::WaveSynth;
 
 pub struct SynthNote {
@@ -15,6 +16,8 @@ pub struct SynthNote {
     pub velocity: f64,
     /// De -1 a 1. Solo baja el lado contrario.
     pub pan: f64,
+    /// Su sílaba, para la voz: el lugar en la tabla. Los demás no la miran.
+    pub say: f64,
 }
 
 /// Salvo al crearlo, nada asigna memoria.
@@ -48,6 +51,7 @@ pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
         0 => Box::new(Synth::new(rate)),
         2 => Box::new(WaveSynth::new(rate)),
         3 => Box::new(Guitar::new(rate)),
+        4 => Box::new(Voice::new(rate)),
         _ => Box::new(Kick::new(rate)),
     }
 }

@@ -31,7 +31,7 @@ export interface Dsp {
   /** Dónde escribir la tabla, o 0 si el instrumento no usa. */
   synth_table(oscillator: number, frames: number): number;
   synth_tune(semitones: number): void;
-  synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number): void;
+  synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number, say: number): void;
   /** Deja el bloque en `out_ptr`. Contesta 0 si es silencio. */
   process(frame: number, frames: number): number;
 

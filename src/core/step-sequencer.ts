@@ -9,10 +9,12 @@ export interface NoteEvent {
   pan: number;
   /** De 0 a 1, lo probable que es que suene en cada vuelta. Sin ella, siempre. */
   chance?: number;
+  /** Lo que canta. En los eventos va su lugar en `Sequence.words`. */
+  text?: string;
 }
 
 /** Números por nota en `Sequence.events`, en el orden de `NoteEvent`. */
-export const STRIDE = 6;
+export const STRIDE = 7;
 
 /** Lo que toca un canal, en bucle. */
 export interface Sequence {
@@ -24,9 +26,18 @@ export interface Sequence {
   offset: number;
   /** Para las notas con probabilidad: con la misma, suenan las mismas en cada vuelta. */
   seed?: number;
+  /** Las sílabas de sus notas. La primera, vacía: la de las que no tienen. Sin ninguna, falta. */
+  words?: readonly string[];
 }
 
-export function pack(events: NoteEvent[]): Float64Array {
+/** `words`: las sílabas que salgan se apuntan ahí, cada una una vez. */
+export function pack(events: NoteEvent[], words: string[] = ['']): Float64Array {
+  const places = new Map(words.map((w, i) => [w, i]));
+  const place = (text: string) => {
+    let at = places.get(text);
+    if (at === undefined) places.set(text, at = words.push(text) - 1);
+    return at;
+  };
   // Se llama con decenas de miles de notas en cada cambio: sin listas de paso, y sin ordenar lo que ya va en orden.
   const sorted = events.every((e, i) => i === 0 || events[i - 1].start <= e.start) ? events : [...events].sort((a, b) => a.start - b.start);
   const out = new Float64Array(sorted.length * STRIDE);
@@ -38,6 +49,7 @@ export function pack(events: NoteEvent[]): Float64Array {
     out[at++] = e.gain;
     out[at++] = e.pan;
     out[at++] = e.chance ?? 1;
+    out[at++] = e.text ? place(e.text) : 0;
   }
   return out;
 }

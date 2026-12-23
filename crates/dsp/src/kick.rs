@@ -415,7 +415,7 @@ mod tests {
     }
 
     fn hit(when: f64) -> SynthNote {
-        SynthNote { id: 60.0, when, key: f64::INFINITY, note: 60.0, velocity: 1.0, pan: 0.0 }
+        SynthNote { id: 60.0, when, key: f64::INFINITY, note: 60.0, velocity: 1.0, pan: 0.0, say: 0.0 }
     }
 
     fn run_blocks(k: &mut Kick, from: usize, frames: usize, block: usize) -> Vec<f32> {

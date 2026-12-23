@@ -140,5 +140,13 @@ test('una nota con probabilidad suena unas vueltas sí y otras no, las mismas co
 test('la probabilidad viaja con la nota y, sin ella, suena siempre', () => {
   const events = pack([{ start: 0, length: 0, note: 60, gain: 1, pan: 0 }, { start: 1, length: 0, note: 60, gain: 1, pan: 0, chance: 0.3 }]);
   expect(events.length).toBe(2 * STRIDE);
-  expect([events[STRIDE - 1], events[2 * STRIDE - 1]]).toEqual([1, 0.3]);
+  expect([events[5], events[STRIDE + 5]]).toEqual([1, 0.3]);
+});
+
+test('de lo que se canta viaja su lugar en la lista, cada sílaba una vez', () => {
+  const words = [''];
+  const note = (start: number, text?: string) => ({ start, length: 1, note: 60, gain: 1, pan: 0, ...(text && { text }) });
+  const events = pack([note(0, 'ho'), note(1, '-la'), note(2), note(3, 'ho')], words);
+  expect(words).toEqual(['', 'ho', '-la']);
+  expect([0, 1, 2, 3].map((i) => events[i * STRIDE + 6])).toEqual([1, 2, 0, 1]);
 });

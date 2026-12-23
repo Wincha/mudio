@@ -51,7 +51,8 @@ const SETTLE = 80;
 const sameTime = (a: ChannelTime, b: ChannelTime) => a.swing === b.swing && a.shift === b.shift && a.gate === b.gate;
 
 const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.length === b.length && a.seed === b.seed
-  && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i]);
+  && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i])
+  && (a.words?.length ?? 0) === (b.words?.length ?? 0) && (a.words ?? []).every((w, i) => w === b.words![i]);
 
 /** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */
 export class Channel {
@@ -580,7 +581,10 @@ export class Channel {
   }
 
   private sendSteps(): void {
-    const own = () => ({ events: pack(this.notes.map(noteEvent)), length: patternLength([this.notes]), offset: 0 });
+    const own = () => {
+      const words = [''];
+      return { events: pack(this.notes.map(noteEvent), words), words, length: patternLength([this.notes]), offset: 0 };
+    };
     const sequence = this.sequence ?? own();
     // Si se calla solo, lo decide el hilo de audio.
     this.sent = this.silent && !this.moves.lanes.has('muted') ? { ...sequence, events: new Float64Array() } : sequence;

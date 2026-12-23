@@ -157,7 +157,8 @@ function readNotes(args: Args): PackedNote[] {
     const packed: PackedNote = [field('start', 0, MAX_STEPS - 1e-6, 0), field('length', 0, MAX_STEPS, 0), note,
       field('fine', -100, 100, 0), field('velocity', 0, 1, DEFAULT_VELOCITY), field('pan', -1, 1, 0)];
     const chance = field('chance', 0, 1, 1);
-    return chance < 1 ? [...packed, chance] as PackedNote : packed;
+    const text = string(n, 'text')?.trim();
+    return text ? [...packed, chance, text] as PackedNote : chance < 1 ? [...packed, chance] as PackedNote : packed;
   }).sort((a, b) => a[0] - b[0]);
 }
 
@@ -291,8 +292,8 @@ const TOOLS: Record<string, Tool> = {
   get_notes(ctx, args) {
     const channel = findChannel(ctx.state, args);
     const pattern = findPattern(ctx.state, args, ctx.pattern);
-    const notes = (pattern.notes[channel.id] ?? []).map(([start, length, note, fine, velocity, pan, chance = 1]) =>
-      ({ start, length, note, name: noteName(note), velocity, pan, fine, chance }));
+    const notes = (pattern.notes[channel.id] ?? []).map(([start, length, note, fine, velocity, pan, chance = 1, text]) =>
+      ({ start, length, note, name: noteName(note), velocity, pan, fine, chance, ...(text && { text }) }));
     return { result: { channel: ctx.state.channels.indexOf(channel) + 1, pattern: pattern.id, notes } };
   },
 

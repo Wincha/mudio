@@ -714,7 +714,7 @@ mod tests {
     }
 
     fn pluck(note: f64, when: f64, key: f64) -> SynthNote {
-        SynthNote { id: note, when, key, note, velocity: 1.0, pan: 0.0 }
+        SynthNote { id: note, when, key, note, velocity: 1.0, pan: 0.0, say: 0.0 }
     }
 
     fn run(g: &mut Guitar, frames: usize) -> Vec<f32> {

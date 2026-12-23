@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+
+test('una voz canta la letra que se escribe, repartida en las notas, y se guarda', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
+  const row = page.locator('.channel').nth(4);
+  for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
+  await row.locator('.name').click();
+  const win = page.getByRole('dialog', { name: 'Voz', exact: true });
+  const text = win.getByRole('textbox', { name: 'Letra de este patrón' });
+  await text.fill('Hola guitarra');
+  await expect(win.locator('.lyrics .dim')).toHaveText(/^5 sílabas para 4 notas/);
+  await page.keyboard.press('Escape');
+  await win.locator('.window-header').click();
+  await page.keyboard.press('F7');
+  await expect(page.locator('.roll .note')).toHaveText(['ho', '-la', 'gui', '-ta']);
+
+  await page.locator('#play').click();
+  await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-40);
+  await page.locator('#stop').click();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.locator('.channel').nth(4).locator('.name').click();
+  await expect(text).toHaveValue('hola guita');
+});
+
+test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, createSynth, synthSample } = window.studio;
+    /** Lo agudo que es lo que suena entre esos segundos: lo que cambia de una muestra a otra, sobre su nivel. */
+    const sing = async (word: string) => {
+      const state = defaultProject();
+      const [c] = state.channels;
+      c.synth = createSynth('voice', { human: 0, vibrato: 0 });
+      state.patterns[0].notes = { [c.id]: [[0, 8, 57, 0, 0.78, 0, 1, word]] };
+      const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0, 0.1), { pattern: 1, ending: 'cut', sampleRate: 48000 });
+      return (from: number, to: number) => {
+        let [move, level] = [0, 0];
+        for (let i = Math.round(from * 48000); i < to * 48000; i++) {
+          move += Math.abs(x[i] - x[i - 1]);
+          level += Math.abs(x[i]);
+        }
+        return level > 0 ? move / level : 0;
+      };
+    };
+    const [sa, sol, i] = [await sing('sa'), await sing('sol'), await sing('i')];
+    return { hiss: sa(0.03, 0.08) / sa(0.3, 0.5), start: sol(0.03, 0.08), i: i(0.3, 0.5), a: sa(0.3, 0.5) };
+  });
+  // La ese sisea antes de la vocal; y la i y la a no son la misma.
+  expect(r.hiss).toBeGreaterThan(2.5);
+  expect(Math.abs(r.i - r.a) / r.a).toBeGreaterThan(0.15);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
+  await page.locator('.channel .name').nth(4).click();
+  const win = page.getByRole('dialog', { name: 'Voz', exact: true });
+  await expect(win.getByRole('textbox')).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  for (const name of ['Letra y voz', 'Canto']) {
+    await win.getByRole('tab', { name, exact: true }).click();
+    await expect.poll(() => win.evaluate((el) => [...el.querySelectorAll('*')].filter((e) => (e as HTMLElement).checkVisibility() && !e.closest('.piano') && e.getBoundingClientRect().right > innerWidth + 1).length)).toBe(0);
+  }
+});

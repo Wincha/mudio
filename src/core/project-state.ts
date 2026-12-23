@@ -17,6 +17,7 @@ import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
+import { MAX_SYLLABLE } from './speech.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -126,6 +127,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 48: los canales de foto o vídeo (`media`), con su archivo entre los del proyecto. Las versiones anteriores ven un canal vacío.
   (p) => p,
+  // 49: la voz (`synth.id` «voice») y lo que canta cada nota, detrás de su probabilidad. Las versiones anteriores no lo miran.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -134,8 +137,9 @@ export const PROJECT_VERSION = STEPS.length + 1;
  */
 export const PROJECT_COMPATIBLE = 1;
 
-/** Inicio, duración, nota, afinado fino, velocidad, panorama y, si no es segura, la probabilidad. */
-export type PackedNote = [number, number, number, number, number, number] | [number, number, number, number, number, number, number];
+/** Inicio, duración, nota, afinado fino, velocidad, panorama y, si no es segura, la probabilidad. Detrás, lo que canta, si canta. */
+export type PackedNote = [number, number, number, number, number, number] | [number, number, number, number, number, number, number]
+  | [number, number, number, number, number, number, number, string];
 
 export interface ChannelState extends Omit<ChannelSettings, 'params'> {
   id: number;
@@ -236,11 +240,11 @@ function readPlaces(raw: unknown): Record<string, Place> | undefined {
   return Object.fromEntries(places);
 }
 
-export const packNote = (n: PatternNote): PackedNote => (n.chance !== undefined && n.chance < 1
+export const packNote = (n: PatternNote): PackedNote => (n.text ? [n.start, n.length, n.note, n.fine, n.velocity, n.pan, n.chance ?? 1, n.text] : n.chance !== undefined && n.chance < 1
   ? [n.start, n.length, n.note, n.fine, n.velocity, n.pan, n.chance]
   : [n.start, n.length, n.note, n.fine, n.velocity, n.pan]);
-export const unpackNote = ([start, length, note, fine, velocity, pan, chance]: PackedNote): PatternNote =>
-  ({ start, length, note, fine, velocity, pan, ...(chance !== undefined && { chance }) });
+export const unpackNote = ([start, length, note, fine, velocity, pan, chance, text]: PackedNote): PatternNote =>
+  ({ start, length, note, fine, velocity, pan, ...(chance !== undefined && (chance < 1 || !text) && { chance }), ...(text && { text }) });
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
@@ -377,13 +381,14 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
 }
 
 function readNote(raw: unknown): PackedNote {
-  const [start, length, note, fine, velocity, pan, chance] = list(raw);
+  const [start, length, note, fine, velocity, pan, chance, said] = list(raw);
   const read: PackedNote = [
     number(start, 0, MAX_STEPS - 0.01, 0), number(length, 0, MAX_STEPS, 0), Math.round(number(note, 0, 127, 60)),
     number(fine, -100, 100, 0), number(velocity, 0, 1, 0.78), number(pan, -1, 1, 0),
   ];
   const sure = chance === undefined ? 1 : number(chance, 0, 1, 1);
-  return sure < 1 ? [...read, sure] as PackedNote : read;
+  const text = typeof said === 'string' ? said.trim().slice(0, MAX_SYLLABLE) : '';
+  return text ? [...read, sure, text] as PackedNote : sure < 1 ? [...read, sure] as PackedNote : read;
 }
 
 function object(x: unknown): Record<string, unknown> {

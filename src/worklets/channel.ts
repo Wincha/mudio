@@ -73,7 +73,7 @@ export class ChannelProcessor {
       this.lastCut = frame;
     }
     const key = (length || 1) * stepSeconds;
-    this.play(this.stepNote, frame / sampleRate, key, events[i + 2], events[i + 3], events[i + 4]);
+    this.play(this.stepNote, frame / sampleRate, key, events[i + 2], events[i + 3], events[i + 4], events[i + 6]);
   };
 
   private readonly hitClip: Hit = (frame, _, events, i) => {
@@ -106,7 +106,7 @@ export class ChannelProcessor {
   }
 
   private play(
-    n: Note | LiveNote, when: number, key = 'key' in n ? n.key : Infinity, note = n.note, velocity = n.velocity, pan = 0,
+    n: Note | LiveNote, when: number, key = 'key' in n ? n.key : Infinity, note = n.note, velocity = n.velocity, pan = 0, say = 0,
   ): void {
     const live = 'id' in n ? n : undefined;
     if (!this.sounds(note)) return;
@@ -114,7 +114,7 @@ export class ChannelProcessor {
       for (const other of this.others()) other.cutFrom(this.cutGroup, when);
       this.dsp.select_channel(this.index);
     }
-    if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan);
+    if (this.synth !== undefined) return this.dsp.synth_note_on(live?.id ?? -1, when, Math.min(n.duration, key), note, velocity, pan, say);
     // Troceado: la nota dice qué trozo, y suena a su tono.
     const slices = this.params?.slices;
     if (slices?.length) {
