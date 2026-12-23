@@ -207,6 +207,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     const tracks = [...new Set(song.clips.flatMap((x) => (x.audio && x.take === c.take ? [x.track] : [])))].sort((a, b) => a - b);
     return ` · ${tracks.indexOf(c.track) + 1}`;
   };
+  // Con un grupo plegado, sus pistas no tienen fila: cada fila es la pista que diga `shown`.
+  let shown = song.shownTracks(TRACKS);
+  let rowOf = new Map(shown.map((track, row) => [track, row]));
+  const trackAt = (row: number) => shown[Math.min(shown.length - 1, Math.max(0, row))];
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
@@ -215,13 +219,13 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: STEPS }, clipboard,
     model: {
-      items: () => song.clips,
-      read: (c) => ({ start: c.start, length: song.clipLength(c), row: c.track }),
+      items: () => (shown.length === TRACKS ? song.clips : song.clips.filter((c) => rowOf.has(c.track))),
+      read: (c) => ({ start: c.start, length: song.clipLength(c), row: rowOf.get(c.track) ?? 0 }),
       set(c, { start, length, row }) {
         if (start !== undefined) c.start = start;
         // Con su duración natural vuelve a seguir al patrón, o al sample, del que no puede pasar.
         if (length !== undefined) c.length = c.audio?.clipStretches ? length : c.audio ? (length >= song.naturalLength(c) - 1e-6 ? undefined : length) : length === song.naturalLength(c) ? undefined : length;
-        if (row !== undefined) c.track = row;
+        if (row !== undefined) c.track = trackAt(row);
       },
       clone: (c) => ({ ...c }),
       add(clips) {
@@ -238,7 +242,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         return added;
       },
       remove(gone) { song.clips.splice(0, Infinity, ...song.clips.filter((c) => !gone.has(c))); },
-      create(start, track) {
+      create(start, row) {
+        // Debajo de la última que se ve no hay nada.
+        if (row >= shown.length) return undefined;
+        const track = shown[row];
         const clip: Clip = brush ? { audio: brush, track, start } : { pattern: song.current, track, start };
         song.clips.push(clip);
         return clip;
@@ -247,7 +254,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       key(c) {
         const length = song.clipLength(c);
         const off = `${song.mutedTracks.has(c.track)} ${c.muted === true}`;
-        const place = `${c.start} ${length} ${c.track} ${off} ${view.px}`;
+        const place = `${c.start} ${length} ${rowOf.get(c.track)} ${off} ${view.px}`;
         if (c.audio) {
           const { name, color, sample, from, to, thumb } = audio(c.audio);
           return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${c.fadeIn} ${c.fadeOut}`;
@@ -400,12 +407,28 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     led.type = 'button';
     tag(led, 'title', 'playlist.track', { n: track + 1 });
     led.onclick = () => song.toggleTrack(track);
-    head.append(make('span', 'track-name'), led);
+    const fold = make('button', 'fold');
+    fold.type = 'button';
+    fold.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 3l3 4 3-4z"/></svg>';
+    fold.onclick = () => song.foldTrack(track, !song.tracks.get(track)?.folded);
+    head.append(fold, make('span', 'track-name'), led);
     tag(head, 'title', 'playlist.track.tip');
     // Nombre y color, como los de un canal.
-    onMenu(head, (x, y) => openRename({ name: trackName(track), color: song.tracks.get(track)?.color }, x, y, (name, color) => {
-      song.nameTrack(track, { name: name === t('track', { n: track + 1 }) ? '' : name, ...(color && { color }) });
-    }));
+    const rename = (x: number, y: number) => openRename({ name: trackName(track), color: song.tracks.get(track)?.color }, x, y, (name, color) => {
+      const { child, folded } = song.tracks.get(track) ?? {};
+      song.nameTrack(track, { name: name === t('track', { n: track + 1 }) ? '' : name, ...(color && { color }), ...(child && { child }), ...(folded && { folded }) });
+    });
+    onMenu(head, (x, y) => {
+      const look = song.tracks.get(track);
+      openMenu(x, y, trackName(track), [[
+        [{ label: t('playlist.track.name'), run: () => rename(x, y) }],
+        [
+          { label: t('playlist.group'), disabled: track === 0 || look?.child === true, run: () => song.groupTrack(track, true) },
+          { label: t('playlist.ungroup'), disabled: !look?.child, run: () => song.groupTrack(track, false) },
+          { label: t(look?.folded ? 'playlist.unfold' : 'playlist.fold'), disabled: song.group(track).length === 0, run: () => song.foldTrack(track, !look?.folded) },
+        ],
+      ]]);
+    });
     heads.append(head);
     return led;
   });
@@ -426,6 +449,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
 
   function refresh(): void {
     written.clear();
+    shown = song.shownTracks(TRACKS);
+    rowOf = new Map(shown.map((track, row) => [track, row]));
     const title = arrangementName(song.arrangement);
     if (arranged.firstElementChild!.textContent !== title) arranged.firstElementChild!.textContent = title;
     const fresh = editing() ? undefined : newCurve();
@@ -467,8 +492,17 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       const head = led.parentElement!;
       head.classList.toggle('off', !on);
       const name = trackName(track);
-      if (head.firstElementChild!.textContent !== name) head.firstElementChild!.textContent = name;
-      const color = song.tracks.get(track)?.color;
+      const [fold, label] = head.children as unknown as [HTMLButtonElement, HTMLElement];
+      if (label.textContent !== name) label.textContent = name;
+      const { color, child, folded } = song.tracks.get(track) ?? {};
+      head.hidden = !rowOf.has(track);
+      head.classList.toggle('child', child === true);
+      const inside = child ? 0 : song.group(track).length;
+      fold.hidden = inside === 0;
+      if (inside > 0) {
+        fold.setAttribute('aria-expanded', String(!folded));
+        tag(tag(fold, 'label', folded ? 'playlist.unfold' : 'playlist.fold'), 'title', folded ? 'playlist.unfold.tip' : 'playlist.fold', { n: inside });
+      }
       head.classList.toggle('tinted', color !== undefined);
       if (color) head.style.setProperty('--tint', color);
       else head.style.removeProperty('--tint');
@@ -489,7 +523,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
 
   dropSound(lanes, (sound, e) => {
     const { step, row } = at(e);
-    drop(sound, Math.max(0, Math.min(TRACKS - 1, row)), Math.max(0, grid(step, Math.floor)));
+    drop(sound, trackAt(row), Math.max(0, grid(step, Math.floor)));
   });
   lanes.onpointerenter = () => hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');

@@ -36,6 +36,9 @@ class MasterProcessor extends AudioWorkletProcessor {
   /** Lo que se está grabando de la entrada, hasta llenar un trozo. */
   private take?: { frame: number; filled: number; sides: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] };
   private capturing = false;
+  /** Lo que se está grabando de la salida. */
+  private tape?: { filled: number; sides: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] };
+  private taping = false;
   private readonly load = new LoadMeter(sampleRate, 128, 0.5);
   /** Lo que va al lado izquierdo de una pista, hasta que llega lo del derecho. */
   private left: [number, number] = [1, 0];
@@ -105,6 +108,12 @@ class MasterProcessor extends AudioWorkletProcessor {
         this.sendTake();
         this.port.postMessage('captured');
       }
+    } else if (data.type === 'tape') {
+      this.taping = data.on;
+      if (!data.on) {
+        this.sendTape();
+        this.port.postMessage('taped');
+      }
     } else if (data.type === 'inputs') {
       this.inputs = data.inputs;
     } else {
@@ -144,6 +153,12 @@ class MasterProcessor extends AudioWorkletProcessor {
     engine.dsp.mix_end(frames);
     this.tellLatency();
     engine.copyTo(out, frames);
+    if (this.taping) {
+      const tape = this.tape ??= { filled: 0, sides: [new Float32Array(CHUNK), new Float32Array(CHUNK)] };
+      tape.sides.forEach((side, i) => side.set(out[i], tape.filled));
+      tape.filled += frames;
+      if (tape.filled + frames > CHUNK) this.sendTape();
+    }
     if (currentTime - this.reported >= REPORT) {
       this.reported = currentTime;
       this.report();
@@ -168,6 +183,12 @@ class MasterProcessor extends AudioWorkletProcessor {
     take.sides.forEach((side, i) => side.set(audio[i], take.filled));
     take.filled += frames;
     if (take.filled + frames > CHUNK) this.sendTake();
+  }
+  private sendTape(): void {
+    if (!this.tape) return;
+    const { filled, sides: [l, r] } = this.tape;
+    this.tape = undefined;
+    this.port.postMessage({ output: [l.subarray(0, filled), r.subarray(0, filled)] }, [l.buffer, r.buffer]);
   }
   private sendTake(): void {
     if (!this.take) return;

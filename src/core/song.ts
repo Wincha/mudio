@@ -142,6 +142,10 @@ export interface TrackLook {
   name: string;
   /** Como `#rrggbb`. */
   color?: string;
+  /** Va en el grupo de la primera de más arriba que no lo lleve. */
+  child?: true;
+  /** Es la cabeza de un grupo y no enseña las suyas. */
+  folded?: true;
 }
 
 /** Una versión de la canción: lo que hay en el playlist. Los patrones son de todas. */
@@ -557,8 +561,10 @@ export class Song {
   /** La primera pista sin nada en ese hueco. */
   freeTrack(start: number, length: number): number {
     const busy = new Set(this.clips.filter((c) => c.start + this.clipLength(c) > start && c.start < start + length).map((c) => c.track));
+    // En una plegada no se vería.
+    const shown = new Set(this.shownTracks(100));
     let track = 0;
-    while (busy.has(track)) track++;
+    while (busy.has(track) || (track < 100 && !shown.has(track))) track++;
     return track;
   }
 
@@ -762,15 +768,59 @@ export class Song {
   edited(): void { this.update(); }
 
   toggleTrack(track: number): void {
-    if (!this.mutedTracks.delete(track)) this.mutedTracks.add(track);
+    const on = this.mutedTracks.has(track);
+    // Con un grupo, van todas.
+    for (const t of [track, ...this.group(track)]) {
+      if (on) this.mutedTracks.delete(t);
+      else this.mutedTracks.add(t);
+    }
     this.update();
   }
 
   /** Sin nombre ni color, la pista vuelve a ser una cualquiera. No cambia lo que suena. */
   nameTrack(track: number, look: TrackLook): void {
-    if (look.name || look.color) this.tracks.set(track, look);
+    if (look.name || look.color || look.child || look.folded) this.tracks.set(track, look);
     else this.tracks.delete(track);
     this.onChange();
+  }
+
+  private look(track: number, change: Partial<TrackLook>): void {
+    const { name = '', ...look } = { ...this.tracks.get(track), ...change };
+    for (const key of ['child', 'folded'] as const) if (!look[key]) delete look[key];
+    this.nameTrack(track, { name, ...look });
+  }
+  /** Las pistas del grupo que empieza en esa, sin ella. Si no es cabeza de ninguno, nada. */
+  group(track: number): number[] {
+    if (this.tracks.get(track)?.child) return [];
+    const inside: number[] = [];
+    for (let at = track + 1; this.tracks.get(at)?.child; at++) inside.push(at);
+    return inside;
+  }
+  /** La mete en el grupo de la de arriba o, si `on` es falso, la saca con las que lleve debajo: el orden no cambia. */
+  groupTrack(track: number, on: boolean): void {
+    if (track === 0) return;
+    if (on) {
+      // Lo que se mete tiene que verse.
+      let head = track - 1;
+      while (this.tracks.get(head)?.child) head--;
+      if (this.tracks.get(head)?.folded) this.look(head, { folded: undefined });
+      this.look(track, { child: true, folded: undefined });
+      return;
+    }
+    for (let at = track; this.tracks.get(at)?.child; at++) this.look(at, { child: undefined });
+  }
+  foldTrack(track: number, on: boolean): void {
+    this.look(track, { folded: on && this.group(track).length > 0 ? true : undefined });
+  }
+  /** Las que se ven, de las `count` que hay. */
+  shownTracks(count: number): number[] {
+    let folded = false;
+    return Array.from({ length: count }, (_, i) => i).filter((track) => {
+      const look = this.tracks.get(track);
+      if (look?.child) return !folded;
+      folded = look?.folded === true;
+      return true;
+    });
   }
 
   patternLength(pattern: Pattern): number {

@@ -73,3 +73,31 @@ test('se guardan todas en su orden, y las versiones anteriores ven la elegida', 
   expect(readProject(JSON.parse(JSON.stringify(before))).arrangements).toBeUndefined();
   expect(readProject(JSON.parse(JSON.stringify({ ...before, arrangements: { at: 9, name: 3, others: [{ clips: 4 }] } }))).arrangements).toMatchObject({ at: 1, others: [{ clips: [] }] });
 });
+
+test('un grupo de pistas: se pliega, se calla entero, y sacar una saca las de debajo', () => {
+  const song = new Song();
+  song.groupTrack(0, true);
+  expect(song.tracks.size).toBe(0);
+  for (const track of [2, 3, 4]) song.groupTrack(track, true);
+  expect([song.group(1), song.group(2), song.group(0)]).toEqual([[2, 3, 4], [], []]);
+  song.foldTrack(1, true);
+  song.foldTrack(0, true);
+  expect(song.shownTracks(7)).toEqual([0, 1, 5, 6]);
+  // Lo que se coloca solo no cae donde no se ve.
+  song.place(song.current, 0, 0);
+  song.place(song.current, 1, 0);
+  expect(song.freeTrack(0, 16)).toBe(5);
+  song.toggleTrack(1);
+  expect([...song.mutedTracks].sort()).toEqual([1, 2, 3, 4]);
+  song.toggleTrack(3);
+  song.toggleTrack(1);
+  expect(song.mutedTracks.size).toBe(0);
+  // Una más: el grupo se abre, para que se vea.
+  song.groupTrack(5, true);
+  expect(song.shownTracks(7)).toHaveLength(7);
+  song.nameTrack(3, { name: 'Coros', child: true });
+  song.groupTrack(3, false);
+  expect(song.group(1)).toEqual([2]);
+  expect(song.tracks.get(3)).toEqual({ name: 'Coros' });
+  expect(song.tracks.has(4)).toBe(false);
+});

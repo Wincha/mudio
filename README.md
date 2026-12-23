@@ -72,6 +72,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Stretch**: in a sample's window, make it longer or shorter without changing its pitch, have it follow the song's tempo, or change its pitch without changing its length. One mode for voice or a single instrument, another for full mixes. It is computed once: it costs nothing while playing.
 - **Disposiciones**: varias versiones del playlist en la misma canción (corta, larga, para directo…), con los mismos patrones y canales. Suena y se exporta la elegida.
   > **Arrangements**: several versions of the playlist in the same song (short, long, for live…), sharing patterns and channels. The selected one plays and gets exported.
+- **Grupos de pistas** (clic derecho en su cabecera): se pliegan para ver solo lo que hace falta, y se callan juntas.
+  > **Track groups** (right-click a track header): fold them to see only what you need, and mute them together.
 - **Lanzador**, para tocar en directo (botón del playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Con «Pads MIDI», los lanzan las notas de un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
   > **Launcher**, to play live (playlist button): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. With "MIDI pads", notes from a device launch them. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
 - **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
@@ -208,6 +210,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
 - **Escribir paso a paso**: con el botón del piano roll, cada nota o acorde que tocas se pone en la rejilla y se avanza al soltarlo.
   > **Step entry**: with the piano roll button, every note or chord you play goes onto the grid, moving on as you let go.
+- **Grabar lo que suena a un archivo** (panel de grabar): todo lo que sale, tal como se oye, en un wav de 24 bits. Para un directo con el lanzador o unos mandos movidos a mano.
+  > **Record the output to a file** (record panel): everything you hear, as a 24-bit wav. For a live set with the launcher, or knobs moved by hand.
 - **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
   > **Recover what you played**: did it come out great and you were not recording? From the record panel, or with `Alt` + `Shift` + `R`, pick one of your last five takes and it becomes notes. If the pattern was playing, in its place in the bar.
 - **Pasar un canal a audio**: en el menú del canal. Lo que toca queda como clip de audio en el playlist, con sus notas, su arpegio y sus mandos ya dentro, y el canal original se silencia. Gasta menos y se puede cortar. También una pista entera del mixer, en su menú: con sus efectos dentro.

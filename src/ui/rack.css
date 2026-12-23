@@ -73,6 +73,8 @@ button, input { font: inherit; color: inherit; }
 #record::before, .record-tool::before, .record-panel .primary::before { content: ''; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--record); }
 :is(#record, .record-tool)[aria-pressed=true] { background: var(--sunk); box-shadow: inset 0 0 0 2px var(--record); }
 :is(#record, .record-tool)[aria-pressed=true]::before { border-radius: 2px; }
+/* Se está grabando a un archivo lo que se oye. */
+#record.taping { box-shadow: inset 0 0 0 2px var(--accent); }
 #metronome[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .record-panel { display: grid; gap: 10px; padding: 12px 14px 14px; font-size: 13px; user-select: none; }
 .record-panel .primary { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; font-weight: 600; }

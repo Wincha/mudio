@@ -3,7 +3,7 @@ import { DECLICK_MODES, DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams }
 import { packLanes, readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
-import { GATE_MAX, GATE_MIN, STRAIGHT, type Arrangement, type ChannelTime, type Clip, type Pattern, type Player, type Song } from './song.ts';
+import { GATE_MAX, GATE_MIN, STRAIGHT, type Arrangement, type ChannelTime, type Clip, type Pattern, type Player, type Song, type TrackLook } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -173,6 +173,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 69: granular, que toca el sample de su canal.
   (p) => p,
+  // 70: grupos de pistas del playlist (`child`, `folded`). Las versiones anteriores las enseñan todas.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -220,7 +222,7 @@ export interface ArrangementState {
   clips: ClipState[];
   mutedTracks: number[];
   /** Solo las pistas del playlist con nombre o color. */
-  tracks: { track: number; name: string; color?: string }[];
+  tracks: ({ track: number } & TrackLook)[];
   /** Marcadores del playlist (saltar, bucle y compás), en orden. Sin ellos, ninguno. */
   markers?: Marker[];
   /** Los movimientos de los mandos a lo largo de la canción. */
@@ -464,8 +466,9 @@ function readArrangement(p: Record<string, unknown>, patterns: ReadonlySet<numbe
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)
-      .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
-      .filter((t) => t.name || t.color),
+      .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }),
+        ...(t.child === true && t.track !== 0 && { child: true as const }), ...(t.folded === true && { folded: true as const }) }))
+      .filter((t) => t.name || t.color || t.child || t.folded),
     ...(markers.length > 0 && { markers }),
     lanes: readLanes(p.lanes),
   };

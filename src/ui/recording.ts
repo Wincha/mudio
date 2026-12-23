@@ -33,6 +33,8 @@ export interface RecordingHost {
   songMode(): void;
   /** Empieza a guardar la entrada de audio. Sin ninguna pista que la escuche, nada. */
   capture(): AudioCapture | undefined;
+  /** Grabar a un archivo lo que sale. */
+  tape: { readonly on: boolean; toggle(): void };
   /** Enseña los movimientos grabados. */
   openEvents(): void;
   /** Todo lo que cambie mientras tanto se deshace de una vez. */
@@ -235,6 +237,9 @@ export function createRecording(host: RecordingHost) {
     back.dataset.keys = 'Alt+Shift+R';
     back.disabled = takes().length === 0;
     tag(tag(back, 'text', 'record.recover'), 'title', 'record.recover.tip');
+    const tape = make('button', 'key');
+    tape.type = 'button';
+    tag(tag(tape, 'text', host.tape.on ? 'record.tape.stop' : 'record.tape'), 'title', 'record.tape.tip');
     const set = <K extends 'what' | 'snap' | 'bars'>(key: K) => (value: RecordOptions[K]) => {
       options[key] = value;
       host.saved();
@@ -244,7 +249,7 @@ export function createRecording(host: RecordingHost) {
       choices('record.what', RECORD_WHAT, (v) => t(`record.what.${v}`), () => options.what, set('what')), begin,
       check('metronome', 'metronome'), check('record.countIn', 'countIn'),
       choices('record.snap', RECORD_SNAPS, fraction, () => options.snap, set('snap')),
-      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')), back, events);
+      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')), back, events, tape);
     panel.setAttribute('role', 'dialog');
     tag(panel, 'label', 'record');
     const { left, bottom } = button.getBoundingClientRect();
@@ -256,6 +261,11 @@ export function createRecording(host: RecordingHost) {
     back.onclick = () => {
       close();
       openTakes(left, bottom + 4);
+    };
+    tape.onclick = () => {
+      close();
+      host.tape.toggle();
+      button.classList.toggle('taping', host.tape.on);
     };
     begin.onclick = () => {
       close();

@@ -69,6 +69,7 @@ test('cada pista del playlist puede llevar nombre y color', async ({ page }) => 
   const head = playlist(page).locator('.head').nth(2);
   await expect(head).toContainText('Pista 3');
   await head.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Nombre y color…' }).click();
   await page.getByLabel('Nombre').fill('Bajos');
   await page.getByLabel('Color').fill('#336699');
   await page.getByLabel('Nombre').press('Enter');
@@ -85,6 +86,30 @@ test('cada pista del playlist puede llevar nombre y color', async ({ page }) => 
   await expect(page.locator('.channel')).toHaveCount(4);
   if (!await playlist(page).isVisible()) await page.getByRole('button', { name: 'Playlist' }).click();
   await expect(playlist(page).locator('.head').nth(2)).toContainText('Bajos');
+});
+
+test('un grupo de pistas se pliega: sus clips no se ven, y lo de debajo sube', async ({ page }) => {
+  const at = await openPlaylist(page);
+  for (const row of [0, 1, 2, 3]) await page.mouse.click(...at(0.5, row));
+  await expect(playlist(page).locator('.clip')).toHaveCount(4);
+  const head = (n: number) => playlist(page).locator('.head').nth(n);
+  for (const n of [1, 2]) {
+    await head(n).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Meter en el grupo de la de arriba' }).click();
+  }
+  await expect(head(2)).toHaveClass(/child/);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await head(0).getByRole('button', { name: 'Plegar el grupo' }).click();
+  await expect(head(1)).toBeHidden();
+  await expect(playlist(page).locator('.clip')).toHaveCount(2);
+  // En la segunda fila está ahora la pista 4: lo que se dibuja ahí va a ella.
+  await page.mouse.click(...at(20, 1));
+  await expect(playlist(page).locator('.clip')).toHaveCount(3);
+  expect((await clips(page)).map(([track]) => track).sort()).toEqual([0, 3, 3]);
+  await head(0).getByRole('button', { name: 'Desplegar el grupo' }).click();
+  await expect(playlist(page).locator('.clip')).toHaveCount(5);
+  await page.keyboard.press('Control+z');
+  await expect(playlist(page).locator('.clip')).toHaveCount(3);
 });
 
 test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ page }) => {

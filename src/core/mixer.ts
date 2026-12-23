@@ -78,7 +78,9 @@ export type ToMixer =
   /** Las pistas que escuchan la entrada de audio: de cada una, su número y el lado (1 los dos, 2 el izquierdo, 3 el derecho). */
   | { type: 'inputs'; inputs: number[] }
   /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
-  | { type: 'capture'; on: boolean };
+  | { type: 'capture'; on: boolean }
+  /** Mandar lo que sale, ya con el limitador, para grabarlo. Al acabar, lo mismo: lo que quede y 'taped'. */
+  | { type: 'tape'; on: boolean };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 /** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
@@ -169,10 +171,12 @@ export class Mixer {
   private preparing = Promise.resolve();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | { input: InputChunk } | { load: number } | { latency: number } | Meters | Scope>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | 'taped' | { output: InputChunk['sides'] } | { input: InputChunk } | { load: number } | { latency: number } | Meters | Scope>) => {
       if (data === 'pong') this.pings.shift()?.();
       else if (data === 'captured') this.captured();
+      else if (data === 'taped') this.taped();
       else if ('input' in data) this.taking(data.input);
+      else if ('output' in data) this.taping(data.output);
       else if ('load' in data) for (const listener of this.loads) listener(data.load);
       else if ('latency' in data) {
         this.late = data.latency;
@@ -245,6 +249,18 @@ export class Mixer {
   onLevels(listener: (levels: Levels) => void): () => void {
     this.levels.add(listener);
     return () => this.levels.delete(listener);
+  }
+
+  private taping: (sides: InputChunk['sides']) => void = () => {};
+  private taped: () => void = () => {};
+  /** Recibe lo que sale, tal como se oye. Devuelve cómo parar, que espera a lo último. De uno en uno. */
+  tape(listener: (sides: InputChunk['sides']) => void): () => Promise<void> {
+    this.taping = listener;
+    this.post({ type: 'tape', on: true });
+    return () => new Promise((done) => {
+      this.taped = done;
+      this.post({ type: 'tape', on: false });
+    });
   }
 
   private taking: (chunk: InputChunk) => void = () => {};

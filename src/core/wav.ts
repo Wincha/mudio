@@ -56,6 +56,30 @@ const WRITE: Record<WavFormat, (v: DataView, at: number, x: number) => void> = {
   float: (v, at, x) => v.setFloat32(at, x, true),
 };
 
+/** Un wav de 24 bits que se va llenando mientras suena. Lo ya escrito va en trozos que el navegador puede sacar de la memoria. */
+export class WavTape {
+  private parts: Blob[] = [];
+  private pending: ArrayBuffer[] = [];
+  frames = 0;
+
+  push(sides: readonly Float32Array[]): void {
+    const count = sides[0].length;
+    const v = new DataView(new ArrayBuffer(count * sides.length * 3));
+    sides.forEach((pcm, c) => { for (let i = 0; i < count; i++) WRITE['24'](v, (i * sides.length + c) * 3, pcm[i]); });
+    this.pending.push(v.buffer);
+    this.frames += count;
+    if (this.pending.length < 64) return;
+    this.parts.push(new Blob(this.pending));
+    this.pending = [];
+  }
+
+  /** Siempre en estéreo. */
+  finish(sampleRate: number, info?: ProjectInfo): Blob {
+    const tags = wavInfo(info);
+    return new Blob([header(this.frames, 2, sampleRate, '24', tags?.length ?? 0), ...this.parts, ...this.pending, ...(tags ? [tags] : [])], { type: 'audio/wav' });
+  }
+}
+
 /** Con `info`, la información del proyecto va al final, donde la leen los reproductores. */
 export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo): Promise<Blob> {
   const frames = channels[0].length;

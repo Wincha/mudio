@@ -1,3 +1,5 @@
+import { WavTape } from '../core/wav.ts';
+import { download } from './files.ts';
 import { playsSample } from '../core/synth.ts';
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { buildDemo, buildTemplate, DEMO_INFO, DEMOS, TEMPLATES, type TemplateId } from '../core/demos.ts';
@@ -524,7 +526,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, settle: () => recording?.stop(), busy: () => recording?.capturing ?? false, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || taping !== undefined, pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
     editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
@@ -1291,7 +1293,24 @@ export async function startApp(): Promise<void> {
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
+  // Grabar a un archivo lo que se oye, hasta que se pare.
+  let taping: { tape: WavTape; stop(): Promise<void> } | undefined;
+  async function endTape(): Promise<void> {
+    if (!taping) return;
+    const { tape, stop } = taping;
+    taping = undefined;
+    await stop();
+    const file = `${project.name || t('file.untitled')}.wav`;
+    download(tape.finish(ctx.sampleRate, info), file.replace(/[\\/:*?"<>|]/g, '_'));
+    hint(t('record.tape.saved', { file, seconds: Math.round(tape.frames / ctx.sampleRate) }));
+  }
+  function startTape(): void {
+    const tape = new WavTape();
+    taping = { tape, stop: mixer.tape((sides) => tape.push(sides)) };
+  }
+
   recording = createRecording({
+    tape: { get on() { return taping !== undefined; }, toggle: () => (taping ? report(endTape()) : startTape()) },
     ctx, heard: heardClock, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,

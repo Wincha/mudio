@@ -195,6 +195,13 @@ button.preset-name { cursor: pointer; }
 .loop-region { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); background: color-mix(in srgb, var(--good) 25%, transparent); }
 .heads { position: sticky; z-index: 2; left: 0; background: var(--title); }
 .head { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: calc(var(--row) * 1px); padding: 0 4px 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.head[hidden] { display: none; }
+.head.child { padding-left: 20px; }
+.head .fold { flex: none; width: 18px; height: 18px; margin-left: -6px; padding: 4px; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.head .fold[hidden] { display: none; }
+.head .fold svg { display: block; width: 10px; height: 10px; fill: currentColor; }
+.head .fold[aria-expanded=false] svg { transform: rotate(-90deg); }
+.head .track-name { flex: 1; min-width: 0; }
 .head.off { opacity: 0.6; }
 .head.tinted { box-shadow: inset 3px 0 0 var(--tint); }
 .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
