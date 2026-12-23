@@ -86,6 +86,8 @@ test('lo que se toca con los sonidos se graba en un patrón que da vueltas, y se
   await win(page).getByRole('button', { name: 'Grabar', exact: true }).click();
   // Sigue sonando al dejar de grabar.
   await win(page).getByRole('button', { name: 'A', exact: true }).click();
+  // Lo que sonaba en el otro banco no se ve en este.
+  await expect(pad(page, 4)).toHaveAttribute('data-state', '');
   await expect(pad(page, 3)).toHaveAttribute('data-state', 'playing');
   await page.locator('#stop').click();
   await page.locator('#pattern').click();

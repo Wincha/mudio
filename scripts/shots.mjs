@@ -433,6 +433,28 @@ const SHOTS = {
     await recording;
     await page.context().close();
   },
+  async jam() {
+    const page = await app(1280, 760, 1);
+    await demo(page, 'Circuito');
+    await closeAll(page);
+    await page.locator('#open-jam').click();
+    const win = dialog(page, 'Lanzador');
+    const pad = (n) => win.locator(`.jam-pad[aria-label^="${n}:"]`);
+    const recording = gif(page, win, 'jam', { seconds: 11, width: 560 });
+    await pad(1).click();
+    await page.waitForTimeout(3500);
+    await win.getByRole('button', { name: 'Grabar', exact: true }).click();
+    await page.waitForTimeout(1500);
+    await win.getByRole('button', { name: 'B', exact: true }).click();
+    for (const n of [3, 6, 6, 3, 7, 6]) {
+      await pad(n).click();
+      await page.waitForTimeout(330);
+    }
+    await win.getByRole('button', { name: 'A', exact: true }).click();
+    await recording;
+    await page.waitForTimeout(500);
+    await page.context().close();
+  },
   baile: () => viewer('Pista de baile', 'baile', 11, 6),
   luces: () => viewer('Luces', 'luces', 9, 7),
   karaoke: () => viewer('Canta conmigo', 'karaoke', 10, 7),

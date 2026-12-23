@@ -361,7 +361,7 @@ export function createJam(host: JamHost): JamView {
       // Con el dedo es una pulsación larga, que aquí es tocar.
       if ((e as PointerEvent).pointerType !== 'touch') edit(index());
     };
-    return { el, name, icon, key, progress, shown: '', at: -1 };
+    return { el, name, icon, key, progress, shown: undefined as string | undefined, at: -1 };
   });
   // El 1, abajo a la izquierda, como en los samplers.
   const grid = div('jam-grid', ...[3, 2, 1, 0].flatMap((row) => cells.slice(row * 4, row * 4 + 4).map((c) => c.el)));
@@ -480,7 +480,8 @@ export function createJam(host: JamHost): JamView {
       c.name.textContent = name;
       c.el.setAttribute('aria-label', `${place + 1}: ${p ? name : t('jam.nothing')}${mode ? `, ${t(MODES[mode].label)}` : ''}`);
       c.icon.innerHTML = mode ? `<svg viewBox="0 0 16 16">${MODES[mode].icon}</svg>` : '';
-      c.shown = '';
+      // El botón de otro banco pudo dejarlo encendido.
+      c.shown = undefined;
     });
     banks.forEach((b, i) => b.setAttribute('aria-pressed', String(i === bank)));
     editButton.setAttribute('aria-pressed', String(editing !== undefined));

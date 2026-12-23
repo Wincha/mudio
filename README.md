@@ -12,12 +12,12 @@ En el ordenador: navegador de archivos, rack, playlist y el visor de vídeo, con
 
 ![mudio en el escritorio: navegador de archivos, rack de canales, playlist y visor de vídeo](docs/img/escritorio.png)
 
-En movimiento: la canción sonando y el lanzador de patrones en directo.
-> In motion: a song playing and the live pattern launcher.
+En movimiento: la canción sonando y el modo JAM, para tocar patrones y sonidos en directo y grabarlos en bucle.
+> In motion: a song playing and JAM mode, to play patterns and sounds live and record them in a loop.
 
-| Canción · Song | Lanzador · Launcher |
+| Canción · Song | Modo JAM · JAM mode |
 |---|---|
-| ![Una canción sonando en el playlist](docs/img/sonando.gif) | ![Patrones que entran a compás en el lanzador](docs/img/lanzador.gif) |
+| ![Una canción sonando en el playlist](docs/img/sonando.gif) | ![Modo JAM: patrones y sonidos en botones, y una grabación en bucle](docs/img/jam.gif) |
 
 Los canales de vídeo, que se mueven con la música: bailarines, visualizador y karaoke.
 > Video channels, moving with the music: dancers, visualizer and karaoke.
@@ -42,9 +42,9 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas, playlist y
 Escribir y ordenar.
 > Writing and arranging.
 
-| Piano roll | Playlist |
-|---|---|
-| ![Piano roll con un solo](docs/img/piano-roll.png) | ![Playlist de una canción](docs/img/playlist.png) |
+| Piano roll | Playlist | Lanzador por pistas · Track launcher |
+|---|---|---|
+| ![Piano roll con un solo](docs/img/piano-roll.png) | ![Playlist de una canción](docs/img/playlist.png) | ![Patrones que entran a compás, por pistas](docs/img/lanzador.gif) |
 
 Instrumentos.
 > Instruments.
@@ -128,8 +128,14 @@ Mezclar y masterizar.
   > **Track groups** (right-click a track header): fold them to see only what you need, and mute them together.
 - **Cruce automático** (botón del playlist): los clips de audio que se pisan en una pista se funden uno con otro.
   > **Automatic crossfade** (playlist button): audio clips that overlap on a track fade into each other.
-- **Lanzador**, para tocar en directo (botón del playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Con «Pads MIDI», los lanzan las notas de un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
-  > **Launcher**, to play live (playlist button): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. With "MIDI pads", notes from a device launch them. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
+- **Modo JAM** (botón de la consola, `F10` o su pestaña en el móvil): dieciséis botones grandes con cuatro bancos, como un sampler. Los patrones están en el banco A y los sonidos de cada canal en el B, y todos pueden sonar a la vez. Se tocan con varios dedos, el ratón, las teclas del `1` a la `V` o los pads de un equipo MIDI.
+  > **JAM mode** (console button, `F10`, or its tab on phones): sixteen big pads with four banks, like a sampler. Patterns are in bank A and each channel's sound in bank B, and all of them can play together. Play with several fingers, the mouse, the keys from `1` to `V`, or the pads of a MIDI device.
+  - **Cómo se pulsan**, en general o botón a botón: pulsar y pulsar (suena en bucle hasta que lo tocas otra vez), mantener (al soltar para), una vez, o volver a empezar. También cada cuánto entran (al momento o a compás; si llegas un poco tarde, entra ya en su sitio), qué toca cada uno, su nota y su grupo: los de un grupo se callan entre ellos.
+    > **How they respond**, globally or pad by pad: press on, press off (loops until you press again), hold (stops on release), once, or restart. Also how they come in (right away or on the bar; if you are slightly late, it comes in at once and in place), what each one plays, its note and its group: pads in a group cut each other.
+  - **Grabar en bucle**: «Grabar» abre un patrón que da vueltas y suma, capa a capa, los sonidos que tocas y los patrones que lanzas y sueltas. «Deshacer vuelta» quita lo último. Al acabar queda como un patrón más, con su botón, y todo lo tocado se puede pasar al playlist.
+    > **Loop recording**: "Record" opens a looping pattern that adds, layer by layer, the sounds you play and the patterns you launch and release. "Undo lap" removes the last layer. When you finish it stays as one more pattern with its own pad, and the whole performance can go to the playlist.
+- **Lanzador por pistas**, en la otra pestaña del JAM (o desde el playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Con «Pads MIDI», los lanzan las notas de un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
+  > **Track launcher**, in the other JAM tab (or from the playlist): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. With "MIDI pads", notes from a device launch them. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
 - **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
   > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They can follow the tempo without changing pitch (see "Stretch"); what you record or render to audio does so by itself.
   - Cada clip de audio tiene su **volumen y sus fundidos** de entrada y salida: se arrastran con los tiradores de arriba, y con doble clic vuelven a como estaban.
@@ -370,7 +376,7 @@ Mezclar y masterizar.
 |---|---|
 | Reproducir o parar · pausar | `Espacio` · `Ctrl` + `Espacio` |
 | Modo patrón o canción | `L` |
-| Navegador · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
+| Navegador · rack · piano roll · mixer · JAM | `Alt` + `F8` · `F6` · `F7` · `F9` · `F10` |
 | Graph editor | `Ctrl` + `K` |
 | Playlist · exportar | `F8` · `Ctrl` + `E` |
 | Patrón anterior · siguiente · nuevo | `-` · `+` · `F4` |
@@ -387,7 +393,7 @@ Mezclar y masterizar.
 > |---|---|
 > | Play or stop · pause | `Space` · `Ctrl` + `Space` |
 > | Pattern or song mode | `L` |
-> | Browser · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
+> | Browser · rack · piano roll · mixer · JAM | `Alt` + `F8` · `F6` · `F7` · `F9` · `F10` |
 > | Graph editor | `Ctrl` + `K` |
 > | Playlist · export | `F8` · `Ctrl` + `E` |
 > | Previous · next · new pattern | `-` · `+` · `F4` |
