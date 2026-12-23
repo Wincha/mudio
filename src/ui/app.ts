@@ -18,7 +18,7 @@ import { pickAny } from './files.ts';
 import { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
-import { MAIN_PITCH, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type ClipState, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
+import { MAIN_PITCH, packArrangement, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { paramsOf, type ParamId } from '../core/effects.ts';
 import { DEFAULTS } from '../core/instrument.ts';
@@ -408,17 +408,11 @@ export async function startApp(): Promise<void> {
         })),
       })),
       lastPattern: song.lastPattern,
-      clips: song.clips.map((c): ClipState => {
-        const { track, start, length, muted } = c;
-        const placed = { track, start, length, ...(muted && { muted }) };
-        return c.audio
-          ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }) }
-          : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }) };
-      }),
-      mutedTracks: [...song.mutedTracks].sort((a, b) => a - b),
-      tracks: [...song.tracks].sort(([a], [b]) => a - b).map(([track, look]) => ({ track, ...look })),
-      ...(song.markers.length > 0 && { markers: song.markers.map((m) => ({ ...m })) }),
-      lanes: packLanes(song.lanes),
+      ...packArrangement(song.arrangement),
+      ...((song.arrangements.length > 1 || song.arrangement.name) && { arrangements: {
+        at: song.arrangements.indexOf(song.arrangement), name: song.arrangement.name,
+        others: song.arrangements.filter((a) => a !== song.arrangement).map((a) => ({ name: a.name, ...packArrangement(a) })),
+      } }),
       mixer: mixer.state,
       links: links.list,
     };

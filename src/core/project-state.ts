@@ -1,9 +1,9 @@
 import type { ChannelSettings } from './channel.ts';
 import { DECLICK_MODES, DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instrument.ts';
-import { readLanes, unpackLanes, type PackedLanes } from './automation.ts';
+import { packLanes, readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
 import { readLinks, type Link } from './midi/links.ts';
-import { GATE_MAX, GATE_MIN, STRAIGHT, type ChannelTime, type Clip, type Pattern, type Player, type Song } from './song.ts';
+import { GATE_MAX, GATE_MIN, STRAIGHT, type Arrangement, type ChannelTime, type Clip, type Pattern, type Player, type Song } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { readEnvelope } from './envelope.ts';
 import { defaultSampleFx, readSampleFx } from './sample-fx.ts';
@@ -129,6 +129,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 49: la voz (`synth.id` «voice») y lo que canta cada nota, detrás de su probabilidad. Las versiones anteriores no lo miran.
   (p) => p,
+  // 50: varias disposiciones del playlist (`arrangements`). Las versiones anteriores ven la elegida.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -172,8 +174,37 @@ export type ClipState =
   | PlacedState & { pattern: number; offset?: number; audio?: undefined }
   | PlacedState & { audio: number; seconds: number; skip?: number; take?: number; pattern?: undefined };
 
+/** Lo que hay en el playlist. */
+export interface ArrangementState {
+  clips: ClipState[];
+  mutedTracks: number[];
+  /** Solo las pistas del playlist con nombre o color. */
+  tracks: { track: number; name: string; color?: string }[];
+  /** Marcadores del playlist (saltar, bucle y compás), en orden. Sin ellos, ninguno. */
+  markers?: Marker[];
+  /** Los movimientos de los mandos a lo largo de la canción. */
+  lanes: PackedLanes;
+}
+
+/** Una disposición, como se guarda. */
+export function packArrangement({ clips, mutedTracks, tracks, markers, lanes }: Arrangement): ArrangementState {
+  return {
+    clips: clips.map((c): ClipState => {
+      const { track, start, length, muted } = c;
+      const placed = { track, start, length, ...(muted && { muted }) };
+      return c.audio
+        ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }) }
+        : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }) };
+    }),
+    mutedTracks: [...mutedTracks].sort((a, b) => a - b),
+    tracks: [...tracks].sort(([a], [b]) => a - b).map(([track, look]) => ({ track, ...look })),
+    ...(markers.length > 0 && { markers: markers.map((m) => ({ ...m })) }),
+    lanes: packLanes(lanes),
+  };
+}
+
 /** Todo lo que se guarda y se deshace, en datos planos. El audio de los samples va aparte. */
-export interface ProjectState {
+export interface ProjectState extends ArrangementState {
   version: number;
   bpm: number;
   /** Volumen general, de 0 a 1. */
@@ -186,18 +217,12 @@ export interface ProjectState {
   patterns: PatternState[];
   /** Último patrón creado, para numerar el siguiente. */
   lastPattern: number;
-  clips: ClipState[];
-  mutedTracks: number[];
-  /** Solo las pistas del playlist con nombre o color. */
-  tracks: { track: number; name: string; color?: string }[];
-  /** Marcadores del playlist (saltar, bucle y compás), en orden. Sin ellos, ninguno. */
-  markers?: Marker[];
+  /** Las disposiciones, si hay más de una o la única tiene nombre: el sitio y el nombre de la elegida, que es la de fuera, y las otras. */
+  arrangements?: { at: number; name: string; others: (ArrangementState & { name: string })[] };
   /** La letra, para el karaoke. Sin ella, ninguna. */
   lyrics?: LyricLine[];
   /** Título, autor, género…: solo lo que tenga texto. */
   info: ProjectInfo;
-  /** Los movimientos de los mandos a lo largo de la canción. */
-  lanes: PackedLanes;
   /** Solo las pistas que se han tocado. */
   mixer: TrackState[];
   /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
@@ -254,18 +279,22 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
   song.bpm = state.bpm;
-  song.restore({
-    patterns, lanes: unpackLanes(state.lanes), mutedTracks: state.mutedTracks, lastPattern: state.lastPattern,
-    tracks: state.tracks.map(({ track, ...look }) => [track, look]),
-    clips: state.clips.map((c): Clip => {
+  const open = (name: string, a: ArrangementState): Arrangement => ({
+    name, lanes: unpackLanes(a.lanes), mutedTracks: new Set(a.mutedTracks), markers: a.markers ?? [],
+    tracks: new Map(a.tracks.map(({ track, ...look }) => [track, look])),
+    clips: a.clips.map((c): Clip => {
       if (c.audio === undefined) return { ...c, pattern: find(c.pattern)! };
       const { seconds: _, ...clip } = c;
       return { ...clip, audio: channels[state.channels.findIndex((x) => x.id === c.audio)] };
     }),
+  });
+  const arrangement = open(state.arrangements?.name ?? '', state);
+  const others = (state.arrangements?.others ?? []).map((a) => open(a.name, a));
+  song.restore({
+    patterns, lastPattern: state.lastPattern, arrangement, arrangements: others.toSpliced(state.arrangements?.at ?? 0, 0, arrangement),
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
   song.swing = state.swing;
-  song.markers = state.markers ?? [];
 }
 
 export { GATE_MAX, GATE_MIN };
@@ -356,12 +385,26 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     pitch: Math.round(number(p.pitch, -MAIN_PITCH, MAIN_PITCH, 0)),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),
-    clips: list(p.clips).map(object).filter((c) => patternIds.has(c.pattern as number) || channelIds.has(String(c.audio))).map((c): ClipState => ({
+    ...readArrangement(p, patternIds, channelIds),
+    ...readOthers(p.arrangements, patternIds, channelIds),
+    ...(readLyrics(p.lyrics).length > 0 && { lyrics: readLyrics(p.lyrics) }),
+    info: readInfo(p.info),
+    mixer: list(p.mixer).map(object).map(readTrack),
+    links: readLinks(p.links),
+    ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
+  };
+}
+
+/** Lo del playlist. Los clips de un patrón o un canal que ya no está se saltan. */
+function readArrangement(p: Record<string, unknown>, patterns: ReadonlySet<number>, channels: ReadonlySet<string>): ArrangementState {
+  const markers = readMarkers(p.markers);
+  return {
+    clips: list(p.clips).map(object).filter((c) => patterns.has(c.pattern as number) || channels.has(String(c.audio))).map((c): ClipState => ({
       track: Math.round(number(c.track, 0, 99, 0)),
       start: Math.round(number(c.start, 0, 1e5, 0)),
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
       ...(c.muted === true && { muted: true }),
-      ...(patternIds.has(c.pattern as number)
+      ...(patterns.has(c.pattern as number)
         ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }) }
         : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }),
           ...(Number.isSafeInteger(c.take) && (c.take as number) > 0 && { take: c.take as number }) }),
@@ -370,14 +413,24 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     tracks: list(p.tracks ?? []).map(object).filter((t) => Number.isInteger(t.track) && (t.track as number) >= 0 && (t.track as number) < 100)
       .map((t) => ({ track: t.track as number, name: text(t.name ?? ''), ...(color(t.color) && { color: color(t.color) }) }))
       .filter((t) => t.name || t.color),
-    ...(readMarkers(p.markers).length > 0 && { markers: readMarkers(p.markers) }),
-    ...(readLyrics(p.lyrics).length > 0 && { lyrics: readLyrics(p.lyrics) }),
-    info: readInfo(p.info),
+    ...(markers.length > 0 && { markers }),
     lanes: readLanes(p.lanes),
-    mixer: list(p.mixer).map(object).map(readTrack),
-    links: readLinks(p.links),
-    ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
   };
+}
+
+/** Las que caben: de más, un archivo ajeno podría llenar la memoria. */
+const MAX_ARRANGEMENTS = 50;
+/** Las demás disposiciones. Una que no se entienda queda vacía. */
+function readOthers(raw: unknown, patterns: ReadonlySet<number>, channels: ReadonlySet<string>): Pick<ProjectState, 'arrangements'> {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const { at, name, others } = raw as Record<string, unknown>;
+  const all = (Array.isArray(others) ? others : []).slice(0, MAX_ARRANGEMENTS).map((a: unknown) => {
+    const from = typeof a === 'object' && a !== null ? a as Record<string, unknown> : {};
+    const lists = Object.fromEntries(['clips', 'mutedTracks', 'tracks'].map((key) => [key, Array.isArray(from[key]) ? from[key] : []]));
+    return { name: typeof from.name === 'string' ? from.name : '', ...readArrangement({ ...from, ...lists }, patterns, channels) };
+  });
+  const own = typeof name === 'string' ? name : '';
+  return all.length > 0 || own ? { arrangements: { at: Math.round(number(at, 0, all.length, 0)), name: own, others: all } } : {};
 }
 
 function readNote(raw: unknown): PackedNote {

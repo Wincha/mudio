@@ -133,15 +133,26 @@ export interface TrackLook {
   color?: string;
 }
 
+/** Una versión de la canción: lo que hay en el playlist. Los patrones son de todas. */
+export interface Arrangement {
+  /** Vacío mientras no se le ponga uno: la interfaz le da su número. */
+  name: string;
+  readonly clips: Clip[];
+  /** Los movimientos de los mandos a lo largo de la canción. Mandan sobre los de los patrones. */
+  readonly lanes: Lanes;
+  readonly mutedTracks: Set<number>;
+  /** Solo las pistas del playlist con nombre o color. */
+  readonly tracks: Map<number, TrackLook>;
+  markers: Marker[];
+}
+const emptyArrangement = (): Arrangement => ({ name: '', clips: [], lanes: new Map(), mutedTracks: new Set(), tracks: new Map(), markers: [] });
+
 /** El contenido de una canción, para cambiarlo entero. */
 export interface SongContent {
-  /** Al menos uno. */
+  /** Al menos uno, como las disposiciones. */
   patterns: Pattern[];
-  clips: Clip[];
-  lanes: Lanes;
-  mutedTracks: Iterable<number>;
-  /** Las pistas con nombre o color. */
-  tracks: Iterable<[number, TrackLook]>;
+  arrangements: Arrangement[];
+  arrangement: Arrangement;
   lastPattern: number;
   current: Pattern;
 }
@@ -184,12 +195,15 @@ type Resume = 'start' | 'edit' | 'keep';
  */
 export class Song {
   readonly patterns: Pattern[] = [];
-  readonly clips: Clip[] = [];
-  /** Los movimientos de los mandos a lo largo de la canción. Mandan sobre los de los patrones. */
-  readonly lanes: Lanes = new Map();
-  readonly mutedTracks = new Set<number>();
-  /** Solo las pistas del playlist con nombre o color. */
-  readonly tracks = new Map<number, TrackLook>();
+  /** Siempre hay una, por lo menos. */
+  readonly arrangements: Arrangement[] = [emptyArrangement()];
+  private shown = this.arrangements[0];
+  /** La disposición que se ve y que suena. Lo que sigue es suyo. */
+  get arrangement(): Arrangement { return this.shown; }
+  get clips(): Clip[] { return this.shown.clips; }
+  get lanes(): Lanes { return this.shown.lanes; }
+  get mutedTracks(): Set<number> { return this.shown.mutedTracks; }
+  get tracks(): Map<number, TrackLook> { return this.shown.tracks; }
   current: Pattern;
   /** Paso desde el que se reproduce la canción. */
   get start(): number { return this.begin; }
@@ -216,7 +230,7 @@ export class Song {
   private from = 0;
   /** Pasos de todo lo que suena, con bucle o sin él. */
   private whole = STEPS;
-  private marks: Marker[] = [];
+  private get marks(): Marker[] { return this.shown.markers; }
   /** El bucle de marcadores que suena, si lo hay. */
   private looping?: [number, number];
   private tempo: readonly Point[] = [];
@@ -276,7 +290,7 @@ export class Song {
 
   get markers(): readonly Marker[] { return this.marks; }
   set markers(markers: readonly Marker[]) {
-    this.marks = sortMarkers(markers);
+    this.shown.markers = sortMarkers(markers);
     this.update();
   }
 
@@ -315,7 +329,7 @@ export class Song {
   removeChannel(channel: Player): void {
     this.channels.delete(channel);
     for (const p of this.patterns) p.notes.delete(channel);
-    this.clips.splice(0, Infinity, ...this.clips.filter((c) => c.audio !== channel));
+    this.dropClips((c) => c.audio === channel);
     this.placed.delete(channel);
     this.update();
   }
@@ -345,7 +359,7 @@ export class Song {
     const at = this.patterns.indexOf(pattern);
     if (at < 0 || this.patterns.length === 1) return;
     this.patterns.splice(at, 1);
-    this.clips.splice(0, Infinity, ...this.clips.filter((c) => c.pattern !== pattern));
+    this.dropClips((c) => c.pattern === pattern);
     if (this.current === pattern) this.select(this.patterns[Math.max(0, at - 1)]);
     else this.update();
   }
@@ -386,16 +400,46 @@ export class Song {
     this.update();
   }
 
+  /** Quita esos clips de todas las disposiciones. */
+  private dropClips(gone: (c: Clip) => boolean): void {
+    for (const { clips } of this.arrangements) clips.splice(0, Infinity, ...clips.filter((c) => !gone(c)));
+  }
+
+  /** Una disposición nueva, vacía o copia de otra, detrás de ella. Queda elegida. */
+  addArrangement(from?: Arrangement): Arrangement {
+    const made = from ? {
+      name: '', clips: from.clips.map((c) => ({ ...c })), lanes: new Map([...from.lanes].map(([id, points]) => [id, [...points]])),
+      mutedTracks: new Set(from.mutedTracks), tracks: new Map(from.tracks), markers: from.markers.map((m) => ({ ...m })),
+    } : emptyArrangement();
+    this.arrangements.splice(from ? this.arrangements.indexOf(from) + 1 : this.arrangements.length, 0, made);
+    this.selectArrangement(made);
+    return made;
+  }
+
+  selectArrangement(arrangement: Arrangement): void {
+    this.shown = arrangement;
+    this.update();
+  }
+
+  nameArrangement(arrangement: Arrangement, name: string): void {
+    arrangement.name = name;
+    this.onChange();
+  }
+
+  /** La última no se puede quitar. */
+  removeArrangement(arrangement: Arrangement): void {
+    const at = this.arrangements.indexOf(arrangement);
+    if (at < 0 || this.arrangements.length === 1) return;
+    this.arrangements.splice(at, 1);
+    if (this.shown === arrangement) this.shown = this.arrangements[Math.max(0, at - 1)];
+    this.update();
+  }
+
   /** Cambia todo el contenido. Si está sonando, sigue por donde iba. */
-  restore({ patterns, clips, lanes, mutedTracks, tracks, lastPattern, current }: SongContent): void {
+  restore({ patterns, arrangements, arrangement, lastPattern, current }: SongContent): void {
     this.patterns.splice(0, Infinity, ...patterns);
-    this.clips.splice(0, Infinity, ...clips);
-    this.lanes.clear();
-    for (const [id, points] of lanes) this.lanes.set(id, points);
-    this.mutedTracks.clear();
-    for (const t of mutedTracks) this.mutedTracks.add(t);
-    this.tracks.clear();
-    for (const [track, look] of tracks) this.tracks.set(track, look);
+    this.arrangements.splice(0, Infinity, ...arrangements);
+    this.shown = arrangement;
     this.created = lastPattern;
     this.select(current);
   }
@@ -529,7 +573,7 @@ export class Song {
   /** Cambia el identificador de los mandos, por ejemplo al mover un efecto. Sin uno nuevo, lo suyo se borra. */
   renameLanes(to: (id: string) => string | undefined): void {
     let any = false;
-    for (const lanes of [this.lanes, ...this.patterns.map((p) => p.lanes)]) {
+    for (const lanes of [...this.arrangements.map((a) => a.lanes), ...this.patterns.map((p) => p.lanes)]) {
       const all = [...lanes];
       lanes.clear();
       for (const [id, points] of all) {

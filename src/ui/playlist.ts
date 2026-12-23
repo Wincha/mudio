@@ -1,8 +1,9 @@
-import type { AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
+import { openMenu } from './popup.ts';
+import type { Arrangement, AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
-import { isLight, openRename } from './forms.ts';
+import { isLight, openConfirm, openName, openRename } from './forms.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
@@ -247,6 +248,28 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   tag(toolGroup, 'label', 'playlist.tools');
   toolGroup.append(...toolButtons);
   tools.prepend(toolGroup);
+  // Las disposiciones: varias versiones de la canción con los mismos patrones.
+  const arrangementName = (a: Arrangement) => a.name || t('arrangement.name', { n: song.arrangements.indexOf(a) + 1 });
+  const arranged = make('button', 'select-box arrangement');
+  arranged.type = 'button';
+  arranged.setAttribute('aria-haspopup', 'menu');
+  tag(tag(arranged, 'label', 'arrangement'), 'title', 'arrangement.tip');
+  arranged.append(make('span'));
+  arranged.onclick = () => {
+    const { left, bottom } = arranged.getBoundingClientRect();
+    const now = song.arrangement;
+    openMenu(left, bottom, t('arrangement'), [[
+      song.arrangements.map((a) => ({ label: arrangementName(a), checked: a === now, run: () => song.selectArrangement(a) })),
+      [
+        { label: t('arrangement.new'), run: () => { song.addArrangement(); } },
+        { label: t('arrangement.copy'), run: () => { song.addArrangement(now); } },
+        { label: t('marker.rename'), run: () => openName(arrangementName(now), t('accept'), left, bottom, (name) => song.nameArrangement(now, name === arrangementName(now) ? now.name : name)) },
+        { label: t('menu.remove'), disabled: song.arrangements.length === 1, run: () => openConfirm(t('arrangement.remove', { name: arrangementName(now) }), t('remove'), left, bottom, () => song.removeArrangement(now)) },
+      ],
+    ]]);
+    arranged.blur();
+  };
+  toolGroup.before(arranged);
   // Con un clip de automatización elegido, lo abre; si no, hace uno del último mando tocado.
   const editing = () => brush === undefined && song.current.curve !== undefined;
   const curveButton = make('button', 'tool');
@@ -309,6 +332,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
 
   function refresh(): void {
     written.clear();
+    const title = arrangementName(song.arrangement);
+    if (arranged.firstElementChild!.textContent !== title) arranged.firstElementChild!.textContent = title;
     const fresh = editing() ? undefined : newCurve();
     curveButton.hidden = !editing() && !fresh;
     for (const what of ['label', 'title'] as const) tag(curveButton, what, fresh ? 'curve.add' : 'curve.edit', { name: fresh?.name ?? '' });
