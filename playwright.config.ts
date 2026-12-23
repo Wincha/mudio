@@ -22,7 +22,8 @@ export default defineConfig({
     storageState: 'tests/fixtures/accepted.json',
   },
   projects: [
-    { name: 'exactitud', testMatch: '*.test.ts', testIgnore: LIVE, use: chromium },
+    // Seis a la vez: con más, las que codifican vídeo dejan a otras esperando de más.
+    { name: 'exactitud', workers: 6, testMatch: '*.test.ts', testIgnore: LIVE, use: chromium },
     { name: 'tiempo real', testMatch: LIVE, dependencies: ['exactitud'], workers: 1, fullyParallel: false, use: chromium },
     {
       // Cada proceso tarda en arrancar, y a rachas mucho más: menos a la vez y con más plazo.
