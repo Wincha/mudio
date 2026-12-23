@@ -31,8 +31,8 @@ export const PRESET_EXTENSION = '.mdpreset';
 export const PRESET_TYPE = 'application/x-mudio-preset';
 export const isPreset = (name: string) => name.toLowerCase().endsWith(PRESET_EXTENSION);
 const DOCUMENT = 'preset.json';
-/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler; la 4, su bucle; la 5, la tensión de sus envolventes y los tiempos al compás; la 6, el repetidor; la 7, el compresor; la 8, chorus, flanger, phaser y filtro con LFO; la 9, puerta, de-esser y limitador; la 10, el vocoder; la 11, el corte; la 12, el analizador; la 13, el afinador; la 14, los trozos del sample; la 15, el corrector de tono; la 16, la reverb por convolución; la 17, lo mismo que la 13 del mixer y el idioma de la Voz; la 18, el instrumento de muchos samples; la 19, el sintetizador FM. */
-const FORMAT: Format = { name: 'mudio-preset', version: 19, compatible: 1 };
+/** Con las mismas reglas que las versiones del proyecto: ver `project-state.ts`. La 2 añade las tablas de ondas propias; la 3, el filtro y los LFO del sampler; la 4, su bucle; la 5, la tensión de sus envolventes y los tiempos al compás; la 6, el repetidor; la 7, el compresor; la 8, chorus, flanger, phaser y filtro con LFO; la 9, puerta, de-esser y limitador; la 10, el vocoder; la 11, el corte; la 12, el analizador; la 13, el afinador; la 14, los trozos del sample; la 15, el corrector de tono; la 16, la reverb por convolución; la 17, lo mismo que la 13 del mixer y el idioma de la Voz; la 18, el instrumento de muchos samples; la 19, el sintetizador FM; la 20, el de percusión. */
+const FORMAT: Format = { name: 'mudio-preset', version: 20, compatible: 1 };
 
 export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } | { type: 'effect'; id: EffectId };
 

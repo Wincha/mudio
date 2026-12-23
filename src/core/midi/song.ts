@@ -1,3 +1,4 @@
+import { guessRole, type Role } from '../session.ts';
 import { mainTarget, packLanes, type Point } from '../automation.ts';
 import { arrange } from '../export.ts';
 import { COMMON, UNITS, barSteps, MAX_BEATS, type Marker } from '../markers.ts';
@@ -41,7 +42,9 @@ const PIECES: Readonly<Record<number, Piece>> = {
 };
 /** Al revés, para escribir los de fábrica. */
 const DRUM_NOTES: Readonly<Record<string, number>> = { Kick: 36, Snare: 38, Clap: 39, Hat: 42, 'Open Hat': 46, Shaker: 70 };
-const PROGRAM_OF: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0 };
+/** De un sintetizador de batería solo se sabe lo que dice su nombre. */
+const ROLE_NOTES: Partial<Record<Role, number>> = { kick: 36, snare: 38, clap: 39, hat: 42, open: 46, perc: 70 };
+const PROGRAM_OF: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0, drum: 0 };
 
 /** Lo que suma un canal de más se baja en el volumen general, para no aplastar la mezcla. */
 const ROOM = 4;
@@ -131,7 +134,7 @@ export function projectToMidi(state: ProjectState, title: string, pattern?: numb
   const played = state.channels.flatMap((c, i): MidiPart[] => {
     if (c.muted || c.visual) return [];
     const { sequence } = parts[i];
-    const drum = c.synth ? (c.synth.id === 'kick' ? DRUM_NOTES.Kick : undefined) : DRUM_NOTES[c.sample.replace(/^kit:/, '')];
+    const drum = c.synth ? (c.synth.id === 'kick' || c.synth.id === 'drum' ? ROLE_NOTES[guessRole(c.name, c.synth.id) ?? 'perc'] : undefined) : DRUM_NOTES[c.sample.replace(/^kit:/, '')];
     const notes: MidiFileNote[] = [];
     eventsIn(sequence, 0, song.length, (start, at) => {
       const [, length, note, gain, , , , slide] = sequence.events.subarray(at);

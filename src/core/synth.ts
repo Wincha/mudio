@@ -1,5 +1,6 @@
 import { ownTable } from './own-tables.ts';
 import { VOICE_PARAMS } from './voice.ts';
+import { DRUM_PARAMS, drumSeconds } from './drum.ts';
 import { FM_PARAMS, fmRelease } from './fm.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
@@ -58,6 +59,7 @@ export const SYNTHS = {
   voice: { kind: 4, params: VOICE_PARAMS },
   multi: { kind: 5, params: MULTI_PARAMS },
   fm: { kind: 6, params: FM_PARAMS },
+  drum: { kind: 7, params: DRUM_PARAMS },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
 
@@ -93,6 +95,7 @@ export function synthSeconds({ id, params: p }: SynthState, key: number): number
   // Con lo que tarda en cerrar la sílaba.
   if (id === 'voice') return key + p.release + 0.4;
   // Sin mirar lo que diga cada zona: eso, `bankSeconds`.
+  if (id === 'drum') return (p.mode === 1 ? Math.min(key, drumSeconds(p)) : drumSeconds(p)) + p.release;
   if (id === 'fm') return key + fmRelease(p);
   if (id === 'multi') return key + p.release;
   if (id !== 'kick') return key + p.ampRelease;

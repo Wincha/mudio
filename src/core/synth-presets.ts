@@ -1,4 +1,5 @@
 import { VOICE_PRESETS } from './voice-presets.ts';
+import { DRUM_PRESETS } from './drum-presets.ts';
 import { FM_PRESETS } from './fm-presets.ts';
 import { GUITAR_PRESETS } from './guitar-presets.ts';
 import { KICK_PRESETS } from './kick-presets.ts';
@@ -56,14 +57,14 @@ const MULTI_PRESETS = {} as const;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;
 type ValuesOf<T> = T extends unknown ? T[keyof T] : never;
-type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS; wave: typeof WAVE_PRESETS; guitar: typeof GUITAR_PRESETS; voice: typeof VOICE_PRESETS; multi: typeof MULTI_PRESETS; fm: typeof FM_PRESETS };
+type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS; wave: typeof WAVE_PRESETS; guitar: typeof GUITAR_PRESETS; voice: typeof VOICE_PRESETS; multi: typeof MULTI_PRESETS; fm: typeof FM_PRESETS; drum: typeof DRUM_PRESETS };
 export type SynthCategory = KeysOf<ValuesOf<Groups>>;
 /** Con el instrumento delante: dos pueden tener uno que se llame igual. */
 export type SynthPresetName = { [Id in SynthId]: `${Id}.${KeysOf<ValuesOf<Groups[Id]>>}` }[SynthId];
 
 /** Los de un instrumento, en orden y por categorías. */
 export const synthPresets = (id: SynthId) =>
-  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS, wave: WAVE_PRESETS, guitar: GUITAR_PRESETS, voice: VOICE_PRESETS, multi: MULTI_PRESETS, fm: FM_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
+  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS, wave: WAVE_PRESETS, guitar: GUITAR_PRESETS, voice: VOICE_PRESETS, multi: MULTI_PRESETS, fm: FM_PRESETS, drum: DRUM_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
     .map(([category, all]) => ({
       category, presets: Object.entries(all).map(([name, params]) => ({ name: `${id}.${name}` as SynthPresetName, params })),
     }));

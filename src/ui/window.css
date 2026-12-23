@@ -717,4 +717,5 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .algorithms [aria-checked=true] .heard { fill: var(--accent); }
 [data-compact=tall] .algorithms { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fm-row .synth-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fm-row .heard h3 { color: var(--accent); }

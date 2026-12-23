@@ -115,6 +115,8 @@ export function synthParamName(synth: SynthId, id: string): string {
   const numbered = /\d$/.test(id);
   const stage = /(Attack|Decay|Sustain|Release)$/.test(id);
   if (id.startsWith('macro')) return `M${n}`;
+  if (synth === 'drum') return id === 'body' || id === 'bodyDecay' ? `${t('synth.drumBody')} · ${own}`
+    : /^(noise|hits|gap|width)/.test(id) ? `${t('choice.noise')} · ${own}` : /^(metal|clash)/.test(id) ? `${t('choice.metal')} · ${own}` : own;
   if (synth === 'fm') return numbered || stage ? `${t('synth.operator', { n: /\d/.exec(id)![0] })} · ${own}` : id.startsWith('lfo') ? `${t('synth.lfo')} · ${own}` : own;
   const group = stage && id.startsWith('amp') ? t('envelope.volume') : stage && id.startsWith('filter') ? t('synth.filterEnvelope')
     : stage ? t('synth.envelopeN', { n: id[3] }) : id.startsWith('mod') ? `${t('synth.modulation')} ${/\d+$/.exec(id)![0]}`
@@ -193,6 +195,22 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     createGui: () => page(
       div('synth-row', stage(1, 'bias'), stage(2)),
       div('synth-row', group('synth.filter', ['tone', 'toneTail', 'toneTime', 'lowCut']), group('param.output', ['sub', 'body', 'bodyFreq', 'clip', 'output']))),
+  }];
+
+  const drum = (): WindowTab[] => [{
+    id: 'body', label: () => t('synth.drumTab'), icon: ICONS.body,
+    createGui: () => {
+      const el = page(
+      div('synth-row', group('synth.drumBody', ['body', 'shape', 'freq', 'sweep', 'drop', 'bodyDecay', 'second', 'ratio', 'click']),
+        group('choice.noise', ['noise', 'noiseFilter', 'noiseFreq', 'noiseResonance', 'noiseAttack', 'noiseDecay', 'hits', 'gap', 'width'])));
+      el.classList.add('drum-page');
+      return el;
+    },
+  }, {
+    id: 'drive', label: () => t('synth.metalTab'), icon: ICONS.drive,
+    createGui: () => page(
+      div('synth-row', group('choice.metal', ['metal', 'metalFreq', 'clash', 'metalCut', 'metalDecay'])),
+      div('synth-row', group('param.output', ['drive', 'driveShape', 'lowCut', 'tone', 'output']), group('synth.notes', ['mode', 'release']))),
   }];
 
   const guitar = (): WindowTab[] => [{
@@ -394,7 +412,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
   });
 
   return {
-    tabs: { trio, kick, wave, guitar, voice, multi, fm }[synth](),
+    tabs: { trio, kick, wave, guitar, voice, multi, fm, drum }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
       title: () => channel.name, open, ...(synth === 'multi' && { sample }),

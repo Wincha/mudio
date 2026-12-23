@@ -50,6 +50,14 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       DELAY_MIX: 'delayMix', REVERB_ON: 'reverbOn', REVERB_SIZE: 'reverbSize', REVERB_MIX: 'reverbMix',
     },
   },
+  drum: {
+    file: 'drum', places: {
+      BODY: 'body', SHAPE: 'shape', FREQ: 'freq', RATIO: 'ratio', SECOND: 'second', SWEEP: 'sweep', DROP: 'drop', BODY_DECAY: 'bodyDecay', NOISE: 'noise', FILTER: 'noiseFilter',
+      NOISE_FREQ: 'noiseFreq', RESONANCE: 'noiseResonance', NOISE_ATTACK: 'noiseAttack', NOISE_DECAY: 'noiseDecay', HITS: 'hits', GAP: 'gap', WIDTH: 'width', METAL: 'metal',
+      METAL_FREQ: 'metalFreq', CLASH: 'clash', METAL_CUT: 'metalCut', METAL_DECAY: 'metalDecay', CLICK: 'click', DRIVE: 'drive', DRIVE_SHAPE: 'driveShape', LOW_CUT: 'lowCut',
+      TONE: 'tone', MODE: 'mode', RELEASE: 'release', OUTPUT: 'output',
+    },
+  },
   fm: {
     file: 'fm', places: {
       RATIO: 'ratio1', FINE: 'fine1', LEVEL: 'level1', FORCE: 'velocity1', ENVELOPE: 'op1Attack', PER_OPERATOR: 'ratio2', ALGORITHM: 'algorithm', FEEDBACK: 'feedback',
@@ -189,6 +197,9 @@ test('cuánto suena una nota de cada uno', () => {
   expect(synthSeconds(createSynth('trio', { ampRelease: 1 }), 0.5)).toBe(1.5);
   expect(synthSeconds(createSynth('kick', { length: 1, release: 0.5 }), 0.2)).toBe(1.5);
   expect(synthSeconds(createSynth('kick', { length: 1, release: 0.5, mode: 1 }), 0.25)).toBe(0.75);
+  // La percusión, lo que dure su parte más larga.
+  expect(synthSeconds(createSynth('drum', { bodyDecay: 0.2, noiseDecay: 0.3, hits: 3, gap: 0.05, metalDecay: 5, release: 0.1 }), 0.1)).toBeCloseTo(0.5);
+  expect(synthSeconds(createSynth('drum', { bodyDecay: 0.2, noise: 0, release: 0.1, mode: 1 }), 0.1)).toBeCloseTo(0.2);
   // La cuerda se apaga sola aunque se mantenga la tecla; las graves, más tarde.
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 5)).toBe(2.5);
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 1)).toBe(1.5);

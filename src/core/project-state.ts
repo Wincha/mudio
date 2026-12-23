@@ -167,6 +167,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 66: sintetizador FM.
   (p) => p,
+  // 67: sintetizador de percusión.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

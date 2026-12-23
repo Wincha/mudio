@@ -135,11 +135,11 @@ pub struct Kick {
 }
 
 /// Lo que queda de algo que dura `length`, de 1 a 0.
-fn left(age: f64, length: f64) -> f64 {
+pub(crate) fn left(age: f64, length: f64) -> f64 {
     (1.0 - age / length.max(1e-4)).clamp(0.0, 1.0)
 }
 
-fn from_db(db: f64) -> f64 {
+pub(crate) fn from_db(db: f64) -> f64 {
     10f64.powf(db / 20.0)
 }
 
@@ -169,7 +169,7 @@ fn levels(p: &[f64; PARAMS], age: f64, released: f64) -> [f64; 5] {
 }
 
 /// Con el empuje a cero no toca nada, y entra poco a poco.
-fn saturate(shaper: &mut Shaper, wave: &mut [f32], db: f64, shape: usize) {
+pub(crate) fn saturate(shaper: &mut Shaper, wave: &mut [f32], db: f64, shape: usize) {
     let drive = from_db(db) as f32;
     let mix = (db / 3.0).min(1.0) as f32;
     for x in wave {
