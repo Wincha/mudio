@@ -320,6 +320,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 | Recuperar lo tocado sin grabar | `Alt` + `Mayús` + `R` |
 | Ver todos los atajos | `?` |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
+| En la rejilla (piano roll y playlist): moverse · poner o elegir | `←` `↑` `→` `↓` · `Enter` |
+| Mover lo elegido en el tiempo · alargarlo o acortarlo | `Shift` + `←` `→` · `Alt` + `←` `→` |
 
 > | To | Keys |
 > |---|---|
@@ -335,6 +337,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 > | Recover what you played without recording | `Alt` + `Shift` + `R` |
 > | See every shortcut | `?` |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
+> | On the grid (piano roll and playlist): move around · add or select | `←` `↑` `→` `↓` · `Enter` |
+> | Move the selection in time · lengthen or shorten it | `Shift` + `←` `→` · `Alt` + `←` `→` |
 
 ## Tocar y grabar con MIDI
 > Playing and recording with MIDI
@@ -367,10 +371,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 > | Edit recorded knob moves | "Show recorded events", in the record panel, and draw over them |
 > | Link a knob to one on the keyboard | "Link knobs", in Settings: touch mudio's knob and move the other one |
 > | Play an external synth | Add channel → "MIDI device", then pick the output, channel and program |
+> | Watch the music as a video | Add channel → "Visualizer", write its actions in the piano roll and "Watch the video" |
 > | Make the device follow the tempo | "Send the tempo to the devices", in Settings |
-
-Por ahora el tempo no se graba como evento.
-> Tempo changes can't be recorded as events yet.
 
 ## Usar mudio con un asistente de IA (MCP)
 > Using mudio with an AI assistant (MCP)

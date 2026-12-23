@@ -4,6 +4,9 @@ import { div, keyButton } from './dom.ts';
 import { findWindow, openWindow } from './window.ts';
 
 /** Los atajos, en un solo sitio: `keys` como en `data-keys`; varios, separados por un espacio. */
+/** Moverse por una rejilla sin ratón. */
+const KEYBOARD = [['← ↑ → ↓', 'shortcuts.cursor'], ['Enter', 'shortcuts.put'], ['Shift+← Shift+→', 'shortcuts.shift'], ['Alt+← Alt+→', 'shortcuts.stretch']] as const;
+
 export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: string, label: Key])[] }[] = [
   { title: 'shortcuts.general', items: [
     ['Space', 'shortcuts.play'], ['Ctrl+Space', 'play.tip'], ['L', 'shortcuts.mode'], ['Alt+R', 'record'], ['Alt+Shift+R', 'record.recover'], ['Ctrl+M', 'metronome'],
@@ -17,10 +20,11 @@ export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: 
   { title: 'roll', items: [
     ['Ctrl+A', 'shortcuts.all'], ['Ctrl+C Ctrl+X Ctrl+V', 'shortcuts.clipboard'], ['Supr', 'shortcuts.delete'], ['Shift+↑ Shift+↓', 'shortcuts.semitone'], ['Ctrl+↑ Ctrl+↓', 'shortcuts.octave'],
     ['Ctrl+Q', 'roll.quantize'], ['Ctrl+L', 'roll.legato'], ['Ctrl+G', 'roll.glue'], ['Ctrl+B', 'roll.duplicate'],
+    ...KEYBOARD,
   ] },
   { title: 'playlist', items: [
     ['P', 'shortcuts.draw'], ['T', 'shortcuts.mute'], ['C', 'shortcuts.cut'], ['U', 'shortcuts.unique'],
-    ['Ctrl+A', 'shortcuts.all'], ['Ctrl+C Ctrl+X Ctrl+V', 'shortcuts.clipboard'], ['Supr', 'shortcuts.delete'], ['Ctrl+Supr', 'range.remove'],
+    ['Ctrl+A', 'shortcuts.all'], ['Ctrl+C Ctrl+X Ctrl+V', 'shortcuts.clipboard'], ['Supr', 'shortcuts.delete'], ['Ctrl+Supr', 'range.remove'], ...KEYBOARD,
   ] },
 ];
 

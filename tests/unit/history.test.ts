@@ -96,3 +96,14 @@ describe('un paso que se va rehaciendo', () => {
     expect([h.state, h.steps.length, h.canRedo]).toEqual(['x', 2, false]);
   });
 });
+
+it('un proyecto enorme guarda menos pasos, pero nunca menos de veinte', () => {
+  const h = new History('0');
+  const big = 'x'.repeat(5e6);
+  for (let i = 1; i <= 40; i++) h.push(`${i}${big}`, 1);
+  expect(h.steps.length).toBe(21);
+  expect(h.state.startsWith('40x')).toBe(true);
+  const small = new History('0');
+  for (let i = 1; i <= 300; i++) small.push(String(i), 1);
+  expect(small.steps.length).toBe(201);
+});

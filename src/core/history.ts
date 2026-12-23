@@ -1,6 +1,9 @@
 import type { ChangeName } from './change-names.ts';
 
 const LIMIT = 200;
+/** Letras que caben entre todos los pasos: un proyecto grande pesa un mega, y doscientos serían demasiado. Los primeros, siempre. */
+const MOST = 64e6;
+const LEAST = 20;
 
 interface Entry {
   state: string;
@@ -32,7 +35,8 @@ export class History {
   push(state: string, pattern: number, name: ChangeName = { kind: 'change' }): void {
     if (state === this.state) return;
     this.entries.splice(this.at + 1, Infinity, { state, pattern, name, time: this.now() });
-    if (this.entries.length > LIMIT + 1) this.entries.shift();
+    let weight = this.entries.reduce((sum, e) => sum + e.state.length, 0);
+    while (this.entries.length > LIMIT + 1 || (weight > MOST && this.entries.length > LEAST + 1)) weight -= this.entries.shift()!.state.length;
     this.at = this.entries.length - 1;
   }
 

@@ -1,6 +1,7 @@
 import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
-import { freezeChannel, freezeTrack } from '../core/export.ts';
+import { freezeChannel, freezeTrack, type Watch } from '../core/export.ts';
+import { runJob } from './jobs.ts';
 import { MASTER, type Mixer } from '../core/mixer.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import type { Song } from '../core/song.ts';
@@ -79,7 +80,7 @@ export function createAudioClips(host: AudioClipsHost) {
    * nuevo con su clip, por la misma pista, y el de antes, silenciado: para volver atrás basta con encenderlo.
    */
   const freeze = (channel: Channel) => toAudio(channel.name, [channel],
-    (state, sampleOf, pattern) => freezeChannel(state, channel.id, sampleOf, ctx.sampleRate, pattern),
+    (state, sampleOf, pattern, watch) => freezeChannel(state, channel.id, sampleOf, ctx.sampleRate, pattern, watch),
     (copy) => {
       copy.describe(copy.name, channel.color);
       copy.mixerTrack = channel.mixerTrack;
@@ -88,7 +89,7 @@ export function createAudioClips(host: AudioClipsHost) {
   /** Lo mismo con una pista del mixer, con sus efectos: sale por una pista nueva y limpia, hacia donde iba la de antes. */
   function freezeStrip(track: number, name: string): Promise<void> {
     const from = host.channels().filter((c) => c.mixerTrack === track && !c.midi && !c.visual);
-    return toAudio(name, from, (state, sampleOf, pattern) => freezeTrack(state, track, sampleOf, ctx.sampleRate, pattern), (copy) => {
+    return toAudio(name, from, (state, sampleOf, pattern, watch) => freezeTrack(state, track, sampleOf, ctx.sampleRate, pattern, watch), (copy) => {
       // La que ya le tocaba por ser un canal nuevo. Sin ninguna libre, la general.
       if (copy.mixerTrack === MASTER) return;
       const { sends, color } = mixer.tracks[track];
@@ -103,15 +104,16 @@ export function createAudioClips(host: AudioClipsHost) {
 
   async function toAudio(
     from: string, channels: readonly Channel[],
-    render: (state: ProjectState, sampleOf: (key: string) => Promise<SampleData>, pattern?: number) => ReturnType<typeof freezeChannel>,
+    render: (state: ProjectState, sampleOf: (key: string) => Promise<SampleData>, pattern?: number, watch?: Watch) => ReturnType<typeof freezeChannel>,
     place: (copy: Channel) => void,
   ): Promise<void> {
-    hint(t('freeze.working', { name: from }));
     const mine = host.opened();
     const state = host.capture();
     const sampleOf = host.sample;
-    const inSong = state.clips.length > 0 ? await render(state, sampleOf) : undefined;
-    const made = inSong ?? await render(state, sampleOf, song.current.id);
+    const { inSong, made } = await runJob(t('freeze.working', { name: from }), async (signal, progress) => {
+      const inSong = state.clips.length > 0 ? await render(state, sampleOf, undefined, { signal, progress }) : undefined;
+      return { inSong, made: inSong ?? await render(state, sampleOf, song.current.id, { signal, progress }) };
+    });
     if (!made) throw new Error(t('freeze.silent', { name: from }));
     // Mientras se calculaba se ha podido abrir otra canción, o quitar alguno.
     if (mine !== host.opened() || !channels.every((c) => host.channels().includes(c))) return;

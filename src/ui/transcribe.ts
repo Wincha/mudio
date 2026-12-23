@@ -9,6 +9,7 @@ import { monoOf } from '../core/types.ts';
 import { t } from '../i18n/index.ts';
 import type { TranscribeJob } from '../worklets/transcribe.worker.ts';
 import { patternName } from './names.ts';
+import { runJob } from './jobs.ts';
 import { openMenu } from './popup.ts';
 
 export interface TranscribeHost {
@@ -23,11 +24,12 @@ export interface TranscribeHost {
 }
 
 /** En un hilo aparte, que se cierra al acabar. */
-function work(job: TranscribeJob): Promise<Transcribed> {
+function work(job: TranscribeJob, signal: AbortSignal): Promise<Transcribed> {
   const worker = new Worker(new URL('../worklets/transcribe.worker.ts', import.meta.url), { type: 'module' });
   return new Promise<Transcribed>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<Transcribed>) => resolve(data);
     worker.onerror = (e) => reject(new Error(e.message));
+    signal.addEventListener('abort', () => reject(signal.reason));
     worker.postMessage(job);
   }).finally(() => worker.terminate());
 }
@@ -41,7 +43,7 @@ async function hear(channel: Channel, kind: Transcription, stepSeconds: number):
   const cut = x.slice(Math.round(start * rate), Math.min(x.length, Math.round(end * rate)));
   const step = (stepSeconds * (cut.length / rate)) / channel.clipSeconds;
   const up = STEP_NOTE - root + tune + (channel.stretch?.shift ?? 0);
-  return { up, ...await work({ kind, x: cut, rate, stepSeconds: step }) };
+  return { up, ...await runJob(t('transcribe.working', { name: channel.name }), (signal) => work({ kind, x: cut, rate, stepSeconds: step }, signal)) };
 }
 
 async function listen(channel: Channel, kind: Transcription, stepSeconds: number): Promise<Part[]> {
@@ -57,7 +59,6 @@ async function listen(channel: Channel, kind: Transcription, stepSeconds: number
 export function openTranscribe(channel: Channel, host: TranscribeHost, x: number, y: number): void {
   const { song, hint } = host;
   async function run(kind: Transcription): Promise<void> {
-    hint(t('transcribe.working', { name: channel.name }));
     if (kind === 'markers') return toRuler();
     const parts = (await listen(channel, kind, 15 / host.tempo())).filter((p) => p.notes.length > 0);
     if (parts.length === 0) return hint(t('transcribe.nothing', { name: channel.name }));

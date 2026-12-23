@@ -21,7 +21,7 @@ const SILENCE = 1e-3;
 export const isSilent = ({ channels }: SampleData) => channels.every((x) => x.every((v) => Math.abs(v) < SILENCE));
 
 /** En un hilo aparte, que se cierra al acabar: se lleva un segundo por cada quince de música. `progress`, de 0 a 1. */
-export function separate(sample: SampleData, stems: readonly Stem[], progress: (done: number) => void): Promise<Stems> {
+export function separate(sample: SampleData, stems: readonly Stem[], progress: (done: number) => void, signal?: AbortSignal): Promise<Stems> {
   const worker = new Worker(new URL('../worklets/separate.worker.ts', import.meta.url), { type: 'module' });
   return new Promise<Stems>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<SeparateNews>) => {
@@ -30,6 +30,7 @@ export function separate(sample: SampleData, stems: readonly Stem[], progress: (
       else progress(data.done);
     };
     worker.onerror = (e) => reject(new Error(e.message));
+    signal?.addEventListener('abort', () => reject(signal.reason));
     worker.postMessage({ sample, stems } satisfies SeparateJob);
   }).finally(() => worker.terminate());
 }

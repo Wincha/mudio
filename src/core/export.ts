@@ -28,6 +28,8 @@ export const ENDINGS = ['tail', 'cut', 'loop'] as const;
  */
 export type Ending = (typeof ENDINGS)[number];
 
+/** Cómo seguir y cancelar un cálculo. */
+export type Watch = Pick<RenderOptions, 'signal' | 'progress'>;
 export interface RenderOptions {
   /** El patrón de ese identificador; sin él, la canción entera. */
   pattern?: number;
@@ -190,7 +192,7 @@ const HEADROOM = 0.3;
  * sus ajustes. Va del tiempo en el que empieza a sonar (`step`) al final de su cola. Si no suena, nada.
  */
 export async function freezeChannel(
-  state: ProjectState, id: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+  state: ProjectState, id: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number, watch?: Watch,
 ): Promise<{ sample: SampleData; step: number } | undefined> {
   const only = (lanes: Record<string, number[]> = {}) => Object.fromEntries(Object.entries(lanes).filter(([key]) => {
     const target = parseTarget(key);
@@ -203,7 +205,7 @@ export async function freezeChannel(
     channels: state.channels.map((c) => ({ ...c, mixerTrack: 1, muted: c.id !== id })),
     mixer: [{ track: 1, name: '', volume: HEADROOM, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: MASTER, level: 1 }], effects: [] }],
   };
-  return frozen(alone, sampleOf, sampleRate, pattern);
+  return frozen(alone, sampleOf, sampleRate, pattern, watch);
 }
 
 /**
@@ -211,7 +213,7 @@ export async function freezeChannel(
  * por dónde pasa después. Lo que le llega de otras pistas no entra: sigue llegando.
  */
 export async function freezeTrack(
-  state: ProjectState, track: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+  state: ProjectState, track: number, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number, watch?: Watch,
 ): Promise<{ sample: SampleData; step: number } | undefined> {
   const plain = { name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [], effects: [] };
   const keep = (key: string) => {
@@ -231,14 +233,14 @@ export async function freezeTrack(
       ...[...tracks].filter((t) => t !== MASTER && !mixer.some((m) => m.track === t)).map((t) => ({ ...plain, track: t })),
       ...mixer.filter((m) => m.track !== MASTER).map((m) => ({ ...m, sends: m.track === track ? [{ track: MASTER, level: 1 }] : [] })),
     ],
-  }, sampleOf, sampleRate, pattern);
+  }, sampleOf, sampleRate, pattern, watch);
 }
 
 /** Lo calcula, lo devuelve a su volumen y quita el silencio de delante y de detrás. */
 async function frozen(
-  alone: ProjectState, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number,
+  alone: ProjectState, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number, watch?: Watch,
 ): Promise<{ sample: SampleData; step: number } | undefined> {
-  const { channels: sides } = await renderProject(alone, sampleOf, { pattern, ending: 'tail', sampleRate });
+  const { channels: sides } = await renderProject(alone, sampleOf, { pattern, ending: 'tail', sampleRate, ...watch });
   const [first, last] = [
     Math.min(...sides.map((x) => { const i = x.findIndex((v) => Math.abs(v) > SILENCE); return i < 0 ? Infinity : i; })),
     Math.max(...sides.map((x) => x.findLastIndex((v) => Math.abs(v) > SILENCE))),

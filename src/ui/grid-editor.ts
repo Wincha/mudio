@@ -135,6 +135,80 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   const layer = div('layer');
   lanes.append(layer, playhead, frame, grip);
 
+  // --- el teclado: un cursor que se mueve por la rejilla. Solo se ve cuando se usa ---
+  const cursor = div('grid-cursor');
+  cursor.hidden = true;
+  lanes.append(cursor);
+  let spot: { step: number; row: number } | undefined;
+  const rowHeight = () => lanes.offsetHeight / o.rows;
+  function moveCursor(step: number, row: number): void {
+    spot = { step: Math.min(o.end === Infinity ? step : o.end - view.snap, Math.max(0, step)), row: Math.min(o.rows - 1, Math.max(0, row)) };
+    showCursor();
+    const [x, y, high] = [spot.step * view.px, spot.row * rowHeight(), rowHeight()];
+    const [wide, tall] = [scroll.clientWidth - timeline.heads.offsetWidth, scroll.clientHeight - timeline.ruler.offsetHeight];
+    if (x < scroll.scrollLeft || x + 24 > scroll.scrollLeft + wide) scroll.scrollLeft = Math.max(0, x - wide / 3);
+    if (y < scroll.scrollTop || y + high > scroll.scrollTop + tall) scroll.scrollTop = Math.max(0, y - tall / 2);
+    o.hover?.(spot.step, spot.row);
+  }
+  function showCursor(): void {
+    cursor.hidden = !spot;
+    if (spot) cursor.style.cssText = `--start:${spot.step};--length:${view.snap};--track:${spot.row}`;
+  }
+  const hideCursor = () => {
+    spot = undefined;
+    showCursor();
+  };
+  lanes.addEventListener('blur', hideCursor);
+  lanes.addEventListener('pointerdown', hideCursor);
+  /** La primera flecha lo pone donde está lo elegido, lo que haya más cerca o lo que se ve. */
+  function placeCursor(): void {
+    const near = [...selection].at(-1) ?? model.items()[0];
+    if (near) {
+      const p = model.read(near);
+      moveCursor(p.start, p.row);
+    } else moveCursor(grid(scroll.scrollLeft / view.px, Math.ceil), Math.floor((scroll.scrollTop + scroll.clientHeight / 2) / rowHeight()));
+  }
+  function onCursorKey(e: KeyboardEvent): boolean {
+    if (e.target !== lanes || isMod(e)) return false;
+    const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (by && e.altKey && by[0] !== 0 && selection.size > 0) {
+      resize((length) => length + by[0] * view.snap);
+      return true;
+    }
+    if (by && e.shiftKey && by[0] !== 0 && selection.size > 0) {
+      shift(places(), by[0] * view.snap, 0);
+      return true;
+    }
+    if (e.altKey || e.shiftKey) return false;
+    if (by) {
+      if (!spot) placeCursor();
+      // De una fila a otra, sin dejar la rejilla.
+      else moveCursor(grid(spot.step, Math.round) + by[0] * view.snap, spot.row + by[1]);
+      return true;
+    }
+    if (e.key === 'PageUp' || e.key === 'PageDown') {
+      if (!spot) placeCursor();
+      else moveCursor(spot.step + (e.key === 'PageUp' ? -STEPS : STEPS), spot.row);
+      return true;
+    }
+    if (e.key === 'Escape' && spot) {
+      hideCursor();
+      return true;
+    }
+    if (e.key !== 'Enter' || !spot) return false;
+    const hit = itemAt(spot.step, spot.row);
+    if (hit) toggle(hit);
+    else {
+      const item = model.create(spot.step, spot.row);
+      if (!item) return true;
+      choose([item]);
+      anchor = item;
+      model.changed();
+      o.picked?.(item);
+    }
+    return true;
+  }
+
   // --- herramientas ---
   const tools = div('timeline-tools');
   const manyButton = button('select.many', ICONS.many, () => {
@@ -516,6 +590,11 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
 
   function onkeydown(e: KeyboardEvent): void {
     const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (onCursorKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       remove(selection);
     } else if (down && (e.shiftKey || (isMod(e) && o.jump)) && selection.size > 0) {

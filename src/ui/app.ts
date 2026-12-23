@@ -685,7 +685,8 @@ export async function startApp(): Promise<void> {
     browser?.refresh();
   }
 
-  const report = (work: Promise<void>) => void work.catch((e: Error) => showError(e.message));
+  // Lo cancelado no es un error.
+  const report = (work: Promise<void>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') showError(e.message); });
   const {
     load, openPreset, replace, presetSample, bankOf, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
   } = createChannelSounds({

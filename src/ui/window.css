@@ -743,6 +743,9 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 [data-compact=tall] .effect-band { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* Donde irá lo próximo que se toque, al escribir paso a paso. */
+/* El cursor del teclado, en el piano roll y el playlist. */
+.grid-cursor { position: absolute; z-index: 4; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: max(6px, calc(var(--length) * var(--px) * 1px)); height: calc(var(--row) * 1px); box-sizing: border-box; border: 2px solid var(--ink); border-radius: 3px; pointer-events: none; }
+.grid-cursor[hidden] { display: none; }
 .entry-cursor { position: absolute; z-index: 3; top: 0; bottom: 0; left: calc(var(--start) * var(--px) * 1px); width: calc(var(--length) * var(--px) * 1px); box-sizing: border-box; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, #0000); pointer-events: none; }
 .entry-cursor[hidden] { display: none; }
 

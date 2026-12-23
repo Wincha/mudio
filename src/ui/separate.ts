@@ -7,6 +7,7 @@ import type { Song } from '../core/song.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav } from '../core/wav.ts';
 import { t } from '../i18n/index.ts';
+import { runJob } from './jobs.ts';
 import { openMenu } from './popup.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
@@ -47,9 +48,7 @@ export function openSeparate(channel: Channel, host: SeparateHost, x: number, y:
     working.add(channel);
     try {
       const { sample } = channel;
-      const say = (done: number) => hint(t('separate.working', { name: channel.name, percent: Math.floor(done * 100) }));
-      say(0);
-      const made = await separate(sample, SEPARATIONS[kind], say);
+      const made = await runJob(t('separate.working', { name: channel.name }), (signal, progress) => separate(sample, SEPARATIONS[kind], progress, signal));
       const found = SEPARATIONS[kind].flatMap((stem) => (made[stem] && !isSilent(made[stem]) ? [{ stem, sample: made[stem] }] : []));
       if (found.length < 2) return hint(t('separate.nothing', { name: channel.name }));
       const files = await Promise.all(found.map(async (f) => {
