@@ -757,6 +757,31 @@ export class Song {
   }
 
   /** Swing de la canción, de 0 a 1: cuánto se retrasa el segundo paso de cada pareja. Cada canal recibe su parte. */
+  private crossed = false;
+  /** Los clips de audio que se pisan en una pista se funden solos uno con otro. */
+  get crossfade(): boolean { return this.crossed; }
+  set crossfade(on: boolean) {
+    if (on === this.crossed) return;
+    this.crossed = on;
+    this.update();
+  }
+  /** Los fundidos de un clip, en pasos: los suyos y, si se funden solos, lo que se pise con el de antes o el de después. */
+  fades(c: AudioClip): [number, number] {
+    const length = this.clipLength(c);
+    let { fadeIn = 0, fadeOut = 0 } = c;
+    if (this.crossed && !c.muted) {
+      const end = c.start + length;
+      for (const x of this.clips) {
+        if (x === c || !x.audio || x.track !== c.track || x.muted) continue;
+        const last = x.start + this.clipLength(x);
+        // Uno entero dentro de otro no es un cruce.
+        if (!c.fadeOut && x.start > c.start && x.start < end && last > end) fadeOut = Math.max(fadeOut, end - x.start);
+        if (!c.fadeIn && x.start < c.start && last > c.start && last < end) fadeIn = Math.max(fadeIn, last - c.start);
+      }
+    }
+    return fadesOf({ fadeIn, fadeOut }, length);
+  }
+
   get swing(): number { return this.swung; }
   set swing(swing: number) {
     if (swing === this.swung) return;
@@ -1069,9 +1094,9 @@ export class Song {
   }
   /** Volumen y fundidos de un clip que empieza a sonar en ese paso, como los quiere `ClipSequence`. Sin nada de eso, nada. */
   private envelopeOf(c: AudioClip, from: number): number[] {
-    if (c.gain === undefined && !c.fadeIn && !c.fadeOut) return [];
+    const [fadeIn, fadeOut] = this.fades(c);
+    if (c.gain === undefined && fadeIn === 0 && fadeOut === 0) return [];
     const end = c.start + this.clipLength(c);
-    const [fadeIn, fadeOut] = fadesOf(c, end - c.start);
     return [c.gain ?? 1, this.seconds(c.start, c.start + fadeIn), this.seconds(end - fadeOut, end), this.seconds(c.start, from), this.seconds(c.start, end)];
   }
   private stepsIn(seconds: number, from: number): number {

@@ -89,7 +89,8 @@ export type Levels = [time: number, left: number, right: number, ...tracks: numb
 /** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
 export interface Meters { meters: number[] }
 /** Lo último que ha pasado por un analizador: `SCOPE` muestras de la izquierda y otras tantas de la derecha. */
-export interface Scope { scope: [track: number, slot: number]; samples: Float32Array }
+/** `frame`, el del contexto en el que acaban: dice cuántas son nuevas. */
+export interface Scope { scope: [track: number, slot: number]; samples: Float32Array; frame: number }
 
 const plain = (track: number) => ({
   name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, input: undefined,
@@ -162,7 +163,7 @@ export class Mixer {
   private readonly loads = new Set<(load: number) => void>();
   /** Por pista y ranura (`track * SLOTS + slot`). */
   private readonly meters = new Map<number, Set<(db: number) => void>>();
-  private readonly scopes = new Map<number, Set<(samples: Float32Array) => void>>();
+  private readonly scopes = new Map<number, Set<(samples: Float32Array, frame: number) => void>>();
 
   /** De dónde salen los archivos de las respuestas al impulso. */
   samples: (id: string) => Promise<SampleData> = () => Promise.reject(new Error('Sin biblioteca'));
@@ -185,7 +186,7 @@ export class Mixer {
         this.late = data.latency;
         this.onLatency();
       }
-      else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples);
+      else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples, data.frame);
       else if ('meters' in data) {
         const { meters } = data;
         for (let i = 0; i < meters.length; i += 3) {
@@ -287,7 +288,7 @@ export class Mixer {
   }
 
   /** Lo último que ha pasado por el analizador de esa ranura, unas 60 veces por segundo mientras alguien escuche. */
-  onScope(track: number, slot: number, listener: (samples: Float32Array) => void): () => void {
+  onScope(track: number, slot: number, listener: (samples: Float32Array, frame: number) => void): () => void {
     return this.listen(this.scopes, 'scopes', track, slot, listener);
   }
 

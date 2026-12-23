@@ -255,7 +255,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       const at = dsp.take_scope(track, slot);
       if (!at) continue;
       const samples = new Float32Array(dsp.memory.buffer, at, 2 * SCOPE).slice();
-      this.port.postMessage({ scope: [track, slot], samples }, [samples.buffer]);
+      this.port.postMessage({ scope: [track, slot], samples, frame: currentFrame }, [samples.buffer]);
     }
   }
 }

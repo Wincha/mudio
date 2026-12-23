@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { amplify, CEILING, gainTo, measure, truePeak } from '../../src/core/loudness.ts';
+import { amplify, CEILING, gainTo, LiveLoudness, measure, truePeak } from '../../src/core/loudness.ts';
 
 const RATE = 48000;
 const sine = (hz: number, db: number, seconds: number, rate = RATE) =>
@@ -46,4 +46,26 @@ test('se lleva a un nivel sin que el pico pase del techo', () => {
   // Más no cabe: manda el pico.
   expect(measure(amplify(quiet, gainTo(0, measure(quiet)))).peak).toBeCloseTo(CEILING, 1);
   expect(gainTo(-14, measure(stereo(new Float32Array(RATE))))).toBe(0);
+});
+
+test('en vivo, a trozos de cualquier tamaño, da lo mismo que midiéndolo entero', () => {
+  const live = new LiveLoudness(RATE);
+  const x = new Float32Array(20 * RATE);
+  x.set(sine(1000, -23, 12));
+  x.set(sine(1000, -14, 8), 12 * RATE);
+  for (let at = 0, n = 0; at < x.length; n++) {
+    const to = Math.min(x.length, at + 700 + (n % 3) * 211);
+    const part = x.subarray(at, to);
+    live.push([part, part]);
+    at = to;
+  }
+  expect(live.integrated).toBeCloseTo(measure(stereo(x)).integrated, 2);
+  expect(live.now).toBeCloseTo(-14, 0);
+  expect(live.short).toBeCloseTo(-14, 0);
+  expect(live.history).toHaveLength(200);
+  const silent = new Float32Array(4 * RATE);
+  live.push([silent, silent]);
+  expect(live.now).toBe(-Infinity);
+  expect(live.integrated).toBeGreaterThan(-20);
+  expect(new LiveLoudness(RATE).integrated).toBe(-Infinity);
 });

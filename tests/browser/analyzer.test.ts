@@ -70,3 +70,25 @@ test('su ventana pinta lo que pasa y lo lee: la frecuencia que más suena, el pi
     await expect(reading).toHaveText('—', { timeout: 10_000 });
   }
 });
+
+test('la sonoridad en vivo se lee en LUFS, y se empieza de nuevo con un clic', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  for (const i of [0, 4, 8, 12]) await page.locator('.channel').first().locator('.step').nth(i).click();
+  await page.locator('#open-mixer').click();
+  await page.locator('.slot.empty .slot-name').first().click();
+  await page.getByRole('menu').getByText('Analizador', { exact: true }).click();
+  const win = page.getByRole('dialog', { name: 'Analizador', exact: true });
+  await win.getByRole('button', { name: 'Vista' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Sonoridad' }).click();
+  const reading = win.locator('.analyzer-reading');
+  await page.locator('#play').click();
+  await expect(reading).toHaveText(/^Ahora -?\d+\.\d · 3 s -\d+\.\d · Todo -\d+\.\d LUFS$/);
+  await page.waitForTimeout(1500);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.locator('#stop').click();
+  // Callada, la de ahora baja a nada y la de todo se queda.
+  await expect(reading).toHaveText(/^Ahora −∞ .* Todo -\d+\.\d LUFS$/, { timeout: 8000 });
+  await win.locator('canvas').click();
+  await expect(reading).toHaveText(/Todo −∞ LUFS$/);
+});

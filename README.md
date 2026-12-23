@@ -74,6 +74,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Arrangements**: several versions of the playlist in the same song (short, long, for live…), sharing patterns and channels. The selected one plays and gets exported.
 - **Grupos de pistas** (clic derecho en su cabecera): se pliegan para ver solo lo que hace falta, y se callan juntas.
   > **Track groups** (right-click a track header): fold them to see only what you need, and mute them together.
+- **Cruce automático** (botón del playlist): los clips de audio que se pisan en una pista se funden uno con otro.
+  > **Automatic crossfade** (playlist button): audio clips that overlap on a track fade into each other.
 - **Lanzador**, para tocar en directo (botón del playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Con «Pads MIDI», los lanzan las notas de un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
   > **Launcher**, to play live (playlist button): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. With "MIDI pads", notes from a device launch them. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
 - **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
@@ -174,8 +176,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
 - Compresores, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
   > Compressors, gate, de-esser and limiter show in their window how much they reduce the signal as it plays.
-- **Analizador** en cualquier punto de una pista: el espectro (con la frecuencia que más suena y su nota), la onda o el campo estéreo con la correlación entre los lados.
-  > **Analyzer** anywhere on a track: the spectrum (with the loudest frequency and its note), the waveform, or the stereo field with the correlation between sides.
+- **Analizador** en cualquier punto de una pista: el espectro (con la frecuencia que más suena y su nota), la onda, el campo estéreo con la correlación entre los lados o la sonoridad en LUFS mientras suena.
+  > **Analyzer** anywhere on a track: the spectrum (with the loudest frequency and its note), the waveform, the stereo field with the correlation between sides, or the loudness in LUFS as it plays.
 - **Afinador** en una pista o con el micro: la nota, su frecuencia y cuánto se desvía, en verde dentro del margen. Su La (440 Hz) es el del tono general.
   > **Tuner** on a track or with the microphone: the note, its frequency and how far off it is, green within the tolerance. Its A (440 Hz) follows the master pitch.
 - **Reverb por convolución**: habitación, estudio, sala de conciertos, iglesia, cueva, placa, muelles, al revés y altavoz de guitarra, o la respuesta de cualquier sitio en un archivo tuyo, que se guarda con la canción. Sin retraso.

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Song, type Clip, type Player } from '../../src/core/song.ts';
+import { Song, type AudioClip, type Clip, type Player } from '../../src/core/song.ts';
 import { CLIP_STRIDE, type ClipSequence } from '../../src/core/audio-clip.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { mainTarget } from '../../src/core/automation.ts';
@@ -196,4 +196,24 @@ test('el volumen y los fundidos van con el clip, por lo que dura entero, tambié
   const other = song();
   other.clip(0);
   expect(rest(other.audio.clips?.events)).toEqual([1, 0, 0, 0, Infinity]);
+});
+
+test('con el cruce puesto, dos clips que se pisan en una pista se funden, y lo suyo manda', () => {
+  const { s, clip } = song();
+  const [a, b, c] = [clip(0), clip(14), clip(14, { track: 1 })] as AudioClip[];
+  expect(s.fades(a)).toEqual([0, 0]);
+  s.crossfade = true;
+  // 20 pasos cada uno: el primero acaba 6 después de que entre el segundo.
+  expect([s.fades(a), s.fades(b), s.fades(c)]).toEqual([[0, 6], [6, 0], [0, 0]]);
+  a.fadeOut = 2;
+  expect([s.fades(a), s.fades(b)]).toEqual([[0, 2], [6, 0]]);
+  delete a.fadeOut;
+  b.muted = true;
+  expect(s.fades(a)).toEqual([0, 0]);
+  delete b.muted;
+  // Uno entero dentro de otro no se funde.
+  s.change(b, { start: 5, length: 4 });
+  expect([s.fades(a), s.fades(b)]).toEqual([[0, 0], [0, 0]]);
+  expect(readProject({ ...defaultProject(), crossfade: true }).crossfade).toBe(true);
+  expect('crossfade' in readProject({ ...defaultProject(), crossfade: 3 })).toBe(false);
 });

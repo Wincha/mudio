@@ -223,7 +223,7 @@ export const EFFECTS = {
   // pista. Sus parámetros son de la ventana, y no tiene mando de mezcla.
   analyzer: {
     scope: true, kind: 16, mix: 1, params: [
-      { id: 'view', min: 0, max: 2, reset: 0, step: 1, choices: ['spectrum', 'wave', 'stereo'] },
+      { id: 'view', min: 0, max: 3, reset: 0, step: 1, choices: ['spectrum', 'wave', 'stereo', 'loudness'] },
       { id: 'floor', min: -120, max: -30, reset: -90, step: 1, unit: 'decibels' },
       { id: 'smoothing', ...percent, reset: 0.6 },
       { id: 'span', min: 0.002, max: 0.04, reset: 0.01, unit: 'seconds', exp: true },

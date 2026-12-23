@@ -240,6 +240,7 @@ export const EFFECT_PRESETS = {
       deepFloor: { floor: -120 },
       shortWave: { view: 1, span: 0.004 },
       longWave: { view: 1, span: 0.04 },
+      loudnessMeter: { view: 3 },
     },
     master: {
       masterSpectrum: { floor: -60, smoothing: 0.75 },

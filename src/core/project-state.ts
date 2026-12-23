@@ -178,6 +178,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 71: modulador del mixer (`controller`) y lo que mueve (`follows`).
   (p) => p,
+  // 72: clips de audio que se funden solos (`crossfade`) y la sonoridad en el analizador.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -258,6 +260,8 @@ export interface ProjectState extends ArrangementState {
   volume: number;
   /** De 0 a 1. */
   swing: number;
+  /** Los clips de audio que se pisan se funden solos. */
+  crossfade?: true;
   /** Tono general, en centésimas de semitono: mueve los canales que lo siguen. */
   pitch: number;
   channels: ChannelState[];
@@ -349,6 +353,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
   song.swing = state.swing;
+  song.crossfade = state.crossfade === true;
   song.key = state.key;
 }
 
@@ -439,6 +444,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     bpm: number(p.bpm, 10, 522, 130),
     volume: number(p.volume, 0, 1, 1),
     swing: number(p.swing, 0, 1, 0),
+    ...(p.crossfade === true && { crossfade: true as const }),
     pitch: Math.round(number(p.pitch, -MAIN_PITCH, MAIN_PITCH, 0)),
     channels, patterns,
     lastPattern: Math.max(number(p.lastPattern, 1, 1e9, 1), ...patternIds),

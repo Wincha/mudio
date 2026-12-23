@@ -1,7 +1,6 @@
 import { openMenu } from './popup.ts';
 import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
 import { isMod } from './keys.ts';
-import { fadesOf } from '../core/song.ts';
 import type { Arrangement, AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
@@ -139,7 +138,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
    * esquinas se arrastran hacia dentro; el del centro, en vertical. Con doble clic, como de fábrica.
    */
   function envelope(c: AudioClip, length: number): (HTMLElement | SVGSVGElement)[] {
-    const [fadeIn, fadeOut] = fadesOf(c, length);
+    const [fadeIn, fadeOut] = song.fades(c);
     const { gain = 1 } = c;
     const NS = 'http://www.w3.org/2000/svg';
     const shade = document.createElementNS(NS, 'svg');
@@ -257,7 +256,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         const place = `${c.start} ${length} ${rowOf.get(c.track)} ${off} ${view.px}`;
         if (c.audio) {
           const { name, color, sample, from, to, thumb } = audio(c.audio);
-          return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${c.fadeIn} ${c.fadeOut}`;
+          return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${song.fades(c)}`;
         }
         const { pattern } = c;
         return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
@@ -376,7 +375,16 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     launch();
     launchButton.blur();
   };
-  toolGroup.after(curveButton, launchButton);
+  const crossButton = make('button', 'tool');
+  crossButton.type = 'button';
+  crossButton.innerHTML = '<svg viewBox="0 0 16 16"><path d="M1.5 4h4c4 0 5 8 9 8M1.5 12h4c4 0 5-8 9-8"/></svg>';
+  tag(tag(crossButton, 'label', 'playlist.crossfade'), 'title', 'playlist.crossfade');
+  crossButton.onclick = () => {
+    song.crossfade = !song.crossfade;
+    hint(t('playlist.crossfade'));
+    crossButton.blur();
+  };
+  toolGroup.after(curveButton, crossButton, launchButton);
   function choose(next: Tool): void {
     tool = next;
     TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
@@ -455,6 +463,9 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     if (arranged.firstElementChild!.textContent !== title) arranged.firstElementChild!.textContent = title;
     const fresh = editing() ? undefined : newCurve();
     curveButton.hidden = !editing() && !fresh;
+    crossButton.setAttribute('aria-pressed', String(song.crossfade));
+    // Sin clips de audio no hay nada que fundir.
+    crossButton.hidden = !song.crossfade && !song.clips.some((c) => c.audio);
     for (const what of ['label', 'title'] as const) tag(curveButton, what, fresh ? 'curve.add' : 'curve.edit', { name: fresh?.name ?? '' });
     const sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
     if (brush && !song.playerOf(brush.id)) brush = undefined;

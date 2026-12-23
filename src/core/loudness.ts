@@ -27,28 +27,72 @@ function weighting(rate: number): Biquad[] {
   ];
 }
 
+/** Un lado ya filtrado, a trozos: recuerda por dónde iba. */
+function weigher(rate: number): (x: Float32Array, from: number, to: number) => number {
+  const [[b0, b1, b2, a1, a2], [, , , c1, c2]] = weighting(rate);
+  let [p1, p2, q1, q2] = [0, 0, 0, 0];
+  return (x, from, to) => {
+    let sum = 0;
+    for (let k = from; k < to; k++) {
+      const y = b0 * x[k] + p1;
+      p1 = b1 * x[k] - a1 * y + p2;
+      p2 = b2 * x[k] - a2 * y;
+      const z = y + q1;
+      q1 = -2 * y - c1 * z + q2;
+      q2 = y - c2 * z;
+      sum += z * z;
+    }
+    return sum;
+  };
+}
+
 /** Energía de cada décima de segundo, con todos los lados sumados. */
 function energies({ channels, sampleRate }: SampleData): Float64Array {
   const step = Math.round(sampleRate / 10);
   const out = new Float64Array(Math.floor(channels[0].length / step));
-  const [[b0, b1, b2, a1, a2], [, , , c1, c2]] = weighting(sampleRate);
   for (const x of channels) {
-    let [p1, p2, q1, q2] = [0, 0, 0, 0];
-    for (let i = 0; i < out.length; i++) {
-      let sum = 0;
-      for (let k = i * step; k < (i + 1) * step; k++) {
-        const y = b0 * x[k] + p1;
-        p1 = b1 * x[k] - a1 * y + p2;
-        p2 = b2 * x[k] - a2 * y;
-        const z = y + q1;
-        q1 = -2 * y - c1 * z + q2;
-        q2 = y - c2 * z;
-        sum += z * z;
-      }
-      out[i] += sum / step;
-    }
+    const weigh = weigher(sampleRate);
+    for (let i = 0; i < out.length; i++) out[i] += weigh(x, i * step, (i + 1) * step) / step;
   }
   return out;
+}
+
+/** La sonoridad de lo que va sonando: la de ahora (0,4 s), la de los últimos tres segundos y la de todo desde que empezó. */
+export class LiveLoudness {
+  private readonly step: number;
+  private readonly sides: ReturnType<typeof weigher>[];
+  private sum = 0;
+  private filled = 0;
+  private energy: number[] = [];
+  /** Lo de tres segundos, a cada décima: para dibujarlo. */
+  readonly history: number[] = [];
+
+  constructor(rate: number) {
+    this.step = Math.round(rate / 10);
+    this.sides = [weigher(rate), weigher(rate)];
+  }
+
+  push(sides: readonly [Float32Array, Float32Array]): void {
+    const { length } = sides[0];
+    for (let at = 0; at < length;) {
+      const to = Math.min(length, at + this.step - this.filled);
+      sides.forEach((x, i) => { this.sum += this.sides[i](x, at, to); });
+      this.filled += to - at;
+      at = to;
+      if (this.filled < this.step) continue;
+      this.energy.push(this.sum / this.step);
+      this.history.push(this.recent(30));
+      [this.sum, this.filled] = [0, 0];
+    }
+  }
+
+  private recent(tenths: number): number {
+    const last = this.energy.slice(-tenths);
+    return last.length > 0 ? level(last.reduce((a, b) => a + b, 0) / last.length) : -Infinity;
+  }
+  get now(): number { return this.recent(4); }
+  get short(): number { return this.recent(30); }
+  get integrated(): number { return gated(windows(Float64Array.from(this.energy), Math.min(4, Math.max(1, this.energy.length)))); }
 }
 
 const level = (energy: number) => -0.691 + 10 * Math.log10(energy);
@@ -62,6 +106,15 @@ function windows(energy: Float64Array, length: number): number[] {
     if (i >= length - 1) out.push(Math.max(0, sum) / length);
   });
   return out;
+}
+
+/** La media de esas energías sin contar los silencios ni lo que queda muy por debajo. */
+function gated(blocks: readonly number[]): number {
+  const mean = (all: readonly number[]) => all.reduce((a, b) => a + b, 0) / all.length;
+  const heard = blocks.filter((e) => level(e) > -70);
+  const gate = heard.length > 0 ? level(mean(heard)) - 10 : 0;
+  const kept = heard.filter((e) => level(e) > gate);
+  return kept.length > 0 ? level(mean(kept)) : -Infinity;
 }
 
 const TAPS = 12;
@@ -96,12 +149,8 @@ export function measure(audio: SampleData): Loudness {
   // Lo muy corto se mide entero, en vez de no medirse.
   const short = energy.length < 4;
   const blocks = short ? [energy.reduce((a, b) => a + b, 0) / Math.max(1, energy.length)] : windows(energy, 4);
-  const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / all.length;
-  const heard = blocks.filter((e) => level(e) > -70);
-  const gate = heard.length > 0 ? level(mean(heard)) - 10 : 0;
-  const kept = heard.filter((e) => level(e) > gate);
   return {
-    integrated: kept.length > 0 ? level(mean(kept)) : -Infinity,
+    integrated: gated(blocks),
     loudest: Math.max(-Infinity, ...(energy.length < 30 ? blocks : windows(energy, 30)).map(level)),
     peak: truePeak(audio),
   };

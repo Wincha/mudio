@@ -1,6 +1,7 @@
 import { correlation, loudest, peak, SCOPE, spectrum, trigger } from '../core/analyzer.ts';
 import { readParams, type Effect } from '../core/effects.ts';
-import { t } from '../i18n/index.ts';
+import { LiveLoudness } from '../core/loudness.ts';
+import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { noteName } from './piano.ts';
 
@@ -17,7 +18,7 @@ const noteOf = (hz: number) => noteName(Math.round(69 + 12 * Math.log2(hz / 440)
  * La ventana del analizador: el espectro, la onda o el estéreo de lo que pasa por su ranura y, debajo, lo que se lee
  * (la frecuencia que más suena con su nota, el pico o la correlación entre los lados).
  */
-export function analyzerView(effect: Effect, rate: number): Control & { show(samples: Float32Array): void } {
+export function analyzerView(effect: Effect, rate: number): Control & { show(samples: Float32Array, frame: number): void } {
   const canvas = document.createElement('canvas');
   canvas.className = 'analyzer-view';
   canvas.setAttribute('aria-hidden', 'true');
@@ -34,9 +35,28 @@ export function analyzerView(effect: Effect, rate: number): Control & { show(sam
   let read = -Infinity;
   const settings = () => readParams(effect.id, effect.params);
 
-  function show(next: Float32Array): void {
-    samples = next;
+  // La sonoridad necesita todo lo que pasa, sin huecos ni repetir: de cada foto, solo lo nuevo.
+  let meter = new LiveLoudness(rate);
+  let until = 0;
+  canvas.onclick = () => {
+    if (settings().view === 3) meter = new LiveLoudness(rate);
+    refresh();
+  };
+  function hear(next: Float32Array, at: number): void {
+    const fresh = until === 0 ? 0 : Math.min(SCOPE, at - until);
+    until = at;
+    if (fresh <= 0) return;
+    const sides = [next.subarray(SCOPE - fresh, SCOPE), next.subarray(2 * SCOPE - fresh)] as const;
+    // Con la pista callada no llega nada nuevo: la foto se repite, y es silencio.
+    const still = next.every((x, i) => x === samples[i]);
+    meter.push(still ? [new Float32Array(fresh), new Float32Array(fresh)] : sides);
+  }
+
+  function show(next: Float32Array, at: number): void {
     const { view, smoothing } = settings();
+    if (view === 3) hear(next, at);
+    else until = 0;
+    samples = next;
     if (view === 0) {
       spectrum(samples, db);
       for (let i = 0; i < db.length; i++) shown[i] = db[i] >= shown[i] ? db[i] : shown[i] * smoothing + db[i] * (1 - smoothing);
@@ -118,6 +138,24 @@ export function analyzerView(effect: Effect, rate: number): Control & { show(sam
         const level = loudest(samples);
         reading.textContent = level >= floor ? `${t('analyzer.peak')} ${level.toFixed(1)} dB` : '—';
       }
+    } else if (view === 3) {
+      // Los últimos dos minutos, de -36 a 0 LUFS, con una raya cada seis y otra donde lo piden las plataformas.
+      const yOf = (lufs: number) => Math.min(1, Math.max(0, -lufs / 36)) * h;
+      for (let level = -6; level > -36; level -= 6) g.fillRect(0, Math.round(yOf(level)), w, ratio);
+      g.fillStyle = style.getPropertyValue('--accent');
+      g.globalAlpha = 0.5;
+      g.fillRect(0, Math.round(yOf(-14)), w, ratio);
+      g.globalAlpha = 1;
+      const past = meter.history.slice(-1200);
+      g.beginPath();
+      past.forEach((level, i) => g[i === 0 ? 'moveTo' : 'lineTo']((i / Math.max(300, past.length)) * w, yOf(level)));
+      g.strokeStyle = ink;
+      g.lineWidth = 1.5 * ratio;
+      g.stroke();
+      if (text) {
+        const say = (x: number) => (x > -70 ? x.toFixed(1) : '−∞');
+        reading.textContent = t('analyzer.loudness', { now: say(meter.now), short: say(meter.short), whole: say(meter.integrated) });
+      }
     } else {
       // La izquierda y la derecha en diagonal: lo que está en el centro (mono) sube en vertical.
       const size = Math.min(w, h) / 2;
@@ -142,13 +180,18 @@ export function analyzerView(effect: Effect, rate: number): Control & { show(sam
   }
 
   let drawn = -1;
+  tag(canvas, 'title', 'analyzer.reset');
   const refresh = () => {
     // Al cambiar de vista, lo de antes no vale.
     const { view } = settings();
     if (view !== drawn) {
       shown.fill(-Infinity);
       read = -Infinity;
+      meter = new LiveLoudness(rate);
+      until = 0;
       drawn = view;
+      if (view === 3) tag(canvas, 'title', 'analyzer.reset');
+      else canvas.removeAttribute('title');
     }
     frame ||= requestAnimationFrame(draw);
   };

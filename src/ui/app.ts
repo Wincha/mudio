@@ -441,6 +441,7 @@ export async function startApp(): Promise<void> {
       bpm: transport.bpm,
       volume: mixer.volume,
       swing: song.swing,
+      ...(song.crossfade && { crossfade: true }),
       pitch,
       channels: entries.map(({ id, channel }) => {
         const { params, ...settings } = channel.settings;
