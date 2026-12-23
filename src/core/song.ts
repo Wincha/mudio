@@ -378,6 +378,56 @@ export class Song {
     return pattern;
   }
 
+  /**
+   * Los patrones de esos clips pasan a ser copias solo suyas: cambiarlas no toca a los demás clips. Los que ya lo sean se
+   * quedan igual. Devuelve los clips que los sustituyen, en el mismo orden.
+   */
+  makeUnique(chosen: readonly Clip[]): Clip[] {
+    const mine = new Set(chosen);
+    const copies = new Map<Pattern, Pattern>();
+    for (const { pattern } of chosen) {
+      const shared = pattern && this.arrangements.some((a) => a.clips.some((c) => c.pattern === pattern && !mine.has(c)));
+      if (shared && !copies.has(pattern)) copies.set(pattern, this.clonePattern(pattern));
+    }
+    if (copies.size === 0) return [...chosen];
+    const changed = new Map(chosen.map((c): [Clip, Clip] => [c, c.pattern && copies.has(c.pattern) ? { ...c, pattern: copies.get(c.pattern)! } : c]));
+    for (const { clips } of this.arrangements) clips.splice(0, Infinity, ...clips.map((c) => changed.get(c) ?? c));
+    this.update();
+    return chosen.map((c) => changed.get(c)!);
+  }
+
+  /**
+   * Reparte un patrón: el primer canal con notas se queda en él, con los mandos que se muevan, y cada uno de los demás se va a
+   * uno suyo. Donde estaba en el playlist, quedan todos, uno debajo de otro. Devuelve los nuevos.
+   */
+  splitByChannel(from: Pattern, nameOf: (channel: Player) => { name: string; color?: string }): Pattern[] {
+    const playing = [...this.channels].filter((c) => (from.notes.get(c)?.length ?? 0) > 0);
+    if (playing.length < 2) return [];
+    const length = this.patternLength(from);
+    const made = playing.slice(1).map((channel) => {
+      const pattern = this.newPattern();
+      Object.assign(pattern, nameOf(channel), from.length !== undefined && { length: from.length });
+      pattern.notes.set(channel, from.notes.get(channel)!);
+      from.notes.delete(channel);
+      return pattern;
+    });
+    this.patterns.splice(this.patterns.indexOf(from) + 1, 0, ...made);
+    for (const { clips } of this.arrangements) {
+      for (const clip of clips.filter((c) => c.pattern === from)) {
+        // Duran lo de antes, aunque lo que les ha quedado sea más corto.
+        clip.length ??= Math.max(1, length - (clip.offset ?? 0));
+        let track = clip.track;
+        for (const pattern of made) {
+          const free = (t: number) => clips.every((c) => c.track !== t || c.start + this.clipLength(c) <= clip.start || c.start >= clip.start + clip.length!);
+          do track++; while (track < 99 && !free(track));
+          clips.push({ ...clip, pattern, track: Math.min(99, track) } as PatternClip);
+        }
+      }
+    }
+    this.select(this.current);
+    return made;
+  }
+
   /** Lo quita también del playlist. El último no se puede quitar. */
   removePattern(pattern: Pattern): void {
     const at = this.patterns.indexOf(pattern);

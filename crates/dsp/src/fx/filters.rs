@@ -42,9 +42,27 @@ impl Biquad {
     }
 
     pub fn peak(&mut self, freq: f64, gain: f64, rate: f64) {
+        self.bell(freq, gain, 1.0, rate);
+    }
+
+    /// Campana de la anchura que se quiera. La ganancia no cambia lo que se nota de ancha.
+    pub fn bell(&mut self, freq: f64, gain: f64, q: f64, rate: f64) {
         let (sin, cos) = Self::angle(freq, rate);
-        let (a, alpha) = (10f64.powf(gain / 40.0), sin / 2.0);
+        let (a, alpha) = (10f64.powf(gain / 40.0), sin / (2.0 * q));
         self.put([1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a], [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a]);
+    }
+
+    pub fn high_pass(&mut self, freq: f64, q: f64, rate: f64) {
+        let (sin, cos) = Self::angle(freq, rate);
+        let alpha = sin / (2.0 * q);
+        self.put([(1.0 + cos) / 2.0, -1.0 - cos, (1.0 + cos) / 2.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha]);
+    }
+
+    /// Quita esa frecuencia y deja lo demás.
+    pub fn notch(&mut self, freq: f64, q: f64, rate: f64) {
+        let (sin, cos) = Self::angle(freq, rate);
+        let alpha = sin / (2.0 * q);
+        self.put([1.0, -2.0 * cos, 1.0], [1.0 + alpha, -2.0 * cos, 1.0 - alpha]);
     }
 
     /// `high`: sube o baja lo que hay por encima de la frecuencia; si no, lo de debajo.

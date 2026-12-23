@@ -352,3 +352,42 @@ test('un canal que recibe las notas de otro las toca además de las suyas, con s
   s.rewind();
   expect([heard(kick)[0], heard(hat)[0]]).toEqual([[16, 20, 24], [18.5]]);
 });
+
+test('hacer único un clip: su patrón se copia, y los demás clips siguen con el de antes', () => {
+  const { s, kick } = song();
+  kick.on(0);
+  const [a] = s.patterns;
+  const [first, second, third] = [s.place(a, 0, 0), s.place(a, 0, 16), s.place(a, 0, 32)];
+  s.mode = 'song';
+  const made = s.makeUnique([second, third]);
+  expect(made[0].pattern).not.toBe(a);
+  // Los dos elegidos comparten la copia, y siguen en su sitio.
+  expect(made[1].pattern).toBe(made[0].pattern);
+  expect(s.clips.map((c) => [c.start, c.pattern === a])).toEqual([[0, true], [16, false], [32, false]]);
+  s.select(made[0].pattern!);
+  kick.on(4);
+  expect(heard(kick)[0]).toEqual([0, 16, 20, 32, 36]);
+  // Ya son solo suyos: no hay nada que copiar.
+  expect(s.makeUnique(made)).toEqual(made);
+  expect(s.patterns).toHaveLength(2);
+  expect(first.pattern).toBe(a);
+});
+
+test('partir un patrón por canales suena igual, con uno por canal', () => {
+  const { s, kick, hat } = song();
+  kick.on(0);
+  hat.on(2, 20);
+  const [a] = s.patterns;
+  s.place(a, 0, 0);
+  s.place(a, 0, 32);
+  s.place(s.addPattern(), 1, 32);
+  s.mode = 'song';
+  const before = [heard(kick), heard(hat)];
+  const made = s.splitByChannel(a, () => ({ name: 'Hat' }));
+  expect(made.map((p) => p.name)).toEqual(['Hat']);
+  expect([heard(kick), heard(hat)]).toEqual(before);
+  // Debajo del suyo, donde quepa.
+  expect(s.clips.filter((c) => c.pattern === made[0]).map((c) => [c.track, c.start, c.length])).toEqual([[1, 0, 32], [2, 32, 32]]);
+  expect(hat.notes).toEqual([]);
+  expect(s.splitByChannel(a, () => ({ name: '' }))).toEqual([]);
+});

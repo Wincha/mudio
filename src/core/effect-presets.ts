@@ -234,6 +234,43 @@ export const EFFECT_PRESETS = {
       guitarCab: { space: 9 },
     },
   },
+  transient: {
+    rhythm: {
+      punchyDrums: { attack: 0.6, sustain: -0.1 },
+      tightDrums: { attack: 0.2, sustain: -0.6 },
+      softHits: { attack: -0.6, sustain: 0.1 },
+      bigRoom: { attack: 0.1, sustain: 0.6, output: -3 },
+      snappy: { attack: 0.9, sustain: -0.4, time: 0.01, output: -2 },
+    },
+  },
+  crusher: {
+    color: {
+      sampler12: { bits: 12, sampling: 26000 },
+      console8: { bits: 8, sampling: 11000 },
+      toy: { bits: 5, sampling: 8000, highCut: 6000 },
+      lofiCrush: { bits: 10, sampling: 16000, jitter: 0.2, highCut: 7000 },
+      destroyed: { bits: 3, sampling: 4000 },
+    },
+  },
+  stereo: {
+    mix: {
+      monoBass: { monoBelow: 150 },
+      wideMix: { monoBelow: 120, width: 1.2, highWidth: 1.3 },
+      airyTop: { monoBelow: 20, highWidth: 1.7, highFreq: 6000 },
+      narrow: { monoBelow: 20, width: 0.5 },
+      allMono: { monoBelow: 20, width: 0 },
+    },
+  },
+  parametric: {
+    mix: {
+      cleanVoice: { type1: 5, freq1: 90, q1: 0.71, freq2: 250, gain2: -2.5, q2: 1.2, freq5: 3500, gain5: 2.5, q5: 0.8, freq7: 11000, gain7: 2 },
+      noLows: { type1: 5, freq1: 120, q1: 0.71 },
+      noMud: { freq2: 300, gain2: -4, q2: 1 },
+      kickPunch: { freq1: 60, gain1: 3, freq2: 300, gain2: -5, q2: 1.2, freq5: 3500, gain5: 4, q5: 1.2 },
+      airMix: { freq7: 12000, gain7: 3 },
+      telephoneBand: { type1: 5, freq1: 400, q1: 0.9, freq4: 1500, gain4: 6, q4: 0.9, type7: 7, freq7: 3200, q7: 0.9 },
+    },
+  },
   tuner: {
     tuning: {
       tunerGuitar: { tolerance: 3, smoothing: 0.6 },

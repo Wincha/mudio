@@ -151,6 +151,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 59: el canal MIDI que toca a uno aunque no esté elegido (`midiIn`). En las versiones anteriores, solo el elegido.
   (p) => p,
+  // 60: modelador de golpes, reductor de bits, imagen estéreo y ecualizador paramétrico. Las versiones anteriores se los saltan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

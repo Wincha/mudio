@@ -17,7 +17,7 @@ import { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packArrangement, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
-import { paramsOf, type ParamId } from '../core/effects.ts';
+import { nameOfParam, paramsOf, type ParamId } from '../core/effects.ts';
 import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
@@ -233,7 +233,7 @@ export async function startApp(): Promise<void> {
     const name = trackName(track, mixer.tracks[track].name);
     if (slot === undefined) return `${name} · ${{ volume: t('volume'), pan: t('pan'), separation: t('mixer.separation'), muted: t('on') }[param] ?? param}`;
     const effect = mixer.tracks[track].effects[slot];
-    const own = param === 'mix' ? t('effect.mix') : effect && paramsOf(effect.id).some((p) => p.id === param) ? t(`param.${param as ParamId}`) : param;
+    const own = param === 'mix' ? t('effect.mix') : effect && paramsOf(effect.id).some((p) => p.id === param) ? `${t(`param.${nameOfParam(param as ParamId)}`)}${/^(?:type|freq|gain|q)(\d)$/.exec(param)?.[1].padStart(2, ' ') ?? ''}` : param;
     return `${name} · ${effect ? t(`effect.${effect.id}`) : slot + 1} · ${own}`;
   }
 
@@ -1010,6 +1010,13 @@ export async function startApp(): Promise<void> {
       [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
       [
         { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
+        {
+          label: t('pattern.split'), disabled: entries.filter(({ channel }) => (pattern.notes.get(channel)?.length ?? 0) > 0).length < 2,
+          run() {
+            const made = song.splitByChannel(pattern, (player) => ({ name: (player as Channel).name, color: (player as Channel).color }));
+            hint(t('pattern.split.done', { n: made.length + 1 }));
+          },
+        },
         {
           label: t('menu.remove'), disabled: song.patterns.length === 1,
           run: () => openConfirm(t('pattern.remove', { name: patternName(pattern) }), t('remove'), x, y,

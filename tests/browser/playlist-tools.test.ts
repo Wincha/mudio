@@ -117,3 +117,19 @@ test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ 
   expect(await scroll.evaluate((e) => e.scrollLeft)).toBe(0);
   await page.keyboard.press('Space');
 });
+
+test('un clip se hace único al pulsarlo, y un patrón se parte por canales desde su menú', async ({ page }) => {
+  await step(page, 0, 1).click();
+  await step(page, 1, 5).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  await page.mouse.click(...at(17, 0));
+  await tool(page, /^Hacer único/).click();
+  await page.mouse.click(...at(20, 0));
+  await expect(playlist(page).locator('.clip')).toHaveText(['Patrón 1', 'Patrón 2']);
+  await expect(page.locator('#hint')).toContainText('«Patrón 2»');
+  await playlist(page).locator('.pick').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Partir por canales' }).click();
+  await expect(playlist(page).locator('.clip')).toHaveCount(3);
+  await expect(playlist(page).locator('.clip', { hasText: 'Clap' })).toHaveAttribute('data-track', '1');
+});

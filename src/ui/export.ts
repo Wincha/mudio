@@ -5,6 +5,7 @@ import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
+import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
 import type { SampleData } from '../core/types.ts';
@@ -38,6 +39,8 @@ const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/we
 const SOUND = 192000;
 /** Todo en un archivo, o un archivo por pista del mixer, juntos en un zip. */
 type Split = 'mix' | 'stems';
+/** Los LUFS a los que se puede llevar: nada, música para bailar, la red, voz y televisión. */
+const LEVELS = [0, -9, -14, -16, -23] as const;
 const clean = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_');
 const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'video', 'midi'] as const;
 type Format = (typeof FORMATS)[number];
@@ -56,6 +59,7 @@ export function createExport(host: ExportHost) {
   let split: Split = 'mix';
   let size: VideoSize = '720p';
   let sound = true;
+  let level: (typeof LEVELS)[number] = 0;
   let running: AbortController | undefined;
   let refresh = () => {};
 
@@ -96,6 +100,9 @@ export function createExport(host: ExportHost) {
       () => size, (v) => { size = v; refresh(); });
     const audio = createSelect<boolean>('export.sound', [{ value: true, label: 'export.sound.on' }, { value: false, label: 'export.sound.off' }],
       () => sound, (v) => { sound = v; refresh(); });
+    const levels = createSelect<(typeof LEVELS)[number]>('export.level', LEVELS.map((value) => ({ value, label: value === 0 ? 'export.level.none' : `export.level.${-value}` as Key })),
+      () => level, (v) => { level = v; refresh(); });
+    const levelRow = row('export.level', levels.el);
     const endRow = row('export.end', end.el);
     const splitRow = row('export.split', parts.el);
     const videoRows = [row('export.size', sizes.el), row('export.sound', audio.el)];
@@ -123,6 +130,8 @@ export function createExport(host: ExportHost) {
       const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8
         : files * wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat)) / 1e6;
       splitRow.hidden = video || midi;
+      // Las pistas sueltas tienen que seguir sumando lo mismo.
+      levelRow.hidden = video || midi || split === 'stems';
       endRow.hidden = midi;
       for (const r of videoRows) r.hidden = !video;
       info.textContent = empty ? t('export.empty') : [
@@ -135,7 +144,7 @@ export function createExport(host: ExportHost) {
       go.hidden = busy;
       go.disabled = empty;
       cancel.hidden = bar.hidden = !busy;
-      for (const { el } of [what, end, parts, quality, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
+      for (const { el } of [what, end, parts, levels, quality, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
     };
     const say = (text: string) => { status.textContent = text; };
 
@@ -154,6 +163,8 @@ export function createExport(host: ExportHost) {
       const kind = video ? WEBM : format === 'midi' ? MIDI : split === 'stems' ? ZIP : each;
       let to: FileSystemFileHandle | undefined;
       let written = false;
+      /** Lo que suena de fuerte lo que se ha exportado. */
+      let loud: Loudness | undefined;
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
         if (canSave()) to = await pickDestination(kind, name);
@@ -190,9 +201,16 @@ export function createExport(host: ExportHost) {
           // El audio apenas se comprime: se guarda tal cual, y así se abre deprisa.
           file = await zip(stems, 'store');
         } else {
-          const audio = await renderProject(state, host.sample, {
+          let audio = await renderProject(state, host.sample, {
             pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, progress: (done) => { bar.value = done; },
           });
+          bar.removeAttribute('value');
+          loud = await listen(audio);
+          if (level !== 0) {
+            const gain = gainTo(level, loud);
+            audio = amplify(audio, gain);
+            loud = { integrated: loud.integrated + gain, loudest: loud.loudest + gain, peak: loud.peak + gain };
+          }
           file = await encode(audio);
         }
         bar.removeAttribute('value');
@@ -200,7 +218,9 @@ export function createExport(host: ExportHost) {
         if (to) await writeFile(to, file);
         else download(file, name + kind.extension);
         written = true;
+        const db = (x: number) => x.toFixed(1).replace('-', '−');
         say([t('export.done', { file: to?.name ?? name + kind.extension }),
+          ...(loud && Number.isFinite(loud.integrated) ? [t(level !== 0 && loud.integrated < level - 0.2 ? 'export.limited' : 'export.loudness', { lufs: db(loud.integrated), peak: db(loud.peak) })] : []),
           ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : [])].join(' '));
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
@@ -217,11 +237,20 @@ export function createExport(host: ExportHost) {
 
     refresh();
     return div('export',
-      row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, ...videoRows,
+      row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, levelRow, ...videoRows,
       tag(div('dim'), 'text', 'export.format.tip'), info, div('line', go, bar, cancel), status);
   }
 
   return { open, refresh: () => refresh() };
+}
+
+function listen(audio: SampleData): Promise<Loudness> {
+  const worker = new Worker(new URL('../worklets/loudness.worker.ts', import.meta.url), { type: 'module' });
+  return new Promise<Loudness>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<Loudness>) => resolve(data);
+    worker.onerror = (e) => reject(new Error(e.message));
+    worker.postMessage(audio);
+  }).finally(() => worker.terminate());
 }
 
 /** El selector crea el archivo vacío al elegirlo. Si al final no se escribe, sobra; uno con contenido no se toca. */

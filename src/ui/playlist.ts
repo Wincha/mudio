@@ -21,12 +21,13 @@ const view: View = { px: 4, snap: 4, left: 0, top: 0 };
 const clipboard: { items: Clip[] } = { items: [] };
 
 /** Lo que hace pulsar un clip: lo de siempre, silenciarlo o cortarlo. Se recuerda hasta recargar, como el zoom. */
-type Tool = 'draw' | 'mute' | 'cut';
+type Tool = 'draw' | 'mute' | 'cut' | 'unique';
 let tool: Tool = 'draw';
 const TOOLS: { tool: Tool; key: string; icon: string }[] = [
   { tool: 'draw', key: 'KeyP', icon: '<path d="M2 14l1-4 8-8 3 3-8 8zM9.5 3.5l3 3"/>' },
   { tool: 'mute', key: 'KeyT', icon: '<path d="M2 6h3l4-3.5v11L5 10H2zM11 6l4 4M15 6l-4 4"/>' },
   { tool: 'cut', key: 'KeyC', icon: '<circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><path d="M5.5 10.5 11 2M10.5 10.5 5 2"/>' },
+  { tool: 'unique', key: 'KeyU', icon: '<path d="M2 5h7v8H2zM5 5V2h9v8h-5"/><path d="M5.5 7.5v3M4 9h3"/>' },
 ];
 
 /** El canal con más notas, que es el que mejor distingue a un patrón de otro. */
@@ -223,12 +224,20 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           else delete c.muted;
         }
         song.edited();
+      } else if (hit && tool === 'unique') {
+        if (hit.audio) hint(t('playlist.unique.audio'));
+        else {
+          const [made] = song.makeUnique([hit, ...(selection.has(hit) ? [...selection].filter((c) => c !== hit) : [])]);
+          selection.clear();
+          if (made.pattern && made.pattern !== hit.pattern) song.select(made.pattern);
+          hint(t(made === hit ? 'playlist.unique.already' : 'playlist.unique.done', { name: made.pattern ? patternName(made.pattern) : '' }));
+        }
       } else if (hit && tool === 'cut') {
         song.splitTakes(hit, grid(step, Math.round));
       }
       return true;
     },
-    cursor: () => ({ draw: undefined, mute: 'pointer', cut: 'crosshair' })[tool],
+    cursor: () => ({ draw: undefined, mute: 'pointer', cut: 'crosshair', unique: 'pointer' })[tool],
   });
 
   const toolButtons = TOOLS.map(({ tool: which, icon }) => {

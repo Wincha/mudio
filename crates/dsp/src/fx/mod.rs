@@ -5,6 +5,7 @@ mod auto_filter;
 mod chorus;
 mod compressor;
 mod convolver;
+mod crusher;
 mod cutter;
 mod de_esser;
 mod delay;
@@ -15,6 +16,7 @@ mod fourier;
 pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
+mod parametric;
 mod phaser;
 mod pitcher;
 mod repeater;
@@ -22,7 +24,9 @@ mod reverb;
 pub mod sample;
 pub mod retune;
 pub mod separate;
+mod stereo;
 pub mod stretch;
+mod transient;
 mod vocoder;
 
 /// Se suma a lo que entra en cada efecto. Evita los números denormales, que multiplican el gasto
@@ -142,6 +146,10 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         17 => Box::new(analyzer::Analyzer::new()),
         18 => Box::new(pitcher::Pitcher::new(rate)),
         19 => Box::new(convolver::Convolver::new(rate)),
+        20 => Box::new(transient::Transient::new(rate)),
+        21 => Box::new(crusher::Crusher::new(rate)),
+        22 => Box::new(stereo::Stereo::new(rate)),
+        23 => Box::new(parametric::Parametric::new(rate)),
         _ => return None,
     })
 }
@@ -509,5 +517,100 @@ mod tests {
                 assert!(!l.iter().chain(&r).any(|x| x.is_subnormal()), "efecto {kind}, bloque {block}");
             }
         }
+    }
+
+    // Modelador de golpes: ataque, cola, tiempo, salida.
+    #[test]
+    fn transient_changes_the_hit_and_the_tail_and_nothing_else() {
+        let hits = |i: usize| {
+            let t = (i % 24000) as f64 / RATE;
+            ((-t * 12.0).exp() * 0.4) as f32 * sine(1000.0, 1.0)(i)
+        };
+        let of = |attack: f64, sustain: f64| run(20, &[attack, sustain, 0.02, 0.0], hits, 96000)[0].clone();
+        let level = |x: &[f32], from: usize, to: usize| db(rms(&x[72000 + from..72000 + to]));
+        let same = of(0.0, 0.0);
+        assert!(same.iter().enumerate().all(|(i, x)| (x - hits(i)).abs() < 1e-6));
+        // El golpe, los primeros 5 ms; la cola, desde 150.
+        let change = |x: &[f32]| (level(x, 0, 240) - level(&same, 0, 240), level(x, 7200, 14400) - level(&same, 7200, 14400));
+        let (hit, tail) = change(&of(1.0, 0.0));
+        assert!(hit > 3.0 && tail.abs() < 1.0, "{hit} {tail}");
+        let (hit, tail) = change(&of(-1.0, 0.0));
+        assert!(hit < -3.0 && tail.abs() < 1.0, "{hit} {tail}");
+        let (hit, tail) = change(&of(0.0, 1.0));
+        assert!(tail > 3.0 && hit.abs() < 4.0, "{hit} {tail}");
+        // Un tono seguido no tiene ni lo uno ni lo otro.
+        let steady = &run(20, &[1.0, 1.0, 0.02, 0.0], sine(1000.0, 0.4), 96000)[0];
+        assert!((db(tone(&steady[48000..], 1000.0)) - db(0.4)).abs() < 1.0);
+    }
+
+    // Reductor: bits, frecuencia, desorden, corte de agudos.
+    #[test]
+    fn crusher_keeps_few_levels_and_few_samples() {
+        let [x, _] = run(21, &[3.0, 48000.0, 0.0, 20000.0], sine(200.0, 0.9), 9600);
+        let mut levels: Vec<i32> = x.iter().map(|v| (v * 1000.0).round() as i32).collect();
+        levels.sort_unstable();
+        levels.dedup();
+        assert!(levels.len() <= 9, "{levels:?}");
+        // A la octava parte, cada muestra dura ocho.
+        let [x, _] = run(21, &[16.0, 6000.0, 0.0, 20000.0], sine(200.0, 0.9), 9600);
+        let changes = x.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!((1100..=1200).contains(&changes), "{changes}");
+        assert!((tone(&x[4800..], 200.0) - 0.9).abs() < 0.02);
+        // Con todo abierto, casi lo mismo.
+        let [x, _] = run(21, &[16.0, 48000.0, 0.0, 20000.0], sine(200.0, 0.9), 9600);
+        assert!(x.iter().enumerate().all(|(i, v)| (v - sine(200.0, 0.9)(i)).abs() < 1e-4));
+        assert!(run(21, &[8.0, 3000.0, 1.0, 5000.0], noise(), 9600)[0].iter().all(|v| v.is_finite() && v.abs() < 1.0));
+    }
+
+    // Imagen: graves en mono, anchura, anchura de los agudos y desde dónde, centro.
+    #[test]
+    fn stereo_puts_the_lows_in_the_middle_and_widens_the_highs() {
+        let run = |params: [f64; 5], freq: f64| {
+            let mut fx = create(22, RATE).unwrap();
+            params.iter().enumerate().for_each(|(i, v)| fx.set(i, *v));
+            // Solo en la izquierda.
+            let mut l: Vec<f32> = (0..48000).map(sine(freq, 0.5)).collect();
+            let mut r = vec![0.0; 48000];
+            for (l, r) in l.chunks_mut(128).zip(r.chunks_mut(128)) {
+                fx.process(l, r);
+            }
+            (tone(&l[24000..], freq), tone(&r[24000..], freq))
+        };
+        let close = |a: f64, b: f64| (a - b).abs() < 0.03;
+        let (l, r) = run([20.0, 1.0, 1.0, 4000.0, 0.0], 50.0);
+        assert!(close(l, 0.5) && close(r, 0.0));
+        let (l, r) = run([300.0, 1.0, 1.0, 4000.0, 0.0], 40.0);
+        assert!(close(l, 0.25) && close(r, 0.25), "{l} {r}");
+        let (l, r) = run([300.0, 1.0, 1.0, 4000.0, 0.0], 5000.0);
+        assert!(close(l, 0.5) && close(r, 0.0), "{l} {r}");
+        let (l, r) = run([20.0, 0.0, 1.0, 4000.0, 0.0], 1000.0);
+        assert!(close(l, 0.25) && close(r, 0.25));
+        // El doble de anchos los agudos, y los medios como estaban.
+        let (l, r) = run([20.0, 1.0, 2.0, 2000.0, 0.0], 12000.0);
+        assert!(close(l, 0.75) && close(r, 0.25), "{l} {r}");
+        let (l, r) = run([20.0, 1.0, 2.0, 4000.0, 0.0], 300.0);
+        assert!(close(l, 0.5) && close(r, 0.0), "{l} {r}");
+    }
+
+    // Paramétrico: tipo, frecuencia, ganancia y anchura de cada banda.
+    #[test]
+    fn parametric_bands_do_what_their_type_says() {
+        let gain = |band: [f64; 4], freq: f64| db(tone(&run(23, &band, sine(freq, 0.25), 48000)[0][24000..], freq) / 0.25);
+        let near = |got: f64, want: f64, by: f64| assert!((got - want).abs() < by, "{got} en vez de {want}");
+        near(gain([0.0, 1000.0, 12.0, 1.0], 1000.0), 0.0, 0.01);
+        near(gain([1.0, 1000.0, 12.0, 1.0], 1000.0), 12.0, 0.1);
+        // Más estrecha, alcanza menos.
+        assert!(gain([1.0, 1000.0, 12.0, 8.0], 1500.0) < 1.5 && gain([1.0, 1000.0, 12.0, 0.5], 1500.0) > 7.0);
+        near(gain([2.0, 500.0, -9.0, 1.0], 40.0), -9.0, 0.3);
+        near(gain([3.0, 2000.0, 6.0, 1.0], 15000.0), 6.0, 0.3);
+        // Los cortes: 3 dB en su sitio, y 12 o 24 por octava.
+        near(gain([4.0, 400.0, 0.0, 0.7071], 400.0), -3.0, 0.2);
+        near(gain([4.0, 400.0, 0.0, 0.7071], 100.0), -24.1, 0.8);
+        near(gain([5.0, 400.0, 0.0, 0.7071], 400.0), -3.0, 0.2);
+        near(gain([5.0, 400.0, 0.0, 0.7071], 200.0), -24.1, 0.8);
+        near(gain([6.0, 1000.0, 0.0, 0.7071], 4000.0), -24.5, 1.5);
+        near(gain([7.0, 1000.0, 0.0, 0.7071], 2000.0), -24.5, 1.0);
+        assert!(gain([8.0, 1000.0, 0.0, 4.0], 1000.0) < -50.0);
+        near(gain([8.0, 1000.0, 0.0, 4.0], 3000.0), 0.0, 0.3);
     }
 }

@@ -1,5 +1,5 @@
 import {
-  EFFECT_IDS, EFFECTS, hasMeter, hasScope, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
+  EFFECT_IDS, EFFECTS, hasMeter, hasScope, nameOfParam, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
@@ -18,6 +18,7 @@ import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts
 import { moving, movingSelect, show as showTarget } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
+import { parametricView } from './parametric.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -140,7 +141,13 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
         const { context } = mixer.node;
         const tuner = effect.id === 'tuner' ? tunerScope(effect, context) : undefined;
-        const scope = tuner ?? (hasScope(effect.id) ? analyzerView(effect, context.sampleRate) : undefined);
+        const paramKnob = (p: ParamSpec) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
+          { ...tracks, own: track });
+        const parametric = effect.id === 'parametric' ? parametricView({
+          effect, rate: context.sampleRate, hint, change: (params) => mixer.changeEffect(track, slot(), { params }),
+          control: (id) => paramKnob(paramsOf(effect.id).find((p) => p.id === id)!),
+        }) : undefined;
+        const scope = tuner ?? parametric ?? (hasScope(effect.id) ? analyzerView(effect, context.sampleRate) : undefined);
         // El La del afinador es el del tono general de la consola: el mismo mando.
         const a4 = tuner ? withValue(tuningKnob(hint)) : undefined;
         const unfollow = a4 ? followTuning(a4.refresh) : () => {};
@@ -149,8 +156,8 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           unfollow();
         };
         const controls = [
-          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
-            { ...tracks, own: track })),
+          // Los del paramétrico, banda a banda, van en su dibujo.
+          ...(parametric ? [] : paramsOf(effect.id).map(paramKnob)),
           ...(effect.id === 'convolver' ? [impulsePicker(effect, (file) => loadImpulse(mixer, track, effect, file), hint)] : []),
           // El analizador deja pasar todo: la mezcla no cambia nada.
           ...(scope ? [] : [withValue(mix, 'big ring orange')]),
@@ -273,7 +280,7 @@ function withValue(options: ValueOptions, className = 'big ring blue'): Control 
 function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => void, hint: Hint, target: () => string | undefined,
   tracks: TrackNames & { own: number }): Control {
   const now = () => effect.params[p.id] ?? p.reset;
-  const label = `param.${p.id}` as const;
+  const label = `param.${nameOfParam(p.id)}` as const;
   if (p.unit === 'track') {
     // Ninguna, o una de las que tienen algo; la elegida, aunque ya no tenga nada.
     const choices = () => [

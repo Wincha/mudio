@@ -224,7 +224,7 @@ html { touch-action: manipulation; }
 [data-compact] .slots-list { overscroll-behavior: contain; }
 [data-compact] .effect { max-width: none; }
 /* El dibujo del analizador, a lo ancho de la pantalla. */
-[data-compact] .effect:has(> .analyzer, > .tuner) { width: auto; }
+[data-compact] .effect:has(> .analyzer, > .tuner, > .parametric) { width: auto; }
 [data-compact] .tab-slicer { width: auto; }
 [data-compact=short] .slicer-view { height: 72px; }
 [data-compact] .tab-retune { width: auto; }

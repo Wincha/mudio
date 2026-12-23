@@ -1,4 +1,5 @@
 import { SCALES } from './melody.ts';
+import { PARAMETRIC_PARAMS } from './parametric.ts';
 import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
 
 /** Ranuras de cada pista. Tiene que coincidir con `SLOTS` de `mixer.rs`. */
@@ -237,6 +238,34 @@ export const EFFECTS = {
       { id: 'highCut', min: 500, max: 20000, reset: 20000, ...hertz },
     ],
   },
+  // Más o menos golpe y más o menos cola, sin umbral.
+  transient: {
+    kind: 20, mix: 1, params: [
+      { id: 'attack', min: -1, max: 1, reset: 0, unit: 'percent', step: 0.01 },
+      { id: 'sustain', min: -1, max: 1, reset: 0, unit: 'percent', step: 0.01 },
+      { id: 'time', min: 0.005, max: 0.1, reset: 0.02, unit: 'seconds', exp: true },
+      { id: 'output', min: -24, max: 12, reset: 0, unit: 'decibels', step: 0.1 },
+    ],
+  },
+  crusher: {
+    kind: 21, mix: 1, params: [
+      { id: 'bits', min: 1, max: 16, reset: 8, unit: 'count', step: 0.1 },
+      { id: 'sampling', min: 200, max: 48000, reset: 12000, ...hertz },
+      { id: 'jitter', ...percent, reset: 0 },
+      { id: 'highCut', min: 500, max: 20000, reset: 20000, ...hertz },
+    ],
+  },
+  stereo: {
+    kind: 22, mix: 1, params: [
+      { id: 'monoBelow', min: 20, max: 500, reset: 120, ...hertz },
+      { id: 'width', min: 0, max: 2, reset: 1, unit: 'percent', step: 0.01 },
+      { id: 'highWidth', min: 0, max: 2, reset: 1, unit: 'percent', step: 0.01 },
+      { id: 'highFreq', min: 1000, max: 12000, reset: 4000, ...hertz },
+      { id: 'middle', min: -12, max: 12, reset: 0, unit: 'decibels', step: 0.1 },
+    ],
+  },
+  // Siete bandas del tipo que se quiera. Su ventana pinta la curva y, detrás, lo que suena (`ui/parametric.ts`).
+  parametric: { scope: true, kind: 23, mix: 1, params: PARAMETRIC_PARAMS },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
   // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
   tuner: {
@@ -254,6 +283,8 @@ export type ChoiceId = Extract<AnyParam, { choices: readonly string[] }>['choice
 export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: readonly ChoiceId[] };
 /** Lo que hace falta para pasar de la posición de un mando a su valor. */
 export type Range = Pick<Spec, 'min' | 'max' | 'reset' | 'step' | 'exp'>;
+/** Cómo se llama un parámetro: los de las bandas del paramétrico, igual en todas. */
+export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, (_, what: string) => `band.${what}`) as Exclude<ParamId, `${'type' | 'freq' | 'gain' | 'q'}${number}`> | `band.${'type' | 'freq' | 'gain' | 'q'}`;
 export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
 /** Los que bajan la señal enseñan cuánto en su ventana. */

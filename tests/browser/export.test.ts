@@ -140,7 +140,7 @@ test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page
   await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.wav');
-  await expect(win(page).getByRole('status')).toHaveText('Exportado: Sin título - Patrón 1.wav');
+  await expect(win(page).getByRole('status')).toHaveText(/^Exportado: Sin título - Patrón 1\.wav −\d+\.\d LUFS, pico de −?\d+\.\d dBTP\.$/);
   const bytes = [...await readFile(await file.path())];
   const [seconds, channels, peak] = await page.evaluate(async (bytes) => {
     const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer);
@@ -149,6 +149,16 @@ test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page
   expect(seconds).toBeCloseTo((16 * 15) / 130, 2);
   expect(channels).toBe(2);
   expect(peak).toBeGreaterThan(0.3);
+
+  // Llevado a un nivel, queda en él o se dice por qué no.
+  await win(page).getByRole('button', { name: 'Sonoridad' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '−23 LUFS, televisión' }).click();
+  const quiet = page.waitForEvent('download');
+  await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+  await quiet;
+  await expect(win(page).getByRole('status')).toContainText('−23.0 LUFS');
+  await win(page).getByRole('button', { name: 'Sonoridad' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Tal como suena' }).click();
 
   // Los dos FLAC se abren, y a 24 bits el audio es el mismo que el del WAV.
   const save = async (format: string) => {
