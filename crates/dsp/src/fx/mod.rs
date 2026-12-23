@@ -3,6 +3,7 @@
 mod analyzer;
 mod auto_filter;
 mod chorus;
+mod clipper;
 mod compressor;
 mod controller;
 mod convolver;
@@ -11,7 +12,9 @@ mod cutter;
 mod de_esser;
 mod delay;
 pub(crate) mod distortion;
+mod dynamic_eq;
 mod eq;
+mod exciter;
 pub(crate) mod filters;
 mod fourier;
 pub use analyzer::SCOPE;
@@ -29,6 +32,7 @@ pub mod retune;
 pub mod separate;
 mod stereo;
 pub mod stretch;
+mod tape;
 mod transient;
 mod vocoder;
 
@@ -197,6 +201,10 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         23 => Box::new(parametric::Parametric::new(rate)),
         24 => Box::new(multiband::Multiband::new(rate)),
         25 => Box::new(controller::Controller::new(rate)),
+        26 => Box::new(exciter::Exciter::new(rate)),
+        27 => Box::new(clipper::Clipper::new(rate)),
+        28 => Box::new(tape::Tape::new(rate)),
+        29 => Box::new(dynamic_eq::DynamicEq::new(rate)),
         _ => return None,
     })
 }
@@ -704,5 +712,26 @@ mod tests {
         assert!(through(0.8, 0.0) < 0.05);
         assert!(through(0.8, 5.0) > 0.7, "{}", through(0.8, 5.0));
         assert!(through(0.004, 5.0) < 0.1);
+    }
+}
+
+/// Lo que usan las pruebas de varios efectos.
+#[cfg(test)]
+mod testing {
+    use std::f64::consts::TAU;
+
+    pub fn sine(freq: f64, level: f64, frames: usize) -> Vec<f32> {
+        (0..frames).map(|i| (level * (TAU * freq * i as f64 / 48000.0).sin()) as f32).collect()
+    }
+
+    /// Lo que hay a esa frecuencia, en amplitud. Con ventana, para que no importe dónde se corte.
+    pub fn at(x: &[f32], freq: f64) -> f64 {
+        let n = x.len() as f64;
+        let (re, im) = x.iter().enumerate().fold((0.0, 0.0), |(re, im), (i, x)| {
+            let window = 0.5 - 0.5 * (TAU * i as f64 / n).cos();
+            let (s, c) = (TAU * freq * i as f64 / 48000.0).sin_cos();
+            (re + *x as f64 * window * c, im + *x as f64 * window * s)
+        });
+        4.0 * (re * re + im * im).sqrt() / n
     }
 }

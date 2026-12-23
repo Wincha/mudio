@@ -147,7 +147,7 @@ const pick = (page: Page, i: number) => strip(page, i).locator('.strip-name').cl
 test('en la pestaña Salida se manda una pista a otra, se deshace y se guarda', async ({ page }) => {
   await page.locator('#open-mixer').click();
   await page.getByRole('tab', { name: 'Salida' }).click();
-  await expect(page.locator('.slots-title')).toHaveText('Salida: Pista 1');
+  await expect(page.locator('.slots-title span')).toHaveText('Salida: Pista 1');
   const sends = output(page).locator('.send > span');
   await expect(sends).toHaveText(['Master']);
   await output(page).getByRole('button', { name: 'Enviar también a…' }).click();

@@ -16,6 +16,8 @@ export const GUITAR_PRESETS = {
     fingers: { output: -7.2, decay: 4, damping: 0.5, tone: 1800, position: 0.25, pick: 0.02, body: 0.6 },
     strummer: { output: -4.2, decay: 3, damping: 0.35, tone: 6500, position: 0.1, pick: 0.3, body: 0.5, spread: 0.5 },
     jumbo: { output: -5.1, decay: 6, damping: 0.2, tone: 8000, pick: 0.25, body: 0.8, bodyFreq: 95 },
+    twelve: { output: -1.6, decay: 5, damping: 0.2, tone: 9000, position: 0.09, pick: 0.25, body: 0.6, bodyFreq: 120, spread: 0.7, ...chorus(0.9, 0.35) },
+    lute: { output: -5.8, decay: 2.2, damping: 0.45, tone: 3200, position: 0.16, pick: 0.08, body: 0.9, bodyFreq: 140 },
   },
   electric: {
     electric: { output: -9.8, kind: ELECTRIC, decay: 7, damping: 0.4, pickup: 0.15, drive: 6, driveShape: TUBE, cutoff: 5000, pick: 0.12, ...reverb(0.3, 0.15) },
@@ -41,6 +43,9 @@ export const GUITAR_PRESETS = {
       glide: 0.04, ...reverb(0.5, 0.25),
     },
     phased: { output: -10.5, kind: ELECTRIC, decay: 7, damping: 0.4, pickup: 0.12, drive: 10, driveShape: TUBE, cutoff: 5000, phaserOn: ON, phaserRate: 0.5, phaserMix: 0.5 },
+    ambient: { output: 4.2, kind: ELECTRIC, decay: 12, damping: 0.35, pickup: 0.2, cutoff: 5500, pick: 0.04, ...chorus(0.3, 0.3), delayOn: ON, delayTime: 6, delayFeedback: 0.55, delayMix: 0.4, ...reverb(0.95, 0.5) },
+    country: { output: 3, kind: ELECTRIC, decay: 3.5, damping: 0.2, tone: 7500, release: 0.06, position: 0.1, pickup: 0.08, cutoff: 7000, pick: 0.15, compOn: ON, comp: 0.9, delayOn: ON, delayTime: 1, delayFeedback: 0.1, delayMix: 0.25, ...reverb(0.3, 0.12) },
+    grunge: { output: 3.7, kind: ELECTRIC, decay: 10, damping: 0.4, pickup: 0.14, drive: 38, driveShape: SOFT, cutoff: 3200, ...chorus(1.2, 0.4) },
   },
   basses: {
     fingerBass: { output: -10.5, kind: ELECTRIC, decay: 4, damping: 0.6, tone: 1200, position: 0.2, pickup: 0.18, cutoff: 2500, pick: 0, spread: 0 },
@@ -54,5 +59,6 @@ export const GUITAR_PRESETS = {
     mandolin: { output: -5.2, decay: 2, damping: 0.2, tone: 7000, position: 0.1, pick: 0.3, body: 0.7, bodyFreq: 200 },
     ukulele: { output: -7.2, decay: 1.8, damping: 0.4, tone: 3500, position: 0.2, pick: 0.05, body: 0.8, bodyFreq: 220 },
     pizzicato: { output: -9, decay: 0.8, damping: 0.7, tone: 1500, release: 0.1, position: 0.3, pick: 0, body: 0.8, bodyFreq: 180 },
+    sitar: { output: -4.9, decay: 6, damping: 0.08, tone: 9000, position: 0.05, pick: 0.35, body: 0.8, bodyFreq: 170, glide: 0.05, ...reverb(0.5, 0.2) },
   },
 } as const satisfies Record<string, Record<string, Readonly<Record<string, number>>>>;

@@ -1,4 +1,5 @@
 import { SCALES } from './melody.ts';
+import { DYNAMIC_EQ_PARAMS } from './dynamic-eq.ts';
 import { MULTIBAND_PARAMS } from './multiband.ts';
 import { PARAMETRIC_PARAMS } from './parametric.ts';
 import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
@@ -294,6 +295,35 @@ export const EFFECTS = {
   },
   // Tres bandas, cada una con su compresor, que también puede subir lo flojo. Su ventana las pone cada una en su caja.
   multiband: { meter: true, kind: 24, mix: 1, params: MULTIBAND_PARAMS },
+  // Para masterizar: armónicos nuevos por abajo y por arriba, recorte a cuatro veces la frecuencia, cinta y campanas que solo
+  // actúan cuando hace falta.
+  exciter: {
+    kind: 26, mix: 1, params: [
+      { id: 'warmth', ...percent, reset: 0.2 },
+      { id: 'lowFreq', min: 40, max: 300, reset: 120, ...hertz },
+      { id: 'air', ...percent, reset: 0.25 },
+      { id: 'highFreq', min: 1500, max: 12000, reset: 5000, ...hertz },
+      { id: 'color', ...percent, reset: 0.5 },
+      { id: 'listen', min: 0, max: 1, reset: 0, step: 1, choices: ['whole', 'onlyNew'] },
+    ],
+  },
+  clipper: {
+    meter: true, kind: 27, mix: 1, params: [
+      { id: 'gain', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
+      { id: 'ceiling', min: -24, max: 0, reset: 0, unit: 'decibels', step: 0.1 },
+      { id: 'softness', ...percent, reset: 0.3 },
+    ],
+  },
+  tape: {
+    kind: 28, mix: 1, params: [
+      { id: 'drive', min: 0, max: 24, reset: 6, unit: 'decibels', step: 0.1 },
+      { id: 'speed', min: 0, max: 2, reset: 1, step: 1, choices: ['slowTape', 'midTape', 'fastTape'] },
+      { id: 'bump', min: 0, max: 6, reset: 1.5, unit: 'decibels', step: 0.1 },
+      { id: 'wow', ...percent, reset: 0 },
+      { id: 'output', min: -12, max: 12, reset: 0, unit: 'decibels', step: 0.1 },
+    ],
+  },
+  dynamicEq: { meter: true, kind: 29, mix: 1, params: DYNAMIC_EQ_PARAMS },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
   // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
   tuner: {
@@ -312,10 +342,19 @@ export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: 
 /** Lo que hace falta para pasar de la posición de un mando a su valor. */
 export type Range = Pick<Spec, 'min' | 'max' | 'reset' | 'step' | 'exp'>;
 type OfBand = 'type' | 'freq' | 'gain' | 'q';
-type OfMultiband = 'threshold' | 'ratio' | 'below' | 'lift' | 'attack' | 'release';
+type OfMultiband = 'range' | 'threshold' | 'ratio' | 'below' | 'lift' | 'attack' | 'release';
 /** Cómo se llama un parámetro: los de las bandas, igual en todas. */
-export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, 'band.$1').replace(/^(threshold|ratio|below|lift|attack|release)\d$/, '$1') as
+export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, 'band.$1').replace(/^(range|threshold|ratio|below|lift|attack|release)\d$/, '$1') as
   Exclude<ParamId, `${OfBand | OfMultiband}${number}`> | `band.${OfBand}` | OfMultiband;
+/** Los efectos por lo que hacen, para el menú. Todos están en uno. */
+export const EFFECT_GROUPS = {
+  tone: ['eq', 'parametric', 'dynamicEq', 'exciter', 'tape', 'distortion', 'crusher'],
+  dynamics: ['compressor', 'multiband', 'limiter', 'clipper', 'transient', 'gate', 'deEsser'],
+  space: ['reverb', 'convolver', 'delay', 'stereo'],
+  movement: ['chorus', 'flanger', 'phaser', 'autoFilter', 'cutter', 'repeater', 'controller'],
+  voice: ['pitcher', 'vocoder'],
+  tools: ['analyzer', 'tuner'],
+} as const satisfies Record<string, readonly EffectId[]>;
 export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
 /** Los que bajan la señal enseñan cuánto en su ventana. */

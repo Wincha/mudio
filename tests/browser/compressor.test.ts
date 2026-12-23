@@ -39,7 +39,7 @@ test('la pista que escucha se elige entre las que tienen algo, y se guarda', asy
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.strip').nth(2).locator('.strip-name').click();
-  await expect(page.locator('.slots-title')).toHaveText('Efectos: Pista 2');
+  await expect(page.locator('.slots-title span')).toHaveText('Efectos: Pista 2');
   await page.locator('.slot').first().locator('.slot-name').click();
   await page.getByRole('menu').getByText('Compresor', { exact: true }).click();
   const window = page.getByRole('dialog', { name: 'Compresor', exact: true });

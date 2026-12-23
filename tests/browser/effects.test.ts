@@ -64,7 +64,7 @@ test('la cola del efecto sigue sonando al acabar el sample, en su pista y en la 
 test('se añade un efecto, se ajusta en su ventana, se deshace y se guarda', async ({ page }) => {
   await start(page);
   await openMixer(page);
-  await expect(page.locator('.slots-title')).toHaveText('Efectos: Pista 1');
+  await expect(page.locator('.slots-title span')).toHaveText('Efectos: Pista 1');
   await add(page, 0, 'Reverb');
   await expect(strip(page, 1)).toHaveClass(/fx/);
   const time = effect(page, 'Reverb').getByRole('slider', { name: 'Duración' });
@@ -98,7 +98,7 @@ test('cada pista tiene los suyos, que se apagan, se mueven, se cambian y se quit
   await start(page);
   await openMixer(page);
   await strip(page, 0).locator('.strip-name').click();
-  await expect(page.locator('.slots-title')).toHaveText('Efectos: Master');
+  await expect(page.locator('.slots-title span')).toHaveText('Efectos: Master');
   await add(page, 0, 'Distorsión');
   const shape = effect(page, 'Distorsión').locator('.select-box');
   await shape.click();
@@ -119,7 +119,7 @@ test('cada pista tiene los suyos, que se apagan, se mueven, se cambian y se quit
   await expect(effect(page, 'Ecualizador')).toBeVisible();
   // Al elegir un canal se ven los de su pista.
   await page.locator('.channel').nth(1).locator('.select').dispatchEvent('click');
-  await expect(page.locator('.slots-title')).toHaveText('Efectos: Pista 2');
+  await expect(page.locator('.slots-title span')).toHaveText('Efectos: Pista 2');
   await expect(page.locator('.slot.empty')).toHaveCount(10);
   await strip(page, 0).locator('.strip-name').click();
   await onSlot(1, 'Eliminar');

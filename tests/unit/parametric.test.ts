@@ -24,6 +24,6 @@ test('los tipos y las bandas son los del motor, y de fábrica no cambia nada', (
   expect(names.map(([, n]) => n.toLowerCase().replace(/_(\w)/g, (_, c: string) => c.toUpperCase()))).toEqual([...BAND_TYPES]);
   expect(Number(/const BANDS: usize = (\d+)/.exec(rust)![1])).toBe(BANDS.length);
   const params = readParams('parametric', {});
-  expect(EFFECTS.parametric.params).toHaveLength(BANDS.length * 4);
+  expect(EFFECTS.parametric.params).toHaveLength(BANDS.length * 4 + 1);
   expect([...response(BANDS.map((n) => bandOf(params, n)), Float64Array.of(50, 1000, 9000), 48000)].every((v) => Math.abs(v) < 1e-9)).toBe(true);
 });

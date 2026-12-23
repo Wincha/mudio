@@ -121,11 +121,13 @@ export function parametricView({ effect, rate, change, control, hint }: Parametr
 
   // --- mandos ---
   const sets = BANDS.map((n) => (['type', 'freq', 'gain', 'q'] as const).map((key) => ({ key, control: control(`${key}${n}`) })));
+  /** Es de todas las bandas: se ve siempre. */
+  const whole = control('place');
   const title = div('parametric-title');
   function choose(n: number): void {
     if (n === chosen && knobs.childElementCount > 0) return;
     chosen = n;
-    knobs.replaceChildren(title, ...sets[n - 1].map((s) => s.control.el));
+    knobs.replaceChildren(title, ...sets[n - 1].map((s) => s.control.el), whole.el);
     refresh();
   }
 

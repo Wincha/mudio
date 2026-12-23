@@ -30,17 +30,16 @@ test('los presets están en el título: se recorren, se eligen por categorías y
   await saved(page);
   await win(page).getByRole('slider', { name: 'Mezcla' }).press('ArrowUp');
   await shown(page).click();
-  await expect(page.getByRole('menu').getByRole('group', { name: 'Espacios' }).getByRole('menuitemcheckbox')).toHaveText(['Habitación', 'Sala de conciertos', 'Catedral']);
-  await page.getByRole('menu').getByText('Catedral', { exact: true }).click();
-  await expect(shown(page)).toHaveText('Catedral');
-  await expect(time(page)).toHaveAttribute('aria-valuetext', '7 s');
+  await expect(page.getByRole('menu').getByRole('group', { name: 'Espacios' }).getByRole('menuitemcheckbox')).toHaveText(['Habitación', 'Sala de conciertos', 'Catedral', 'Cámara', 'Ambiente', 'Estadio']);
+  await page.getByRole('menu').getByText('Estadio', { exact: true }).click();
+  await expect(shown(page)).toHaveText('Estadio');
   // La mezcla es cosa de cada pista.
   await expect(win(page).getByRole('slider', { name: 'Mezcla' })).toHaveAttribute('aria-valuetext', '31 %');
   await bar(page).getByRole('button', { name: 'Preset siguiente' }).click();
   await expect(shown(page)).toHaveText('Placa');
   await saved(page);
   await bar(page).getByRole('button', { name: 'Preset anterior' }).click();
-  await expect(shown(page)).toHaveText('Catedral');
+  await expect(shown(page)).toHaveText('Estadio');
   await saved(page);
   await page.keyboard.press('Control+z');
   await expect(shown(page)).toHaveText('Placa');

@@ -64,6 +64,8 @@ pub struct Parametric {
     bands: [Band; BANDS],
     scope: Analyzer,
     started: bool,
+    /// 0, los dos lados; 1, solo lo del centro; 2, solo lo que los distingue.
+    place: usize,
 }
 
 impl Parametric {
@@ -71,13 +73,19 @@ impl Parametric {
         let bands = std::array::from_fn(|_| Band {
             kind: OFF, freq: Smooth::new(1000.0), gain: Smooth::new(0.0), q: Smooth::new(1.0), stages: [Biquad::new(), Biquad::new()],
         });
-        Parametric { rate, bands, scope: Analyzer::new(), started: false }
+        Parametric { rate, bands, scope: Analyzer::new(), started: false, place: 0 }
     }
 }
 
 impl Effect for Parametric {
     fn set(&mut self, param: usize, value: f64) {
-        let Some(band) = self.bands.get_mut(param / EACH) else { return };
+        let Some(band) = self.bands.get_mut(param / EACH) else {
+            if self.place != value as usize {
+                self.place = value as usize;
+                self.bands.iter_mut().for_each(|b| b.stages.iter_mut().for_each(Biquad::reset));
+            }
+            return;
+        };
         match param % EACH {
             0 => {
                 if band.kind != value as usize {
@@ -99,13 +107,28 @@ impl Effect for Parametric {
 
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         self.started = true;
+        // En centro y lados, cada mitad va en un canal, y solo pasa por los filtros la que se ecualiza.
+        if self.place > 0 {
+            for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+                (*l, *r) = ((*l + *r) * 0.5, (*l - *r) * 0.5);
+            }
+        }
         for band in &mut self.bands {
             let moved = band.freq.step(0.2) | band.gain.step(0.2) | band.q.step(0.2);
             if moved {
                 band.tune(self.rate);
             }
             for i in 0..band.stages() {
-                band.stages[i].process(l, r);
+                match self.place {
+                    0 => band.stages[i].process(l, r),
+                    1 => band.stages[i].process(l, &mut []),
+                    _ => band.stages[i].process(r, &mut []),
+                }
+            }
+        }
+        if self.place > 0 {
+            for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+                (*l, *r) = (*l + *r, *l - *r);
             }
         }
         self.scope.process(l, r);
@@ -121,5 +144,37 @@ impl Effect for Parametric {
             }
             band.tune(self.rate);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{at, sine};
+    use super::*;
+
+    /// Lo del centro y lo de los lados que queda de un tono de 1 kHz tras subirlo 6 dB en ese sitio.
+    fn boosted(place: f64) -> (f64, f64) {
+        let mut eq = Parametric::new(48000.0);
+        for (param, value) in [(0, 1.0), (1, 1000.0), (2, 6.0), (3, 1.0), (BANDS * EACH, place)] {
+            eq.set(param, value);
+        }
+        let (mid, side) = (sine(1000.0, 0.2, 9600), sine(3000.0, 0.1, 9600));
+        let mut l: Vec<f32> = mid.iter().zip(&side).map(|(m, s)| m + s).collect();
+        let mut r: Vec<f32> = mid.iter().zip(&side).map(|(m, s)| m - s).collect();
+        for (l, r) in l.chunks_mut(128).zip(r.chunks_mut(128)) {
+            eq.process(l, r);
+        }
+        let middle: Vec<f32> = l.iter().zip(&r).map(|(l, r)| (l + r) * 0.5).collect();
+        let sides: Vec<f32> = l.iter().zip(&r).map(|(l, r)| (l - r) * 0.5).collect();
+        (at(&middle[4800..], 1000.0) / 0.2, at(&sides[4800..], 3000.0) / 0.1)
+    }
+
+    #[test]
+    fn el_centro_y_los_lados_van_por_separado() {
+        let (both, middle, sides) = (boosted(0.0), boosted(1.0), boosted(2.0));
+        assert!((middle.0 - both.0).abs() < 0.01 && middle.0 > 1.8, "{middle:?} {both:?}");
+        assert!((middle.1 - 1.0).abs() < 0.01, "{middle:?}");
+        assert!((sides.0 - 1.0).abs() < 0.01, "{sides:?}");
+        assert!((sides.1 - both.1).abs() < 0.01 && sides.1 > 1.02, "{sides:?} {both:?}");
     }
 }

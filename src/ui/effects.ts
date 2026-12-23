@@ -1,5 +1,5 @@
 import {
-  EFFECT_IDS, EFFECTS, hasMeter, hasScope, nameOfParam, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
+  EFFECT_GROUPS, EFFECTS, hasMeter, hasScope, nameOfParam, paramsOf, positionOf, positionsOf, readParams, SLOTS, valueAt,
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
@@ -20,6 +20,7 @@ import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { parametricView } from './parametric.ts';
 import { followList } from './follows.ts';
+import { DYNAMIC_BANDS } from '../core/dynamic-eq.ts';
 import { MULTIBAND_BANDS } from '../core/multiband.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
@@ -186,6 +187,15 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           findWindow(id)?.refresh();
         });
         refresh();
+        if (effect.id === 'dynamicEq') {
+          const of = (n: number) => paramsOf(effect.id).flatMap((p, i) => (p.id.endsWith(String(n)) ? [controls[i].el] : []));
+          const bands = DYNAMIC_BANDS.map((n) => {
+            const box = div('box effect-band', tag(document.createElement('h3'), 'text', 'parametric.band', { n }), ...of(n));
+            box.setAttribute('role', 'group');
+            return tag(box, 'label', 'parametric.band', { n });
+          });
+          return div('effect', led, ...controls.map((c) => c.el).filter((el) => !bands.some((b) => b.contains(el))), div('effect-bands four', ...bands));
+        }
         if (effect.id === 'multiband') {
           // Las de una banda acaban en su número.
           const of = (n: number) => paramsOf(effect.id).flatMap((p, i) => (p.id.endsWith(String(n)) ? [controls[i].el] : []));
@@ -398,7 +408,9 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
     const menu = (x: number, y: number) => {
       const effect = find();
       openMenu(x, y, t('effects'), [[
-        EFFECT_IDS.map((id) => ({ label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })),
+        ...(Object.keys(EFFECT_GROUPS) as (keyof typeof EFFECT_GROUPS)[]).map((group) => ({ title: t(`effects.${group}`), items: EFFECT_GROUPS[group].map((id) => (
+          { label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })) })),
+      ], [
         [{ label: t('presets.open'), run: () => { const to = track; pickPreset((preset) => openPresetIn(mixer, to, slot, preset, hint, tracks)); } }],
         ...(effect ? [[
           { label: t('effect.up'), disabled: slot === 0, run: () => mixer.moveEffect(track, slot, slot - 1) },

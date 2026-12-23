@@ -17,6 +17,7 @@ import { followLevels, formatDb, place } from './meter.ts';
 import { trackName } from './names.ts';
 import { createMixerFiles } from './mixer-files.ts';
 import { openMenu } from './popup.ts';
+import { CHAINS, chainEffects, type ChainGroup, type ChainId } from '../core/chains.ts';
 import { createSelect, type Choice } from './select.ts';
 
 export interface MixerHost {
@@ -72,7 +73,27 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       { title: trackName(current, mixer.tracks[current].name), items: files.track(current) }, { title: t('mixer'), items: files.whole() },
     ]]);
   };
-  const title = div('slots-title', heading, more);
+  // Cadenas de efectos ya hechas. Sustituyen a los de la pista, en un solo paso de deshacer.
+  const chains = document.createElement('button');
+  chains.type = 'button';
+  chains.className = 'key slots-chains';
+  chains.setAttribute('aria-haspopup', 'menu');
+  tag(tag(chains, 'text', 'chains'), 'title', 'chains.tip');
+  chains.onclick = () => {
+    const { left, bottom } = chains.getBoundingClientRect();
+    const track = current;
+    const put = (id: ChainId) => {
+      mixer.loadTrack(track, { ...mixer.trackState(track), effects: chainEffects(id) });
+      // Lo fuerte que quede depende de cómo llegue la mezcla: eso se ajusta mirando.
+      if (id in CHAINS.master) hint(t('chains.level', { name: t(`chain.${id}`) }));
+      else hint(t('chains.done', { name: t(`chain.${id}`), track: trackName(track, mixer.tracks[track].name) }));
+    };
+    const groups: ChainGroup[] = track === MASTER ? ['master', 'mix'] : ['mix', 'master'];
+    openMenu(left, bottom, t('chains'), [groups.map((group) => ({
+      title: t(`chains.${group}`), items: (Object.keys(CHAINS[group]) as ChainId[]).map((id) => ({ label: t(`chain.${id}`), run: () => put(id) })),
+    }))]);
+  };
+  const title = div('slots-title', heading, chains, more);
   const pages = { effects: effects.el, output: div('slots-list', routing.el) };
   const tabs = ([['effects', 'effects'], ['output', 'mixer.output']] as const).map(([id, label]) => {
     const tab = document.createElement('button');
@@ -88,6 +109,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
   const el = div('mixer', area, div('slots', title, tabList, pages.effects, pages.output));
   function showPage(id: PageId): void {
     lastPage = id;
+    chains.hidden = id !== 'effects';
     for (const { id: own, tab } of tabs) {
       tab.setAttribute('aria-selected', String(own === id));
       pages[own].hidden = own !== id;

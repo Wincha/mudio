@@ -180,6 +180,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 72: clips de audio que se funden solos (`crossfade`) y la sonoridad en el analizador.
   (p) => p,
+  // 73: excitador, recortador, cinta y ecualizador dinámico, y el centro y los lados del paramétrico.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

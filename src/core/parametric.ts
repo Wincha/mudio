@@ -17,7 +17,7 @@ export const usesQ = (type: BandType) => type !== 'off' && type !== 'lowShelf' &
 const START: readonly [BandType, number][] = [['lowShelf', 80], ['bell', 200], ['bell', 500], ['bell', 1200], ['bell', 3000], ['bell', 6500], ['highShelf', 12000]];
 export const [GAIN, Q_MIN, Q_MAX] = [18, 0.1, 20];
 /** Los parámetros, banda a banda, en el orden del motor. */
-export const PARAMETRIC_PARAMS = BANDS.flatMap((n) => {
+const EACH = BANDS.flatMap((n) => {
   const [type, freq] = START[n - 1];
   return [
     { id: `type${n}` as `type${BandNumber}`, min: 0, max: BAND_TYPES.length - 1, reset: BAND_TYPES.indexOf(type), step: 1, choices: BAND_TYPES },
@@ -26,6 +26,8 @@ export const PARAMETRIC_PARAMS = BANDS.flatMap((n) => {
     { id: `q${n}` as `q${BandNumber}`, min: Q_MIN, max: Q_MAX, reset: 1, unit: 'count' as const, exp: true },
   ];
 });
+/** Detrás, qué se ecualiza: los dos lados, lo del centro o lo que los distingue. */
+export const PARAMETRIC_PARAMS = [...EACH, { id: 'place' as const, min: 0, max: 2, reset: 0, step: 1, choices: ['stereo', 'onlyMiddle', 'onlySides'] as const }];
 
 export const bandOf = (params: Readonly<Record<string, number>>, n: number): Band =>
   ({ type: BAND_TYPES[params[`type${n}`]] ?? 'off', freq: params[`freq${n}`], gain: params[`gain${n}`], q: params[`q${n}`] });

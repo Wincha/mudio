@@ -51,6 +51,17 @@ export const WAVE_PRESETS = {
       ampDecay: 0.28, ampSustain: 0, ampRelease: 0.05, env2Attack: 0.001, env2Decay: 0.06, env3Attack: 0.001, env3Decay: 0.16,
       ...matrix(['env2', 'pitch', 1], ['env3', 'position1', 0.5]),
     },
+    neuro: {
+      output: 0.78, table1: table('fold'), position1: 0.3, level1: 0.7, voices1: 2, detune1: 12, warp1: warp('bend'), warpAmount1: 0.4, subLevel: 0.5,
+      filter1: filter('notch'), cutoff1: 700, resonance1: 0.5, drive1: 0.7, filter2: filter('low12'), cutoff2: 5000, series: 1, mono: MONO, ampSustain: 1,
+      lfoBeat1: beat('b1_8t'), lfoRate2: 0.4, lfoMode2: FREE,
+      ...matrix(['lfo1', 'warpAmount1', 0.5], ['lfo2', 'cutoff1', 0.35, true], ['macro1', 'position1', 0.5]),
+    },
+    organBass: {
+      output: 0.97, table1: table('organ'), position1: 0.2, level1: 0.9, random1: 0, subLevel: 0.3, filter1: filter('low12'), cutoff1: 1800, mono: MONO,
+      ampAttack: 0.002, ampDecay: 0.4, ampSustain: 0.5, ampRelease: 0.06, env2Attack: 0.001, env2Decay: 0.08,
+      ...matrix(['env2', 'cutoff1', 0.3], ['macro1', 'position1', 0.5]),
+    },
   },
   leads: {
     hyper: {
@@ -83,6 +94,16 @@ export const WAVE_PRESETS = {
       filter1: filter('off'), ampDecay: 0.25, ampSustain: 0.6, ampRelease: 0.05, lfoRate1: 6, lfoFade1: 0.3,
       ...matrix(['lfo1', 'pitch', 0.02, true], ['lfo1', 'position2', 0.4]),
     },
+    whistle: {
+      output: 0.81, position1: 0.05, level1: 0.9, random1: 0, noiseLevel: 0.04, noiseTone: 0.8, filter1: filter('off'), mono: MONO, glide: 0.09,
+      ampAttack: 0.04, ampSustain: 0.95, ampRelease: 0.2, lfoRate1: 5.4, lfoFade1: 0.35,
+      ...matrix(['lfo1', 'pitch', 0.025, true], ['macro1', 'noiseLevel', 0.3]),
+    },
+    future: {
+      output: 0.8, position1: SAW, level1: 0.6, voices1: 8, detune1: 30, spread1: 1, table2: table('vowels'), position2: 0.4, level2: 0.4, coarse2: 12,
+      voices2: 4, detune2: 16, cutoff1: 2500, resonance1: 0.15, ampAttack: 0.01, ampSustain: 0.9, ampRelease: 0.25, lfoBeat1: beat('b1_8'), ...lfoShape(1, PUMP),
+      ...matrix(['lfo1', 'cutoff1', 0.3], ['lfo1', 'position2', 0.4], ['macro1', 'cutoff1', 0.3]),
+    },
   },
   pads: {
     glass: {
@@ -106,6 +127,17 @@ export const WAVE_PRESETS = {
       resonance1: 0.3, filter2: filter('notch'), cutoff2: 900, series: 1, ampAttack: 2, ampSustain: 1, ampRelease: 3, lfoRate1: 0.06,
       lfoMode1: FREE, ...matrix(['lfo1', 'cutoff2', 0.4, true], ['lfo1', 'position1', 0.4]),
     },
+    aurora: {
+      output: 1.02, table1: table('harmonics'), position1: 0.3, level1: 0.6, voices1: 5, detune1: 14, spread1: 1, table2: table('crystal'), position2: 0.6,
+      level2: 0.3, coarse2: 12, voices2: 4, detune2: 18, spread2: 1, cutoff1: 3200, ampAttack: 1.5, ampSustain: 0.9, ampRelease: 3, lfoRate1: 0.07,
+      lfoMode1: FREE, lfoRate2: 0.11, lfoMode2: FREE,
+      ...matrix(['lfo1', 'position1', 0.6], ['lfo2', 'position2', 0.4, true], ['lfo2', 'cutoff1', 0.12, true]),
+    },
+    pwmStrings: {
+      output: 0.8, table1: table('pwm'), position1: 0.3, level1: 0.6, voices1: 6, detune1: 18, spread1: 0.9, position2: SAW, level2: 0.4, coarse2: 12,
+      voices2: 3, detune2: 10, cutoff1: 4200, ampAttack: 0.35, ampSustain: 0.9, ampRelease: 0.9, lfoRate1: 0.6, lfoMode1: FREE,
+      ...matrix(['lfo1', 'position1', 0.4, true], ['macro1', 'cutoff1', -0.4]),
+    },
   },
   keys: {
     drawbars: {
@@ -121,6 +153,11 @@ export const WAVE_PRESETS = {
       output: 0.74, position1: 0, level1: 0.8, warp1: warp('fm'), warpAmount1: 0.5, position2: 0, coarse2: 19, fine2: 40, filter1: filter('off'),
       ampAttack: 0.001, ampDecay: 3.5, ampSustain: 0, ampRelease: 2.5, env2Decay: 3,
       ...matrix(['env2', 'warpAmount1', 0.25], ['chance', 'pan1', 0.3, true]),
+    },
+    toyPiano: {
+      output: 1.27, table1: table('metal'), position1: 0.2, level1: 0.6, random1: 0, position2: 0, level2: 0.6, random2: 0, filter1: filter('low12'),
+      cutoff1: 5000, ampAttack: 0.001, ampDecay: 0.9, ampSustain: 0, ampRelease: 0.3, env2Attack: 0.001, env2Decay: 0.12,
+      ...matrix(['env2', 'cutoff1', 0.3], ['velocity', 'position1', 0.2]),
     },
   },
   plucks: {
@@ -138,6 +175,16 @@ export const WAVE_PRESETS = {
       output: 0.83, table1: table('metal'), position1: 0.6, level1: 0.8, random1: 0, filter1: filter('low12'), cutoff1: 9000, ampAttack: 0.001,
       ampDecay: 0.8, ampSustain: 0, ampRelease: 0.5, env2Attack: 0.001, env2Decay: 0.3,
       ...matrix(['env2', 'position1', 0.4], ['env2', 'cutoff1', 0.2]),
+    },
+    crystalHarp: {
+      output: 1.08, table1: table('crystal'), position1: 0.35, level1: 0.8, voices1: 2, detune1: 6, spread1: 0.8, random1: 0, cutoff1: 7000, ampAttack: 0.001,
+      ampDecay: 1.6, ampSustain: 0, ampRelease: 1, env2Attack: 0.001, env2Decay: 0.5,
+      ...matrix(['env2', 'position1', 0.4], ['chance', 'pan1', 0.4, true]),
+    },
+    tropical: {
+      output: 1.26, position1: 0.85, level1: 0.7, voices1: 2, detune1: 8, position2: 0.1, level2: 0.5, coarse2: 12, cutoff1: 1400, resonance1: 0.1,
+      ampAttack: 0.001, ampDecay: 0.35, ampSustain: 0, ampRelease: 0.2, env2Attack: 0.001, env2Decay: 0.09, env3Attack: 0.001, env3Decay: 0.03,
+      ...matrix(['env2', 'cutoff1', 0.35], ['env3', 'pitch', 0.12], ['macro1', 'cutoff1', 0.3]),
     },
   },
   /** El golpe de la púa es ruido que dura lo que el envolvente 3; la cuerda se apaga cerrando el filtro con el 2. */
