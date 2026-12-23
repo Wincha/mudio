@@ -81,7 +81,7 @@ test('un sample largo entra por trozos y completo', async ({ page }) => {
     const first = buffer.getChannelData(0)[100];
     const ctx2 = new OfflineAudioContext(2, 48000 * 10, 48000);
     const fx = { ...defaultSampleFx(), reverse: 1 };
-    const c = await Channel.create(ctx2, 'P', ramp, ctx2.destination, fx);
+    const c = await Channel.create(ctx2, 'P', ramp, ctx2.destination, { fx });
     c.volume = 1;
     c.noteOn(60, { when: 0 });
     await c.flush();

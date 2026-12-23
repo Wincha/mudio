@@ -19,6 +19,7 @@ mod pitcher;
 mod repeater;
 mod reverb;
 pub mod sample;
+pub mod retune;
 pub mod stretch;
 mod vocoder;
 

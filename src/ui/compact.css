@@ -226,6 +226,8 @@ html { touch-action: manipulation; }
 [data-compact] .effect:has(> .analyzer, > .tuner) { width: auto; }
 [data-compact] .tab-slicer { width: auto; }
 [data-compact=short] .slicer-view { height: 72px; }
+[data-compact] .tab-retune { width: auto; }
+[data-compact=short] .retune-view { height: 150px; }
 [data-compact=short] .analyzer-view { height: 96px; }
 [data-compact=tall] .effect { justify-content: center; gap: 22px 8px; }
 [data-compact] .effect .select-box { height: 38px; }

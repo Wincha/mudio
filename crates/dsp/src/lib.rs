@@ -20,7 +20,7 @@ use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
-use fx::stretch;
+use fx::{retune, stretch};
 use slide::Slide;
 use std::cell::UnsafeCell;
 
@@ -459,13 +459,14 @@ struct Render {
     channels: Vec<Vec<f32>>,
     rate: f64,
     params: [f64; PARAMS],
+    notes: Vec<retune::Note>,
 }
 
 struct Slot(UnsafeCell<Render>);
 // SAFETY: igual que `Global`: cada instancia vive en un único hilo.
 unsafe impl Sync for Slot {}
 
-static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS] }));
+static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new() }));
 
 fn rendering() -> &'static mut Render {
     // SAFETY: igual que en `engine`.
@@ -504,6 +505,19 @@ pub extern "C" fn render_stretch(mode: usize, ratio: f64, shift: f64) -> usize {
     let mode = if mode == 0 { stretch::Mode::Voice } else { stretch::Mode::Music };
     r.channels = stretch::stretch(&r.channels, r.rate, mode, ratio, shift);
     r.channels[0].len()
+}
+
+/// Una nota de la voz, para `render_retune`: en orden, y todas antes. Segundos y semitonos.
+#[unsafe(no_mangle)]
+pub extern "C" fn render_note(start: f64, end: f64, pitch: f64, to: f64, keep: f64) {
+    rendering().notes.push(retune::Note { start, end, pitch, to, keep });
+}
+
+/// Lleva cada nota a su sitio. Dura lo mismo.
+#[unsafe(no_mangle)]
+pub extern "C" fn render_retune() {
+    let r = rendering();
+    r.channels = retune::retune(&r.channels, r.rate, &std::mem::take(&mut r.notes));
 }
 
 #[unsafe(no_mangle)]

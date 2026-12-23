@@ -287,7 +287,7 @@ export async function renderProject(
     const { sequence, clips } = parts[i];
     const own: Moves = split.channels.get(c.id) ?? new Map();
     if ((c.muted && !own.has('muted')) || c.visual || sequence.events.length + clips.events.length === 0) return [];
-    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx() }, sequence, clips, own, sample: await renderSample(await sampleOf(c.sample), c.fx) });
+    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx(), tuned: undefined }, sequence, clips, own, sample: await renderSample(await sampleOf(c.sample), c.fx, c.tuned) });
     return [load()];
   }));
   signal?.throwIfAborted();
@@ -319,7 +319,7 @@ export async function renderProject(
   for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
   const channels = await Promise.all(playing.map(async ({ settings, sequence, clips, own, sample }) => {
-    const channel = await Channel.create(ctx, settings.name, sample, master, undefined, settings.stretch, state.bpm);
+    const channel = await Channel.create(ctx, settings.name, sample, master, { stretch: settings.stretch, tempo: state.bpm });
     channel.mainPitch = state.pitch;
     channel.restore(settings);
     channel.setSequence(sequence);

@@ -8,6 +8,7 @@ import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
 import { renderSample, stretchSample } from './sample-renderer.ts';
+import { sameTuned, type TunedNote } from './retune.ts';
 import { ratioOf, type Stretch } from './stretch.ts';
 import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
@@ -37,6 +38,8 @@ export interface ChannelSettings {
   params: SamplerParams;
   /** Si está, el sample suena estirado o en otro tono. */
   stretch?: Stretch;
+  /** Si está, las notas de la voz del sample, cada una con el tono al que se lleva. */
+  tuned?: readonly TunedNote[];
   /** Si está, el canal es un sintetizador: toca esto y no el sample. */
   synth?: SynthState;
   /** Si está, lo toca un equipo externo. */
@@ -114,9 +117,11 @@ export class Channel {
   private disposed = false;
   /** Cómo se estira el sample. */
   private stretching?: Stretch;
+  /** Las notas de su voz, con el tono al que se llevan. */
+  private tuning?: readonly TunedNote[];
   private tempo = 130;
   /** Con qué se ha calculado `sample`, y con qué se ha estirado lo que suena. */
-  private made: { source: SampleData; fx: SampleFx };
+  private made: { source: SampleData; fx: SampleFx; tuned?: readonly TunedNote[] };
   private stretched = { mode: '', ratio: 1, shift: 0 };
   private timer?: ReturnType<typeof setTimeout>;
   private rendering?: Promise<void>;
@@ -146,15 +151,17 @@ export class Channel {
     public source: SampleData,
     /** El que suena: el cargado, con sus efectos. */
     public sample: SampleData,
-    public fx: SampleFx, private readonly output: AudioNode,
+    public fx: SampleFx, private readonly output: AudioNode, tuned?: readonly TunedNote[],
   ) {
-    this.made = { source, fx };
+    this.tuning = tuned;
+    this.made = { source, fx, tuned };
   }
 
   static async create(
-    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode, fx = defaultSampleFx(), stretch?: Stretch, tempo = 130,
+    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode,
+    { fx = defaultSampleFx(), stretch, tuned, tempo = 130 }: Partial<Pick<ChannelSettings, 'fx' | 'stretch' | 'tuned'>> & { tempo?: number } = {},
   ): Promise<Channel> {
-    const channel = new Channel(ctx, name, source, await renderSample(source, fx), fx, output);
+    const channel = new Channel(ctx, name, source, await renderSample(source, fx, tuned), fx, output, tuned);
     channel.stretching = stretch;
     channel.tempo = tempo;
     // Ya estirado: cambiarlo después tarda unos bloques, y la primera nota sonaría sin estirar.
@@ -185,6 +192,7 @@ export class Channel {
     this.midi = undefined;
     this.visual = undefined;
     this.stretching = undefined;
+    this.tuning = undefined;
     this.stretched = { mode: '', ratio: 1, shift: 0 };
     this.sample = sample;
     this.made = { source, fx };
@@ -206,6 +214,14 @@ export class Channel {
   get stretch(): Stretch | undefined { return this.stretching; }
   set stretch(to: Stretch | undefined) {
     this.stretching = to;
+    this.later();
+    this.changed();
+  }
+
+  /** Las notas de la voz del sample, en segundos del que se cargó. Como lo demás, se oye en las notas siguientes. */
+  get tuned(): readonly TunedNote[] | undefined { return this.tuning; }
+  set tuned(to: readonly TunedNote[] | undefined) {
+    this.tuning = to;
     this.later();
     this.changed();
   }
@@ -246,17 +262,17 @@ export class Channel {
         await this.stretchNow();
         continue;
       }
-      const { source, fx } = this;
+      const { source, fx, tuned } = this;
       let sample = this.sample;
       try {
-        sample = await renderSample(source, fx);
+        sample = await renderSample(source, fx, tuned);
       } catch (e) {
         // Sigue sonando como estaba, por ejemplo si no cabe en memoria.
         console.error(e);
       }
       // Se ha podido cargar otro sample, que ya viene con sus efectos.
       if (this.disposed || source !== this.source) continue;
-      this.made = { source, fx };
+      this.made = { source, fx, tuned };
       if (sample === this.sample) continue;
       this.sample = sample;
       // Lo que suena hay que volver a estirarlo, si se estira.
@@ -268,7 +284,7 @@ export class Channel {
     }
   }
 
-  private fresh(): boolean { return this.made.source === this.source && sameSampleFx(this.made.fx, this.fx); }
+  private fresh(): boolean { return this.made.source === this.source && sameSampleFx(this.made.fx, this.fx) && sameTuned(this.made.tuned, this.tuning); }
   /** Lo que tendría que estar puesto. Sin estirar, da igual el modo. */
   private wanted() {
     const [ratio, shift] = [ratioOf(this.stretching, this.tempo), this.stretching?.shift ?? 0];
@@ -295,14 +311,14 @@ export class Channel {
 
   /** Copia con todos los ajustes y sin pasos. */
   async clone(): Promise<Channel> {
-    const copy = await Channel.create(this.ctx, this.name, this.source, this.output, this.fx, this.stretching, this.tempo);
+    const copy = await Channel.create(this.ctx, this.name, this.source, this.output, { ...this.settings, tempo: this.tempo });
     copy.restore(this.settings);
     return copy;
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, params, synth, midi, visual, time, noteFx } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), params, synth, midi, visual, time, noteFx };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -320,6 +336,7 @@ export class Channel {
     this.cents = to.fineTune;
     this.fx = to.fx;
     this.stretching = to.stretch;
+    this.tuning = to.tuned;
     void this.ready();
     if (this.synth !== to.synth) {
       this.synth = to.synth;

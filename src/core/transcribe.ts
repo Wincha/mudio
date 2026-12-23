@@ -14,7 +14,7 @@ export type DrumPart = 'kick' | 'snare' | 'hat';
 /** A esta frecuencia se busca el tono: de sobra para una voz o un bajo, y cuesta la mitad. */
 const RATE = 22050;
 /** Cada cuánto se mira, en segundos, y cuánto se escucha cada vez. */
-const HOP = 0.01;
+export const HOP = 0.01;
 const WINDOW = 1536;
 /** Lo más corto que cuenta como nota, y el hueco que la corta, en miradas. */
 const SHORTEST = 6;
@@ -52,14 +52,21 @@ const note = (start: number, length: number, pitch: number, velocity: number): P
 /** De lo fuerte que suena, comparado con lo más fuerte, a la fuerza de la nota. */
 const strength = (level: number, loudest: number) => 0.95 * Math.sqrt(level / loudest);
 
+/** Una nota de una voz: segundos, su tono de verdad, en semitonos con decimales, y lo fuerte que suena, de 0 a 1 de lo más fuerte. */
+export interface Span { start: number; end: number; pitch: number; level: number }
+
 /** Una melodía de una sola voz. `stepSeconds`, lo que dura un paso de la canción. */
-export function melodyNotes(source: Float32Array, sourceRate: number, stepSeconds: number): PatternNote[] {
+export const melodyNotes = (source: Float32Array, rate: number, stepSeconds: number): PatternNote[] =>
+  fitting(melodyTrack(source, rate).spans.map(({ start, end, pitch, level }) => note(start / stepSeconds, (end - start) / stepSeconds, Math.round(pitch), strength(level, 1))));
+
+/** Las notas de una voz, y su tono en cada mirada. */
+export function melodyTrack(source: Float32Array, sourceRate: number): { spans: Span[]; contour: (number | undefined)[] } {
   const { y: x, rate } = decimate(source, sourceRate);
   const hop = Math.round(rate * HOP);
   const count = Math.max(0, Math.ceil(x.length / hop));
   const levels = Array.from({ length: count }, (_, i) => rms(x, i * hop, (i + 1) * hop));
   const loudest = levels.reduce((a, b) => Math.max(a, b), 0);
-  if (loudest < 1e-4) return [];
+  if (loudest < 1e-4) return { spans: [], contour: [] };
   const frame = new Float32Array(WINDOW);
   const pitches = levels.map((level, i) => {
     // Lo que queda sonando muy por debajo no es otra nota.
@@ -98,7 +105,7 @@ export function melodyNotes(source: Float32Array, sourceRate: number, stepSecond
     return best;
   };
 
-  const notes: PatternNote[] = [];
+  const spans: Span[] = [];
   let from = -1;
   /** Desde cuándo se reconoce su tono. */
   let known = 0;
@@ -110,8 +117,8 @@ export function melodyNotes(source: Float32Array, sourceRate: number, stepSecond
   let away = 0;
   const close = (to: number) => {
     if (from >= 0 && to - known >= SHORTEST) {
-      const pitch = Math.round(sum / heard);
-      if (pitch >= 0 && pitch <= 127) notes.push(note((from * HOP) / stepSeconds, ((to - from) * HOP) / stepSeconds, pitch, strength(peak, loudest)));
+      const pitch = sum / heard;
+      if (pitch >= 0 && pitch <= 127) spans.push({ start: from * HOP, end: to * HOP, pitch, level: peak / loudest });
     }
     from = -1;
   };
@@ -147,7 +154,7 @@ export function melodyNotes(source: Float32Array, sourceRate: number, stepSecond
     last = i;
   }
   close(last + 1);
-  return fitting(notes);
+  return { spans, contour: steady };
 }
 
 /** Lo que cabe en un patrón. */

@@ -1,5 +1,6 @@
 import type { RenderJob, RenderResult } from '../worklets/sample-fx.worker.ts';
 import { changesSound, toRender, type SampleFx } from './sample-fx.ts';
+import { changesTune, type TunedNote } from './retune.ts';
 import { STRETCH_MODES, type Stretch } from './stretch.ts';
 import type { SampleData } from './types.ts';
 
@@ -23,22 +24,23 @@ function start(): Worker {
   return w;
 }
 
-/** El sample con sus efectos ya aplicados, calculado fuera de la página y del audio. Sin ninguno, el mismo. */
-export function renderSample(sample: SampleData, fx: SampleFx): Promise<SampleData> {
-  return changesSound(fx) ? render(sample, toRender(fx)) : Promise.resolve(sample);
+/** El sample con sus notas afinadas y sus efectos ya aplicados, calculado fuera de la página y del audio. Sin nada de eso, el mismo. */
+export function renderSample(sample: SampleData, fx: SampleFx, tuned?: readonly TunedNote[]): Promise<SampleData> {
+  const job = { ...(changesTune(tuned) && { notes: tuned }), ...(changesSound(fx) && { params: toRender(fx) }) };
+  return job.notes || job.params ? render(sample, job) : Promise.resolve(sample);
 }
 
 /** El sample estirado hasta durar `ratio` veces lo suyo, y con su cambio de tono. Sin ninguno de los dos, el mismo. */
 export function stretchSample(sample: SampleData, { mode, shift }: Stretch, ratio: number): Promise<SampleData> {
   if (Math.abs(ratio - 1) < 1e-6 && shift === 0) return Promise.resolve(sample);
-  return render(sample, { mode: STRETCH_MODES.indexOf(mode), ratio, shift });
+  return render(sample, { params: { mode: STRETCH_MODES.indexOf(mode), ratio, shift } });
 }
 
-function render(sample: SampleData, params: RenderJob['params']): Promise<SampleData> {
+function render(sample: SampleData, job: Pick<RenderJob, 'notes' | 'params'>): Promise<SampleData> {
   return new Promise((resolve, reject) => {
     const id = ++created;
     waiting.set(id, { resolve, reject });
     worker ??= start();
-    worker.postMessage({ id, sample, params } satisfies RenderJob);
+    worker.postMessage({ id, sample, ...job } satisfies RenderJob);
   });
 }

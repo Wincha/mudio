@@ -89,6 +89,7 @@ import type { Launcher } from '../core/launcher.ts';
 import { openTranscribe } from './transcribe.ts';
 import { soundOf as sessionSound, volumeOf, type ChannelSound, type Role, type StyleId } from '../core/session.ts';
 import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
+import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
@@ -293,6 +294,8 @@ export async function startApp(): Promise<void> {
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
+            retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
+              : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
             openRoll: () => toggleRoll(true),
@@ -440,7 +443,7 @@ export async function startApp(): Promise<void> {
     // Primero todo lo que tarda. El sample que ya tiene un canal sale de la biblioteca siendo el mismo.
     const samples = await Promise.all(state.channels.map((c) => library.get(c.sample)));
     const channels = await Promise.all(state.channels.map((c, i) =>
-      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master, c.fx, c.stretch, state.bpm)));
+      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master, { ...c, tempo: state.bpm })));
     await Promise.all(channels.map((channel, i) =>
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 

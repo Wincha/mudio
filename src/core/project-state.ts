@@ -13,6 +13,7 @@ import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
 import { readLyrics, type LyricLine } from './lyrics.ts';
 import { readCurve, type Curve } from './curve.ts';
+import { readTuned } from './retune.ts';
 import { readStretch } from './stretch.ts';
 import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
@@ -141,6 +142,8 @@ const STEPS: Step[] = [
   // 54: notas que deslizan, con un 1 detrás. Las versiones anteriores las tocan como una más.
   (p) => p,
   // 55: reverb por convolución, que puede tener un archivo (`impulse`).
+  (p) => p,
+  // 56: el tono de cada nota de una voz grabada (`tuned` de un canal). Las versiones anteriores la tocan como se grabó.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -352,7 +355,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       volume: number(c.volume, 0, 1, 0.78), pan: number(c.pan, -1, 1, 0), muted: c.muted === true,
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
-      fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
+      fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), ...(readTuned(c.tuned) && { tuned: readTuned(c.tuned) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
         ...packCut(readCut(params)),

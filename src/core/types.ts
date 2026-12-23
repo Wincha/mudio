@@ -5,7 +5,7 @@ export interface SampleData {
 }
 
 /** Los dos lados juntos, para escuchar qué hay o dibujarlo. */
-export function monoOf({ channels, sampleRate }: SampleData): { x: Float32Array; rate: number } {
+export function monoOf({ channels, sampleRate }: SampleData): { x: Float32Array<ArrayBuffer>; rate: number } {
   const x = new Float32Array(channels[0]?.length ?? 0);
   for (const side of channels) for (let i = 0; i < x.length; i++) x[i] += side[i] / channels.length;
   return { x, rate: sampleRate };

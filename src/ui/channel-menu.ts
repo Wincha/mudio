@@ -44,6 +44,8 @@ export interface ChannelActions {
   freeze?: () => void;
   /** Abre el troceador. Sin sample que trocear, nada. */
   slice?: () => void;
+  /** Abre el editor de tono de su voz. Sin sample, nada. */
+  retune?: () => void;
   /** Pasa a notas lo que suena en su sample. Sin sample, nada. */
   transcribe?: () => void;
   openRoll(): void;
@@ -91,6 +93,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.toPlaylist'), disabled: !actions.toPlaylist, run: () => actions.toPlaylist?.() },
       { label: t('menu.freeze'), disabled: !actions.freeze, run: () => actions.freeze?.() },
       { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },
+      { label: t('menu.retune'), disabled: !actions.retune, run: () => actions.retune?.() },
       { label: t('menu.transcribe'), disabled: !actions.transcribe, run: () => actions.transcribe?.() },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,

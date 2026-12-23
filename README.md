@@ -96,6 +96,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > **Slicer** (channel menu, "Slice…"): chops the sample at its hits, to the tempo or in equal parts. Each note from C5 up plays one slice, and the pattern gets all of them in place so you keep the ones you want.
   - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado.
     > **Convert to notes** (channel menu): what plays in the sample is written as notes on new channels that play it. A single-voice melody, chords, or drums with kick, snare and hi-hat apart.
+  - **Editor de tono** (menú del canal, «Editar el tono…»): las notas que canta una voz grabada, cada una a su altura. Se arrastran a otra, se llevan todas a una escala, del todo o en parte, y se les quita el vibrato que sobre. El timbre de la voz se conserva, y al sonar no gasta nada.
+    > **Pitch editor** (channel menu, "Edit pitch…"): the notes sung in a recorded voice, each at its own height. Drag them to another, snap them all to a scale, fully or partly, and take out unwanted vibrato. The character of the voice is kept, and playing it costs nothing.
   - **Antichasquido**: solo el final, un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads.
     > **Declicking**: end only, a barely softened attack, or 20, 100 or 200 ms ramps for pads.
   - **Zona de teclas**: arrastra en la regla del teclado del canal para elegir en qué notas suena.
