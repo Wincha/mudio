@@ -225,6 +225,17 @@ impl Mixer {
         }
     }
 
+    /// Dónde escribir la respuesta al impulso del efecto de esa ranura, si la usa.
+    pub fn impulse(&mut self, track: usize, slot: usize, frames: usize) -> Option<&mut [f32]> {
+        self.tracks[track].slots[slot].as_mut()?.impulse(frames)
+    }
+
+    pub fn impulse_ready(&mut self, track: usize, slot: usize) {
+        if let Some(s) = &mut self.tracks[track].slots[slot] {
+            s.impulse_ready();
+        }
+    }
+
     pub fn set_effect_param(&mut self, track: usize, slot: usize, param: usize, value: f64) {
         if let Some(s) = &mut self.tracks[track].slots[slot] {
             let before = s.key();

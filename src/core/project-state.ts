@@ -140,6 +140,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 54: notas que deslizan, con un 1 detrás. Las versiones anteriores las tocan como una más.
   (p) => p,
+  // 55: reverb por convolución, que puede tener un archivo (`impulse`).
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

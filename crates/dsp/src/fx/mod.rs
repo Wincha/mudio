@@ -4,6 +4,7 @@ mod analyzer;
 mod auto_filter;
 mod chorus;
 mod compressor;
+mod convolver;
 mod cutter;
 mod de_esser;
 mod delay;
@@ -57,6 +58,12 @@ pub trait Effect {
     fn scope(&mut self, _out: &mut [f32]) -> bool {
         false
     }
+    /// Dónde escribir una respuesta al impulso de esos frames (la izquierda y después la derecha), si la usa.
+    fn impulse(&mut self, _frames: usize) -> Option<&mut [f32]> {
+        None
+    }
+    /// Ya está escrita: a usarla.
+    fn impulse_ready(&mut self) {}
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
     /// Olvida lo que estuviera sonando.
@@ -131,6 +138,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         // El afinador manda lo mismo que el analizador: lo que cambia es su ventana.
         17 => Box::new(analyzer::Analyzer::new()),
         18 => Box::new(pitcher::Pitcher::new(rate)),
+        19 => Box::new(convolver::Convolver::new(rate)),
         _ => return None,
     })
 }
@@ -197,6 +205,14 @@ impl Slot {
         self.effect.listen(l, r);
     }
 
+    pub fn impulse(&mut self, frames: usize) -> Option<&mut [f32]> {
+        self.effect.impulse(frames)
+    }
+
+    pub fn impulse_ready(&mut self) {
+        self.effect.impulse_ready();
+    }
+
     pub fn meter(&mut self) -> f32 {
         self.effect.meter()
     }
@@ -215,7 +231,7 @@ impl Slot {
     /// Los que añaden algo detrás conservan la señal original hasta la mitad del mando; los que la
     /// transforman la cambian por la suya.
     fn gains(&self, wet: f32) -> (f32, f32) {
-        if matches!(self.kind, 1 | 3) { ((2.0 - 2.0 * wet).min(1.0), (2.0 * wet).min(1.0)) } else { (1.0 - wet, wet) }
+        if matches!(self.kind, 1 | 3 | 19) { ((2.0 - 2.0 * wet).min(1.0), (2.0 * wet).min(1.0)) } else { (1.0 - wet, wet) }
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2], clock: Clock) {

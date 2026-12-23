@@ -12,7 +12,7 @@ import { Midi } from '../core/midi/midi.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
-import { MASTER, Mixer } from '../core/mixer.ts';
+import { impulsesOf, MASTER, Mixer } from '../core/mixer.ts';
 import { chordsIn, type ChordSpan } from '../core/chords.ts';
 import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
 import { pickAny } from './files.ts';
@@ -495,7 +495,12 @@ export async function startApp(): Promise<void> {
   });
   /** Los archivos que usa un canal: su sample y, si es una foto o un vídeo, el suyo. */
   const filesOf = (channel: Channel) => [library.idOf(channel.source), ...(channel.visual?.media ? [channel.visual.media.id] : [])];
-  const missingNow = () => library.missingOf(entries.flatMap(({ channel }) => filesOf(channel)));
+  mixer.samples = (id) => library.get(id);
+  mixer.addSample = async (file) => {
+    const sample = await library.add(file);
+    return { id: library.idOf(sample), seconds: sample.channels[0].length / sample.sampleRate };
+  };
+  const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
@@ -606,7 +611,8 @@ export async function startApp(): Promise<void> {
   $('settings').onclick = () => settings.toggle();
   const missing = createMissing(env, {
     list: () => missingNow().map((ref) => ({
-      ref, users: entries.filter(({ channel }) => filesOf(channel).includes(ref.id)).map(({ channel }) => channel.name),
+      ref, users: [...entries.filter(({ channel }) => filesOf(channel).includes(ref.id)).map(({ channel }) => channel.name),
+        ...impulsesOf(mixer.state).filter((i) => i.id === ref.id).map((i) => trackName(i.track, mixer.tracks[i.track].name))],
     })),
     async provide(ref, file) {
       await decoding(file, library.provide(ref.id, file));

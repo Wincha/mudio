@@ -1,7 +1,7 @@
 import { createMaster } from '../engines/worklet.ts';
 import { atFraction, mainTarget, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
-import { EFFECTS, paramsOf, toDsp, type Effect } from './effects.ts';
+import { EFFECTS, impulseTime, paramsOf, toDsp, type Effect } from './effects.ts';
 import { gainOf, MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
@@ -79,6 +79,7 @@ function tailOf(e: Effect, bpm: number): number {
     const [, seconds, predelay, , , back, gate] = p;
     return predelay + back + (gate > 0 ? Math.min(seconds * 1.7, gate + 0.1) : seconds * 1.7);
   }
+  if (e.id === 'convolver') return impulseTime(e) + (e.params.predelay ?? 0);
   if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return p[0] * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
   return 0;
 }
@@ -310,6 +311,7 @@ export async function renderProject(
   const master = await createMaster(ctx);
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
+  mixer.samples = sampleOf;
   mixer.restore(state.mixer);
   if (solo !== undefined) mixer.solo(solo);
   mixer.volume = state.volume;
@@ -327,6 +329,7 @@ export async function renderProject(
     await channel.flush();
     return channel;
   }));
+  await mixer.settled();
   await mixer.flush();
   signal?.throwIfAborted();
 

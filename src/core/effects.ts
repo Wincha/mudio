@@ -1,4 +1,5 @@
 import { SCALES } from './melody.ts';
+import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
 
 /** Ranuras de cada pista. Tiene que coincidir con `SLOTS` de `mixer.rs`. */
 export const SLOTS = 10;
@@ -22,6 +23,8 @@ export interface Spec {
   step?: number;
   /** Nombres de los valores, si son una lista. */
   choices?: readonly string[];
+  /** Cambiarlo obliga a calcular algo largo: ni se graba ni se enlaza. */
+  fixed?: true;
 }
 
 const percent = { min: 0, max: 1, unit: 'percent', step: 0.01 } as const;
@@ -223,6 +226,17 @@ export const EFFECTS = {
       { id: 'tuning', min: -100, max: 100, reset: 0, step: 1, unit: 'cents' },
     ],
   },
+  // Reverb por convolución. Los tres primeros van en la respuesta que calcula la página (`impulse.ts`): el motor no los mira.
+  convolver: {
+    kind: 19, mix: 0.3, params: [
+      { id: 'space', min: 0, max: SPACES.length - 1, reset: 3, step: 1, choices: SPACES, fixed: true },
+      { id: 'size', min: 0.25, max: 4, reset: 1, unit: 'percent', exp: true, fixed: true },
+      { id: 'length', min: 0.05, max: 1, reset: 1, unit: 'percent', step: 0.01, fixed: true },
+      { id: 'predelay', min: 0, max: 0.25, reset: 0, unit: 'seconds', step: 0.001 },
+      { id: 'lowCut', min: 20, max: 1000, reset: 80, ...hertz },
+      { id: 'highCut', min: 500, max: 20000, reset: 20000, ...hertz },
+    ],
+  },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
   // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
   tuner: {
@@ -253,7 +267,17 @@ export interface Effect {
   /** Cuánto se oye del efecto, de 0 a 1. */
   mix: number;
   params: Partial<Record<ParamId, number>>;
+  /** El archivo de la reverb por convolución, si tiene uno. */
+  impulse?: ImpulseFile;
 }
+/** Un sample de la biblioteca que hace de respuesta al impulso, y lo que dura. */
+export interface ImpulseFile { id: string; name: string; seconds: number }
+/** Lo que decide la respuesta de una reverb por convolución. */
+export const impulseShape = ({ params, impulse }: Pick<Effect, 'params' | 'impulse'>): ImpulseShape => {
+  const space = SPACES[params.space ?? 0];
+  return { space: space === 'file' && !impulse ? 'room' : space, size: params.size ?? 1, length: params.length ?? 1 };
+};
+export const impulseTime = (e: Pick<Effect, 'params' | 'impulse'>) => impulseSeconds(impulseShape(e), e.impulse?.seconds);
 export interface EffectState extends Effect { slot: number }
 
 export const createEffect = (id: EffectId): Effect => ({
@@ -288,16 +312,23 @@ export const readParams = (id: EffectId, raw: Readonly<Record<string, unknown>>)
     return [p.id, p.choices || p.unit === 'track' ? Math.round(value) : value];
   }));
 
+function readImpulse(raw: unknown): ImpulseFile | undefined {
+  const { id, name, seconds } = (raw ?? {}) as Record<string, unknown>;
+  if (typeof id !== 'string' || !id) return undefined;
+  return { id, name: typeof name === 'string' ? name : '', seconds: number(seconds, 0, 3600, 0) };
+}
+
 /** Lee los efectos de una pista, que pueden venir de cualquier sitio. Los desconocidos se descartan. */
 export function readEffects(raw: unknown): EffectState[] {
   const found = new Map<number, EffectState>();
   for (const item of Array.isArray(raw) ? raw : []) {
-    const { slot, id, on, mix, params } = (item ?? {}) as Record<string, unknown>;
+    const { slot, id, on, mix, params, impulse } = (item ?? {}) as Record<string, unknown>;
     const known = EFFECT_IDS.find((e) => e === id);
     if (!known || !Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= SLOTS || found.has(slot as number)) continue;
     found.set(slot as number, {
       slot: slot as number, id: known, on: on === true, mix: number(mix, 0, 1, EFFECTS[known].mix),
       params: readParams(known, (params ?? {}) as Record<string, unknown>),
+      ...(known === 'convolver' && readImpulse(impulse) && { impulse: readImpulse(impulse) }),
     });
   }
   return [...found.values()];

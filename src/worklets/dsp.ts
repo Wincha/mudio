@@ -42,6 +42,9 @@ export interface Dsp {
   set_send(track: number, to: number, gain: number): void;
   set_effect(track: number, slot: number, kind: number): void;
   set_effect_param(track: number, slot: number, param: number, value: number): void;
+  /** Dónde escribir la respuesta al impulso (la izquierda y, detrás, la derecha), o 0 si no usa. */
+  effect_impulse(track: number, slot: number, frames: number): number;
+  effect_impulse_ready(track: number, slot: number): void;
   set_effect_wet(track: number, slot: number, wet: number): void;
   swap_effects(track: number, a: number, b: number): void;
   /** Mezcla en una pista lo que haya en `out_ptr`. */

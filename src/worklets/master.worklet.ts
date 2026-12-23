@@ -79,6 +79,14 @@ class MasterProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < params.length; i++) dsp.set_effect_param(track, slot, i, params[i]);
       dsp.set_effect_wet(track, slot, wet);
       this.automation.again();
+    } else if (data.type === 'impulse') {
+      const { track, slot, sides } = data;
+      const frames = sides[0].length;
+      const ptr = dsp.effect_impulse(track, slot, frames);
+      if (!ptr) return;
+      const to = new Float32Array(dsp.memory.buffer, ptr, 2 * frames);
+      sides.forEach((x, i) => to.set(x, i * frames));
+      dsp.effect_impulse_ready(track, slot);
     } else if (data.type === 'swap') {
       dsp.swap_effects(data.track, data.a, data.b);
     } else if (data.type === 'volume') {

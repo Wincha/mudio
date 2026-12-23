@@ -5,6 +5,7 @@ import { keepTables } from '../core/own-tables.ts';
 import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn } from '../core/project-file.ts';
 import { defaultProject, readProject, type Place, type ProjectState } from '../core/project-state.ts';
+import { impulsesOf } from '../core/mixer.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { loadSession, saveSession } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
@@ -98,7 +99,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let warned = false;
 
   const unsaved = () => history.state !== saved;
-  const idsOf = (state: string) => (JSON.parse(state) as ProjectState).channels.flatMap((c) => [c.sample, ...(c.visual?.media ? [c.visual.media.id] : [])]);
+  const idsOf = (text: string) => {
+    const state = JSON.parse(text) as ProjectState;
+    return [...state.channels.flatMap((c) => [c.sample, ...(c.visual?.media ? [c.visual.media.id] : [])]), ...impulsesOf(state.mixer).map((i) => i.id)];
+  };
   const samplesOf = (state: string) => library.filesOf(idsOf(state));
   const missingOf = (state: string) => library.missingOf(idsOf(state));
 

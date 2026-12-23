@@ -1,7 +1,9 @@
 import type { InputChunk } from './audio-take.ts';
 import {
-  createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, type Effect, type EffectId, type EffectState, type ParamId,
+  createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, impulseShape, type Effect, type EffectId, type EffectState, type ImpulseFile, type ParamId,
 } from './effects.ts';
+import { impulseOf } from './impulse.ts';
+import type { SampleData } from './types.ts';
 import { color, text } from './read.ts';
 import { compileMixer, effectTarget, parseTarget, type Lanes } from './automation.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
@@ -44,6 +46,9 @@ export interface MixerTrack {
   effects: (Effect | undefined)[];
 }
 /** Lo que se guarda de una pista. Las que siguen de fábrica no se guardan. */
+/** Los archivos que usan los efectos de esas pistas. */
+export const impulsesOf = (tracks: readonly { track: number; effects: readonly EffectState[] }[]) =>
+  tracks.flatMap(({ track, effects }) => effects.flatMap((e) => (e.impulse ? [{ ...e.impulse, track }] : [])));
 export interface TrackState extends Omit<MixerTrack, 'effects'> { track: number; effects: EffectState[] }
 
 export type ToMixer =
@@ -54,6 +59,8 @@ export type ToMixer =
   | { type: 'sends'; track: number; sends: { track: number; gain: number }[] }
   /** Deja una ranura así. Con `kind` 0, vacía; si ya está ese efecto, sigue sonando. */
   | { type: 'effect'; track: number; slot: number; kind: number; wet: number; params: number[] }
+  /** La respuesta al impulso del efecto de esa ranura, los dos lados. */
+  | { type: 'impulse'; track: number; slot: number; sides: Float32Array<ArrayBuffer>[] }
   | { type: 'swap'; track: number; a: number; b: number }
   /** Lo que se mueve solo. Ver `automation.ts`. */
   | { type: 'automation'; sequence: Sequence }
@@ -152,6 +159,15 @@ export class Mixer {
   private readonly meters = new Map<number, Set<(db: number) => void>>();
   private readonly scopes = new Map<number, Set<(samples: Float32Array) => void>>();
 
+  /** De dónde salen los archivos de las respuestas al impulso. */
+  samples: (id: string) => Promise<SampleData> = () => Promise.reject(new Error('Sin biblioteca'));
+  /** Mete un archivo en la biblioteca de la canción. */
+  addSample: (file: File) => Promise<{ id: string; seconds: number }> = () => Promise.reject(new Error('Sin biblioteca'));
+  /** Lo que cada reverb por convolución tiene ya en el motor, y las que esperan a que se deje de mover un mando. */
+  private readonly impulses = new WeakMap<Effect, string>();
+  private readonly waiting = new Map<Effect, ReturnType<typeof setTimeout>>();
+  private preparing = Promise.resolve();
+
   constructor(readonly node: AudioWorkletNode) {
     node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | { input: InputChunk } | { load: number } | Meters | Scope>) => {
       if (data === 'pong') this.pings.shift()?.();
@@ -167,6 +183,40 @@ export class Mixer {
       }
       else for (const listener of this.levels) listener(data);
     };
+  }
+
+  /** Espera a que estén mandadas las respuestas al impulso, que pueden venir de un archivo. */
+  settled(): Promise<void> { return this.preparing; }
+
+  /** Calcula la respuesta de una reverb por convolución y la manda, si ha cambiado. */
+  private sendImpulse(track: number, e: Effect): void {
+    const shape = impulseShape(e);
+    const key = JSON.stringify([shape, shape.space === 'file' && e.impulse?.id]);
+    if (this.impulses.get(e) === key) return;
+    const first = !this.impulses.has(e);
+    this.impulses.set(e, key);
+    const put = (own?: SampleData) => {
+      const slot = this.tracks[track].effects.indexOf(e);
+      // Se ha podido quitar, o cambiar otra vez, mientras se preparaba.
+      if (slot >= 0 && this.impulses.get(e) === key) this.post({ type: 'impulse', track, slot, sides: impulseOf(shape, this.node.context.sampleRate, own) });
+    };
+    const prepare = () => {
+      this.waiting.delete(e);
+      if (shape.space !== 'file') return put();
+      this.preparing = Promise.all([this.preparing, this.samples(e.impulse!.id).then(put, console.error)]).then(() => {});
+    };
+    clearTimeout(this.waiting.get(e));
+    // Al girar un mando, solo la última.
+    if (first) prepare();
+    else this.waiting.set(e, setTimeout(prepare, 120));
+  }
+
+  /** Le pone un archivo a una reverb por convolución, y la pasa a él. */
+  setImpulse(track: number, slot: number, impulse: ImpulseFile): void {
+    const effect = this.tracks[track].effects[slot];
+    if (!effect) return;
+    effect.impulse = impulse;
+    this.changeEffect(track, slot, { params: { space: 0 } });
   }
 
   /** Espera a que el hilo de audio tenga todos los ajustes. */
@@ -465,10 +515,10 @@ export class Mixer {
     } else {
       const { slot: _, ...next } = state;
       const same = now?.id === next.id;
-      if (same && now.on === next.on && now.mix === next.mix
+      if (same && now.on === next.on && now.mix === next.mix && now.impulse?.id === next.impulse?.id
         && Object.entries(next.params).every(([id, value]) => now.params[id as ParamId] === value)) return;
       // El mismo objeto, para que su ventana siga abierta.
-      effects[slot] = Object.assign(same ? now : createEffect(next.id), next, { params: { ...next.params } });
+      effects[slot] = Object.assign(same ? now : createEffect(next.id), { impulse: undefined }, next, { params: { ...next.params } });
     }
     this.sendEffect(track, slot);
   }
@@ -478,6 +528,7 @@ export class Mixer {
     this.post({
       type: 'effect', track, slot, kind: e ? EFFECTS[e.id].kind : 0, wet: e?.on ? e.mix : 0, params: e ? toDsp(e, this.tempo) : [],
     });
+    if (e?.id === 'convolver') this.sendImpulse(track, e);
   }
 
   private send(track: number): void {

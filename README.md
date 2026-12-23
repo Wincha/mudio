@@ -144,6 +144,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Analyzer** anywhere on a track: the spectrum (with the loudest frequency and its note), the waveform, or the stereo field with the correlation between sides.
 - **Afinador** en una pista o con el micro: la nota, su frecuencia y cuánto se desvía, en verde dentro del margen. Su La (440 Hz) es el del tono general.
   > **Tuner** on a track or with the microphone: the note, its frequency and how far off it is, green within the tolerance. Its A (440 Hz) follows the master pitch.
+- **Reverb por convolución**: habitación, estudio, sala de conciertos, iglesia, cueva, placa, muelles, al revés y altavoz de guitarra, o la respuesta de cualquier sitio en un archivo tuyo, que se guarda con la canción. Sin retraso.
 - **Vocoder** de 4 a 32 bandas: la voz de la pista da forma a otra pista (un pad con los acordes) o a su propia sierra, con formantes, ruido para las consonantes, ataque y caída.
   > **Vocoder** with 4 to 32 bands: the track's voice shapes another track (a pad playing the chords) or its own saw, with formant shift, noise for consonants, attack and release.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.

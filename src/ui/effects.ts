@@ -4,6 +4,7 @@ import {
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
 import { div } from './dom.ts';
+import { pickAny } from './files.ts';
 import { followTuning, tunerScope, tuningKnob } from './tuner.ts';
 import { formatPan } from './channel-controls.ts';
 import { noteName } from './piano.ts';
@@ -147,8 +148,9 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           unfollow();
         };
         const controls = [
-          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, target(p.id),
+          ...paramsOf(effect.id).map((p) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
             { ...tracks, own: track })),
+          ...(effect.id === 'convolver' ? [impulsePicker(effect, (file) => loadImpulse(mixer, track, effect, file), hint)] : []),
           // El analizador deja pasar todo: la mezcla no cambia nada.
           ...(scope ? [] : [withValue(mix, 'big ring orange')]),
           ...(a4 ? [a4] : []),
@@ -184,6 +186,42 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       },
     }],
   });
+}
+
+/** Mete el archivo en la biblioteca de la canción y se lo pone a la reverb. */
+async function loadImpulse(mixer: Mixer, track: number, effect: Effect, file: File): Promise<void> {
+  const { id, seconds } = await mixer.addSample(file);
+  const slot = mixer.tracks[track].effects.indexOf(effect);
+  // Se ha podido quitar mientras se leía.
+  if (slot >= 0) mixer.setImpulse(track, slot, { id, name: file.name, seconds });
+}
+
+/** El archivo de una reverb por convolución: cuál es, y elegir otro. También se puede soltar encima. */
+function impulsePicker(effect: Effect, load: (file: File) => Promise<void>, hint: Hint): Control {
+  const pick = button('key');
+  tag(tag(pick, 'text', 'impulse.load'), 'title', 'impulse.tip');
+  const name = div('effect-value impulse-name');
+  const put = (file: File | undefined) => {
+    if (file) load(file).catch((e: unknown) => {
+      console.error(e);
+      hint(t('impulse.failed', { file: file.name }));
+    });
+  };
+  pick.onclick = () => {
+    pick.blur();
+    void pickAny('audio/*,.wav,.flac,.ogg,.mp3').then(put);
+  };
+  const el = div('control impulse', pick, name);
+  el.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files[0];
+    if (!file) return;
+    e.preventDefault();
+    e.stopPropagation();
+    put(file);
+  });
+  const refresh = () => { name.textContent = name.title = effect.impulse?.name ?? t('impulse.none'); };
+  refresh();
+  return { el, refresh };
 }
 
 /** Lo más que enseña el medidor de reducción, en dB. */

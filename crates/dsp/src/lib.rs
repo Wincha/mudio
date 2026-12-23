@@ -349,6 +349,21 @@ pub extern "C" fn set_effect_param(track: usize, slot: usize, param: usize, valu
     engine().mixer.set_effect_param(track, slot, param, value);
 }
 
+/// Dónde escribir la respuesta al impulso de esa ranura: la izquierda y, `frames` después, la derecha. Si el efecto no
+/// usa ninguna, o es más larga de lo que admite, nada. Detrás va `effect_impulse_ready`.
+#[unsafe(no_mangle)]
+pub extern "C" fn effect_impulse(track: usize, slot: usize, frames: usize) -> *mut f32 {
+    match engine().mixer.impulse(track, slot, frames) {
+        Some(to) if to.len() == 2 * frames => to.as_mut_ptr(),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn effect_impulse_ready(track: usize, slot: usize) {
+    engine().mixer.impulse_ready(track, slot);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn set_effect_wet(track: usize, slot: usize, wet: f32) {
     engine().mixer.set_effect_wet(track, slot, wet);

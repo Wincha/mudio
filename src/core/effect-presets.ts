@@ -218,6 +218,22 @@ export const EFFECT_PRESETS = {
       stereoField: { view: 2 },
     },
   },
+  convolver: {
+    spaces: {
+      room: { space: 1 },
+      studioRoom: { space: 2, highCut: 12000 },
+      hall: { space: 3, predelay: 0.02 },
+      cathedral: { space: 4, predelay: 0.03 },
+      cavern: { space: 5 },
+    },
+    color: {
+      plate: { space: 6, lowCut: 200 },
+      shortPlate: { space: 6, length: 0.35, lowCut: 250 },
+      springTank: { space: 7, lowCut: 150 },
+      backwards: { space: 8, lowCut: 200 },
+      guitarCab: { space: 9 },
+    },
+  },
   tuner: {
     tuning: {
       tunerGuitar: { tolerance: 3, smoothing: 0.6 },
