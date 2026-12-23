@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. Clic: nota. Bordo: durata. Tasto destro o pressione prolungata: cancella. Ctrl: selezione multipla',
   'roll.lane': 'Valore della corsia',
   'roll.tools': 'Strumenti',
+  'roll.slide': 'Scivola',
+  'roll.slide.tip': 'Note che scivolano: non suonano, portano alla loro altezza ciò che sta suonando. Con note scelte, cambia quelle',
   'roll.quantize': 'Quantizza',
   'roll.legato': 'Legato',
   'roll.chop': 'Spezza',

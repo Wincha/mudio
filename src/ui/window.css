@@ -242,6 +242,7 @@ button.preset-name { cursor: pointer; }
 /* Los pasos del rack, que no tienen duración, con el final abierto. */
 .note.step-note { border-right: 2px dashed var(--edge); border-top-right-radius: 0; border-bottom-right-radius: 0; }
 [data-scheme=light] .note { color: #fff; }
+.note.slide { opacity: 0.8; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
 .note.maybe { opacity: calc(0.45 + var(--chance) * 0.55); border: 1px dashed var(--ink); }
 .note.chosen { outline: 1.5px solid var(--ink); outline-offset: -1px; background: linear-gradient(#ffffff40, #fff0 50%, #00000026) var(--hot); }
 .frame { border: 1px solid var(--hot); background: color-mix(in srgb, var(--hot) 19%, #0000); }

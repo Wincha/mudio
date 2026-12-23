@@ -6,7 +6,7 @@
  * Los mensajes de error son para el asistente de IA y van en inglés, como las herramientas.
  */
 import { DEFAULT_VELOCITY, MAX_STEPS, patternLength, STEP_NOTE } from './notes.ts';
-import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, readProject, unpackNote, type ChannelState, type ClipState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
+import { defaultProject, GATE_MAX, GATE_MIN, INFO_FIELDS, packNote, readProject, unpackNote, type ChannelState, type ClipState, type PackedNote, type ProjectInfo, type ProjectState } from './project-state.ts';
 import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { parseChord } from './chords.ts';
@@ -157,11 +157,11 @@ function readNotes(args: Args): PackedNote[] {
         fail(`${at('note')}: ${(e as Error).message}`);
       }
     }
-    const packed: PackedNote = [field('start', 0, MAX_STEPS - 1e-6, 0), field('length', 0, MAX_STEPS, 0), note,
-      field('fine', -100, 100, 0), field('velocity', 0, 1, DEFAULT_VELOCITY), field('pan', -1, 1, 0)];
-    const chance = field('chance', 0, 1, 1);
-    const text = string(n, 'text')?.trim();
-    return text ? [...packed, chance, text] as PackedNote : chance < 1 ? [...packed, chance] as PackedNote : packed;
+    return packNote({
+      start: field('start', 0, MAX_STEPS - 1e-6, 0), length: field('length', 0, MAX_STEPS, 0), note,
+      fine: field('fine', -100, 100, 0), velocity: field('velocity', 0, 1, DEFAULT_VELOCITY), pan: field('pan', -1, 1, 0),
+      chance: field('chance', 0, 1, 1), text: string(n, 'text')?.trim(), slide: boolean(n, 'slide'),
+    });
   }).sort((a, b) => a[0] - b[0]);
 }
 
@@ -295,8 +295,8 @@ const TOOLS: Record<string, Tool> = {
   get_notes(ctx, args) {
     const channel = findChannel(ctx.state, args);
     const pattern = findPattern(ctx.state, args, ctx.pattern);
-    const notes = (pattern.notes[channel.id] ?? []).map(([start, length, note, fine, velocity, pan, chance = 1, text]) =>
-      ({ start, length, note, name: noteName(note), velocity, pan, fine, chance, ...(text && { text }) }));
+    const notes = (pattern.notes[channel.id] ?? []).map(([start, length, note, fine, velocity, pan, chance = 1, text, slide]) =>
+      ({ start, length, note, name: noteName(note), velocity, pan, fine, chance, ...(text && { text }), ...(slide && { slide: true }) }));
     return { result: { channel: ctx.state.channels.indexOf(channel) + 1, pattern: pattern.id, notes } };
   },
 

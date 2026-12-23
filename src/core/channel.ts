@@ -15,6 +15,7 @@ import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts
 import type { SampleData } from './types.ts';
 import { STRAIGHT, type ChannelTime } from './song.ts';
 import { NO_NOTE_FX, type NoteFx } from './note-fx.ts';
+import { LiveArp } from './live-arp.ts';
 import { CLIP_STRIDE, NO_CLIPS, sameEvents, type ClipSequence } from './audio-clip.ts';
 
 /** El valor de fábrica. Con 100 % como nivel original, deja margen para mezclar. */
@@ -120,6 +121,24 @@ export class Channel {
   private timer?: ReturnType<typeof setTimeout>;
   private rendering?: Promise<void>;
   private instrument!: Instrument;
+  /** El arpegio de lo que se toca en vivo. El de los patrones ya va en sus notas. */
+  private readonly liveArp = new LiveArp({
+    arp: () => this.noteFx.arp,
+    stepSeconds: () => this.segments.at(-1)?.stepSeconds ?? this.stepSeconds ?? 15 / 130,
+    stepAt: (time) => {
+      const s = this.segments.findLast((x) => x.time <= time);
+      return s && s.step + (time - s.time) / s.stepSeconds;
+    },
+    play: (note, velocity, when, seconds) => {
+      if (note > 127) return;
+      // Sin envolvente, un sample suena entero, como en el patrón.
+      const duration = this.synth || this.params.envelopeOn ? seconds : Math.max(seconds, this.seconds);
+      if (this.midi) this.toMidi(note, velocity, performance.now() + (when - this.ctx.currentTime) * 1000, seconds);
+      else this.instrument.noteOn(note, { velocity, when, duration });
+      this.onLiveNote();
+    },
+  });
+  private arping?: ReturnType<typeof setInterval>;
 
   private constructor(
     private readonly ctx: BaseAudioContext, public name: string,
@@ -325,6 +344,7 @@ export class Channel {
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.timer);
+    clearInterval(this.arping);
     this.listeners.clear();
     this.instrument.dispose();
   }
@@ -607,23 +627,43 @@ export class Channel {
     if (this.midi) this.onSend(this.midi, knobMessage(knob, this.midi.channel, (Math.min(1, Math.max(-1, value)) + 1) / 2));
   }
 
+  private toMidi(note: number, velocity: number, at?: number, seconds?: number): void {
+    if (!this.midi) return;
+    this.onSend(this.midi, noteOn(this.midi.channel, note, strength(velocity)), at);
+    if (seconds !== undefined) this.onSend(this.midi, noteOff(this.midi.channel, note), (at ?? performance.now()) + seconds * 1000);
+  }
+  /** Con el arpegio puesto, las teclas no suenan: dicen qué notas recorre. */
+  private arpeggiate(note: number, velocity: number): void {
+    this.liveArp.press(note, velocity, this.ctx.currentTime);
+    this.arping ??= setInterval(() => {
+      this.liveArp.tick(this.ctx.currentTime);
+      if (this.liveArp.busy) return;
+      clearInterval(this.arping);
+      this.arping = undefined;
+    }, 25);
+  }
+
   noteOn(note: number, options?: NoteOptions): void {
-    if (this.midi) {
-      this.onSend(this.midi, noteOn(this.midi.channel, note, strength(options?.velocity ?? 1)));
-      if (options?.duration !== undefined) this.onSend(this.midi, noteOff(this.midi.channel, note), performance.now() + options.duration * 1000);
+    const velocity = options?.velocity ?? 1;
+    if (this.noteFx.arp.mode !== 'off' && !options?.preview && options?.duration === undefined) {
+      this.arpeggiate(note, velocity);
     } else {
-      this.instrument.noteOn(note, options);
+      if (this.midi) this.toMidi(note, velocity, undefined, options?.duration);
+      else this.instrument.noteOn(note, options);
+      this.onLiveNote();
     }
-    this.onLiveNote();
     if (!options?.preview) this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
   }
   noteOff(note: number, releasedAt?: number): void {
-    if (this.midi) this.onSend(this.midi, noteOff(this.midi.channel, note));
+    if (this.liveArp.release(note)) {
+      // Era del arpegio: sus notas ya se sueltan solas.
+    } else if (this.midi) this.onSend(this.midi, noteOff(this.midi.channel, note));
     else this.instrument.noteOff(note, releasedAt);
     this.onRelease(note, releasedAt ?? performance.now());
   }
   /** Corta todo lo que suene en el canal. */
   silence(): void {
+    this.liveArp.clear();
     this.instrument.stopAll();
     // Callar todo, y soltar todas las teclas.
     if (this.midi) for (const control of [120, 123]) this.onSend(this.midi, controlChange(this.midi.channel, control, 0));

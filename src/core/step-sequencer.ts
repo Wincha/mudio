@@ -11,10 +11,12 @@ export interface NoteEvent {
   chance?: number;
   /** Lo que canta. En los eventos va su lugar en `Sequence.words`. */
   text?: string;
+  /** Desliza hasta ella lo que suena, en vez de sonar. En los eventos, un 1. */
+  slide?: boolean;
 }
 
 /** Números por nota en `Sequence.events`, en el orden de `NoteEvent`. */
-export const STRIDE = 7;
+export const STRIDE = 8;
 
 /** Lo que toca un canal, en bucle. */
 export interface Sequence {
@@ -50,6 +52,7 @@ export function pack(events: NoteEvent[], words: string[] = ['']): Float64Array 
     out[at++] = e.pan;
     out[at++] = e.chance ?? 1;
     out[at++] = e.text ? place(e.text) : 0;
+    out[at++] = e.slide ? 1 : 0;
   }
   return out;
 }

@@ -5,6 +5,7 @@
 use crate::fx::distortion::Shaper;
 use crate::fx::filters::{Biquad, HalfBand};
 use crate::instrument::{Instrument, SynthNote};
+use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::{next, Output, Svf};
 use std::f64::consts::{PI, SQRT_2, TAU};
@@ -301,7 +302,20 @@ impl Kick {
     }
 }
 
+impl Slides for Voice {
+    fn held(&self) -> Option<(u64, f64, f64)> {
+        (self.active && self.key_left > 0.0 && self.fade.is_none()).then_some((self.order, self.start_frame, self.note))
+    }
+    fn shift(&mut self, semitones: f64) {
+        self.note += semitones;
+    }
+}
+
 impl Instrument for Kick {
+    fn slide(&mut self, slide: &mut Slide, now: f64) {
+        slide.advance(&mut self.voices, now);
+    }
+
     fn set_param(&mut self, param: usize, value: f64) {
         self.targets[param] = value;
         if !is_smooth(param) || self.silent() {

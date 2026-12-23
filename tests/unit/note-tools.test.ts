@@ -88,3 +88,13 @@ describe('herramientas del piano roll', () => {
     expect(arpeggiate(chordNotes, 1, 'down').map((x) => x.note)).toEqual([67, 64]);
   });
 });
+
+it('las que deslizan caen dentro de otras: ni las acortan, ni se juntan con ellas', () => {
+  const own = (start: number, length: number, note: number, slide = false): PatternNote => ({ start, length, note, fine: 0, velocity: 0.78, pan: 0, ...(slide && { slide }) });
+  const notes = [own(0, 2, 60), own(1, 1, 60, true), own(4, 2, 62)];
+  legato(notes);
+  expect(notes.map((n) => n.length)).toEqual([4, 1, 2]);
+  expect(unoverlap(notes)).toEqual([]);
+  expect(notes[0].length).toBe(4);
+  expect(glue([own(0, 1, 60), own(1, 1, 60, true)])).toEqual([]);
+});

@@ -56,6 +56,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > quantize (Ctrl+Q), legato (Ctrl+L), glue notes (Ctrl+G), duplicate after (Ctrl+B) and remove overlaps;
   - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
     > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
+- **Notas que deslizan** (botón del piano roll): no suenan ellas, llevan a su altura lo que esté sonando, a lo largo de lo que duran. En el sampler y en todos los instrumentos.
 - **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
 - **Músicos de sesión** (clic derecho en el patrón): batería, bajo y acordes en once estilos, de house a balada, sobre los canales que ya tienes o con canales nuevos con su sonido. Siguen los acordes de la canción o una progresión, con complejidad, swing, redoble y semilla.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
@@ -76,7 +77,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Chance per note**: in the graph editor or the piano roll lane. A note at 50% plays on some passes of the loop and not on others, always the same ones, so the export sounds like what you hear. In the piano roll it looks fainter.
 - **Swing** del rack, y en cada canal cuánto le llega, un retraso y una duración máxima de sus notas.
   > **Swing** for the rack, plus per-channel swing amount, note delay and maximum note length.
-- **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. Se pueden escribir en las notas.
+- **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. El arpegio también suena al tocar en vivo. Se pueden escribir en las notas.
   > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. You can burn them into notes.
 
 ### Instrumentos

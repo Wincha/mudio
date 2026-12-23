@@ -124,3 +124,37 @@ for (const [width, height] of [[320, 700], [700, 330]]) {
     }
   });
 }
+
+test('con el arpegio puesto, lo que se toca en vivo se arpegia mientras se aguante, y se graba la tecla', async ({ page }) => {
+  await page.goto('/bench.html');
+  const heard = await page.evaluate(async () => {
+    const { Channel, createMaster, createSynth, synthSample } = window.studio;
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const channel = await Channel.create(ctx, '', synthSample(() => 0, 0.1), await createMaster(ctx));
+    channel.setSynth(createSynth('trio').params, 'trio');
+    channel.setTempo(150);
+    let [live, played] = [0, 0];
+    channel.onLiveNote = () => { live++; };
+    channel.onPlay = () => { played++; };
+    channel.noteFx = { ...channel.noteFx, arp: { mode: 'up', time: 1, gate: 0.5, range: 1, repeat: 1 } };
+    channel.noteOn(60);
+    channel.noteOn(64);
+    // Con la hora del audio: recién abierto, tarda en echar a andar.
+    const from = ctx.currentTime;
+    while (ctx.currentTime < from + 1) await new Promise((done) => setTimeout(done, 10));
+    channel.noteOff(60);
+    channel.noteOff(64);
+    await new Promise((done) => setTimeout(done, 200));
+    const count = live;
+    await new Promise((done) => setTimeout(done, 400));
+    const quiet = live === count;
+    channel.dispose();
+    await ctx.close();
+    return { count, played, quiet };
+  });
+  // A 150, un paso son 0,1 s.
+  expect(heard.count).toBeGreaterThanOrEqual(9);
+  expect(heard.count).toBeLessThanOrEqual(13);
+  expect(heard).toMatchObject({ played: 2, quiet: true });
+});

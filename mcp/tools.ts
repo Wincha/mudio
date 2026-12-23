@@ -49,6 +49,7 @@ export const TOOLS: readonly ToolSpec[] = [
           fine: { type: 'number', minimum: -100, maximum: 100, description: 'Fine tune in cents. Default 0.' },
           chance: unit('Probability that the note plays on each pass of the loop, the same passes every time. Default 1 (always).'),
           text: { type: 'string', description: 'Only for a voice channel: the syllable it sings, read as Spanish. Put a hyphen before the ones that continue a word: ho, -la.' },
+          slide: { type: 'boolean', description: 'Makes no sound of its own: it bends whatever is sounding on the channel to its pitch, over its length. Default false.' },
         },
         required: ['start'],
         additionalProperties: false,

@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}。单击:音符。边缘:时长。右键或长按:删除。Ctrl:多选',
   'roll.lane': '参数栏的值',
   'roll.tools': '工具',
+  'roll.slide': '滑音',
+  'roll.slide.tip': '滑音音符:本身不发声,把正在响的音滑到它的音高。选中音符时改变这些音符',
   'roll.quantize': '量化',
   'roll.legato': '连奏',
   'roll.chop': '切分',

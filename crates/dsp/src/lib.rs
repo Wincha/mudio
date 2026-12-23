@@ -9,6 +9,7 @@ pub mod limiter;
 pub mod mixer;
 pub mod sampler;
 pub mod shape;
+pub mod slide;
 pub mod synth;
 pub mod voice;
 pub mod wave;
@@ -20,6 +21,7 @@ use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
 use fx::stretch;
+use slide::Slide;
 use std::cell::UnsafeCell;
 
 const MAX_BLOCK: usize = 4096;
@@ -29,6 +31,40 @@ struct Channel {
     sampler: Sampler,
     /// Solo en los canales que son un instrumento, y cuál.
     synth: Option<(usize, Box<dyn Instrument>)>,
+    /// Los deslizamientos por hacer, en orden.
+    slides: Vec<Slide>,
+}
+
+/// Los que caben a la espera: más de uno por bloque ya es raro.
+const SLIDES: usize = 16;
+/// Cada cuántos frames se mueve el tono de lo que se desliza.
+const SLIDE_STEP: usize = 32;
+
+impl Channel {
+    fn render(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
+        self.sampler.process(l, r, frame);
+        if let Some((_, s)) = &mut self.synth {
+            s.process(l, r, frame);
+        }
+    }
+
+    /// Lo que se desliza se mueve en el frame `now`.
+    fn glide(&mut self, now: f64) {
+        for i in 0..self.slides.len() {
+            // Uno nuevo se lleva lo que quedara del anterior.
+            if i + 1 < self.slides.len() && self.slides[i + 1].when < now {
+                continue;
+            }
+            let slide = &mut self.slides[i];
+            match &mut self.synth {
+                Some((_, s)) => s.slide(slide, now),
+                None => self.sampler.slide(slide, now),
+            }
+        }
+        while self.slides.first().is_some_and(Slide::over) || self.slides.get(1).is_some_and(|s| s.when < now) {
+            self.slides.remove(0);
+        }
+    }
 }
 
 /// Todo lo que suena comparte instancia y memoria: los canales, el mezclador y la salida.
@@ -79,7 +115,7 @@ pub extern "C" fn init(out_rate: f64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn open_channel(max_voices: usize) -> usize {
     let e = engine();
-    let channel = Some(Channel { sampler: Sampler::new(e.out_rate, max_voices), synth: None });
+    let channel = Some(Channel { sampler: Sampler::new(e.out_rate, max_voices), synth: None, slides: Vec::with_capacity(SLIDES) });
     if let Some(free) = e.channels.iter().position(Option::is_none) {
         e.channels[free] = channel;
         return free;
@@ -205,6 +241,7 @@ pub extern "C" fn set_gains(left: f32, right: f32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn stop_all() {
     let e = channel();
+    e.slides.clear();
     e.sampler.stop_all();
     if let Some((_, s)) = &mut e.synth {
         s.stop_all();
@@ -265,6 +302,17 @@ pub extern "C" fn synth_tune(semitones: f64) {
 pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64, say: f64) {
     if let Some((_, s)) = &mut channel().synth {
         s.note_on(&SynthNote { id, when, key, note, velocity, pan, say });
+    }
+}
+
+/// Lleva a `note` lo que esté sonando en el canal en `when`, a lo largo de `seconds`. Dos a la vez, vale la primera.
+#[unsafe(no_mangle)]
+pub extern "C" fn slide(when: f64, note: f64, seconds: f64) {
+    let rate = engine().out_rate;
+    let slides = &mut channel().slides;
+    let when = (when * rate).round();
+    if slides.len() < SLIDES && slides.last().is_none_or(|s| s.when < when) {
+        slides.push(Slide::new(when, seconds * rate, note));
     }
 }
 
@@ -376,9 +424,16 @@ pub extern "C" fn process(frame: f64, frames: usize) -> u32 {
     let (l, r) = (&mut l[..frames], &mut r[..frames]);
     l.fill(0.0);
     r.fill(0.0);
-    c.sampler.process(l, r, frame);
-    if let Some((_, s)) = &mut c.synth {
-        s.process(l, r, frame);
+    if c.slides.is_empty() {
+        c.render(l, r, frame);
+    } else {
+        let mut at = frame;
+        for (l, r) in l.chunks_mut(SLIDE_STEP).zip(r.chunks_mut(SLIDE_STEP)) {
+            let end = at + l.len() as f64;
+            c.glide(end);
+            c.render(l, r, at);
+            at = end;
+        }
     }
     l.iter().chain(r.iter()).any(|x| *x != 0.0) as u32
 }

@@ -1,6 +1,7 @@
 //! Sampler polifónico. `process`, `note_on` y `note_off` no asignan memoria.
 //! Partió de `src/core/sampler.ts`, que queda congelado como referencia del banco.
 
+use crate::slide::{Slide, Slides};
 use crate::shape::{curve, Motion, Shape, CHUNK as SHAPED, TAIL};
 
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
@@ -658,6 +659,11 @@ impl Sampler {
     }
 
     /// Suma las voces activas en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
+    /// Como el de los instrumentos.
+    pub fn slide(&mut self, slide: &mut Slide, now: f64) {
+        slide.advance(&mut self.voices, now);
+    }
+
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) {
         let len = l.len() as f64;
         let mut reading = [false; 2];
@@ -734,6 +740,18 @@ pub(crate) fn apply_gain(out: &mut [f32], gain: &mut f32, target: f32, step: f32
     }
     if (target - *gain).abs() < 1e-4 {
         *gain = target;
+    }
+}
+
+impl Slides for Voice {
+    fn held(&self) -> Option<(u64, f64, f64)> {
+        let pressed = !self.gated || self.key_left > 0.0;
+        // Al empezar a sonar deja de tener inicio: menos infinito, antes que cualquiera.
+        (self.active && !self.fading && self.stage != Stage::Release && pressed).then_some((self.order, self.start_frame, self.note))
+    }
+    fn shift(&mut self, semitones: f64) {
+        self.note += semitones;
+        self.rate *= 2f64.powf(semitones / 12.0);
     }
 }
 

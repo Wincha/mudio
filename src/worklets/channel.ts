@@ -65,8 +65,9 @@ export class ChannelProcessor {
   private incoming?: { sample: SampleData; at: { channel: number; frame: number } | null };
   private lastCut = -1;
   private readonly hit: Hit = (frame, stepSeconds, events, i) => {
-    if (!this.stepNote || this.muted || !this.sounds(events[i + 2])) return;
     const length = events[i + 1];
+    if (events[i + 7]) return this.dsp.slide(frame / sampleRate, events[i + 2], (length || 1) * stepSeconds);
+    if (!this.stepNote || this.muted || !this.sounds(events[i + 2])) return;
     // Solo cortan los pasos del rack, y una vez por golpe: lo que suena a la vez no se corta entre sí.
     if (this.cut && length === 0 && frame !== this.lastCut) {
       this.dsp.cut(frame / sampleRate);

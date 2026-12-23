@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}。クリック:ノート。端:長さ。右クリックか長押し:削除。Ctrl:複数選択',
   'roll.lane': 'レーンの値',
   'roll.tools': 'ツール',
+  'roll.slide': 'スライド',
+  'roll.slide.tip': 'スライドノート:自分では鳴らず、鳴っている音をその高さへ滑らせます。ノートを選択中はそれらを切り替えます',
   'roll.quantize': 'クオンタイズ',
   'roll.legato': 'レガート',
   'roll.chop': '分割',

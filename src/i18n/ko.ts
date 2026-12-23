@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. 클릭: 노트. 가장자리: 길이. 오른쪽 클릭 또는 길게 누르기: 삭제. Ctrl: 여러 개 선택',
   'roll.lane': '레인 값',
   'roll.tools': '도구',
+  'roll.slide': '슬라이드',
+  'roll.slide.tip': '슬라이드 노트: 직접 소리 내지 않고, 울리는 음을 그 높이로 끌어갑니다. 노트를 선택했으면 그것들을 바꿉니다',
   'roll.quantize': '퀀타이즈',
   'roll.legato': '레가토',
   'roll.chop': '자르기',

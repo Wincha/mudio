@@ -1,7 +1,8 @@
 /**
  * Lo que un canal hace con sus notas antes de tocarlas: arpegiarlas, repetirlas en eco y mover su
  * balance según su altura y su fuerza. Se aplica al compilar, como el swing: vale igual al tocar,
- * al exportar y en los equipos MIDI. El teclado en vivo no lo pasa por aquí.
+ * al exportar y en los equipos MIDI. Lo que se toca en vivo solo
+ * se arpegia, en `live-arp.ts`.
  */
 import { DEFAULT_VELOCITY, noteEvent, type PatternNote } from './notes.ts';
 import { random } from './melody.ts';
@@ -118,6 +119,10 @@ function cycle(mode: ArpMode, notes: number[]): number[] {
   }
 }
 
+/** Las notas que recorre el arpegio con esas teclas, en orden y con sus octavas. */
+export const arpOrder = ({ mode, range }: Arpeggio, notes: readonly number[]): number[] =>
+  cycle(mode, Array.from({ length: range }, (_, o) => notes.map((n) => n + 12 * o)).flat());
+
 /** `at`, cómo está el arpegio en cada paso. */
 function arpeggiate(events: NoteEvent[], mode: ArpMode, at: (step: number) => Arpeggio): NoteEvent[] {
   // Un paso del rack se sostiene un paso.
@@ -140,8 +145,7 @@ function arpeggiate(events: NoteEvent[], mode: ArpMode, at: (step: number) => Ar
     previous = t;
     const arp = at(t);
     const base = new Map(now.map((e) => [e.note, e]));
-    const octaves = Array.from({ length: arp.range }, (_, o) => [...base.keys()].map((n) => n + 12 * o)).flat();
-    const order = cycle(mode, octaves);
+    const order = arpOrder({ ...arp, mode }, [...base.keys()]);
     const note = mode === 'random' ? order[Math.floor(pick() * order.length)] : order[Math.floor(index / arp.repeat) % order.length];
     const from = base.get(note) ?? [...base.values()].find((e) => (note - e.note) % 12 === 0)!;
     out.push({ start: t, length: arp.time * arp.gate, note, gain: from.gain, pan: from.pan, ...(from.chance !== undefined && { chance: from.chance }), ...(from.text && { text: from.text }) });
@@ -174,9 +178,12 @@ export function noteFxEvents(events: NoteEvent[], fx: NoteFx, loop: number, move
   const moving = knobsOver(NOTE_FX_KNOBS, fx, moves);
   if ((!moving && !noteFxUsed(fx)) || events.length === 0) return events;
   const at = moving ?? (() => fx);
-  let out = fx.arp.mode === 'off' ? events : arpeggiate(events, fx.arp.mode, (step) => at(step).arp);
+  // Las que deslizan no se arpegian ni tienen eco: mueven lo que suene.
+  const slides = events.filter((e) => e.slide);
+  const played = slides.length > 0 ? events.filter((e) => !e.slide) : events;
+  let out = fx.arp.mode === 'off' ? played : arpeggiate(played, fx.arp.mode, (step) => at(step).arp);
   if (moving || fx.echo.count > 0) out = echoes(out, (step) => at(step).echo);
-  return out
+  return [...out, ...slides]
     .map((e) => {
       const { velocityPan, velocityMid, keyPan, keyMid } = at(e.start).tracking;
       let { start, pan, note } = e;
@@ -194,7 +201,7 @@ export function burnNotes(notes: PatternNote[], fx: NoteFx, loop: number): { not
   if (!noteFxUsed(fx)) return { notes, fx };
   const played = noteFxEvents(notes.map(noteEvent), fx, loop).map((e): PatternNote => {
     const note = Math.round(e.note);
-    return { start: e.start, length: e.length, note, fine: Math.round((e.note - note) * 100) || 0, velocity: Math.min(1, e.gain * DEFAULT_VELOCITY), pan: e.pan, ...(e.chance !== undefined && { chance: e.chance }), ...(e.text && { text: e.text }) };
+    return { start: e.start, length: e.length, note, fine: Math.round((e.note - note) * 100) || 0, velocity: Math.min(1, e.gain * DEFAULT_VELOCITY), pan: e.pan, ...(e.chance !== undefined && { chance: e.chance }), ...(e.text && { text: e.text }), ...(e.slide && { slide: true }) };
   });
   return {
     notes: played,

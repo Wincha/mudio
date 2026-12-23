@@ -32,6 +32,8 @@ export interface Dsp {
   synth_table(oscillator: number, frames: number): number;
   synth_tune(semitones: number): void;
   synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number, say: number): void;
+  /** Lleva a esa nota lo que suene en el canal en ese instante, a lo largo de esos segundos. */
+  slide(when: number, note: number, seconds: number): void;
   /** Deja el bloque en `out_ptr`. Contesta 0 si es silencio. */
   process(frame: number, frames: number): number;
 

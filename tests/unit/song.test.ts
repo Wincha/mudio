@@ -132,7 +132,7 @@ test('un clip recortado corta la nota que lo cruza, y cada nota lleva sus valore
   s.place(s.current, 0, 16);
   s.change(s.clips[0], { length: 6 });
   s.mode = 'song';
-  expect([...kick.sequence.events]).toEqual([18, 4, 64.5, 0.5, 0.5, 1, 0]);
+  expect([...kick.sequence.events]).toEqual([18, 4, 64.5, 0.5, 0.5, 1, 0, 0]);
   // El clon tiene sus propias notas.
   const copy = s.clonePattern(s.current);
   copy.notes.get(kick)![0].note = 40;

@@ -1,6 +1,7 @@
 //! Sintetizador sustractivo: tres osciladores con unísono, filtro, dos envolventes y LFO.
 
 use crate::instrument::{Instrument, SynthNote};
+use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::wavetable::{phase, sine, Table, Wave, Wavetables};
 use std::f64::consts::{PI, SQRT_2};
@@ -318,7 +319,20 @@ impl Synth {
     }
 }
 
+impl Slides for Voice {
+    fn held(&self) -> Option<(u64, f64, f64)> {
+        (self.active && !self.released && self.fade.is_none()).then_some((self.order, self.start_frame, self.note))
+    }
+    fn shift(&mut self, semitones: f64) {
+        self.note += semitones;
+    }
+}
+
 impl Instrument for Synth {
+    fn slide(&mut self, slide: &mut Slide, now: f64) {
+        slide.advance(&mut self.voices, now);
+    }
+
     fn set_param(&mut self, param: usize, value: f64) {
         self.targets[param] = value;
         if !is_smooth(param) || self.silent() {

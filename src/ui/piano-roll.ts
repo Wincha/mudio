@@ -17,7 +17,7 @@ const TICK = 1 / 24;
 
 const view: View & { centred: boolean } = { px: 16, snap: 1, left: 0, top: 0, centred: false };
 /** La próxima nota sale como la última que se tocó. */
-const last = { length: 4, velocity: DEFAULT_VELOCITY, pan: 0 };
+const last: Pick<PatternNote, 'length' | 'velocity' | 'pan' | 'slide'> = { length: 4, velocity: DEFAULT_VELOCITY, pan: 0 };
 const clipboard: { items: PatternNote[] } = { items: [] };
 
 /** Lo que el piano roll necesita de la aplicación. */
@@ -39,6 +39,7 @@ export interface RollHost {
 const STRUM = 4 * TICK;
 /** Lo que se adelanta la nota que pone el flam, en pasos. */
 const FLAM = 6 * TICK;
+const SLIDE = '<path d="M2 13L14 4v9z"/>';
 const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2 2l5.4-5.4a3.5 3.5 0 0 0 4.6-3.3l-2 2-2-.6-.6-2z"/>';
 
 export interface PianoRoll {
@@ -110,6 +111,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         const note = document.createElement('div');
         note.className = 'note';
         note.classList.toggle('step-note', n.length === 0);
+        note.classList.toggle('slide', n.slide === true);
         Object.assign(note.dataset, { start: n.start, length: n.length, note: n.note });
         note.style.setProperty('--strength', String(n.velocity));
         // La que no siempre suena, más tenue cuanto menos probable.
@@ -211,7 +213,26 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     toolsButton.blur();
   };
 
-  tools.append(toolsButton, ...extra);
+  // Con notas elegidas, cambia esas; si no, cómo salen las que se dibujen.
+  const slideButton = document.createElement('button');
+  slideButton.type = 'button';
+  slideButton.className = 'tool';
+  slideButton.innerHTML = `<svg viewBox="0 0 16 16">${SLIDE}</svg>`;
+  tag(tag(slideButton, 'label', 'roll.slide'), 'title', 'roll.slide.tip');
+  const sliding = () => (selection.size > 0 ? targets().every((n) => n.slide) : last.slide === true);
+  slideButton.onclick = () => {
+    const to = !sliding();
+    const mark = (n: Pick<PatternNote, 'slide'>) => {
+      if (to) n.slide = true;
+      else delete n.slide;
+    };
+    if (selection.size > 0) change((notes) => notes.forEach(mark));
+    else mark(last);
+    refresh();
+    slideButton.blur();
+  };
+
+  tools.append(toolsButton, slideButton, ...extra);
   el.append(tools, scroll, values, bar);
   el.onkeydown = (e) => {
     const quick = e.ctrlKey && !e.shiftKey && !e.altKey && { KeyQ: quantizeNow, KeyL: legatoNow, KeyG: glueNow, KeyB: duplicateNow }[e.code];
@@ -316,6 +337,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   }
 
   function refresh(): void {
+    slideButton.setAttribute('aria-pressed', String(sliding()));
+    // Las notas de un canal de vídeo son acciones, y las de un equipo no deslizan.
+    slideButton.hidden = channel.visual !== undefined || channel.midi !== undefined;
     labelKeys();
     drawChords();
     setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));

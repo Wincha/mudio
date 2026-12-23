@@ -155,7 +155,8 @@ export class MidiSender {
       const muted = lanes.get('muted');
       const { events } = playing;
       eventsIn(playing, from, to, (step, i) => {
-        if (at(step) < now - LATE) return;
+        // Un equipo no sabe deslizar: la nota se queda en su sitio.
+        if (events[i + 7] || at(step) < now - LATE) return;
         if (muted && (valueAt(muted, step - offset - Math.floor((step - offset) / length) * length) ?? 0) >= 0.5) return;
         const note = Math.round(events[i + 2]);
         const before = this.sounding.find((s) => s.output === output && s.channel === channel && s.note === note && s.end > step);

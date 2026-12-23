@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. Klik: nota. Ertza: iraupena. Eskuineko botoia edo luze sakatu: ezabatu. Ctrl: hautatu hainbat',
   'roll.lane': 'Erreiaren balioa',
   'roll.tools': 'Tresnak',
+  'roll.slide': 'Irristatu',
+  'roll.slide.tip': 'Irristatzen diren notak: ez dute soinurik, jotzen ari dena beren alturara eramaten dute. Notak hautatuta, horiek aldatzen ditu',
   'roll.quantize': 'Kuantizatu',
   'roll.legato': 'Legatoa',
   'roll.chop': 'Zatitu',

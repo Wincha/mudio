@@ -237,3 +237,13 @@ test('un canal de vídeo se guarda con sus ajustes corregidos, y uno que no exis
   expect(p.channels[0].visual).toEqual({ id: 'scope', params: { hue: 1, trail: 0.5, gain: 0.5 } });
   expect(p.channels[1].visual).toBeUndefined();
 });
+
+test('una nota que desliza se guarda, con lo suyo delante, y lo que no sea un 1 no lo es', () => {
+  const note = { start: 1, length: 2, note: 60, fine: 0, velocity: 0.8, pan: 0 };
+  expect(unpackNote(packNote({ ...note, slide: true }))).toEqual({ ...note, slide: true });
+  expect(unpackNote(packNote({ ...note, slide: true, chance: 0.5, text: 'la' }))).toEqual({ ...note, slide: true, chance: 0.5, text: 'la' });
+  const state = defaultProject();
+  const id = state.channels[0].id;
+  state.patterns[0].notes = { [id]: [packNote({ ...note, slide: true }), [1, 2, 60, 0, 0.8, 0, 1, '', 'x'] as never] };
+  expect(readProject(JSON.parse(JSON.stringify(state))).patterns[0].notes[id].map((n) => unpackNote(n).slide)).toEqual([true, undefined]);
+});

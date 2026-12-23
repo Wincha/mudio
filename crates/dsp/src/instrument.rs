@@ -3,6 +3,7 @@
 use crate::guitar::Guitar;
 use crate::kick::Kick;
 use crate::synth::Synth;
+use crate::slide::Slide;
 use crate::voice::Voice;
 use crate::wave::WaveSynth;
 
@@ -41,6 +42,8 @@ pub trait Instrument {
     /// Apaga, con el fundido mínimo, lo que suene en el instante `when`. Lo que empiece justo entonces, no.
     fn cut(&mut self, when: f64);
     fn stop_all(&mut self);
+    /// Desliza lo que suena hasta donde le toca en el frame `now`, antes de `process`.
+    fn slide(&mut self, slide: &mut Slide, now: f64);
     /// Suma lo que suena en `l` y `r`, que llegan a cero. `frame` es el primer frame del bloque.
     fn process(&mut self, l: &mut [f32], r: &mut [f32], frame: f64);
 }

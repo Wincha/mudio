@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. Click: note. Edge: length. Right-click or long press: delete. Ctrl: select several',
   'roll.lane': 'Lane value',
   'roll.tools': 'Tools',
+  'roll.slide': 'Slide',
+  'roll.slide.tip': 'Slide notes: they make no sound, they bend whatever is playing to their pitch. With notes selected, it changes those',
   'roll.quantize': 'Quantize',
   'roll.legato': 'Legato',
   'roll.chop': 'Chop',

@@ -458,6 +458,8 @@ export const es = {
   'roll.notes': '{note}. Clic: nota. Borde: duración. Botón derecho o mantener pulsado: borrar. Ctrl: elegir varias',
   'roll.lane': 'Valor del carril',
   'roll.tools': 'Herramientas',
+  'roll.slide': 'Deslizar',
+  'roll.slide.tip': 'Notas que deslizan: no suenan, llevan a su altura lo que esté sonando. Con notas elegidas, cambia esas',
   'roll.quantize': 'Cuantizar',
   'roll.legato': 'Legato',
   'roll.chop': 'Trocear',

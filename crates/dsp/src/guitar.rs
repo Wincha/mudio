@@ -10,6 +10,7 @@ use crate::fx::distortion::Shaper;
 use crate::fx::filters::{one_pole, Biquad, HalfBand};
 use crate::fx::{create_effect, Effect};
 use crate::instrument::{Instrument, SynthNote};
+use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::next;
 use std::f64::consts::TAU;
@@ -596,7 +597,21 @@ impl Guitar {
     }
 }
 
+impl Slides for Voice {
+    fn held(&self) -> Option<(u64, f64, f64)> {
+        (self.active && !self.released && self.fade.is_none()).then_some((self.order, self.start_frame, self.note))
+    }
+    fn shift(&mut self, semitones: f64) {
+        self.note += semitones;
+        self.target += semitones;
+    }
+}
+
 impl Instrument for Guitar {
+    fn slide(&mut self, slide: &mut Slide, now: f64) {
+        slide.advance(&mut self.voices, now);
+    }
+
     fn set_param(&mut self, param: usize, value: f64) {
         self.params[param] = value;
         if param >= COMP_ON {

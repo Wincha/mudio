@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. Clic: nota. Bordo: duración. Botón dereito ou manter premido: borrar. Ctrl: elixir varias',
   'roll.lane': 'Valor do carril',
   'roll.tools': 'Ferramentas',
+  'roll.slide': 'Esvarar',
+  'roll.slide.tip': 'Notas que esvaran: non soan, levan á súa altura o que estea soando. Con notas elixidas, cambia esas',
   'roll.quantize': 'Cuantizar',
   'roll.legato': 'Legato',
   'roll.chop': 'Trocear',

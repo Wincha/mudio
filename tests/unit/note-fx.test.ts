@@ -125,3 +125,12 @@ describe('fijar en las notas', () => {
     expect(burnNotes(notes, NO_NOTE_FX, 16).notes).toEqual(notes);
   });
 });
+
+it('las notas que deslizan ni se arpegian ni tienen eco: pasan tal cual, en su sitio', () => {
+  const slide: NoteEvent = { ...note(2, 2, 67), slide: true };
+  const events = run([...chord(0, 4, 60, 64), slide], fx({ arp: { mode: 'up', time: 1 }, echo: { count: 1, time: 8 } }));
+  expect(events.filter((e) => e.slide)).toEqual([slide]);
+  expect(events.filter((e) => !e.slide).map((e) => e.note)).not.toContain(67);
+  expect(starts(events)).toEqual([...starts(events)].sort((a, b) => a - b));
+  expect(burnNotes([{ start: 0, length: 4, note: 60, fine: 0, velocity: 0.78, pan: 0 }, { start: 2, length: 2, note: 67, fine: 0, velocity: 0.78, pan: 0, slide: true }], fx({ arp: { mode: 'up' } }), 16).notes.filter((n) => n.slide)).toHaveLength(1);
+});

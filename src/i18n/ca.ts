@@ -455,6 +455,8 @@ export const messages: Messages = {
   'roll.notes': '{note}. Clic: nota. Vora: durada. Botó dret o mantenir premut: esborrar. Ctrl: triar-ne diverses',
   'roll.lane': 'Valor del carril',
   'roll.tools': 'Eines',
+  'roll.slide': 'Lliscar',
+  'roll.slide.tip': 'Notes que llisquen: no sonen, porten a la seva altura el que estigui sonant. Amb notes triades, canvia aquestes',
   'roll.quantize': 'Quantitzar',
   'roll.legato': 'Legato',
   'roll.chop': 'Trossejar',

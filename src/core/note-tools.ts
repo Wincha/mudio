@@ -13,8 +13,12 @@ export function quantize(notes: PatternNote[], snap: number): void {
   for (const n of notes) n.start = Math.round(n.start / snap) * snap;
 }
 
+/** Las que suenan: una que desliza cae dentro de otra, y no la corta. */
+const sounding = (notes: readonly PatternNote[]) => notes.filter((n) => !n.slide);
+
 /** Cada nota dura hasta la siguiente que empiece después. La última no cambia. */
-export function legato(notes: PatternNote[]): void {
+export function legato(all: PatternNote[]): void {
+  const notes = sounding(all);
   const starts = [...new Set(notes.map((n) => n.start))].sort((a, b) => a - b);
   for (const n of notes) {
     const next = starts.find((s) => s > n.start + SAME);
@@ -69,7 +73,7 @@ export function chord(notes: readonly PatternNote[], intervals: readonly number[
 
 /** Las notas de cada tecla, por orden. */
 const byKey = (notes: readonly PatternNote[]) =>
-  Map.groupBy(notes.toSorted((a, b) => a.start - b.start || b.length - a.length), (n) => n.note).values();
+  Map.groupBy(sounding(notes).sort((a, b) => a.start - b.start || b.length - a.length), (n) => n.note).values();
 
 /** Cada nota acaba donde empieza la siguiente de su tecla. De las que empiezan a la vez en la misma, se queda la más larga: devuelve las otras. */
 export function unoverlap(notes: PatternNote[]): PatternNote[] {
