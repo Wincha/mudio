@@ -1,0 +1,269 @@
+import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
+import { decodeSample, toAudioBuffer } from '../core/decode.ts';
+import { DEFAULTS } from '../core/instrument.ts';
+import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
+import type { Mixer } from '../core/mixer.ts';
+import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } from '../core/preset-file.ts';
+import { defaultSampleFx } from '../core/sample-fx.ts';
+import { EMPTY, type SampleLibrary } from '../core/sample-library.ts';
+import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
+import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
+import type { ChannelSound } from '../core/session.ts';
+import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
+import { createSynth, readSynthParams } from '../core/synth.ts';
+import type { SampleData } from '../core/types.ts';
+import { createVisual, isVisual } from '../core/visual.ts';
+import { t } from '../i18n/index.ts';
+import { kindName, type ChannelKind } from './channel-menu.ts';
+import type { ChannelRow } from './channel-row.ts';
+import { pickAny } from './files.ts';
+import { openChoice } from './forms.ts';
+import { MediaFiles } from './media.ts';
+import { freeTrack } from './mixer.ts';
+import { markOpened, readPresetFile } from './presets.ts';
+import { soundOf, type Sound } from './sound-drag.ts';
+
+/** Un canal del rack, con su fila. */
+export interface Entry {
+  /** No se repite en el proyecto, aunque se eliminen canales. */
+  id: number;
+  channel: Channel;
+  row: ChannelRow;
+}
+
+export interface ChannelSoundsHost {
+  ctx: AudioContext;
+  master: AudioNode;
+  library: SampleLibrary;
+  mixer: Mixer;
+  devices: { names(): string[] };
+  /** Los del rack, en orden: siempre la misma lista. */
+  entries: readonly Entry[];
+  /** Lo pone en el rack, en ese sitio. */
+  add(channel: Channel, at: number): void;
+  select(entry: Entry): void;
+  selected(): Entry | undefined;
+  isEmpty(channel: Channel): boolean;
+  /** Ha cambiado lo que suena algún canal. */
+  markSilent(): void;
+  /** Una foto o un vídeo, a su canal y al playlist. */
+  addMedia(sound: Sound): Promise<void>;
+  hint(text: string): void;
+  report(work: Promise<void>): void;
+}
+
+/** Lo que pone sonido en los canales: cargar un sample, un preset o un instrumento, crear canales y oírlos antes. */
+export function createChannelSounds(host: ChannelSoundsHost) {
+  const { ctx, master, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, hint, report } = host;
+  const title = ({ name }: Sound) => name.replace(/\.[^.]+$/, '');
+
+  /** Espera a que se lea ese archivo y, si no se puede, lo cuenta en cristiano. */
+  async function decoding(file: { name: string }, work: Promise<SampleData>): Promise<SampleData> {
+    try {
+      return await work;
+    } catch (e) {
+      console.error(e);
+      throw new Error(t('sample.failed', { file: file.name }));
+    }
+  }
+  /** Lo lee y lo deja en la biblioteca del proyecto. */
+  const read = (sound: Sound) => decoding(sound,
+    typeof sound.source === 'string' ? library.get(sound.source) : sound.source().then((file) => library.add(file)));
+
+  /** El preset de un archivo, si ese sonido lo es. */
+  const presetIn = async ({ name, source }: Sound) =>
+    (typeof source !== 'string' && isPreset(name) ? readPresetFile(await source()) : undefined);
+
+  /** Los puntos de bucle que traiga su archivo. Quedan puestos, sin encender el bucle. */
+  function loopOf(sample: SampleData) {
+    const file = library.filesOf([library.idOf(sample)]).at(0);
+    return (file && readWavLoop(file.bytes)) ?? {};
+  }
+
+  async function load(entry: Entry, sound: Sound): Promise<void> {
+    if (mediaKind(sound.name)) return addMedia(sound);
+    const preset = await presetIn(sound);
+    if (preset) return openPreset(entry, preset);
+    const sample = await read(sound);
+    await entry.channel.load(title(sound), sample);
+    entry.channel.setParams(loopOf(sample));
+    markSilent();
+    if (entries.includes(entry)) select(entry);
+  }
+
+  /** Pone un preset en un canal. Si es de otro instrumento, el canal pasa a ser ese, con su nombre. */
+  async function openPreset(entry: Entry, { kind, name, values, sample }: PresetFile): Promise<void> {
+    const { channel } = entry;
+    const target = presetTarget(kind)!;
+    const other = { root: DEFAULTS.root, ...WHOLE };
+    if (target.type === 'effect') throw new Error(t('presets.forSlot', { name }));
+    if (target.type === 'synth') {
+      const params = readSynthParams(target.id, values);
+      if (channel.synth?.id !== target.id) {
+        // El sample que hubiera no se queda en el proyecto, y su nota base tampoco.
+        if (!channel.synth && !channel.midi) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
+        if (!entries.includes(entry)) return;
+        channel.describe(name, channel.color);
+        channel.fineTune = 0;
+        channel.setParams(other);
+      }
+      channel.setSynth(params, target.id);
+      markOpened(channel, kind, name, params);
+    } else {
+      const { fx, params } = readSamplerValues(values);
+      if (sample) {
+        const { id, size, root, fineTune } = sample;
+        const stored = storedOf(sample);
+        // Con la misma clave es el mismo sonido: no se guarda dos veces.
+        if (stored && library.filesOf([id]).length === 0) library.store([stored]);
+        else if (!stored && !id.startsWith('kit:')) library.store([], [{ id, name: sample.name, size }]);
+        await channel.load(name, await library.get(id), fx);
+        if (!entries.includes(entry)) return;
+        channel.fineTune = fineTune;
+        channel.setParams({ ...params, root, ...readCut({ ...sample }) });
+      } else {
+        if (channel.synth || channel.midi) await channel.load(name, await library.get(EMPTY), fx);
+        if (!entries.includes(entry)) return;
+        channel.setFx(fx);
+        channel.setParams(params);
+      }
+      markOpened(channel, kind, name, samplerValues(channel.fx, channel.params));
+    }
+    markSilent();
+    select(entry);
+  }
+
+  /**
+   * El canal pasa a ser otro instrumento, vacío y con su nombre. Conserva las notas, la mezcla, el tiempo,
+   * los efectos de nota, los grupos de corte, las voces y la zona de teclas: lo que no es del instrumento.
+   */
+  async function replace(entry: Entry, kind: ChannelKind): Promise<void> {
+    if (kind === 'media') return pickMedia();
+    const { channel } = entry;
+    const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
+    // El sample que hubiera no se queda en el proyecto.
+    if (kind === 'sample' || !channel.synth) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
+    if (!entries.includes(entry)) return;
+    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (isVisual(kind)) channel.setVisual(createVisual(kind));
+    else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
+    channel.describe(kindName(kind), channel.color);
+    channel.fineTune = 0;
+    channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo });
+    markSilent();
+    select(entry);
+  }
+
+  /** El sample de un canal, con su archivo si es del usuario. */
+  function presetSample(channel: Channel): PresetSample | undefined {
+    const id = library.idOf(channel.source);
+    if (id === EMPTY) return undefined;
+    const file = library.filesOf([id]).at(0);
+    const { root } = channel.params;
+    return {
+      id, name: file?.name ?? library.missingOf([id]).at(0)?.name ?? channel.name,
+      size: file?.bytes.byteLength ?? library.missingOf([id]).at(0)?.size ?? 0, bytes: file?.bytes,
+      root, fineTune: channel.fineTune, ...packCut(channel.params),
+    };
+  }
+
+  /** Canal nuevo con ese sample, antes de `before` o al final. */
+  async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
+    const channel = await Channel.create(ctx, name, sample, master);
+    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    else if (isVisual(kind)) channel.setVisual(createVisual(kind));
+    else if (kind !== 'sample') channel.setSynth({}, kind);
+    else channel.setParams(loopOf(sample));
+    // Ni los equipos ni el vídeo suenan: no necesitan pista.
+    if (kind !== 'device' && !isVisual(kind)) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
+    const at = before ? entries.indexOf(before) : -1;
+    add(channel, at < 0 ? entries.length : at);
+    markSilent();
+  }
+  /** Una foto o un vídeo: su canal y, si tiene sonido, otro que lo toca. Los dos usan el mismo archivo. */
+  async function insertMedia(sound: Sound): Promise<Channel[]> {
+    const kind = mediaKind(sound.name);
+    if (!kind || typeof sound.source === 'string') throw new Error(t('media.failed', { file: sound.name }));
+    const file = await sound.source();
+    const about = await MediaFiles.describe(file, sound.name, kind).catch((e: unknown) => {
+      console.error(e);
+      throw new Error(t('media.failed', { file: sound.name }));
+    });
+    const audio = kind === 'video' ? await library.add(file).catch(() => undefined) : undefined;
+    const id = audio ? library.idOf(audio) : await library.keep(file);
+    await insert(title(sound), await library.get(EMPTY), undefined, 'media');
+    const seen = entries[entries.length - 1].channel;
+    seen.setVisual({ ...createVisual('media'), media: { id, ...about } });
+    markSilent();
+    if (!audio) return [seen];
+    await insert(title(sound), audio);
+    return [seen, entries[entries.length - 1].channel];
+  }
+  async function insertSound(sound: Sound): Promise<void> {
+    if (mediaKind(sound.name)) return addMedia(sound);
+    const preset = await presetIn(sound);
+    if (!preset) return insert(title(sound), await read(sound));
+    // Antes de crear el canal, para no dejar uno vacío.
+    if (presetTarget(preset.kind)?.type === 'effect') throw new Error(t('presets.forSlot', { name: preset.name }));
+    await insert(preset.name, await library.get(EMPTY));
+    await openPreset(entries[entries.length - 1], preset);
+  }
+  /** Un canal vacío, en el que cargar un sample, o un sintetizador. */
+  const insertNew = async (kind: ChannelKind, before?: Entry) => (kind === 'media' ? pickMedia() : insert(kindName(kind), await library.get(EMPTY), before, kind));
+  /** Pide el archivo: un canal de foto o vídeo sin ninguno no sería nada. */
+  async function pickMedia(): Promise<void> {
+    const file = await pickAny(MEDIA_EXTENSIONS.join(','));
+    if (file) await addMedia(soundOf(file));
+  }
+  // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
+  let heard: AudioBufferSourceNode | undefined;
+  let previews = 0;
+  function stopPreview(): void {
+    previews++;
+    heard?.stop();
+    heard = undefined;
+  }
+  async function preview(sound: Sound): Promise<void> {
+    stopPreview();
+    const mine = previews;
+    const { source } = sound;
+    const sample = await decoding(sound, typeof source === 'string' ? library.get(source)
+      : source().then(async (file) => decodeSample(ctx, await file.arrayBuffer())));
+    if (mine !== previews) return;
+    heard = new AudioBufferSourceNode(ctx, { buffer: toAudioBuffer(sample) });
+    // Como sonaría en un canal nuevo, y por la pista Master.
+    const level = new GainNode(ctx, { gain: DEFAULT_VOLUME ** 2 });
+    heard.connect(level).connect(master);
+    heard.onended = () => level.disconnect();
+    heard.start();
+  }
+
+  /** Carga en el canal elegido. Si ya suena a algo, pregunta antes. */
+  function use(sound: Sound, x: number, y: number): void {
+    const entry = selected();
+    const put = (work: Promise<void>) => report(work.then(() =>
+      hint(t('browser.used', { name: sound.name, channel: selected()?.channel.name ?? '' }))));
+    if (!entry) return put(insertSound(sound));
+    if (isEmpty(entry.channel)) return put(load(entry, sound));
+    openChoice(t('browser.replace', { channel: entry.channel.name, name: sound.name }), [
+      { label: t('browser.overwrite'), run: () => put(load(entry, sound)) },
+      { label: t('browser.new'), run: () => put(insertSound(sound)) },
+    ], x, y);
+  }
+
+  /** Un canal nuevo que ya suena a eso, al final del rack. */
+  async function newChannel(name: string, sound: ChannelSound): Promise<Channel> {
+    const kit = sound.startsWith('kit:');
+    await insert(name, await library.get(kit ? sound : EMPTY));
+    const { channel } = entries[entries.length - 1];
+    if (!kit) setPreset(channel, sound as SynthPresetName);
+    return channel;
+  }
+  function setPreset(channel: Channel, preset: SynthPresetName): void {
+    const { id, params } = synthPreset(preset);
+    channel.setSynth(params, id);
+    markSilent();
+  }
+
+  return { load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use };
+}

@@ -37,7 +37,7 @@ async function start(page: Page): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('menuitem', { name: 'Cargar sample…' }).click();
   // Un Do algo bajo y un Mi algo alto.
-  await (await chooser).setFiles({ name: 'voz.wav', mimeType: 'audio/wav', buffer: wav([[59.7, 0.1, 0.9], [64.3, 1.1, 1.9]], 2) });
+  await (await chooser).setFiles({ name: 'voz.wav', mimeType: 'audio/wav', buffer: wav([[59.6, 0.1, 0.9], [64.3, 1.1, 1.9]], 2) });
   await expect(page.locator('.channel .name').first()).toHaveText('voz');
 }
 
@@ -69,7 +69,7 @@ test('enseña las notas de una voz, las lleva a la escala, se deshace de una vez
   const status = win.locator('.retune-status');
   await win.locator('.retune-view').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(status).toHaveText(/^C5 −(29|30|31) → C5 −(29|30|31)$/);
+  await expect(status).toHaveText(/^C5 −(39|40|41) → C5 −(39|40|41)$/);
   await page.keyboard.press('Control+a');
   await expect(status).toHaveText('Notas elegidas: 2');
   await win.getByRole('button', { name: 'Llevar a la escala' }).click();
@@ -107,10 +107,10 @@ test('se arrastra una nota, se corta, se junta, se escucha y se deshace en un pa
   const view = win.locator('.retune-view');
   const status = win.locator('.retune-status');
   const box = (await view.boundingBox())!;
-  // De 59,7 a 64,3 caben en 14 filas, con la mitad en el centro: la primera nota, a un cuarto del ancho.
-  const top = Math.ceil((59.7 + 64.3 + 14) / 2);
+  // De 59,6 a 64,3 caben en 14 filas, con la mitad en el centro: la primera nota, a un cuarto del ancho.
+  const top = Math.ceil((59.6 + 64.3 + 14) / 2);
   const row = box.height / 14;
-  const at = { x: box.x + box.width * 0.25, y: box.y + (top - 59.7) * row };
+  const at = { x: box.x + box.width * 0.25, y: box.y + (top - 59.6) * row };
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await expect(status).toHaveText(/^C5 −\d+ → C5 −\d+$/);
