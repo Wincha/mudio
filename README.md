@@ -168,6 +168,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Compressor** with sidechain: it can listen to another track, like the kick that makes the bass pump, even if that track isn't heard in the master.
 - **Compresor multibanda**: graves, medios y agudos por separado, cada uno con su umbral, sus tiempos y su ganancia, y que además puede subir lo flojo. Se escucha cada banda sola y se regula todo con un mando de cantidad.
   > **Multiband compressor**: lows, mids and highs apart, each with its own threshold, timing and gain, and able to lift quiet parts too. Listen to a single band, and scale it all with one amount knob.
+- **Modulador**: un efecto que no toca el sonido y mueve otros mandos (de canales, de instrumentos o del mixer) con lo que suena por su pista, con un LFO al compás o con los dos. Se elige el mando tocándolo, y de dónde a dónde va.
+  > **Modulator**: an effect that leaves the sound alone and moves other controls (channels, instruments or mixer) with the level of its track, a tempo-synced LFO, or both. Click the control to pick it, and set its range.
 - **Puerta de ruido**, también con cadena lateral (un fondo que solo suena con cada golpe de otra pista), **de-esser** para las eses de la voz y **limitador** con techo para el final del Master.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
 - Compresores, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.

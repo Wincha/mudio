@@ -1,3 +1,4 @@
+import { channelTables, type Follow, type FollowTable } from './followers.ts';
 import { channelGains, channelTarget, compileChannel, type Point } from './automation.ts';
 import {
   createInstrument, DEFAULTS, mergeParams, type Instrument, type NoteOptions, type ParamChanges, type SamplerParams,
@@ -218,6 +219,7 @@ export class Channel {
     this.sendSteps();
     if (this.clips) next.setClips(this.sentClips = { ...this.sentClips, resume: NO_CLIPS.resume });
     if (this.automated.events.length > 0) next.setAutomation(this.automated);
+    if (this.tables.length > 0) next.setFollows(this.tables);
     for (const s of this.segments) next.follow(s);
     this.changed();
     // Los mandos han podido moverse mientras cargaba.
@@ -574,7 +576,27 @@ export class Channel {
     if (mute) this.sendSteps();
   }
 
+  private followed: readonly Follow[] = [];
+  private tables: readonly FollowTable[] = [];
+  /** Los mandos suyos que siguen a un modulador del mixer. */
+  setFollows(follows: readonly Follow[]): void {
+    if (follows.length === 0 && this.followed.length === 0) return;
+    const gone = this.followed.some((f) => !follows.some((x) => x.target === f.target));
+    this.followed = follows;
+    this.sendFollows();
+    if (gone) this.sendBase();
+  }
+  private sendFollows(): void {
+    if (this.followed.length === 0 && this.tables.length === 0) return;
+    const next = channelTables(this.settings, this.followed);
+    if (next.length === this.tables.length && next.every((x, i) => x.place === this.tables[i].place && x.table.length === this.tables[i].table.length
+      && x.table.every((n, k) => n === this.tables[i].table[k]))) return;
+    this.tables = next;
+    this.instrument.setFollows(next);
+  }
+
   private automate(): void {
+    this.sendFollows();
     const { lanes, length, offset } = this.moves;
     if (lanes.size === 0 && this.automated.events.length === 0) return;
     const next = { events: compileChannel(this.settings, lanes), length, offset };

@@ -1,3 +1,4 @@
+import { FollowPlayer } from '../core/followers.ts';
 import { inSeconds } from '../core/envelope.ts';
 import { sliceAt } from '../core/slicer.ts';
 import { AutomationPlayer } from '../core/automation-player.ts';
@@ -49,7 +50,12 @@ export class ChannelProcessor {
   private cutBy = 0;
   private params?: LiveParams;
   /** Los mandos que se mueven solos, y lo que han dejado que no es un ajuste del motor. */
-  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b) => {
+  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b) => this.order(op, a, b));
+  private readonly follows = new FollowPlayer((op, a, b) => this.order(op, a, b));
+  /** Ha llegado algo que puede haber movido un mando de los que siguen a un modulador. */
+  private touched = false;
+
+  private order(op: number, a: number, b: number): void {
     if (op === OPS.gains) {
       this.gains = [a, b];
       this.dsp.set_gains(a, b);
@@ -63,7 +69,7 @@ export class ChannelProcessor {
       this.bend = a;
       this.tune();
     }
-  });
+  }
   private bend = 0;
   private muted = false;
   /** Sample que está llegando: canal y frame por los que va. `null` mientras espera sitio. */
@@ -100,7 +106,7 @@ export class ChannelProcessor {
   };
 
   /** `others`: todos los canales con los que puede cortarse, él incluido. */
-  constructor(engine: Engine, private readonly port: MessagePort, private readonly others: () => readonly ChannelProcessor[]) {
+  constructor(private readonly engine: Engine, private readonly port: MessagePort, private readonly others: () => readonly ChannelProcessor[]) {
     this.dsp = engine.dsp;
     this.index = this.dsp.open_channel(MAX_VOICES);
     port.onmessage = ({ data }: MessageEvent<ToProcessor>) => {
@@ -223,6 +229,7 @@ export class ChannelProcessor {
   }
 
   private receive(msg: ToProcessor): void {
+    this.touched = true;
     if (msg.type === 'note') {
       this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
     } else if (msg.type === 'gains') {
@@ -289,6 +296,8 @@ export class ChannelProcessor {
       const to = this.dsp.synth_bank(zones.length / ZONE_SIZE, pcm.length);
       this.bank = to ? { zones, pcm, to, done: 0 } : undefined;
       this.feedBank();
+    } else if (msg.type === 'follow') {
+      this.follows.set(msg.tables);
     } else if (msg.type === 'route') {
       this.track = msg.track;
     } else if (msg.type === 'off') {
@@ -319,6 +328,8 @@ export class ChannelProcessor {
     this.feed();
     this.feedBank();
     this.automation.process(currentFrame, frames);
+    this.follows.run(this.engine.controls, this.touched);
+    this.touched = false;
     // Antes que las notas: al retomar los clips se calla lo que sonaba, y lo que empieza a la vez no.
     this.resumed.process(currentFrame, frames, this.hitClip);
     this.clips.process(currentFrame, frames, this.hitClip);

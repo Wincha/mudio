@@ -4,6 +4,7 @@ mod analyzer;
 mod auto_filter;
 mod chorus;
 mod compressor;
+mod controller;
 mod convolver;
 mod crusher;
 mod cutter;
@@ -66,6 +67,11 @@ pub trait Effect {
     /// después la derecha), de la más vieja a la más nueva. Los demás contestan `false`.
     fn scope(&mut self, _out: &mut [f32]) -> bool {
         false
+    }
+    /// El valor con el que mueve otros mandos, de 0 a 1, si es un modulador. Se pide una vez por bloque de esos frames, después
+    /// de `process`, que no se llama con la pista callada.
+    fn control(&mut self, _clock: Clock, _frames: usize) -> Option<f32> {
+        None
     }
     /// Dónde escribir una respuesta al impulso de esos frames (la izquierda y después la derecha), si la usa.
     fn impulse(&mut self, _frames: usize) -> Option<&mut [f32]> {
@@ -190,6 +196,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         22 => Box::new(stereo::Stereo::new(rate)),
         23 => Box::new(parametric::Parametric::new(rate)),
         24 => Box::new(multiband::Multiband::new(rate)),
+        25 => Box::new(controller::Controller::new(rate)),
         _ => return None,
     })
 }
@@ -273,6 +280,10 @@ impl Slot {
 
     pub fn meter(&mut self) -> f32 {
         self.effect.meter()
+    }
+
+    pub fn control(&mut self, clock: Clock, frames: usize) -> Option<f32> {
+        self.effect.control(clock, frames)
     }
 
     pub fn scope(&mut self, out: &mut [f32]) -> bool {

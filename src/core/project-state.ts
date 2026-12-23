@@ -2,6 +2,7 @@ import type { ChannelSettings } from './channel.ts';
 import { DECLICK_MODES, DEFAULTS, MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from './instrument.ts';
 import { packLanes, readLanes, unpackLanes, type PackedLanes } from './automation.ts';
 import { readMidiOut } from './midi/sender.ts';
+import { readFollows, type Follow } from './followers.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import { GATE_MAX, GATE_MIN, STRAIGHT, type Arrangement, type ChannelTime, type Clip, type Pattern, type Player, type Song, type TrackLook } from './song.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
@@ -175,6 +176,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 70: grupos de pistas del playlist (`child`, `folded`). Las versiones anteriores las enseñan todas.
   (p) => p,
+  // 71: modulador del mixer (`controller`) y lo que mueve (`follows`).
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -271,6 +274,8 @@ export interface ProjectState extends ArrangementState {
   mixer: TrackState[];
   /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
   links: Link[];
+  /** Los mandos que siguen a un modulador del mixer. */
+  follows?: Follow[];
   /** Pasos que dura, si es un tramo que se va a exportar. No se guarda. */
   exact?: number;
   /** La tonalidad, si se ha elegido una. */
@@ -443,6 +448,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     info: readInfo(p.info),
     mixer: list(p.mixer).map(object).map(readTrack),
     links: readLinks(p.links),
+    ...(readFollows(p.follows).length > 0 && { follows: readFollows(p.follows) }),
     ...(readKey(p.key) && { key: readKey(p.key) }),
     ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
   };

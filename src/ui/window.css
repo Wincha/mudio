@@ -755,3 +755,10 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .tap-pad:active { background: var(--accent); color: var(--on-accent); }
 .tap-pad:active span { color: inherit; }
 .window:has(:is(.tab-feel, .tab-tap)) { min-width: 0; }
+/* Sigue a un modulador. */
+[data-follows]:not(:focus-visible) { outline: 1.5px dashed var(--good); outline-offset: 2px; }
+.follow-list { display: grid; flex: 1 1 100%; gap: 6px; justify-items: start; }
+.follow-list ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.follow-list ul:empty { display: none; }
+.follow-list li { display: flex; align-items: center; gap: 8px; }
+.follow-list .link-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

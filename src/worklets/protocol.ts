@@ -1,4 +1,5 @@
 import type { ClipSequence } from '../core/audio-clip.ts';
+import type { FollowTable } from '../core/followers.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 
@@ -18,6 +19,8 @@ export type ToProcessor =
   | { type: 'table'; oscillator: number; table: Float32Array }
   /** Las zonas y los samples de un instrumento de samples, como los da `packZones`. Se entregan, no se copian. */
   | { type: 'bank'; zones: Float64Array; pcm: Int16Array }
+  /** Los mandos que siguen a un modulador del mixer. */
+  | { type: 'follow'; tables: readonly FollowTable[] }
   /** Pista del mezclador a la que va. */
   | { type: 'route'; track: number }
   | { type: 'gains'; left: number; right: number }

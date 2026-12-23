@@ -19,6 +19,7 @@ import { moving, movingSelect, show as showTarget } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { parametricView } from './parametric.ts';
+import { followList } from './follows.ts';
 import { MULTIBAND_BANDS } from '../core/multiband.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
@@ -161,8 +162,9 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           ...(parametric ? [] : paramsOf(effect.id).map(paramKnob)),
           ...(effect.id === 'convolver' ? [impulsePicker(effect, (file) => loadImpulse(mixer, track, effect, file), hint)] : []),
           // El analizador deja pasar todo: la mezcla no cambia nada.
-          ...(scope ? [] : [withValue(mix, 'big ring orange')]),
+          ...(scope || effect.id === 'controller' ? [] : [withValue(mix, 'big ring orange')]),
           ...(a4 ? [a4] : []),
+          ...(effect.id === 'controller' ? [followList(mixer, track, effect)] : []),
         ];
         const meter = hasMeter(effect.id) ? reductionMeter() : undefined;
         const watch = () => {

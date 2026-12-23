@@ -91,6 +91,18 @@ export const EFFECT_PRESETS = {
       pumpFast: { threshold: -30, ratio: 10, attack: 0.001, release: 0.08, knee: 3, sidechain: 1 },
     },
   },
+  controller: {
+    rhythm: {
+      followLevel: { level: 1, attack: 0.003, release: 0.3 },
+      duckLevel: { base: 1, level: -1, attack: 0.002, release: 0.2 },
+      slowFollow: { level: 1, attack: 0.2, release: 1.2 },
+    },
+    sweeps: {
+      barSine: { level: 0, lfo: 1, cycle: 5 },
+      fourBarRise: { level: 0, lfo: 1, cycle: 7, shape: 2 },
+      eighthSteps: { level: 0, lfo: 1, cycle: 2, shape: 4 },
+    },
+  },
   multiband: {
     master: {
       masterGentle: { ratio1: 1.8, ratio2: 1.5, ratio3: 1.5, threshold1: -18, threshold2: -22, threshold3: -26, gain1: 0.5, gain2: 0.5, gain3: 1 },

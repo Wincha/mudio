@@ -439,6 +439,12 @@ pub extern "C" fn take_meter(track: usize, slot: usize) -> f32 {
     engine().mixer.take_meter(track, slot)
 }
 
+/// Lo que da el modulador de esa ranura, de 0 a 1; sin uno, un valor negativo. Una vez por bloque, después de `mix_end`.
+#[unsafe(no_mangle)]
+pub extern "C" fn mix_control(track: usize, slot: usize, frames: usize) -> f32 {
+    engine().mixer.control(track, slot, frames)
+}
+
 /// Lo último que ha pasado por el analizador de esa ranura: `SCOPE` muestras de la izquierda y otras tantas de la
 /// derecha. Si en esa ranura no hay un analizador, 0.
 #[unsafe(no_mangle)]

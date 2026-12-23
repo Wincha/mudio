@@ -1,5 +1,6 @@
 import type { ClipSequence } from '../core/audio-clip.ts';
 import { packZones, type Bank } from '../core/bank.ts';
+import type { FollowTable } from '../core/followers.ts';
 import type { ToMixer } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
@@ -34,6 +35,8 @@ export interface WasmEngine extends Engine {
   setSample(sample: SampleData): void;
   /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
   setAutomation(sequence: Sequence): void;
+  /** Los mandos que siguen a un modulador del mixer. */
+  setFollows(tables: readonly FollowTable[]): void;
   follow(segment: Segment | null): void;
   setTempo(stepSeconds: number): void;
   /** Pista del mezclador a la que va, si está en uno. */
@@ -104,6 +107,7 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
       port.postMessage(msg, copy.map((c) => c.buffer));
     },
     setAutomation: (sequence) => send({ type: 'automation', sequence }),
+    setFollows: (tables) => send({ type: 'follow', tables }),
     follow: (segment) => send({ type: 'transport', segment }),
     setTempo: (stepSeconds) => send({ type: 'tempo', stepSeconds }),
     route: (track) => send({ type: 'route', track }),

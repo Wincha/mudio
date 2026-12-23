@@ -1,3 +1,4 @@
+import { connectFollows } from './follows.ts';
 import { WavTape } from '../core/wav.ts';
 import { download } from './files.ts';
 import { playsSample } from '../core/synth.ts';
@@ -34,6 +35,7 @@ import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
+import { renameFollows } from '../core/followers.ts';
 import { openTap } from './tap.ts';
 import { createChannelRow } from './channel-row.ts';
 import { createChannelSounds, type Entry } from './channel-sounds.ts';
@@ -45,7 +47,7 @@ import { createAudioClips } from './audio-clips.ts';
 import { createExport } from './export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
-import { connectKnobs, moving, show } from './knobs.ts';
+import { connectKnobs, moving, show, repaint } from './knobs.ts';
 import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
@@ -199,7 +201,18 @@ export async function startApp(): Promise<void> {
   const rename = (to: (id: string) => string | undefined) => {
     song.renameLanes(to);
     links.rename(to);
+    if (mixer.follows.length > 0) mixer.follows = renameFollows(mixer.follows, to);
   };
+  let followed: string[] = [];
+  mixer.onChange(() => {
+    const now = mixer.follows.map((f) => f.target);
+    if (now.join() === followed.join()) return;
+    const both = new Set([...followed, ...now]);
+    followed = now;
+    repaint(both);
+    project.touch();
+  });
+  mixer.onFollows = (own) => { for (const { id, channel } of entries) channel.setFollows(own.get(id) ?? []); };
   mixer.onRename = rename;
   /** El tempo que tienen los canales y el mixer: el que suena ahora, con sus cambios. */
   let applied = transport.bpm;
@@ -448,6 +461,7 @@ export async function startApp(): Promise<void> {
       } }),
       mixer: mixer.state,
       links: links.list,
+      ...(mixer.follows.length > 0 && { follows: [...mixer.follows] }),
       ...(song.key && { key: song.key }),
     };
   }
@@ -483,6 +497,7 @@ export async function startApp(): Promise<void> {
     setPitch(state.pitch);
     mainPitch.refresh();
     links.list = state.links;
+    mixer.follows = state.follows ?? [];
     info = state.info;
     setLyrics(state.lyrics ?? []);
     infoEditor.refresh();
@@ -577,6 +592,7 @@ export async function startApp(): Promise<void> {
     settings.refresh();
   };
   const linking = createLinking({ links, describe });
+  connectFollows(mixer, describe);
   midi.onMessage = ({ message, time }) => {
     // Tocar un teclado MIDI no cuenta como gesto: el sonido sigue parado hasta el primero en la página.
     if (message.type === 'on' && ctx.state !== 'running') {

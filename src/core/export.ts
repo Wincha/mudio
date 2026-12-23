@@ -322,7 +322,7 @@ async function render(
     const { sequence, clips } = parts[i];
     const own: Moves = split.channels.get(c.id) ?? new Map();
     if ((c.muted && !own.has('muted')) || c.visual || sequence.events.length + clips.events.length === 0) return [];
-    const load = async () => ({ settings: { ...settingsOf(c), fx: defaultSampleFx(), tuned: undefined }, sequence, clips, own, sample: await renderSample(await sampleOf(c.sample), c.fx, c.tuned) });
+    const load = async () => ({ id: c.id, settings: { ...settingsOf(c), fx: defaultSampleFx(), tuned: undefined }, sequence, clips, own, sample: await renderSample(await sampleOf(c.sample), c.fx, c.tuned) });
     return [load()];
   }));
   signal?.throwIfAborted();
@@ -354,8 +354,9 @@ async function render(
   mixer.setAutomation(split.mixer, moves.length, 0);
   for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
-  const channels = await Promise.all(playing.map(async ({ settings, sequence, clips, own, sample }) => {
+  const channels = await Promise.all(playing.map(async ({ id, settings, sequence, clips, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master, { stretch: settings.stretch, tempo: state.bpm });
+    channel.id = id;
     channel.mainPitch = state.pitch;
     channel.restore(settings);
     channel.setSequence(sequence);
@@ -365,6 +366,10 @@ async function render(
     await channel.flush();
     return channel;
   }));
+  // Con los canales ya puestos: reparte entre ellos.
+  mixer.onFollows = (own) => channels.forEach((c) => c.setFollows(own.get(c.id) ?? []));
+  mixer.follows = state.follows ?? [];
+  for (const c of channels) await c.flush();
   await mixer.settled();
   await mixer.flush();
   const late = Math.min(mixer.latency, frame(LATEST));

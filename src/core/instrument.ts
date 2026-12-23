@@ -1,5 +1,6 @@
 import { createWasm } from '../engines/worklet.ts';
 import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
+import type { FollowTable } from './followers.ts';
 import { soundBank } from './grain.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import { loopToDsp, WHOLE, type SampleCut } from './sample-loop.ts';
@@ -79,6 +80,8 @@ export interface Instrument {
   setClips(clips: ClipSequence): void;
   /** Los mandos que se mueven solos. Mandan sobre los valores fijos mientras suena. */
   setAutomation(sequence: Sequence): void;
+  /** Los que siguen a un modulador del mixer. Ver `followers.ts`. */
+  setFollows(tables: readonly FollowTable[]): void;
   /** Sigue al transporte. `null` para y apaga lo que suene. */
   follow(segment: Segment | null): void;
   /** Lo que dura un paso, para lo que va al compás. Mientras suena el transporte, manda él. */
@@ -239,6 +242,7 @@ export async function createInstrument(
       engine.setClips(next);
     },
     setAutomation: (next) => engine.setAutomation(next),
+    setFollows: (tables) => engine.setFollows(tables),
     follow: (segment) => engine.follow(segment),
     setTempo: (stepSeconds) => engine.setTempo(stepSeconds),
     route: (track) => engine.route(track),

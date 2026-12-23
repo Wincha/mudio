@@ -58,6 +58,8 @@ export interface Dsp {
   /** Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, NaN. */
   mix_clock(step: number, stepFrames: number): void;
   mix_end(frames: number): void;
+  /** Lo que da el modulador de esa ranura, de 0 a 1, o un valor negativo. Una vez por bloque, después de `mix_end`. */
+  mix_control(track: number, slot: number, frames: number): number;
   /** Muestras que tarda en salir lo que toca un canal, por los efectos que retrasan. */
   mix_latency(): number;
   take_peak(side: number): number;
@@ -75,6 +77,8 @@ const MAX_BLOCK = 4096;
 /** El motor, con vistas a su salida que siguen valiendo aunque su memoria crezca. */
 export class Engine {
   readonly dsp: Dsp;
+  /** Lo último que dio cada modulador del mixer, por su sitio (pista y ranura, seguidas). Lo leen los canales y el mixer. */
+  readonly controls = new Map<number, number>();
   private views: Float32Array[] = [];
 
   constructor(wasm: ArrayBuffer) {

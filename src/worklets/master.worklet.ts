@@ -4,6 +4,7 @@ import { AutomationPlayer } from '../core/automation-player.ts';
 import { OPS } from '../core/automation.ts';
 import { LoadMeter } from '../core/console.ts';
 import { SLOTS } from '../core/effects.ts';
+import { FollowPlayer } from '../core/followers.ts';
 import { TRACKS, type Levels, type ToMixer } from '../core/mixer.ts';
 import type { Segment } from '../core/step-sequencer.ts';
 import { ChannelProcessor } from './channel.ts';
@@ -45,14 +46,20 @@ class MasterProcessor extends AudioWorkletProcessor {
   /** Los tramos de la canción, para el reloj de los efectos. Llegan antes de tiempo: el primero es el que suena. */
   private segments: Segment[] = [];
   /** Los mandos del mezclador que se mueven solos. */
-  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b, c) => {
+  private readonly automation = new AutomationPlayer(sampleRate, (op, a, b, c) => this.order(op, a, b, c));
+  private readonly follows = new FollowPlayer((op, a, b, c) => this.order(op, a, b, c));
+  /** Las ranuras con un modulador al que siga alguien, del mixer o de un canal. */
+  private controllers: readonly number[] = [];
+  private touched = false;
+
+  private order(op: number, a: number, b: number, c: number): void {
     const { dsp } = this.engine;
     if (op === OPS.trackLeft) this.left = [b, c];
     else if (op === OPS.trackRight) dsp.set_track(a, ...this.left, b, c);
     else if (op === OPS.effect) dsp.set_effect_param(Math.floor(a / SLOTS), a % SLOTS, b, c);
     else if (op === OPS.wet) dsp.set_effect_wet(Math.floor(a / SLOTS), a % SLOTS, b);
     else if (op === OPS.volume) dsp.set_main_volume(a);
-  });
+  }
 
   constructor(options: AudioWorkletNodeOptions) {
     super();
@@ -62,6 +69,7 @@ class MasterProcessor extends AudioWorkletProcessor {
 
   private receive(data: ToMixer): void {
     const { dsp } = this.engine;
+    this.touched = true;
     if (data.type === 'channel') {
       this.channels.push(new ChannelProcessor(this.engine, data.port, () => this.channels));
     } else if (data.type === 'track') {
@@ -70,6 +78,10 @@ class MasterProcessor extends AudioWorkletProcessor {
       this.automation.again();
     } else if (data.type === 'automation') {
       this.automation.set(data.sequence);
+    } else if (data.type === 'follow') {
+      this.follows.set(data.tables);
+      this.controllers = data.places;
+      this.engine.controls.clear();
     } else if (data.type === 'transport') {
       this.automation.follow(data.segment);
       if (data.segment) this.segments.push(data.segment);
@@ -126,6 +138,8 @@ class MasterProcessor extends AudioWorkletProcessor {
     const { engine } = this;
     const frames = out[0].length;
     this.automation.process(currentFrame, frames);
+    this.follows.run(engine.controls, this.touched);
+    this.touched = false;
     this.clock();
     for (const channel of this.channels) channel.schedule(frames);
     for (const channel of this.channels) {
@@ -151,6 +165,11 @@ class MasterProcessor extends AudioWorkletProcessor {
       }
     }
     engine.dsp.mix_end(frames);
+    for (const place of this.controllers) {
+      const value = engine.dsp.mix_control(Math.floor(place / SLOTS), place % SLOTS, frames);
+      if (value >= 0) engine.controls.set(place, value);
+      else engine.controls.delete(place);
+    }
     this.tellLatency();
     engine.copyTo(out, frames);
     if (this.taping) {

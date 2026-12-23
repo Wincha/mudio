@@ -5,6 +5,7 @@ import {
 import { impulseOf } from './impulse.ts';
 import type { SampleData } from './types.ts';
 import { color, text } from './read.ts';
+import { mixerTables, splitFollows, type Follow, type FollowTable } from './followers.ts';
 import { compileMixer, effectTarget, parseTarget, type Lanes } from './automation.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 
@@ -78,6 +79,8 @@ export type ToMixer =
   /** Las pistas que escuchan la entrada de audio: de cada una, su número y el lado (1 los dos, 2 el izquierdo, 3 el derecho). */
   | { type: 'inputs'; inputs: number[] }
   /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
+  /** Los mandos del mixer que siguen a un modulador, y todas las ranuras que hay que leer, también para los canales. */
+  | { type: 'follow'; tables: readonly FollowTable[]; places: readonly number[] }
   | { type: 'capture'; on: boolean }
   /** Mandar lo que sale, ya con el limitador, para grabarlo. Al acabar, lo mismo: lo que quede y 'taped'. */
   | { type: 'tape'; on: boolean };
@@ -346,7 +349,42 @@ export class Mixer {
     if (!segment) this.sendBase(this.moves.lanes.keys());
   }
 
+  private followed: readonly Follow[] = [];
+  private sentFollows = '';
+  /** Reparte a los canales los suyos: solo los que tienen su modulador encendido. */
+  onFollows: (channels: ReadonlyMap<number, Follow[]>) => void = () => {};
+  /** Los mandos de cualquier sitio que siguen a un modulador de aquí. */
+  get follows(): readonly Follow[] { return this.followed; }
+  set follows(all: readonly Follow[]) {
+    const gone = this.followed.filter((f) => !all.some((x) => x.target === f.target));
+    this.followed = all;
+    this.sendFollows();
+    this.sendBase(gone.map((f) => f.target));
+    for (const listener of this.listeners) listener();
+  }
+  /** El sitio de un modulador, si lo hay ahí y está encendido. */
+  private placeOf(source: string): number | undefined {
+    const t = parseTarget(source);
+    if (!t || !('track' in t) || t.slot === undefined) return undefined;
+    const e = this.tracks[t.track].effects[t.slot];
+    return e?.id === 'controller' && e.on ? t.track * SLOTS + t.slot : undefined;
+  }
+  private sendFollows(): void {
+    if (this.followed.length === 0 && this.sentFollows === '') return;
+    const live = this.followed.filter((f) => this.placeOf(f.source) !== undefined);
+    const { channels, mixer } = splitFollows(live);
+    const tables = mixerTables(this.tracks, this.tempo, this.main, mixer);
+    const places = [...new Set(live.map((f) => this.placeOf(f.source)!))];
+    // Con cada mando que se mueve se vuelve a mirar: solo se manda si cambia algo.
+    const now = live.length === 0 ? '' : JSON.stringify([live, places, tables.map((x) => [x.place, ...x.table])]);
+    if (now === this.sentFollows) return;
+    this.sentFollows = now;
+    this.post({ type: 'follow', tables, places });
+    this.onFollows(channels);
+  }
+
   private automate(moved = false): void {
+    this.sendFollows();
     const { lanes, length, offset } = this.moves;
     if (lanes.size === 0 && this.automated.length === 0) return;
     const events = compileMixer(this.tracks, this.tempo, lanes, this.main);

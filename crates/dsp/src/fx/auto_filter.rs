@@ -6,7 +6,7 @@ use crate::synth::{Output, Svf};
 use std::f64::consts::{PI, TAU};
 
 /// Lo que dura una vuelta del LFO, en pasos: de 1/32 a cuatro compases.
-const CYCLES: [f64; 8] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0];
+pub(super) const CYCLES: [f64; 8] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0];
 /// Cada cuántas muestras se mueve el corte.
 const CHUNK: usize = 16;
 const SINE: usize = 0;
@@ -51,32 +51,33 @@ impl AutoFilter {
         }
     }
 
-    /// El LFO en ese punto, de -1 a 1. El ruido es un valor por vuelta, el mismo cada vez que suena esa vuelta.
-    fn lfo(&self, at: f64) -> f64 {
-        let lap = at.floor();
-        let u = at - lap;
-        match self.shape {
-            SINE => (TAU * u).sin(),
-            TRIANGLE => {
-                if u < 0.25 {
-                    4.0 * u
-                } else if u < 0.75 {
-                    2.0 - 4.0 * u
-                } else {
-                    4.0 * u - 4.0
-                }
+}
+
+/// El LFO en ese punto, de -1 a 1. El ruido es un valor por vuelta, el mismo cada vez que suena esa vuelta.
+pub(super) fn wave(shape: usize, at: f64) -> f64 {
+    let lap = at.floor();
+    let u = at - lap;
+    match shape {
+        SINE => (TAU * u).sin(),
+        TRIANGLE => {
+            if u < 0.25 {
+                4.0 * u
+            } else if u < 0.75 {
+                2.0 - 4.0 * u
+            } else {
+                4.0 * u - 4.0
             }
-            SAW => 2.0 * u - 1.0,
-            SQUARE => {
-                if u < 0.5 { 1.0 } else { -1.0 }
-            }
-            _ => {
-                let mut x = (lap as i64 as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
-                x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                x ^= x >> 31;
-                2.0 * ((x >> 11) as f64 / (1u64 << 53) as f64) - 1.0
-            }
+        }
+        SAW => 2.0 * u - 1.0,
+        SQUARE => {
+            if u < 0.5 { 1.0 } else { -1.0 }
+        }
+        _ => {
+            let mut x = (lap as i64 as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+            x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            x ^= x >> 31;
+            2.0 * ((x >> 11) as f64 / (1u64 << 53) as f64) - 1.0
         }
     }
 }
@@ -125,7 +126,7 @@ impl Effect for AutoFilter {
                 self.follow * (1.0 + 20.0 * (self.level.max(1e-6) as f64).log10() / 48.0).clamp(0.0, 1.0)
             };
             for (side, x) in [l, r].into_iter().enumerate() {
-                let lfo = self.lfo(at + side as f64 * self.spread * 0.5);
+                let lfo = wave(self.shape, at + side as f64 * self.spread * 0.5);
                 let freq = (self.cutoff * 2f64.powf(self.depth * lfo + moved)).clamp(20.0, 0.45 * self.rate);
                 let g = (PI * freq / self.rate).tan() as f32;
                 self.filters[side].process([x, &mut []], g, self.k, output);

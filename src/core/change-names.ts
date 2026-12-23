@@ -52,6 +52,7 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
     if (!same(old, now)) return { kind: 'mixer', track: { id, name: (now ?? old)?.name ?? '' } };
   }
   if (!same(before.links, after.links)) return { kind: 'links' };
+  if (!same(before.follows ?? [], after.follows ?? [])) return { kind: 'automation' };
   if (!same(before.info, after.info)) return { kind: 'info' };
   if (!same(before.lyrics ?? [], after.lyrics ?? [])) return { kind: 'lyrics' };
   return { kind: 'change' };

@@ -279,6 +279,19 @@ export const EFFECTS = {
   },
   // Siete bandas del tipo que se quiera. Su ventana pinta la curva y, detrás, lo que suena (`ui/parametric.ts`).
   parametric: { scope: true, kind: 23, mix: 1, params: PARAMETRIC_PARAMS },
+  // Deja pasar todo y mueve otros mandos (`core/followers.ts`), con lo que suena por él, con un LFO al compás o con los dos.
+  controller: {
+    kind: 25, mix: 1, params: [
+      { id: 'base', ...percent, reset: 0 },
+      { id: 'level', min: -1, max: 1, reset: 1, unit: 'percent', step: 0.01 },
+      { id: 'attack', min: 0.0005, max: 1, reset: 0.005, unit: 'seconds', exp: true },
+      { id: 'release', min: 0.005, max: 4, reset: 0.15, unit: 'seconds', exp: true },
+      { id: 'lfo', ...percent, reset: 0 },
+      { id: 'cycle', min: 0, max: 7, reset: 5, step: 1, choices: ['n32', 'n16', 'n8', 'n4', 'n2', 'bar', 'twoBars', 'fourBars'] },
+      { id: 'shape', min: 0, max: 4, reset: 0, step: 1, choices: ['sine', 'triangle', 'saw', 'square', 'noise'] },
+      { id: 'phase', ...percent, reset: 0 },
+    ],
+  },
   // Tres bandas, cada una con su compresor, que también puede subir lo flojo. Su ventana las pone cada una en su caja.
   multiband: { meter: true, kind: 24, mix: 1, params: MULTIBAND_PARAMS },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono

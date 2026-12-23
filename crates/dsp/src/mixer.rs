@@ -439,6 +439,13 @@ impl Mixer {
         slot.map_or(0.0, |s| s.meter())
     }
 
+    /// Lo que da el modulador de esa ranura en este bloque. Sin uno, un valor negativo.
+    pub fn control(&mut self, track: usize, slot: usize, frames: usize) -> f32 {
+        let clock = self.clock;
+        let slot = self.tracks.get_mut(track).and_then(|t| t.slots.get_mut(slot)).and_then(|s| s.as_mut());
+        slot.and_then(|s| s.control(clock, frames)).unwrap_or(-1.0)
+    }
+
     /// Lo último que ha pasado por el analizador de esa ranura, en `out` (`SCOPE` de cada lado). Si no hay uno, `false`.
     pub fn take_scope(&mut self, track: usize, slot: usize, out: &mut [f32]) -> bool {
         let slot = self.tracks.get_mut(track).and_then(|t| t.slots.get_mut(slot)).and_then(|s| s.as_mut());

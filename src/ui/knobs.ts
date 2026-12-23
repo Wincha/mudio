@@ -1,6 +1,7 @@
 import type { Knobs } from '../core/knobs.ts';
 import type { Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import { follows } from './follows.ts';
 import { createSelect, type Choice } from './select.ts';
 
 /** Un control cuyos movimientos se pueden grabar. */
@@ -27,6 +28,11 @@ export function connectKnobs(knobs: Knobs): void {
   knobs.onShown = (ids) => {
     for (const id of ids) for (const el of viewsOf(id)) views.get(el)?.();
   };
+}
+
+/** Vuelve a pintar esos mandos. */
+export function repaint(ids: Iterable<string>): void {
+  for (const id of ids) for (const el of viewsOf(id)) views.get(el)?.();
 }
 
 /** El mismo objeto con algo más. Lo que cambie en el primero se sigue viendo. */
@@ -60,6 +66,7 @@ export function show(el: HTMLElement, o: Moving, refresh: () => void): void {
   if (id === undefined) delete el.dataset.target;
   else el.dataset.target = id;
   el.toggleAttribute('data-moves', id !== undefined && board?.moves(id) === true);
+  el.toggleAttribute('data-follows', id !== undefined && follows(id));
   views.set(el, refresh);
 }
 
