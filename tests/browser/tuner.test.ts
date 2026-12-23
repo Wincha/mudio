@@ -26,7 +26,8 @@ test('el afinador del mixer enseña la nota de lo que pasa por su ranura y si es
   await expect(note).toHaveText('A5');
   await expect(win.locator('.tuner')).toHaveClass(/in-tune/);
   const offset = win.getByRole('meter', { name: 'Desvío' });
-  expect(Math.abs(Number(await offset.getAttribute('aria-valuenow')))).toBeLessThan(1);
+  // Recién pulsada, media ventana es silencio: la aguja tarda un instante en asentarse.
+  await expect.poll(async () => Math.abs(Number(await offset.getAttribute('aria-valuenow')))).toBeLessThan(1);
   await expect(win.locator('.tuner-reading')).toHaveText(/^440\.\d Hz · ±0 ct$/);
   await page.keyboard.up('KeyZ');
   // Calla, y al rato deja de enseñarla.
