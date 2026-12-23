@@ -179,12 +179,14 @@ export const EFFECTS = {
       { id: 'mode', min: 0, max: 1, reset: 0, step: 1, choices: ['highs', 'all'] },
     ],
   },
-  // Sin mirar hacia delante: no retrasa la pista.
+  // De fábrica no mira hacia delante: así no retrasa nada. Si mira, el mixer hace esperar a las demás pistas.
   limiter: {
     meter: true, kind: 13, mix: 1, params: [
       { id: 'gain', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
       { id: 'ceiling', min: -24, max: 0, reset: -0.3, unit: 'decibels', step: 0.1 },
       { id: 'release', min: 0.005, max: 1, reset: 0.1, unit: 'seconds', exp: true },
+      { id: 'ahead', min: 0, max: 0.01, reset: 0, unit: 'seconds', step: 0.0005 },
+      { id: 'peaks', min: 0, max: 1, reset: 0, step: 1, choices: ['samples', 'truePeak'] },
     ],
   },
   // La pista es la voz. La portadora llega de otra pista por la cadena lateral (un pad con los acordes) o, sin

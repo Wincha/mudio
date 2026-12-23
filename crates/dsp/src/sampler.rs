@@ -118,6 +118,28 @@ struct Voice {
     tail: f64,
     ring: bool,
     lap: Lap,
+    fades: Fades,
+}
+
+/// Los fundidos de un clip de audio, que no son los de la nota: van por lo que dura el clip. En frames.
+#[derive(Clone, Copy, Default)]
+struct Fades {
+    on: bool,
+    /// Por dónde va, y lo que dura entero.
+    at: f64,
+    whole: f64,
+    fade_in: f64,
+    fade_out: f64,
+}
+
+impl Fades {
+    /// En curva S: dos clips que se cruzan suman siempre lo mismo.
+    fn next(&mut self) -> f32 {
+        let side = |left: f64, length: f64| if length > 0.0 { smoothstep((left / length).clamp(0.0, 1.0) as f32) } else { 1.0 };
+        let gain = side(self.at, self.fade_in) * side(self.whole - self.at, self.fade_out);
+        self.at += 1.0;
+        gain
+    }
 }
 
 /// Bucle que se repite mientras dure la tecla. En segundos del sample; el fundido, en parte de lo que mide.
@@ -160,7 +182,7 @@ impl Voice {
             stage: Stage::Delay, stage_left: 0.0, stage_len: 0.0, level: 0.0, inc: 0.0, from: 0.0, to: 0.0, bend: 0.0,
             tension: [0.0; 3], smooth: false, peak: 1.0,
             min_attack: 0.0, attack: 0.0, hold: 0.0, decay: 0.0, sustain: 1.0, release: 0.0, declick: 0.0, bleed: false, tail: 0.0,
-            ring: false, lap: Lap::default(),
+            ring: false, lap: Lap::default(), fades: Fades::default(),
         }
     }
 
@@ -420,6 +442,8 @@ pub struct Sampler {
     counter: u64,
     /// Primer frame del próximo bloque.
     now: f64,
+    /// Los fundidos de la próxima nota, si es un clip que los tiene.
+    next_fades: Fades,
     looping: Loop,
     tension: [f64; 3],
     shape: Shape,
@@ -445,6 +469,7 @@ impl Sampler {
             filling: false,
             counter: 0,
             now: 0.0,
+            next_fades: Fades::default(),
             looping: Loop::default(),
             tension: [0.0; 3],
             shape: Shape::new(out_rate),
@@ -603,6 +628,12 @@ impl Sampler {
         }
     }
 
+    /// Los fundidos de la próxima nota, en segundos.
+    pub fn clip_fade(&mut self, into: f64, whole: f64, fade_in: f64, fade_out: f64) {
+        let [at, whole, fade_in, fade_out] = [into, whole, fade_in, fade_out].map(|s| s * self.out_rate);
+        self.next_fades = Fades { on: true, at, whole, fade_in, fade_out };
+    }
+
     pub fn note_on(&mut self, n: &Note) {
         self.limit(self.polyphony - 1);
         // Hueco libre o, con la reserva llena, la voz que lleva más tiempo apagándose.
@@ -612,6 +643,7 @@ impl Sampler {
             .enumerate()
             .filter(|(_, v)| !v.active || v.fading)
             .min_by_key(|(_, v)| if v.active { v.order + 1 } else { 0 });
+        let fades = std::mem::take(&mut self.next_fades);
         let Some((index, v)) = slot else { return };
         if let Some(motion) = self.motions.get_mut(index) {
             *motion = Motion::new();
@@ -651,6 +683,7 @@ impl Sampler {
             tension: self.tension,
             declick,
             bleed: n.bleed,
+            fades,
             ..Voice::idle()
         };
         v.set_loop(&self.looping, sample_rate);
@@ -675,7 +708,12 @@ impl Sampler {
             if !shaped && v.active && v.start_frame < frame + len {
                 let bank = &self.banks[v.bank];
                 let (left, right) = bank.data.split_at(bank.frames);
-                render_voice(v, left, (!right.is_empty()).then_some(right), l, r, frame, None);
+                let right = (!right.is_empty()).then_some(right);
+                if v.fades.on {
+                    faded(v, left, right, l, r, frame);
+                } else {
+                    render_voice(v, left, right, l, r, frame, None);
+                }
             }
             reading[v.bank] |= v.active;
         }
@@ -720,6 +758,9 @@ impl Sampler {
                 v.rate *= now.ratio;
                 render_voice(v, left, (!right.is_empty()).then_some(right), &mut a[..n], &mut b[..n], at + from, Some(&mut envelope));
                 v.rate = rate;
+                if v.fades.on {
+                    envelope[..n].iter_mut().for_each(|x| *x *= v.fades.next());
+                }
                 motion.mix(&shared, &now, &mut raw, &envelope, l, r);
             }
             at = end;
@@ -757,6 +798,23 @@ impl Slides for Voice {
 
 fn playback_rate(note: f64, root: f64, sample_rate: f64, out_rate: f64) -> f64 {
     2f64.powf((note - root) / 12.0) * sample_rate / out_rate
+}
+
+/// Un clip con fundidos: aparte, y ya fundido se suma a lo demás.
+fn faded(v: &mut Voice, left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], frame: f64) {
+    let from = (v.start_frame - frame).max(0.0) as usize;
+    let mut at = frame + from as f64;
+    for (l, r) in l[from..].chunks_mut(SHAPED).zip(r[from..].chunks_mut(SHAPED)) {
+        let (mut a, mut b) = ([0.0; SHAPED], [0.0; SHAPED]);
+        let n = l.len();
+        render_voice(v, left, right, &mut a[..n], &mut b[..n], at, None);
+        for (((l, r), a), b) in l.iter_mut().zip(r).zip(a).zip(b) {
+            let gain = v.fades.next();
+            *l += a * gain;
+            *r += b * gain;
+        }
+        at += n as f64;
+    }
 }
 
 /// Con `envelope`, deja ahí el nivel de la nota, y el sample tal cual en `l` y `r`.

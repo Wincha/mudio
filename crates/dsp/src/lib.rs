@@ -168,6 +168,12 @@ pub extern "C" fn commit_sample() {
     channel().sampler.commit_sample();
 }
 
+/// La nota que venga después es un clip con fundidos: segundos que llevaba ya sonando, que dura entero, y de cada uno.
+#[unsafe(no_mangle)]
+pub extern "C" fn clip_fade(into: f64, whole: f64, fade_in: f64, fade_out: f64) {
+    channel().sampler.clip_fade(into, whole, fade_in, fade_out);
+}
+
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn note_on(
@@ -386,6 +392,12 @@ pub extern "C" fn mix_track(track: usize, frames: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn mix_clock(step: f64, step_frames: f64) {
     engine().mixer.set_clock(fx::Clock { step, step_frames });
+}
+
+/// Muestras que tarda en salir por la general lo que toca un canal, por los efectos que retrasan.
+#[unsafe(no_mangle)]
+pub extern "C" fn mix_latency() -> usize {
+    engine().mixer.latency()
 }
 
 /// Deja en `out_ptr` la mezcla del bloque, ya limitada.

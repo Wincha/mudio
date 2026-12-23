@@ -165,6 +165,7 @@ export const EFFECT_PRESETS = {
       safe: { gain: 0, ceiling: -1, release: 0.1 },
       loud: { gain: 6, ceiling: -0.3, release: 0.08 },
       louder: { gain: 10, ceiling: -0.3, release: 0.05 },
+      forStreaming: { gain: 4, ceiling: -1, release: 0.1, ahead: 0.003, peaks: 1 },
     },
     mix: {
       smash: { gain: 12, ceiling: -3, release: 0.03 },

@@ -188,6 +188,11 @@ impl Pitcher {
 }
 
 impl Effect for Pitcher {
+    /// Mientras corrige se adelanta y se atrasa alrededor de aquí.
+    fn latency(&self) -> usize {
+        self.rest().round() as usize
+    }
+
     fn set(&mut self, param: usize, value: f64) {
         match param {
             0 => self.key = value.round() as i32,

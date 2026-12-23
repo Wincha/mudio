@@ -1,3 +1,4 @@
+import { CLIP_STRIDE } from '../../src/core/audio-clip.ts';
 import { expect, test } from 'vitest';
 import { fadeOf, mediaAt, motionOf, placeMedia, readMedia } from '../../src/core/media.ts';
 import { packClips } from '../../src/core/audio-clip.ts';
@@ -64,7 +65,7 @@ test('una foto dura lo que se quiera', () => {
   const s = new Song();
   s.bpm = 150;
   let events: number[] = [];
-  const photo: Player = { notes: [], length: 16, clipSeconds: 4, clipStretches: true, onNotesChange() {}, showNotes() {}, setSequence() {}, setClips(c) { events = [...c?.events ?? []]; } };
+  const photo: Player = { notes: [], length: 16, clipSeconds: 4, clipStretches: true, onNotesChange() {}, showNotes() {}, setSequence() {}, setClips(c) { events = [...c?.events ?? []].filter((_, i) => i % CLIP_STRIDE < 3); } };
   s.addChannel(photo);
   s.mode = 'song';
   const clip = s.placeAudio(photo, 0, 0);

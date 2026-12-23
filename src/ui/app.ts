@@ -215,6 +215,7 @@ export async function startApp(): Promise<void> {
   const tempoHandle = { get bpm() { return transport.bpm; }, set bpm(value: number) { setBpm(value); } };
   /** Lo que se está oyendo. Uno para todos: cuanto más se mira, mejor sabe la hora. */
   const heardClock = new HeardClock(ctx);
+  mixer.onLatency = () => { heardClock.late = mixer.latency / ctx.sampleRate; };
   const knobs = new Knobs({ song, now: () => transport.positionAt(heardClock.at()), handle: (id) => handleOf(id, mixer, channelOf, song, tempoHandle) });
   connectKnobs(knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
@@ -663,7 +664,7 @@ export async function startApp(): Promise<void> {
       return entries[entries.length - 1].channel;
     },
     insertMedia,
-    sample: (id) => library.get(id), opened: () => opened, latency: () => audioInput.latency,
+    sample: (id) => library.get(id), opened: () => opened, latency: () => audioInput.latency + mixer.latency / ctx.sampleRate,
     showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
   });
   $('add').onclick = () => {

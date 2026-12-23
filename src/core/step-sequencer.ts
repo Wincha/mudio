@@ -72,12 +72,14 @@ export function roll(seed: number, round: number, start: number, note: number): 
 /**
  * Recorre las notas que empiezan en [from, to), en pasos del transporte. Con tramos seguidos, cada
  * nota sale una sola vez, y la que tiene probabilidad, solo en las vueltas que le toca. `visit` recibe su paso
- * y su lugar en `events`. `stride`, los números de cada evento: otro que el de las notas no tiene probabilidad.
+ * y su lugar en `events`. `stride`, los números de cada evento, si no son notas: esos no tienen probabilidad.
  */
 export function eventsIn(
   { events, length, offset, seed = 0 }: Sequence, from: number, to: number, visit: (step: number, index: number) => void,
-  stride = STRIDE,
+  stride?: number,
 ): void {
+  const notes = stride === undefined;
+  stride ??= STRIDE;
   const count = events.length / stride;
   if (count === 0) return;
   for (let base = offset + Math.floor((from - offset) / length) * length; base < to; base += length) {
@@ -92,7 +94,7 @@ export function eventsIn(
       const at = low * stride;
       const step = base + events[at];
       if (step >= to) return;
-      if (stride === STRIDE && events[at + 5] < 1
+      if (notes && events[at + 5] < 1
         && roll(seed, Math.round((base - offset) / length), events[at], events[at + 2]) >= events[at + 5]) continue;
       visit(step, at);
     }
@@ -130,7 +132,7 @@ export class StepSequencer {
   };
 
   /** `late`: segundos a partir de los que algo que llega tarde se salta. */
-  constructor(private readonly sampleRate: number, private readonly late = LATE_SECONDS, private readonly stride = STRIDE) {}
+  constructor(private readonly sampleRate: number, private readonly late = LATE_SECONDS, private readonly stride?: number) {}
 
   get playing(): boolean { return this.segments.length > 0; }
   /** Paso del transporte hasta el que se ha tocado. */

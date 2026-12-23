@@ -1,4 +1,6 @@
 import { openMenu } from './popup.ts';
+import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
+import { fadesOf } from '../core/song.ts';
 import type { Arrangement, AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
@@ -128,6 +130,74 @@ function numberOf(x: object): number {
 export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
+  const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
+  /**
+   * Los fundidos y el volumen de un clip de audio: lo que se queda fuera, oscurecido, y tres tiradores arriba. Los de las
+   * esquinas se arrastran hacia dentro; el del centro, en vertical. Con doble clic, como de fábrica.
+   */
+  function envelope(c: AudioClip, length: number): (HTMLElement | SVGSVGElement)[] {
+    const [fadeIn, fadeOut] = fadesOf(c, length);
+    const { gain = 1 } = c;
+    const NS = 'http://www.w3.org/2000/svg';
+    const shade = document.createElementNS(NS, 'svg');
+    shade.setAttribute('class', 'clip-fades');
+    shade.setAttribute('viewBox', '0 0 1 1');
+    shade.setAttribute('preserveAspectRatio', 'none');
+    const [a, b] = [fadeIn / length, 1 - fadeOut / length];
+    if (fadeIn > 0 || fadeOut > 0) shade.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', `M0 1V0H${a}C${a / 2} 0 ${a / 2} 1 0 1zM1 1V0H${b}C${(1 + b) / 2} 0 ${(1 + b) / 2} 1 1 1z`);
+    // Sin sitio para cogerlos, estorbarían al mover el clip.
+    if (length * view.px < 48) return [shade];
+    const handle = (which: 'fadeIn' | 'fadeOut' | 'gain', at: number, say: () => string, drag: (dx: number, dy: number) => void) => {
+      const el = make('i', `clip-handle ${which}`);
+      el.style.left = `${at * 100}%`;
+      tag(el, 'title', `playlist.${which}`);
+      el.onpointerdown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const [x, y] = [e.clientX, e.clientY];
+        // El clip se vuelve a dibujar con cada cambio: quien escucha tiene que quedarse.
+        const move = (now: PointerEvent) => {
+          if (now.pointerId !== e.pointerId) return;
+          drag((now.clientX - x) / view.px, now.clientY - y);
+          song.edited();
+          hint(say());
+        };
+        const end = (now: PointerEvent) => {
+          if (now.pointerId !== e.pointerId) return;
+          removeEventListener('pointermove', move);
+          for (const type of ['pointerup', 'pointercancel'] as const) removeEventListener(type, end);
+        };
+        addEventListener('pointermove', move);
+        for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, end);
+      };
+      el.ondblclick = (e) => {
+        e.stopPropagation();
+        delete c[which];
+        song.edited();
+      };
+      return el;
+    };
+    const steps = (n: number) => t('unit.steps', { n: Number(n.toFixed(1)) });
+    const fade = (which: 'fadeIn' | 'fadeOut', value: number, most: number) => {
+      const to = Math.min(most, Math.max(0, value));
+      if (to < 0.05) delete c[which];
+      else c[which] = to;
+    };
+    return [
+      shade,
+      handle('fadeIn', a, () => `${t('playlist.fadeIn')}: ${steps(c.fadeIn ?? 0)}`, (dx) => fade('fadeIn', fadeIn + dx, length - fadeOut)),
+      handle('gain', (a + b) / 2, () => `${t('playlist.gain')}: ${loudness(c.gain ?? 1)}`, (_, dy) => {
+        // Un píxel, un cuarto de decibelio. Muy abajo, callado.
+        const db = 20 * Math.log10(Math.max(gain, 1e-3)) - dy / 4;
+        const to = db < -48 ? 0 : Math.min(MAX_CLIP_GAIN, 10 ** (db / 20));
+        if (Math.abs(to - 1) < 0.015) delete c.gain;
+        else c.gain = to;
+      }),
+      handle('fadeOut', b, () => `${t('playlist.fadeOut')}: ${steps(c.fadeOut ?? 0)}`, (dx) => fade('fadeOut', fadeOut - dx, length - fadeIn)),
+      ...(gain !== 1 ? [make('b', 'clip-gain', loudness(gain))] : []),
+    ];
+  }
   /** De las tomas de una grabación, cuál es: por su pista, de arriba abajo. */
   const takeName = (c: AudioClip) => {
     if (!c.take) return '';
@@ -177,7 +247,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         const place = `${c.start} ${length} ${c.track} ${off} ${view.px}`;
         if (c.audio) {
           const { name, color, sample, from, to, thumb } = audio(c.audio);
-          return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length}`;
+          return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${c.fadeIn} ${c.fadeOut}`;
         }
         const { pattern } = c;
         return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
@@ -191,7 +261,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           const film = make('div', 'film');
           film.style.backgroundImage = `url(${sound.thumb})`;
           clip.append(make('span', '', sound.name), film);
-        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px));
+        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px), ...envelope(c, length));
         else if (c.pattern.curve) {
           const whole = song.patternLength(c.pattern);
           clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px));

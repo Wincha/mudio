@@ -88,7 +88,10 @@ export class ChannelProcessor {
     const start = n.start + skip * rate;
     const looped = (this.params?.loop.mode ?? 0) > 0;
     const end = looped ? n.end : Math.min(n.end, start + seconds * rate);
-    if (start < end) this.sound({ ...n, start, end }, when, seconds, SYNTH_ROOT, 1, 0);
+    if (start >= end) return;
+    const [gain, fadeIn, fadeOut, into, whole] = events.subarray(i + 3, i + 8);
+    if (fadeIn > 0 || fadeOut > 0) this.dsp.clip_fade(into, whole, fadeIn, fadeOut);
+    this.sound({ ...n, start, end }, when, seconds, SYNTH_ROOT, gain, 0);
   };
 
   /** `others`: todos los canales con los que puede cortarse, él incluido. */

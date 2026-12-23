@@ -11,6 +11,7 @@ import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
+import { MAX_CLIP_GAIN } from './audio-clip.ts';
 import { readKey, type SongKey } from './song-key.ts';
 import { readLyrics, type LyricLine } from './lyrics.ts';
 import { readCurve, type Curve } from './curve.ts';
@@ -158,6 +159,10 @@ const STEPS: Step[] = [
   (p) => p,
   // 62: más ajustes en el delay, el compresor, la puerta y el filtro con LFO. Sin ellos, como sonaban.
   (p) => p,
+  // 63: el limitador puede mirar hacia delante y contar los picos de verdad. Sin ello, como antes.
+  (p) => p,
+  // 64: volumen y fundidos de cada clip de audio. Las versiones anteriores lo tocan sin ellos.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -198,7 +203,7 @@ interface PlacedState { track: number; start: number; length?: number; muted?: b
  */
 export type ClipState =
   | PlacedState & { pattern: number; offset?: number; audio?: undefined }
-  | PlacedState & { audio: number; seconds: number; skip?: number; take?: number; pattern?: undefined };
+  | PlacedState & { audio: number; seconds: number; skip?: number; take?: number; gain?: number; fadeIn?: number; fadeOut?: number; pattern?: undefined };
 
 /** Lo que hay en el playlist. */
 export interface ArrangementState {
@@ -219,7 +224,8 @@ export function packArrangement({ clips, mutedTracks, tracks, markers, lanes }: 
       const { track, start, length, muted } = c;
       const placed = { track, start, length, ...(muted && { muted }) };
       return c.audio
-        ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }) }
+        ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }),
+          ...(c.gain !== undefined && { gain: c.gain }), ...(c.fadeIn && { fadeIn: c.fadeIn }), ...(c.fadeOut && { fadeOut: c.fadeOut }) }
         : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }) };
     }),
     mutedTracks: [...mutedTracks].sort((a, b) => a - b),
@@ -440,6 +446,8 @@ function readArrangement(p: Record<string, unknown>, patterns: ReadonlySet<numbe
       ...(patterns.has(c.pattern as number)
         ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }) }
         : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }),
+          ...(number(c.gain, 0, MAX_CLIP_GAIN, 1) !== 1 && { gain: number(c.gain, 0, MAX_CLIP_GAIN, 1) }),
+          ...(number(c.fadeIn, 0, 1e5, 0) > 0 && { fadeIn: number(c.fadeIn, 0, 1e5, 0) }), ...(number(c.fadeOut, 0, 1e5, 0) > 0 && { fadeOut: number(c.fadeOut, 0, 1e5, 0) }),
           ...(Number.isSafeInteger(c.take) && (c.take as number) > 0 && { take: c.take as number }) }),
     })),
     mutedTracks: list(p.mutedTracks).map((t) => number(t, 0, 99, 0)),

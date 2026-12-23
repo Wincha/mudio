@@ -16,6 +16,7 @@ mod fourier;
 pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
+pub mod line;
 mod parametric;
 mod phaser;
 mod pitcher;
@@ -71,6 +72,10 @@ pub trait Effect {
     }
     /// Ya está escrita: a usarla.
     fn impulse_ready(&mut self) {}
+    /// Muestras que tarda en salir por aquí lo que entra. El mezclador hace esperar lo demás, para que siga cuadrando.
+    fn latency(&self) -> usize {
+        0
+    }
     /// Cambia el bloque por su versión con efecto, sin la señal original.
     fn process(&mut self, l: &mut [f32], r: &mut [f32]);
     /// Olvida lo que estuviera sonando.
@@ -227,17 +232,24 @@ pub struct Slot {
     target: f32,
     step: f32,
     used: bool,
+    /// La señal original espera a la del efecto, si llega tarde.
+    dry: line::Line,
 }
 
 impl Slot {
     /// Entra con mezcla 0: al añadirlo mientras suena no se oye un salto.
     pub fn new(kind: usize, rate: f64) -> Option<Self> {
         let step = (1.0 - (-1.0 / (0.01 * rate)).exp()) as f32;
-        create(kind, rate).map(|effect| Slot { kind, effect, wet: 0.0, target: 0.0, step, used: false })
+        create(kind, rate).map(|effect| Slot { kind, effect, wet: 0.0, target: 0.0, step, used: false, dry: line::Line::default() })
     }
 
     pub fn set(&mut self, param: usize, value: f64) {
         self.effect.set(param, value);
+    }
+
+    /// Lo que retrasa la pista. Apagado, nada.
+    pub fn latency(&self) -> usize {
+        if self.target == 0.0 { 0 } else { self.effect.latency() }
     }
 
     /// La pista que escucha por la cadena lateral; 0, ninguna.
@@ -283,6 +295,7 @@ impl Slot {
             // Apagado no gasta, y al volver no suena lo de antes.
             if std::mem::take(&mut self.used) {
                 self.effect.reset();
+                self.dry.reset();
             }
             return;
         }
@@ -296,6 +309,8 @@ impl Slot {
         }
         self.effect.clock(clock);
         self.effect.process(a, b);
+        self.dry.set(self.effect.latency());
+        self.dry.process(l, r);
         for (((l, r), a), b) in l.iter_mut().zip(r.iter_mut()).zip(a).zip(b) {
             if self.wet != self.target {
                 self.wet += (self.target - self.wet) * self.step;

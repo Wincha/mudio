@@ -69,6 +69,8 @@ export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 
 const SILENCE = 1e-5;
 /** Lo más que se espera a que acabe lo que suena, en segundos. */
 const LONGEST_TAIL = 120;
+/** Lo más que pueden retrasarla los efectos. */
+const LATEST = 0.25;
 
 /** Segundos que un efecto puede seguir sonando después de callarse lo que entra. */
 function tailOf(e: Effect, bpm: number): number {
@@ -302,7 +304,8 @@ export async function renderProject(
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
   const frame = (seconds: number) => Math.round(seconds * sampleRate);
   const [from, to] = [frame(before * lap), frame((before + 1) * lap)];
-  const total = ending === 'tail' ? to + frame(tail) : to;
+  // Con algún efecto que retrase, la canción sale entera un poco más tarde: cuánto se sabe con el mixer montado.
+  const total = (ending === 'tail' ? to + frame(tail) : to) + frame(LATEST);
 
   const ctx = new OfflineAudioContext(2, total, sampleRate);
   const segments = timeline(map, total / sampleRate);
@@ -334,6 +337,7 @@ export async function renderProject(
   }));
   await mixer.settled();
   await mixer.flush();
+  const late = Math.min(mixer.latency, frame(LATEST));
   signal?.throwIfAborted();
 
   // Un contexto sin conexión no se puede parar: se deja sin canales, y lo que queda es silencio y acaba enseguida.
@@ -345,7 +349,7 @@ export async function renderProject(
   });
   const buffer = await Promise.race([ctx.startRendering(), stopped]);
   const sides = [0, 1].map((c) => buffer.getChannelData(c));
-  let end = to;
+  let end = to + late;
   // Las pistas sueltas, todas igual de largas: si no, no cuadran al juntarlas.
   if (ending === 'tail' && solo === undefined) {
     for (const x of sides) {
@@ -354,5 +358,5 @@ export async function renderProject(
       end = Math.max(end, last + 1);
     }
   }
-  return { sampleRate, channels: sides.map((x) => x.subarray(from, end)) };
+  return { sampleRate, channels: sides.map((x) => x.subarray(from + late, end)) };
 }

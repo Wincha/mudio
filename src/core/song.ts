@@ -6,7 +6,7 @@ import { NO_NOTE_FX, NOTE_FX_KNOBS, noteFxEvents, type NoteFx } from './note-fx.
 import type { SongKey } from './song-key.ts';
 import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } from './markers.ts';
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
-import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
+import { CLIP_CUT, packClips, type ClipEvent, type ClipSequence } from './audio-clip.ts';
 import type { Laps, TakeLoop } from './audio-take.ts';
 import { padsOf, type Launcher, type Pad } from './launcher.ts';
 import { curveAt, sampleCurve, tidy, type Curve } from './curve.ts';
@@ -120,6 +120,11 @@ export interface AudioClip extends Placed {
   skip?: number;
   /** Las tomas de una misma grabación llevan el mismo número: se cortan juntas y suena una en cada sitio. */
   take?: number;
+  /** Su volumen, en veces. Sin él, uno. */
+  gain?: number;
+  /** Pasos que tarda en entrar y en irse. */
+  fadeIn?: number;
+  fadeOut?: number;
 }
 interface Placed {
   track: number;
@@ -180,6 +185,11 @@ const [LIVE_AHEAD, LIVE_MORE] = [256, 64];
 
 /** Vuelta que nunca llega a repetirse, en pasos. */
 const ENDLESS = 1e9;
+/** Los pasos de sus fundidos, que entre los dos no pueden pasar de lo que dura. */
+export function fadesOf({ fadeIn = 0, fadeOut = 0 }: Pick<AudioClip, 'fadeIn' | 'fadeOut'>, length: number): [number, number] {
+  const both = Math.max(1, (fadeIn + fadeOut) / Math.max(length, 1e-9));
+  return [fadeIn / both, fadeOut / both];
+}
 const ofPattern = (c: Clip): c is PatternClip => !c.audio;
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
@@ -670,6 +680,9 @@ export class Song {
       ? { ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at) / (clip.audio.clipStretch ?? 1), ...(clip.length !== undefined && { length: length - by }) }
       : { ...clip, start: at, offset: (clip.offset ?? 0) + by, length: length - by };
     clip.length = by;
+    // Cada trozo se queda el fundido de su lado.
+    if (rest.audio) delete rest.fadeIn;
+    if (clip.audio) delete clip.fadeOut;
     this.clips.splice(this.clips.indexOf(clip) + 1, 0, rest);
     this.update();
     return rest;
@@ -878,7 +891,7 @@ export class Song {
     const at = resume === 'start' ? this.starting : resume === 'edit' && now !== null ? now + this.stepsIn(RESUME, this.indexAt(now)) : undefined;
     const index = at === undefined ? 0 : this.indexAt(at);
     const lap = { length: this.loops ? this.length : ENDLESS, offset: this.offset + from };
-    const cut: [number, number, number][] = resume === 'edit' && at !== undefined ? [[at, CLIP_CUT, 0]] : [];
+    const cut: ClipEvent[] = resume === 'edit' && at !== undefined ? [[at, CLIP_CUT, 0]] : [];
     // Los que se han quedado sin clips, que callen.
     for (const channel of this.placed) {
       if (!mine.has(channel)) channel.setClips?.(cut.length > 0 ? { ...lap, events: packClips([]), resume: packClips(cut) } : undefined);
@@ -886,7 +899,7 @@ export class Song {
     this.placed.clear();
     for (const [channel, clips] of mine) {
       this.placed.add(channel);
-      const events: [number, number, number][] = [];
+      const events: ClipEvent[] = [];
       const started = [...cut];
       const silent = this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
       for (const c of silent ? [] : clips) {
@@ -894,9 +907,10 @@ export class Song {
         const end = c.start + this.clipLength(c);
         const last = from + this.length;
         /** Desde ese paso de la canción hasta que acaba el clip, o la vuelta. */
-        const part = (start: number): [number, number] => [
+        const part = (start: number): [number, number, ...number[]] => [
           (c.skip ?? 0) * (channel.clipStretch ?? 1) + this.seconds(c.start, start),
           c.length === undefined && end <= last ? Infinity : this.seconds(start, Math.min(end, last)),
+          ...this.envelopeOf(c, start),
         ];
         const start = Math.max(c.start, from);
         if (start < Math.min(end, last)) events.push([start - from, ...part(start)]);
@@ -907,12 +921,12 @@ export class Song {
   }
   /** Los clips de audio que se han lanzado. Cada uno calla al que hubiera en su canal, y al acabar no queda nada. */
   private compileLive(heard: readonly Clip[]): void {
-    const mine = new Map<Player, [number, number, number][]>();
+    const mine = new Map<Player, ClipEvent[]>();
     for (const c of heard) {
       if (!c.audio?.clipSeconds) continue;
       const events = mine.get(c.audio) ?? [];
       const end = c.start + this.clipLength(c);
-      events.push([c.start, CLIP_CUT, 0], [c.start, (c.skip ?? 0) * (c.audio.clipStretch ?? 1), c.length === undefined ? Infinity : this.seconds(c.start, end)], [end, CLIP_CUT, 0]);
+      events.push([c.start, CLIP_CUT, 0], [c.start, (c.skip ?? 0) * (c.audio.clipStretch ?? 1), c.length === undefined ? Infinity : this.seconds(c.start, end), ...this.envelopeOf(c, c.start)], [end, CLIP_CUT, 0]);
       mine.set(c.audio, events);
     }
     for (const channel of this.placed) if (!mine.has(channel)) channel.setClips?.(undefined);
@@ -923,6 +937,13 @@ export class Song {
       events.sort((a, b) => a[0] - b[0] || Number(b[1] < 0) - Number(a[1] < 0));
       channel.setClips?.({ length: ENDLESS, offset: 0, events: packClips(events), resume: packClips([]) });
     }
+  }
+  /** Volumen y fundidos de un clip que empieza a sonar en ese paso, como los quiere `ClipSequence`. Sin nada de eso, nada. */
+  private envelopeOf(c: AudioClip, from: number): number[] {
+    if (c.gain === undefined && !c.fadeIn && !c.fadeOut) return [];
+    const end = c.start + this.clipLength(c);
+    const [fadeIn, fadeOut] = fadesOf(c, end - c.start);
+    return [c.gain ?? 1, this.seconds(c.start, c.start + fadeIn), this.seconds(end - fadeOut, end), this.seconds(c.start, from), this.seconds(c.start, end)];
   }
   private stepsIn(seconds: number, from: number): number {
     return stepAfter(this.tempoMap, secondsUntil(this.tempoMap, from) + seconds) - from;

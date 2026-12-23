@@ -169,11 +169,15 @@ export class Mixer {
   private preparing = Promise.resolve();
 
   constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | { input: InputChunk } | { load: number } | Meters | Scope>) => {
+    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | { input: InputChunk } | { load: number } | { latency: number } | Meters | Scope>) => {
       if (data === 'pong') this.pings.shift()?.();
       else if (data === 'captured') this.captured();
       else if ('input' in data) this.taking(data.input);
       else if ('load' in data) for (const listener of this.loads) listener(data.load);
+      else if ('latency' in data) {
+        this.late = data.latency;
+        this.onLatency();
+      }
       else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples);
       else if ('meters' in data) {
         const { meters } = data;
@@ -184,6 +188,11 @@ export class Mixer {
       else for (const listener of this.levels) listener(data);
     };
   }
+
+  private late = 0;
+  /** Muestras que tarda en salir lo que toca un canal, por los efectos que retrasan: las demás pistas los esperan. */
+  get latency(): number { return this.late; }
+  onLatency: () => void = () => {};
 
   /** Espera a que estén mandadas las respuestas al impulso, que pueden venir de un archivo. */
   settled(): Promise<void> { return this.preparing; }

@@ -75,6 +75,9 @@ export class HeardClock {
   /** De más antigua a más nueva, y cada una mayor que la anterior: la primera es la menor. */
   private shifts: { at: number; shift: number }[] = [];
 
+  /** Segundos que lo retrasan los efectos del mixer. */
+  late = 0;
+
   constructor(private readonly ctx: OutputClock, private readonly now: () => number = () => performance.now()) {}
 
   /** Milisegundos que va el reloj de la página por delante de lo que se oye. Cuanto más se llame, mejor. */
@@ -90,5 +93,5 @@ export class HeardClock {
   }
 
   /** Instante del audio, en segundos, que se oye a esa hora, como `performance.now()`. */
-  at(wallMs = this.now()): number { return (wallMs - this.measure()) / 1000; }
+  at(wallMs = this.now()): number { return (wallMs - this.measure()) / 1000 - this.late; }
 }

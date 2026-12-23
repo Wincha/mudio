@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { ClipSequence } from '../../src/core/audio-clip.ts';
+import { CLIP_STRIDE, type ClipSequence } from '../../src/core/audio-clip.ts';
 import { boundary, Launcher, launchTracks, sceneAt } from '../../src/core/launcher.ts';
 import { stepNote, type PatternNote } from '../../src/core/notes.ts';
 import { Song, type Clip, type Pattern, type Player } from '../../src/core/song.ts';
@@ -119,16 +119,16 @@ test('un clip de audio también se lanza: da la vuelta en tiempos enteros y call
   s.live.press(0, pads[0], 0, 0);
   s.live.press(0, pads[1], 20, 32);
   s.edited();
-  const rows = Array.from({ length: 9 }, (_, i) => [...clips!.events.slice(i * 3, i * 3 + 3)].map((x) => Math.round(x * 100) / 100));
+  const rows = Array.from({ length: 9 }, (_, i) => [...clips!.events.slice(i * CLIP_STRIDE, i * CLIP_STRIDE + 3)].map((x) => Math.round(x * 100) / 100));
   expect(rows).toEqual([
     [0, -1, 0], [0, 0, Infinity], [15.7, -1, 0], [16, -1, 0], [16, 0, Infinity], [31.7, -1, 0],
     // El trozo dura 6 pasos y da la vuelta cada 8: el tiempo entero más cercano.
     [32, -1, 0], [32, 0.5, 0.6], [38, -1, 0],
   ]);
-  expect(clips!.events[9 * 3]).toBe(40);
+  expect(clips!.events[9 * CLIP_STRIDE]).toBe(40);
   // No se corta lo que sonaba por lanzar otra cosa.
   expect(clips!.resume).toHaveLength(0);
   s.live.stopAll(36);
   s.edited();
-  expect([...clips!.events.slice(-3)]).toEqual([36, -1, 0]);
+  expect([...clips!.events.slice(-CLIP_STRIDE)].slice(0, 3)).toEqual([36, -1, 0]);
 });

@@ -484,3 +484,27 @@ test('una pista del mixer pasada a audio lleva sus efectos y su fader, y no lo d
   expect(r.x[3]).toBeLessThan(-0.05);
   expect(r.x[4]).toBe(r.x[3]);
 });
+
+test('un efecto que retrasa no descoloca nada: las pistas lo esperan, y lo exportado empieza donde siempre', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150;
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(clap, { volume: 1, mixerTrack: 2 });
+    state.patterns[0].notes = { [kick.id]: [[4, 0, 60, 0, 0.78, 0]], [clap.id]: [[4, 0, 60, 0, 0.78, 0]] };
+    const track = { track: 1, name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }] };
+    const render = async (ahead: number, ending: 'cut' | 'loop' | 'tail') => {
+      state.mixer = [{ ...track, effects: [{ slot: 0, id: 'limiter', on: true, mix: 1, params: { gain: 0, ceiling: 0, release: 0.1, ahead, peaks: 0 } }] }];
+      const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0.25, 0.2), { ending, sampleRate: 48000, pattern: 1 });
+      return [x.length, x.findIndex((v) => v > 0.01), Number(x[19300].toFixed(3)), Number(x[21000].toFixed(3))];
+    };
+    return { usual: [await render(0, 'cut'), await render(0, 'tail')], late: [await render(0.01, 'cut'), await render(0.01, 'tail')], loop: await render(0.01, 'loop') };
+  });
+  // A 0,1 s el paso, la nota del 4 está en 19200.
+  expect(r.usual[0]).toEqual([76800, 19200, 0.5, 0.5]);
+  expect(r.late).toEqual(r.usual);
+  expect(r.loop).toEqual(r.usual[0]);
+});

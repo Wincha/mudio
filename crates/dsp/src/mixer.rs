@@ -1,5 +1,6 @@
 //! Mezclador: suma los canales en pistas, y las pistas en la salida general (la 0).
 
+use crate::fx::line::Line;
 use crate::fx::{Clock, Slot};
 use crate::sampler::{GAIN_SMOOTH, apply_gain};
 
@@ -16,9 +17,15 @@ struct Send {
     to: usize,
     gain: f32,
     target: f32,
+    /// Lo que tiene que esperar para llegar a la vez que lo que llega más tarde a esa pista.
+    late: Line,
 }
 
 impl Send {
+    fn new(to: usize, gain: f32, target: f32) -> Self {
+        Send { to, gain, target, late: Line::default() }
+    }
+
     /// Se ha apagado del todo.
     fn over(&self) -> bool {
         self.gain == 0.0 && self.target == 0.0
@@ -48,6 +55,9 @@ struct Track {
     key: Option<[Vec<f32>; 2]>,
     /// `key` es de este bloque.
     keyed: bool,
+    /// Lo que esperan sus canales a lo que le llega de otras pistas, y lo que ha tardado ya lo que entra en ella.
+    late: Line,
+    arrival: usize,
 }
 
 pub struct Mixer {
@@ -74,8 +84,8 @@ impl Mixer {
         let track = || Track {
             gains: UNITY, targets: UNITY, peaks: [0.0; 2], sounding: false,
             slots: Default::default(), quiet: usize::MAX,
-            sends: vec![Send { to: 0, gain: 1.0, target: 1.0 }], fed: false, bus: None, filled: false,
-            heard: false, key: None, keyed: false,
+            sends: vec![Send::new(0, 1.0, 1.0)], fed: false, bus: None, filled: false,
+            heard: false, key: None, keyed: false, late: Line::default(), arrival: 0,
         };
         Mixer {
             tracks: (0..TRACKS).map(|_| track()).collect(),
@@ -121,7 +131,7 @@ impl Mixer {
                 s.gain = gain;
             }
         } else {
-            t.sends.push(Send { to, gain: start, target: gain });
+            t.sends.push(Send::new(to, start, gain));
         }
         if to > 0 {
             let size = self.sum[0].len();
@@ -211,6 +221,41 @@ impl Mixer {
                 self.order.push(i);
             }
         }
+        self.align();
+    }
+
+    /// Reparte las esperas: a cada pista llega todo a la vez, aunque venga por caminos con efectos que retrasan.
+    /// Sin ninguno, no hay nada que esperar.
+    fn align(&mut self) {
+        for t in &mut self.tracks {
+            t.arrival = 0;
+        }
+        for at in 0..self.order.len() {
+            let i = self.order[at];
+            let leaves = self.tracks[i].leaves();
+            for s in 0..self.tracks[i].sends.len() {
+                let to = self.tracks[i].sends[s].to;
+                self.tracks[to].arrival = self.tracks[to].arrival.max(leaves);
+            }
+        }
+        for at in 0..self.order.len() {
+            let i = self.order[at];
+            let leaves = self.tracks[i].leaves();
+            let mut sends = std::mem::take(&mut self.tracks[i].sends);
+            for s in &mut sends {
+                // En un círculo, lo que vuelve ya llega tarde.
+                s.late.set(self.tracks[s.to].arrival.saturating_sub(leaves));
+            }
+            self.tracks[i].sends = sends;
+        }
+        for t in &mut self.tracks {
+            t.late.set(t.arrival);
+        }
+    }
+
+    /// Muestras que tarda en salir por la general lo que toca un canal.
+    pub fn latency(&self) -> usize {
+        self.tracks[0].leaves()
     }
 
     /// Pone un efecto en una ranura, o la vacía si es 0. Si ya está ese, lo deja como está.
@@ -218,9 +263,12 @@ impl Mixer {
         let s = &mut self.tracks[track].slots[slot];
         if s.as_ref().map_or(0, |s| s.kind) != kind {
             let listened = s.as_ref().is_some_and(|s| s.key() > 0);
+            let late = s.as_ref().is_some_and(|s| s.latency() > 0);
             *s = Slot::new(kind, self.rate);
             if listened {
                 self.sort();
+            } else if late {
+                self.align();
             }
         }
     }
@@ -238,11 +286,13 @@ impl Mixer {
 
     pub fn set_effect_param(&mut self, track: usize, slot: usize, param: usize, value: f64) {
         if let Some(s) = &mut self.tracks[track].slots[slot] {
-            let before = s.key();
+            let before = (s.key(), s.latency());
             s.set(param, value);
             // Si ahora escucha a otra pista, cambia el orden.
-            if s.key() != before {
+            if s.key() != before.0 {
                 self.sort();
+            } else if s.latency() != before.1 {
+                self.align();
             }
         }
     }
@@ -251,7 +301,11 @@ impl Mixer {
     pub fn set_effect_wet(&mut self, track: usize, slot: usize, wet: f32) {
         let t = &mut self.tracks[track];
         if let Some(s) = &mut t.slots[slot] {
+            let before = s.latency();
             s.set_wet(wet, !t.sounding);
+            if s.latency() != before {
+                self.align();
+            }
         }
     }
 
@@ -305,9 +359,22 @@ impl Mixer {
         // Fuera de la pista mientras se escribe en las otras. No reserva memoria.
         let mut sends = std::mem::take(&mut self.tracks[track].sends);
         for s in sends.iter_mut().filter(|s| !s.over()) {
-            if !sounds {
+            // Callada, puede quedarle algo esperando.
+            if !sounds && !s.late.waits() {
                 s.gain = s.target;
-            } else if s.to == 0 {
+                continue;
+            }
+            let [a, b] = &mut self.scratch;
+            let (l, r) = if s.late.frames() > 0 {
+                let (a, b) = (&mut a[..l.len()], &mut b[..r.len()]);
+                a.copy_from_slice(l);
+                b.copy_from_slice(r);
+                s.late.process(a, b);
+                (&*a, &*b)
+            } else {
+                (&*l, &*r)
+            };
+            if s.to == 0 {
                 mix_at(&mut self.sum, l, r, s, self.gain_step);
             } else if let Some(bus) = &mut self.tracks[s.to].bus {
                 mix_at(bus, l, r, s, self.gain_step);
@@ -321,13 +388,20 @@ impl Mixer {
     /// Deja en `l` y `r` la suma del bloque con el volumen general, y queda lista para el siguiente.
     pub fn finish(&mut self, l: &mut [f32], r: &mut [f32]) {
         let frames = l.len();
+        // Lo de los canales, antes de que lleguen las demás pistas.
+        for (i, t) in self.tracks.iter_mut().enumerate().filter(|(_, t)| t.late.frames() > 0) {
+            if let Some([l, r]) = if i == 0 { Some(&mut self.sum) } else { t.bus.as_mut() } {
+                t.late.process(&mut l[..frames], &mut r[..frames]);
+                t.filled |= t.late.waits();
+            }
+        }
         for at in 0..self.order.len() {
             let i = self.order[at];
             let t = &mut self.tracks[i];
             let filled = std::mem::take(&mut t.filled);
             // Aunque ya no entre nada, la reverb o el delay pueden seguir sonando.
             // Recién callada, pasa una vez más: los volúmenes que estuvieran de camino llegan ya.
-            if !filled && !t.sounding && t.slots.iter().all(Option::is_none) {
+            if !filled && !t.sounding && t.slots.iter().all(Option::is_none) && !t.sends.iter().any(|s| s.late.waits()) {
                 continue;
             }
             let own = if filled { t.bus.take() } else { None };
@@ -436,6 +510,11 @@ fn apply_matrix(l: &mut [f32], r: &mut [f32], gains: &mut [f32; 4], targets: &[f
 }
 
 impl Track {
+    /// Lo que ha tardado ya en salir de ella lo que toca un canal.
+    fn leaves(&self) -> usize {
+        self.arrival + self.slots.iter().flatten().map(Slot::latency).sum::<usize>()
+    }
+
     /// Pasa el bloque por los efectos y por el volumen. Si no hay nada que oír, contesta `false`.
     fn apply(&mut self, l: &mut [f32], r: &mut [f32], scratch: &mut [Vec<f32>; 2], step: f32, rate: f64, clock: Clock) -> bool {
         let above = |l: &[f32], r: &[f32], floor: f32| l.iter().chain(r).any(|x| x.abs() > floor);
@@ -750,5 +829,54 @@ mod tests {
         assert!((0..200).any(|_| run(&mut m, &[])[0][0].abs() > 0.1));
         m.set_effect(5, 7, 0);
         assert_eq!(run(&mut m, &[]), [vec![0.0; 128], vec![0.0; 128]]);
+    }
+
+    /// Un golpe de una muestra en esas pistas, y dónde sale cada cosa y con cuánta fuerza.
+    fn click(m: &mut Mixer, tracks: &[usize]) -> Vec<(usize, f32)> {
+        let mut out = Vec::new();
+        for block in 0..30 {
+            if block == 0 {
+                for &t in tracks {
+                    let mut x = [0.0; 128];
+                    x[0] = 0.25;
+                    m.add(t, &x, &x);
+                }
+            }
+            let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+            m.finish(&mut l, &mut r);
+            out.extend(l.iter().enumerate().filter(|(_, x)| x.abs() > 1e-3).map(|(i, x)| (block * 128 + i, *x)));
+        }
+        out
+    }
+
+    #[test]
+    fn what_goes_through_a_slow_effect_comes_out_with_the_rest() {
+        let mut m = Mixer::new(48000.0, 4096);
+        assert_eq!(click(&mut m, &[0, 1, 2]), [(0, 0.75)]);
+        // El limitador que mira 5 ms por delante, solo en la 2; la 3 pasa por la 2, y la 1 no.
+        m.set_effect(2, 0, 13);
+        [0.0, 0.0, 0.1, 0.005].iter().enumerate().for_each(|(i, v)| m.set_effect_param(2, 0, i, *v));
+        assert_eq!(m.latency(), 0, "sin encender no retrasa");
+        m.set_effect_wet(2, 0, 1.0);
+        route(&mut m, 3, &[(2, 1.0)]);
+        assert_eq!(m.latency(), 240);
+        for _ in 0..2 {
+            let heard = click(&mut m, &[0, 1, 2, 3]);
+            assert_eq!(heard.len(), 1, "{heard:?}");
+            assert!(heard[0].0 == 240 && (heard[0].1 - 1.0).abs() < 1e-3, "{heard:?}");
+        }
+        // Dos seguidos suman, y a medias con la señal original no hay eco.
+        m.set_effect(0, 0, 13);
+        m.set_effect_param(0, 0, 3, 0.0025);
+        m.set_effect_wet(0, 0, 0.5);
+        assert_eq!(m.latency(), 360);
+        let heard = click(&mut m, &[1, 3]);
+        assert!(heard.len() == 1 && heard[0].0 == 360, "{heard:?}");
+        m.set_effect_wet(2, 0, 0.0);
+        m.set_effect(0, 0, 0);
+        assert_eq!(m.latency(), 0);
+        // Al apagarse tarda un momento, para que no se oiga un salto.
+        (0..60).for_each(|_| drop(run(&mut m, &[])));
+        assert_eq!(click(&mut m, &[0, 1, 2, 3]).iter().map(|x| x.0).collect::<Vec<_>>(), [0]);
     }
 }

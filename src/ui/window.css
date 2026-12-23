@@ -207,6 +207,14 @@ button.preset-name { cursor: pointer; }
 .film { height: calc(var(--row) * 1px - 16px); background-size: auto 100%; background-repeat: repeat-x; }
 .pick.audio { border-left-style: double; }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
+.clip-gain { position: absolute; right: 6px; bottom: 1px; font-size: 9px; font-weight: 600; }
+.clip svg.clip-fades { position: absolute; inset: 0; height: 100%; fill: var(--shade); pointer-events: none; }
+.clip-handle { position: absolute; top: 0; z-index: 1; width: 9px; height: 9px; margin-left: -5px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--panel); opacity: 0.45; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.clip-handle::before { content: ''; position: absolute; inset: -5px -6px; }
+.clip-handle.fadeIn { margin-left: 1px; }
+.clip-handle.fadeOut { margin-left: -13px; }
+.clip-handle.gain { cursor: ns-resize; }
+.clip-handle:hover, .clip.chosen .clip-handle { opacity: 1; }
 .clip svg { display: block; width: 100%; height: calc(var(--row) * 1px - 18px); fill: currentColor; }
 /* El icono, en medio: el botón puede ser más ancho que él (con el dedo, o con texto). */
 .tool { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 6px; font-size: 13px; line-height: 1; }

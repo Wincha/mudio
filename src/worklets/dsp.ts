@@ -14,6 +14,8 @@ export interface Dsp {
   chunk_size(): number;
   push_chunk(count: number): void;
   commit_sample(): void;
+  /** La nota que venga después entra y se va así: segundos que llevaba, que dura entera y de cada fundido. */
+  clip_fade(into: number, whole: number, fadeIn: number, fadeOut: number): void;
   note_on(...params: number[]): void;
   set_params(...params: number[]): void;
   note_off(id: number, when: number): void;
@@ -52,6 +54,8 @@ export interface Dsp {
   /** Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, NaN. */
   mix_clock(step: number, stepFrames: number): void;
   mix_end(frames: number): void;
+  /** Muestras que tarda en salir lo que toca un canal, por los efectos que retrasan. */
+  mix_latency(): number;
   take_peak(side: number): number;
   set_main_volume(volume: number): void;
   take_track_peak(track: number, side: number): number;

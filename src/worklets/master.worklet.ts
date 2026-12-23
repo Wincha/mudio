@@ -30,6 +30,7 @@ class MasterProcessor extends AudioWorkletProcessor {
   /** Los medidores de efectos que se ven: pista y ranura, seguidas. */
   private meters: number[] = [];
   private scopes: number[] = [];
+  private latency = 0;
   /** Las pistas que escuchan la entrada de audio, con su lado: ver `ToMixer`. */
   private inputs: number[] = [];
   /** Lo que se está grabando de la entrada, hasta llenar un trozo. */
@@ -92,6 +93,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     } else if (data.type === 'volume') {
       dsp.set_main_volume(data.volume);
     } else if (data.type === 'ping') {
+      this.tellLatency();
       this.port.postMessage('pong');
     } else if (data.type === 'meters') {
       this.meters = data.slots;
@@ -140,6 +142,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       }
     }
     engine.dsp.mix_end(frames);
+    this.tellLatency();
     engine.copyTo(out, frames);
     if (currentTime - this.reported >= REPORT) {
       this.reported = currentTime;
@@ -148,6 +151,14 @@ class MasterProcessor extends AudioWorkletProcessor {
     const load = this.load.block(Date.now() - began);
     if (load !== undefined) this.port.postMessage({ load });
     return true;
+  }
+
+  /** Avisa si cambia: también puede hacerlo un mando grabado. */
+  private tellLatency(): void {
+    const latency = this.engine.dsp.mix_latency();
+    if (latency === this.latency) return;
+    this.latency = latency;
+    this.port.postMessage({ latency });
   }
 
   /** Guarda lo que entra. Sin nada conectado no se manda nada: será silencio. */

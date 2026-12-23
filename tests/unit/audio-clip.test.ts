@@ -16,7 +16,7 @@ function player(clipSeconds = 0): Player & { clips?: ClipSequence } {
   };
 }
 const rows = (events?: Float64Array) => Array.from({ length: (events?.length ?? 0) / CLIP_STRIDE }, (_, i) =>
-  [...events!.subarray(i * CLIP_STRIDE, (i + 1) * CLIP_STRIDE)].map((x) => Number(x.toFixed(6))));
+  [...events!.subarray(i * CLIP_STRIDE, i * CLIP_STRIDE + 3)].map((x) => Number(x.toFixed(6))));
 
 /** A 150 BPM un paso dura 0,1 s: un sample de 2 s, 20 pasos. */
 function song(seconds = 2) {
@@ -175,4 +175,25 @@ test('el grupo de tomas se guarda con el clip', () => {
   expect(readProject(JSON.parse(JSON.stringify(state))).clips).toEqual([
     { audio: 1, seconds: 4, track: 0, start: 0, take: 3, muted: true }, { audio: 1, seconds: 4, track: 1, start: 0 },
   ]);
+});
+
+test('el volumen y los fundidos van con el clip, por lo que dura entero, también al empezar a medias y al cortarlo', () => {
+  const { s, audio, clip } = song();
+  const c = clip(4, { gain: 0.5, fadeIn: 5, fadeOut: 10 });
+  const rest = (events?: Float64Array, i = 0) => [...events!.subarray(i * CLIP_STRIDE + 3, (i + 1) * CLIP_STRIDE)].map((x) => Number(x.toFixed(6)));
+  // Volumen, los dos fundidos en segundos, lo que llevaba y lo que dura.
+  expect(rest(audio.clips?.events)).toEqual([0.5, 0.5, 1, 0, 2]);
+  s.rewind(14);
+  expect(rest(audio.clips?.resume)).toEqual([0.5, 0.5, 1, 1, 2]);
+  // Si no caben, se reparten.
+  s.change(c, { length: 6 });
+  expect(rest(audio.clips?.events)).toEqual([0.5, 0.2, 0.4, 0, 0.6]);
+  const right = s.split(c, 7)!;
+  expect(c).toMatchObject({ fadeIn: 5, gain: 0.5 });
+  expect('fadeOut' in c || 'fadeIn' in right).toBe(false);
+  expect(right).toMatchObject({ fadeOut: 10, gain: 0.5 });
+  // Sin nada de eso, como siempre.
+  const other = song();
+  other.clip(0);
+  expect(rest(other.audio.clips?.events)).toEqual([1, 0, 0, 0, Infinity]);
 });

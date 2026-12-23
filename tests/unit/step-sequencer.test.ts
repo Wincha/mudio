@@ -150,3 +150,14 @@ test('de lo que se canta viaja su lugar en la lista, cada sílaba una vez', () =
   expect(words).toEqual(['', 'ho', '-la']);
   expect([0, 1, 2, 3].map((i) => events[i * STRIDE + 6])).toEqual([1, 2, 0, 1]);
 });
+
+test('lo que no son notas no tiene probabilidad, tenga los números que tenga', () => {
+  // El sexto número, a cero: en una nota sería no sonar nunca.
+  const events = Float64Array.from([2, 0, 0, 0, 0, 0, 0, 0]);
+  const heard = (stride?: number) => {
+    const steps: number[] = [];
+    eventsIn({ events, length: 16, offset: 0 }, 0, 16, (step) => steps.push(step), stride);
+    return steps;
+  };
+  expect([heard(), heard(8)]).toEqual([[], [2]]);
+});

@@ -9,7 +9,7 @@ import type { AudioClip, Clip, Pattern, PatternClip } from './song.ts';
 export const QUANTA = [4, 16, 32, 64] as const;
 
 /** Lo que lanza un botón: un patrón, o lo que un clip de audio toca de su sample. */
-export type Pad = Pick<PatternClip, 'pattern' | 'audio'> | Pick<AudioClip, 'audio' | 'pattern' | 'skip' | 'length'>;
+export type Pad = Pick<PatternClip, 'pattern' | 'audio'> | Pick<AudioClip, 'audio' | 'pattern' | 'skip' | 'length' | 'gain' | 'fadeIn' | 'fadeOut'>;
 /** Con números: al deshacer, los patrones son otros objetos. */
 export const padKey = (p: Pad): string => (p.audio ? `a${p.audio.id} ${p.skip ?? 0} ${p.length ?? ''}` : `p${p.pattern.id}`);
 
@@ -85,7 +85,8 @@ export const boundary = (now: number, every: number, ahead: number): number => M
 
 export interface LaunchTrack { track: number; pads: Pad[] }
 
-const padOf = (c: Clip): Pad => (c.audio ? { audio: c.audio, ...(c.skip && { skip: c.skip }), ...(c.length !== undefined && { length: c.length }) } : { pattern: c.pattern });
+const padOf = (c: Clip): Pad => (c.audio ? { audio: c.audio, ...(c.skip && { skip: c.skip }), ...(c.length !== undefined && { length: c.length }),
+  ...(c.gain !== undefined && { gain: c.gain }), ...(c.fadeIn && { fadeIn: c.fadeIn }), ...(c.fadeOut && { fadeOut: c.fadeOut }) } : { pattern: c.pattern });
 
 /** Todo lo que se puede lanzar: los patrones y lo que toque cada clip de audio. */
 export function padsOf(clips: readonly Clip[], patterns: readonly Pattern[]): Pad[] {

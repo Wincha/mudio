@@ -130,3 +130,59 @@ test('un canal va al playlist desde su menú, y sin sample no puede', async ({ p
   await page.locator('.channel .name').nth(4).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Poner en el playlist' })).toBeDisabled();
 });
+
+test('un clip suena con su volumen y sus fundidos, y se arrastran en el playlist', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const render = async (more: object, filter = false) => {
+      const state = defaultProject();
+      state.bpm = 150; // Un paso, 0,1 s.
+      const [kick] = state.channels;
+      Object.assign(kick, { volume: 1 });
+      if (filter) Object.assign(kick.params.shape, { cutoff: 1, filter: 1 });
+      state.clips = [{ audio: kick.id, seconds: 1, track: 0, start: 0, ...more }];
+      const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0.4, 1), { ending: 'cut', sampleRate: 48000 });
+      return [0.02, 0.1, 0.19, 0.5, 0.8, 0.97].map((s) => Number(x[Math.round(s * 48000)].toFixed(3)));
+    };
+    return { plain: await render({}), faded: await render({ gain: 0.5, fadeIn: 2, fadeOut: 4 }) };
+  });
+  expect(new Set(r.plain)).toEqual(new Set([0.4]));
+  const [start, middle, up, flat, down, end] = r.faded;
+  expect(start).toBeLessThan(0.01);
+  expect(middle).toBeCloseTo(0.1, 2);
+  expect(up).toBeGreaterThan(0.19);
+  expect(flat).toBeCloseTo(0.2, 3);
+  expect(down).toBeCloseTo(0.1, 2);
+  expect(end).toBeLessThan(0.01);
+});
+
+test('los tiradores de un clip cambian sus fundidos y su volumen, y se deshacen', async ({ page }) => {
+  await page.locator('.channel .name').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Poner en el playlist' }).click();
+  const clip = playlist(page).locator('.clip');
+  // Alargado con el zoom, para que quepan los tiradores.
+  for (let i = 0; i < 4 && (await clip.boundingBox())!.width < 60; i++) await playlist(page).getByRole('button', { name: 'Ampliar' }).click();
+  const drag = async (which: string, dx: number, dy: number) => {
+    const box = (await clip.locator(`.clip-handle.${which}`).boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 4 + dx, box.y + 4 + dy, { steps: 3 });
+    await page.mouse.up();
+  };
+  // Al ampliar se queda fuera de la vista.
+  await clip.evaluate((e) => { for (let p = e.parentElement; p; p = p.parentElement) p.scrollLeft = 0; });
+  const start = await clip.getAttribute('data-start');
+  await drag('fadeIn', 20, 0);
+  await expect(clip.locator('.clip-fades path')).toHaveCount(1);
+  await expect(page.locator('#hint')).toContainText('Fundido de entrada');
+  await drag('gain', 0, 24);
+  await expect(clip.locator('.clip-gain')).toHaveText('-6.0 dB');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // El clip no se ha movido.
+  expect(await clip.getAttribute('data-start')).toBe(start);
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.keyboard.press('Control+z');
+  await expect(clip.locator('.clip-gain')).toHaveCount(0);
+  await expect(clip.locator('.clip-fades path')).toHaveCount(1);
+});

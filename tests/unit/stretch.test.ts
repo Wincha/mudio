@@ -1,3 +1,4 @@
+import { CLIP_STRIDE } from '../../src/core/audio-clip.ts';
 import { expect, test } from 'vitest';
 import { guessTempo, ratioOf, readStretch, type Stretch } from '../../src/core/stretch.ts';
 import { Song, type Player } from '../../src/core/song.ts';
@@ -34,7 +35,7 @@ test('un clip cortado sigue por su sitio aunque el sample se estire', () => {
   let events: number[] = [];
   const audio: Player = {
     notes: [], length: 16, get clipSeconds() { return 4 * rate; }, get clipStretch() { return rate; }, onNotesChange() {}, showNotes() {}, setSequence() {},
-    setClips(c) { events = [...c?.events ?? []]; },
+    setClips(c) { events = [...c?.events ?? []].filter((_, i) => i % CLIP_STRIDE < 3); },
   };
   song.addChannel(audio);
   song.mode = 'song';
