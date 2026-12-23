@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatLrc, lyricsAt, mark, mergeText, parseLrc, readLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
+import { formatLrc, lyricsAt, mark, mergeText, parseLrc, readLyrics, shiftLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { describeChange } from '../../src/core/change-names.ts';
 
@@ -79,4 +79,12 @@ test('la letra se guarda con el proyecto, y lo raro se descarta', () => {
   expect(readProject(JSON.parse(JSON.stringify(after))).lyrics).toEqual(after.lyrics);
   expect(readProject(JSON.parse(JSON.stringify(before))).lyrics).toBeUndefined();
   expect(describeChange(before, after)).toEqual({ kind: 'lyrics' });
+});
+
+test('al meter o quitar tiempo, la letra se mueve con la canción', () => {
+  const lines = [{ text: 'a', step: 0 }, { text: 'b c', step: 14, words: [14, 18] }, { text: 'd', step: 40 }, { text: 'suelta' }];
+  expect(shiftLyrics(lines, 16, 16)).toEqual([{ text: 'a', step: 0 }, { text: 'b c', step: 14, words: [14, 34] }, { text: 'd', step: 56 }, { text: 'suelta' }]);
+  // Lo de dentro se va; una palabra que caía ahí, a donde se corta.
+  expect(shiftLyrics(lines, 16, -16)).toEqual([{ text: 'a', step: 0 }, { text: 'b c', step: 14, words: [14, 16] }, { text: 'd', step: 24 }, { text: 'suelta' }]);
+  expect(shiftLyrics(lines, 0, -16).map((l) => l.text)).toEqual(['d', 'suelta']);
 });

@@ -233,6 +233,19 @@ export class Song {
     // Con varios bucles, suena el de donde se empieza.
     if (this.marks.some((m) => m.kind === 'loop')) this.update();
   }
+  /**
+   * El tramo elegido en la regla, en pasos. Mientras esté, la canción suena en bucle dentro de él. No se guarda.
+   */
+  private picked?: readonly [number, number];
+  get range(): readonly [number, number] | undefined { return this.picked; }
+  set range(range: readonly [number, number] | undefined) {
+    const next = range && range[1] > range[0] ? range : undefined;
+    if (next?.[0] === this.picked?.[0] && next?.[1] === this.picked?.[1]) return;
+    this.picked = next;
+    this.update();
+  }
+  /** Lo que dura la canción, si no es hasta el último compás con algo: un tramo que se exporta. */
+  exact?: number;
   private tonality?: SongKey;
   /** La tonalidad. Es una guía: no cambia lo que suena. */
   get key(): SongKey | undefined { return this.tonality; }
@@ -510,6 +523,7 @@ export class Song {
 
   selectArrangement(arrangement: Arrangement): void {
     this.shown = arrangement;
+    this.picked = undefined;
     this.update();
   }
 
@@ -532,6 +546,7 @@ export class Song {
     this.patterns.splice(0, Infinity, ...patterns);
     this.arrangements.splice(0, Infinity, ...arrangements);
     this.shown = arrangement;
+    this.picked = undefined;
     this.created = lastPattern;
     this.select(current);
   }
@@ -672,6 +687,11 @@ export class Song {
    * dentro del patrón. Nada si el paso no cae dentro.
    */
   split(clip: Clip, at: number): Clip | undefined {
+    const rest = this.cutClip(clip, at);
+    if (rest) this.update();
+    return rest;
+  }
+  private cutClip(clip: Clip, at: number): Clip | undefined {
     const length = this.clipLength(clip);
     const by = at - clip.start;
     if (by <= 0 || by >= length) return undefined;
@@ -684,7 +704,6 @@ export class Song {
     if (rest.audio) delete rest.fadeIn;
     if (clip.audio) delete clip.fadeOut;
     this.clips.splice(this.clips.indexOf(clip) + 1, 0, rest);
-    this.update();
     return rest;
   }
 
@@ -806,9 +825,9 @@ export class Song {
     let from = 0;
     if (this.mode === 'song') {
       const end = this.clips.reduce((m, c) => Math.max(m, c.start + this.clipLength(c)), 1);
-      length = Math.ceil(end / STEPS) * STEPS;
+      length = this.exact ?? Math.ceil(end / STEPS) * STEPS;
       this.whole = length;
-      const region = this.loops && this.useLoop ? loopRegion(this.marks, this.begin, length) : undefined;
+      const region = this.loops && this.useLoop ? this.rangeLoop(length) ?? loopRegion(this.marks, this.begin, length) : undefined;
       this.looping = region;
       if (region) [from, length] = [region[0], region[1] - region[0]];
     }
@@ -826,6 +845,66 @@ export class Song {
     this.length = length;
     this.compile(resume);
     this.onChange();
+  }
+
+  /** El tramo elegido, si queda algo que suene en él. */
+  private rangeLoop(length: number): [number, number] | undefined {
+    const [from, to] = this.picked ?? [0, 0];
+    return from < length && to > from ? [from, Math.min(to, length)] : undefined;
+  }
+
+  // --- tiempo: solo en la disposición que se ve ---
+  /** Parte por ahí lo que lo cruce. */
+  private cutAt(step: number): void {
+    for (const c of [...this.clips]) if (c.start < step && c.start + this.clipLength(c) > step + 1e-6) this.cutClip(c, step);
+  }
+  /** Mete pasos vacíos en `at`: lo de después se retrasa. Los mandos siguen donde estuvieran. */
+  insertTime(at: number, steps: number): void {
+    this.cutAt(at);
+    for (const c of this.clips) if (c.start >= at) c.start += steps;
+    for (const [id, points] of this.lanes) this.lanes.set(id, points.map(([step, v]): Point => [step >= at ? step + steps : step, v]));
+    this.shown.markers = this.marks.map((m) => (m.step >= at && m.step > 0 ? { ...m, step: m.step + steps } : m));
+    this.update();
+  }
+  /** Quita ese tramo: lo de después se adelanta. El compás, el acorde y los mandos siguen como estarían al llegar ahí. */
+  removeTime(from: number, to: number): void {
+    const by = to - from;
+    this.cutAt(from);
+    this.cutAt(to);
+    this.clips.splice(0, Infinity, ...this.clips.filter((c) => c.start < from || c.start >= to));
+    for (const c of this.clips) if (c.start >= to) c.start -= by;
+    for (const [id, points] of this.lanes) {
+      const now = valueAt(points, to);
+      const kept: Point[] = points.filter(([step]) => step < from);
+      if (now !== undefined && valueAt(kept, from) !== now) kept.push([from, now]);
+      kept.push(...points.filter(([step]) => step >= to && !(step === to && kept.at(-1)?.[0] === from)).map(([step, v]): Point => [step - by, v]));
+      if (kept.length > 0) this.lanes.set(id, kept);
+      else this.lanes.delete(id);
+    }
+    const lasting = (['meter', 'chord'] as const).flatMap((kind) => {
+      const last = this.marks.findLast((m) => m.kind === kind && m.step >= from && m.step < to);
+      return last && !this.marks.some((m) => m.kind === kind && m.step === to) ? [{ ...last, step: from }] : [];
+    });
+    this.shown.markers = sortMarkers([...this.marks.filter((m) => m.step < from), ...lasting, ...this.marks.filter((m) => m.step >= to).map((m) => ({ ...m, step: m.step - by }))]);
+    this.update();
+  }
+  /** Copia ese tramo detrás de sí mismo. */
+  duplicateTime(from: number, to: number): void {
+    const by = to - from;
+    this.cutAt(from);
+    this.cutAt(to);
+    const clips = this.clips.filter((c) => c.start >= from && c.start < to).map((c) => ({ ...c, start: c.start + by }));
+    const lanes = [...this.lanes].map(([id, points]): [string, Point[]] => {
+      const first = valueAt(points, from);
+      const inside = points.filter(([step]) => step >= from && step < to).map(([step, v]): Point => [step + by, v]);
+      return [id, first !== undefined && inside[0]?.[0] !== to ? [[to, first], ...inside] : inside];
+    });
+    const markers = this.marks.filter((m) => m.step >= from && m.step < to).map((m) => ({ ...m, step: m.step + by }));
+    this.insertTime(to, by);
+    this.clips.push(...clips);
+    for (const [id, points] of lanes) if (points.length > 0) this.lanes.set(id, [...this.lanes.get(id)!, ...points].sort((a, b) => a[0] - b[0]));
+    this.shown.markers = sortMarkers([...this.marks, ...markers]);
+    this.update();
   }
 
   /** Los movimientos de lo que suena, ya colocados en la vuelta. */

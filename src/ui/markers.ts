@@ -5,7 +5,7 @@ import type { Song } from '../core/song.ts';
 import { t, tag } from '../i18n/index.ts';
 import { openName } from './forms.ts';
 import { onMenu } from './long-press.ts';
-import { openMenu } from './popup.ts';
+import { openMenu, type MenuItem } from './popup.ts';
 
 /** Los compases que se ofrecen al cambiarlo, como en cualquier secuenciador. */
 export const METERS: readonly (readonly [number, number])[] = [[2, 4], [3, 4], [4, 4], [5, 4], [6, 8], [7, 8], [9, 8], [12, 8]];
@@ -18,6 +18,10 @@ export interface MarkersHost {
   stepAt(x: number, y: number): number;
   seek(step: number): void;
   hint(text: string): void;
+  /** Pasos de un compás en ese punto, y donde empieza. */
+  barAt(step: number): [number, number];
+  /** Se ha metido (o quitado, en negativo) tiempo ahí: la letra también se mueve. */
+  shifted(from: number, by: number): void;
 }
 
 /** Lo que dice un marcador: su nombre, o lo que es. */
@@ -28,7 +32,7 @@ export function markerLabel(m: Marker): string {
 }
 
 /** Los marcadores del playlist sobre su regla: se ponen y se cambian con el menú, y se salta a ellos con un clic. */
-export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: MarkersHost): { refresh(): void } {
+export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted }: MarkersHost): { refresh(): void; cut(): boolean } {
   const set = (markers: readonly Marker[]) => { song.markers = markers; };
   const add = (kind: MarkerKind, step: number, more: Partial<Marker> = {}) =>
     set([...song.markers.filter((m) => !(m.kind === kind && m.step === step)), { step, kind, name: '', ...more }]);
@@ -58,9 +62,37 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: 
     }))]]);
   }
 
+  const insert = (at: number, steps: number) => {
+    song.insertTime(at, steps);
+    shifted(at, steps);
+  };
+  const cut = ([from, to]: readonly [number, number]) => {
+    song.range = undefined;
+    song.removeTime(from, to);
+    shifted(from, from - to);
+  };
+  /** Lo que se hace con un tramo de la canción: con el elegido o, sin él, con el compás de ahí. */
+  function timeItems(step: number): MenuItem[] {
+    const { range } = song;
+    const bar = barAt(step);
+    const [from, to] = range ?? bar;
+    return [
+      ...(range ? [
+        { label: t('range.until'), disabled: bar[1] <= from, run: () => { song.range = [from, bar[1]]; } },
+        { label: t('range.clear'), run: () => { song.range = undefined; } },
+      ] : [{ label: t('range.pick'), run: () => { song.range = bar; } }]),
+      { label: t(range ? 'range.insert' : 'range.insertBar'), run: () => insert(from, to - from) },
+      { label: t(range ? 'range.duplicate' : 'range.duplicateBar'), run() {
+        song.duplicateTime(from, to);
+        shifted(to, to - from);
+      } },
+      { label: t(range ? 'range.remove' : 'range.removeBar'), ...(range && { shortcut: 'Ctrl+Supr' }), run: () => cut([from, to]) },
+    ];
+  }
+
   onMenu(ruler, (x, y) => {
     const step = stepAt(x, y);
-    openMenu(x, y, t('markers'), [[[
+    openMenu(x, y, t('markers'), [[{ title: t('range.title'), items: timeItems(step) }], [[
       { label: t('marker.add'), run: () => openName(t('marker.jump'), t('accept'), x, y, (name) => add('jump', step, { name: named(name) })) },
       { label: t('marker.addLoop'), run: () => add('loop', step) },
       { label: t('marker.addMeter'), run: () => meterMenu(x, y, undefined, (beats, unit) => add('meter', step, { beats, unit })) },
@@ -105,8 +137,23 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint }: 
     }
     // Los acordes van en su propia fila, que solo está si los hay.
     ruler.toggleAttribute('data-chords', song.markers.some((m) => m.kind === 'chord'));
-    marks.replaceChildren(shade, ...song.markers.map(view));
+    const picked = document.createElement('div');
+    picked.className = 'time-range';
+    picked.hidden = !song.range;
+    if (song.range) {
+      picked.style.setProperty('--from', String(song.range[0]));
+      picked.style.setProperty('--steps', String(song.range[1] - song.range[0]));
+    }
+    marks.replaceChildren(shade, picked, ...song.markers.map(view));
   }
   refresh();
-  return { refresh };
+  return {
+    refresh,
+    /** Quita el tramo elegido. Contesta si había uno. */
+    cut() {
+      if (!song.range) return false;
+      cut(song.range);
+      return true;
+    },
+  };
 }

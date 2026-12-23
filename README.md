@@ -208,6 +208,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Changing tempo**: tempo is recorded and drawn like any other knob. Notes, the clock, the metronome, MIDI devices and exports follow it.
 - **Marcadores, bucles y compás**: con clic derecho en la regla del playlist. Un marcador lleva a su sitio con un clic; un bucle hace que la canción repita solo desde él hasta el marcador siguiente; un cambio de compás (2/4 a 12/8) renumera la regla y mueve los acentos del metrónomo. Lo exportado es siempre la canción entera.
   > **Markers, loops and time signature**: right-click the playlist ruler. A marker takes you there with a click; a loop makes the song repeat only from it to the next marker; a time signature change (2/4 to 12/8) renumbers the ruler and moves the metronome accents. Exports are always the whole song.
+- **Tramos de la canción**: con Mayús y arrastrando en la regla eliges uno, y suena en bucle. Se puede exportar solo, repetir detrás, meter el mismo tiempo vacío o quitarlo (Ctrl+Supr): los clips, los mandos, los marcadores, los acordes y la letra se mueven con él. En el menú de la regla, lo mismo con un compás.
+  > **Song ranges**: hold Shift and drag on the ruler to select one, and it loops. Export just that part, duplicate it, insert as much empty time or remove it (Ctrl+Del): clips, automation, markers, chords and lyrics move along. The ruler menu does the same with a single bar.
 - **Enlazar mandos**: tocas uno de mudio, mueves uno del teclado MIDI y quedan unidos.
   > **Link knobs**: touch a mudio knob, move one on your MIDI controller, and they're linked.
 

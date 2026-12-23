@@ -259,6 +259,8 @@ export interface ProjectState extends ArrangementState {
   mixer: TrackState[];
   /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
   links: Link[];
+  /** Pasos que dura, si es un tramo que se va a exportar. No se guarda. */
+  exact?: number;
   /** La tonalidad, si se ha elegido una. */
   key?: SongKey;
   /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */

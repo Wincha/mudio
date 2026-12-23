@@ -8,6 +8,18 @@ export interface LyricLine {
   words?: number[];
 }
 
+/** La letra tras meter (`by`) o quitar tiempo en `from`: al quitar, lo que caía dentro se va; una línea a medias empieza donde se corta. */
+export function shiftLyrics(lines: readonly LyricLine[], from: number, by: number): LyricLine[] {
+  const move = (step: number) => (step < from ? step : by < 0 && step < from - by ? undefined : step + by);
+  return lines.flatMap((line): LyricLine[] => {
+    if (line.step === undefined) return [line];
+    const step = move(line.step);
+    if (step === undefined) return [];
+    const words = line.words?.map((w) => move(w) ?? from);
+    return [{ ...line, step, ...(words && { words }) }];
+  });
+}
+
 /** Lo más que se queda una línea si no viene otra: dos compases. */
 const LONGEST = 32;
 const [MAX_LINES, MAX_TEXT] = [2000, 300];

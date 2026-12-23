@@ -508,3 +508,28 @@ test('un efecto que retrasa no descoloca nada: las pistas lo esperan, y lo expor
   expect(r.late).toEqual(r.usual);
   expect(r.loop).toEqual(r.usual[0]);
 });
+
+test('un tramo exportado es ese trozo de la canción, con lo que ya venía sonando', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { cropProject, renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 4800 muestras.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(clap, { volume: 1, mixerTrack: 2 });
+    state.patterns[0].notes = { [kick.id]: [[0, 0, 60, 0, 0.78, 0], [10, 0, 60, 0, 0.78, 0]] };
+    // Un clip de audio de 40 pasos que lo cruza entero.
+    state.clips = [0, 16, 32].map((start) => ({ pattern: 1, track: 0, start }));
+    state.clips.push({ audio: clap.id, seconds: 4, track: 1, start: 0 });
+    const sample = async (id: string) => (id === 'kit:Kick' ? synthSample(() => 0.25, 0.1) : synthSample((i) => 0.1 * Math.sin(i * 0.01), 4));
+    const render = async (s: typeof state) => (await renderProject(s, sample, { ending: 'cut', sampleRate: 48000 })).channels[0];
+    const [whole, part] = [await render(state), await render(cropProject(state, 8, 28))];
+    let worst = 0;
+    // En las puntas, el antichasquido de lo que se corta a medias.
+    for (let i = 1500; i < part.length - 1500; i++) worst = Math.max(worst, Math.abs(part[i] - whole[i + 8 * 4800]));
+    return [part.length, worst];
+  });
+  expect(r[0]).toBe(20 * 4800);
+  expect(r[1]).toBeLessThan(1e-3);
+});

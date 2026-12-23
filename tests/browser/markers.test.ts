@@ -96,3 +96,43 @@ test('con un bucle, la canción da vueltas solo por su parte', async ({ page }) 
   expect(seen.some((s, i) => i > 0 && s < seen[i - 1] - 4)).toBe(true);
   expect(await head()).toBe(16);
 });
+
+test('un tramo se elige con Mayús en la regla, se quita con Ctrl+Supr, y se exporta solo', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().getByRole('button', { name: 'Paso 1', exact: true }).click();
+  await page.locator('#open-playlist').click();
+  const list = page.getByRole('dialog', { name: 'Playlist' });
+  const lanes = list.locator('.lanes');
+  const px = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
+  const box = (await lanes.boundingBox())!;
+  for (const bar of [0, 1, 2]) await page.mouse.click(box.x + (bar * 16 + 2) * px, box.y + 10);
+  await page.locator('#mode-song').click();
+  const starts = () => list.locator('.clip').evaluateAll((all) => all.map((e) => Number((e as HTMLElement).dataset.start)).sort((a, b) => a - b));
+  expect(await starts()).toEqual([0, 16, 32]);
+
+  const ruler = (await list.locator('.ruler').boundingBox())!;
+  await page.keyboard.down('Shift');
+  await page.mouse.move(box.x + 16 * px, ruler.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 32 * px, ruler.y + 8, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(list.locator('.time-range')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Exportar…' }).or(page.locator('#open-browser')).first().click();
+  if (!await page.getByRole('dialog', { name: /^Exportar/ }).isVisible()) await page.locator('.file-bar').getByRole('button', { name: 'Exportar…' }).click();
+  const win = page.getByRole('dialog', { name: /^Exportar/ });
+  await expect(win.getByRole('button', { name: 'Qué' })).toHaveText('Tramo elegido');
+  await expect(win.locator('.export-info')).toContainText('0:02');
+  await win.getByRole('button', { name: 'Cerrar' }).click();
+
+  await list.locator('.ruler').click({ button: 'right', position: { x: 20 * px, y: 8 } });
+  await page.getByRole('menuitem', { name: 'Repetirlo detrás' }).click();
+  expect(await starts()).toEqual([0, 16, 32, 48]);
+  await lanes.focus();
+  await page.keyboard.press('Control+Delete');
+  expect(await starts()).toEqual([0, 16, 32]);
+  await expect(list.locator('.time-range')).toBeHidden();
+});

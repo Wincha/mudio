@@ -1,5 +1,6 @@
 import { openMenu } from './popup.ts';
 import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
+import { isMod } from './keys.ts';
 import { fadesOf } from '../core/song.ts';
 import type { Arrangement, AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
@@ -10,7 +11,7 @@ import { createGridEditor } from './grid-editor.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
 import { patternTint } from './theme.ts';
-import { barsUntil } from '../core/markers.ts';
+import { barsUntil, barSteps } from '../core/markers.ts';
 import { createMarkers } from './markers.ts';
 import type { View } from './timeline.ts';
 import { dropSound, type Sound } from './sound-drag.ts';
@@ -55,6 +56,8 @@ export interface PlaylistEvents {
   audioMenu(player: Player, x: number, y: number): void;
   /** Un sonido soltado en una pista: canal nuevo y su clip ahí. */
   drop(sound: Sound, track: number, start: number): void;
+  /** Se ha metido tiempo en la canción en ese paso o, en negativo, se ha quitado. */
+  shifted(from: number, by: number): void;
   /** Si sigue la reproducción. Es del programa: se guarda en el entorno. */
   follow: { get(): boolean; set(on: boolean): void };
 }
@@ -127,7 +130,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
@@ -377,6 +380,11 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
 
   main.append(tools, scroll, bar);
   main.onkeydown = (e) => {
+    if (isMod(e) && e.key === 'Delete' && markers.cut()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // Como en el teclado de notas, sin nada más pulsado: con el playlist delante, ganan las herramientas.
     const picked = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && TOOLS.find((x) => x.key === e.code);
     if (!picked) return onkeydown(e);
@@ -486,12 +494,22 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   lanes.onpointerenter = () => hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');
 
+  /** Donde se empezó a elegir un tramo, si es lo que se está haciendo. */
+  let picking: number | undefined;
   ruler.onpointerdown = (e) => {
     if (e.button !== 0) return;
     ruler.setPointerCapture(e.pointerId);
-    seek(grid(at(e).step, Math.floor));
+    picking = e.shiftKey ? Math.max(0, grid(at(e).step, Math.round)) : undefined;
+    if (picking !== undefined) song.range = undefined;
+    else seek(grid(at(e).step, Math.floor));
   };
   ruler.onpointermove = (e) => {
+    if (picking !== undefined) {
+      if (!ruler.hasPointerCapture(e.pointerId)) return;
+      const to = Math.max(0, grid(at(e).step, Math.round));
+      song.range = [Math.min(picking, to), Math.max(picking, to)];
+      return;
+    }
     const step = grid(at(e).step, Math.floor);
     if (ruler.hasPointerCapture(e.pointerId) && step !== song.start) seek(step);
   };
@@ -499,7 +517,12 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   ruler.onpointerleave = () => hint('');
 
   const markers = createMarkers(song, {
-    marks, ruler, hint, seek,
+    marks, ruler, hint, seek, shifted,
+    barAt(step) {
+      const bars = barsUntil(song.markers, step + 1);
+      const { step: from, beats, unit } = bars[bars.length - 1];
+      return [from, from + barSteps({ beats, unit })];
+    },
     stepAt: (x, y) => grid(at({ clientX: x, clientY: y } as MouseEvent).step, Math.round),
   });
   setPosition(song.start);

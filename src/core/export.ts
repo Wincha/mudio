@@ -4,7 +4,8 @@ import { Channel, type ChannelSettings } from './channel.ts';
 import { EFFECTS, impulseTime, paramsOf, toDsp, type Effect } from './effects.ts';
 import { gainOf, MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
-import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
+import { shiftLyrics } from './lyrics.ts';
+import { packArrangement, restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
 import { ratioOf } from './stretch.ts';
 import { renderSample } from './sample-renderer.ts';
@@ -271,8 +272,21 @@ export function arrange(state: ProjectState, pattern: number | undefined, loops:
   song.loops = loops;
   // Se exporta la canción entera, aunque tenga un bucle.
   song.useLoop = false;
+  song.exact = state.exact;
   song.rewind();
   return { song, parts, moves };
+}
+
+/** El proyecto con solo ese tramo de la canción, que pasa a empezar en cero: para exportarlo como si no hubiera más. */
+export function cropProject(state: ProjectState, from: number, to: number): ProjectState {
+  const { song } = arrange(state, undefined, false);
+  song.removeTime(to, 1e6);
+  if (from > 0) song.removeTime(0, from);
+  const { markers: _, ...rest } = state;
+  return {
+    ...rest, ...packArrangement(song.arrangement), exact: to - from,
+    ...(state.lyrics && { lyrics: from > 0 ? shiftLyrics(state.lyrics, 0, -from) : state.lyrics }),
+  };
 }
 
 /**

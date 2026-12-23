@@ -14,7 +14,7 @@ import { AudioInput } from '../core/audio-input.ts';
 import { impulsesOf, MASTER, Mixer } from '../core/mixer.ts';
 import { chordsIn, type ChordSpan } from '../core/chords.ts';
 import { MediaFiles } from './media.ts';
-import type { LyricLine } from '../core/lyrics.ts';
+import { shiftLyrics, type LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packArrangement, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
 import { nameOfParam, paramsOf, type ParamId } from '../core/effects.ts';
@@ -634,7 +634,7 @@ export async function startApp(): Promise<void> {
     hint,
   });
   const exporter = createExport({
-    capture, sampleRate: ctx.sampleRate, sample: (id) => library.get(id), media,
+    capture, range: () => (song.mode === 'song' ? song.range : undefined), sampleRate: ctx.sampleRate, sample: (id) => library.get(id), media,
     pattern: () => ({ id: song.current.id, name: patternName(song.current) }),
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
@@ -1209,6 +1209,7 @@ export async function startApp(): Promise<void> {
             audio: lookOf,
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
+            shifted: (from, by) => { if (lyrics.length > 0) setLyrics(shiftLyrics(lyrics, from, by)); },
             seek: seekSong,
           });
           return playlist.el;

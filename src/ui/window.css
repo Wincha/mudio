@@ -182,6 +182,7 @@ button.preset-name { cursor: pointer; }
 .chord-span span { position: sticky; top: 2px; padding: 0 4px; color: var(--dim); font-size: 10px; font-weight: 600; }
 .marker[data-kind=loop] { border-left-color: var(--good); }
 .marker[data-kind=meter] { border-left-color: var(--accent); }
+.time-range { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); box-sizing: border-box; border: solid var(--hot); border-width: 0 2px; background: color-mix(in srgb, var(--hot) 28%, transparent); }
 .loop-region { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); background: color-mix(in srgb, var(--good) 25%, transparent); }
 .heads { position: sticky; z-index: 2; left: 0; background: var(--title); }
 .head { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: calc(var(--row) * 1px); padding: 0 4px 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; }

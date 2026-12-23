@@ -391,3 +391,54 @@ test('partir un patrón por canales suena igual, con uno por canal', () => {
   expect(hat.notes).toEqual([]);
   expect(s.splitByChannel(a, () => ({ name: '' }))).toEqual([]);
 });
+
+/** Una canción de 64 pasos con un patrón que toca los pasos 0 y 8 de cada compás, y un mando que se mueve. */
+function long() {
+  const { s, kick } = song();
+  kick.on(0, 8);
+  const [a] = s.patterns;
+  for (const start of [0, 16, 32, 48]) s.place(a, 0, start);
+  s.mode = 'song';
+  s.lanes.set(mainTarget('volume'), [[0, 1], [20, 0.5], [40, 0.25]]);
+  s.markers = [{ step: 16, kind: 'chord', name: 'Am' }, { step: 48, kind: 'jump', name: 'Final' }];
+  return { s, kick };
+}
+
+test('con un tramo elegido, la canción suena en bucle dentro de él', () => {
+  const { s, kick } = long();
+  s.range = [16, 32];
+  expect(heard(kick)).toEqual([[0, 8], 16]);
+  expect(s.indexAt(20)).toBe(20);
+  expect(s.indexAt(36)).toBe(20);
+  // Al revés o vacío no es un tramo, y con otra disposición se olvida.
+  s.range = [8, 8];
+  expect(s.range).toBeUndefined();
+  s.range = [16, 32];
+  s.addArrangement();
+  expect(s.range).toBeUndefined();
+});
+
+test('meter y quitar tiempo mueve lo de después y deja lo demás como estaba', () => {
+  const { s, kick } = long();
+  s.insertTime(24, 16);
+  // El clip que lo cruzaba se parte.
+  expect(heard(kick)[0]).toEqual([0, 8, 16, 40, 48, 56, 64, 72]);
+  expect(s.lanes.get(mainTarget('volume'))).toEqual([[0, 1], [20, 0.5], [56, 0.25]]);
+  expect(s.markers.map((m) => [m.name, m.step])).toEqual([['Am', 16], ['Final', 64]]);
+  s.removeTime(24, 40);
+  expect(heard(kick)[0]).toEqual([0, 8, 16, 24, 32, 40, 48, 56]);
+  expect(s.markers.map((m) => m.step)).toEqual([16, 48]);
+  // Al quitar donde cambiaba algo, sigue como estaría al llegar ahí.
+  s.removeTime(16, 48);
+  expect(heard(kick)[0]).toEqual([0, 8, 16, 24]);
+  expect(s.lanes.get(mainTarget('volume'))).toEqual([[0, 1], [16, 0.25]]);
+  expect(s.markers.map((m) => [m.name, m.step])).toEqual([['Final', 16], ['Am', 16]]);
+});
+
+test('repetir un tramo lo copia entero detrás, con sus mandos', () => {
+  const { s, kick } = long();
+  s.duplicateTime(16, 32);
+  expect(heard(kick)[0]).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72]);
+  expect(s.lanes.get(mainTarget('volume'))).toEqual([[0, 1], [20, 0.5], [32, 1], [36, 0.5], [56, 0.25]]);
+  expect(s.markers.map((m) => [m.name, m.step])).toEqual([['Am', 16], ['Am', 32], ['Final', 64]]);
+});

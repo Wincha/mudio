@@ -1,4 +1,4 @@
-import { ENDINGS, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { cropProject, ENDINGS, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
 import { div } from './dom.ts';
@@ -21,6 +21,8 @@ export interface ExportHost {
   capture(): ProjectState;
   /** Patrón elegido, y su nombre. */
   pattern(): { id: number; name: string };
+  /** El tramo elegido en el playlist, en pasos. */
+  range(): readonly [number, number] | undefined;
   /** Nombre que se propone para el archivo. */
   name(): string;
   sample(id: string): Promise<SampleData>;
@@ -46,7 +48,7 @@ const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'video', 'midi'] as const;
 type Format = (typeof FORMATS)[number];
 /** Los bits de un FLAC; nada si es WAV. */
 const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
-type Source = 'song' | 'pattern';
+type Source = 'song' | 'range' | 'pattern';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 
@@ -70,7 +72,7 @@ export function createExport(host: ExportHost) {
       return refresh();
     }
     // Sin nada en el playlist, lo que hay es el patrón.
-    source = host.capture().clips.length > 0 ? 'song' : 'pattern';
+    source = host.capture().clips.length === 0 ? 'pattern' : host.range() ? 'range' : 'song';
     openWindow({
       id: 'export', title: () => t('export'),
       tabs: [{
@@ -87,7 +89,7 @@ export function createExport(host: ExportHost) {
   function createGui(): HTMLElement {
     const row = (label: Key, control: HTMLElement) => div('export-row', tag(document.createElement('span'), 'text', label), control);
     const what = createSelect<Source>('export.what',
-      [{ value: 'song', label: 'song' }, { value: 'pattern', label: 'export.pattern' }],
+      () => [{ value: 'song', label: 'song' }, ...(host.range() ? [{ value: 'range', label: 'export.range' } as const] : []), { value: 'pattern', label: 'export.pattern' }],
       () => source, (v) => { source = v; refresh(); });
     const end = createSelect<Ending>('export.end', ENDINGS.map((value) => ({ value, label: `export.end.${value}` as const })),
       () => ending, (v) => { ending = v; refresh(); });
@@ -117,11 +119,17 @@ export function createExport(host: ExportHost) {
     const cancel = button('cancel', () => running?.abort());
 
     let empty = false;
+    /** El proyecto o, con un tramo, solo eso. */
+    const chosen = () => {
+      const range = source === 'range' ? host.range() : undefined;
+      return range ? cropProject(host.capture(), ...range) : host.capture();
+    };
     refresh = () => {
-      const state = host.capture();
+      if (source === 'range' && !host.range()) source = 'song';
+      const state = chosen();
       const pattern = host.pattern();
-      empty = source === 'song' && state.clips.length === 0;
-      const seconds = lapSeconds(state, source === 'song' ? undefined : pattern.id);
+      empty = source !== 'pattern' && state.clips.length === 0;
+      const seconds = lapSeconds(state, source === 'pattern' ? pattern.id : undefined);
       const bits = flacBits(format);
       const video = format === 'video';
       const midi = format === 'midi';
@@ -149,7 +157,7 @@ export function createExport(host: ExportHost) {
     const say = (text: string) => { status.textContent = text; };
 
     async function run(): Promise<void> {
-      const state = host.capture();
+      const state = chosen();
       const pattern = source === 'pattern' ? host.pattern() : undefined;
       const name = clean([host.name(), ...(pattern ? [pattern.name] : [])].join(' - '));
       const controller = running = new AbortController();
