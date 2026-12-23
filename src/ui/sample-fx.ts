@@ -1,14 +1,16 @@
 import type { Channel } from '../core/channel.ts';
 import { changesSound, defaultSampleFx, specOf, type SampleFxId } from '../core/sample-fx.ts';
+import { guessTempo, NO_STRETCH, STRETCH_MODES, STRETCH_SPECS, type Stretch } from '../core/stretch.ts';
 import { tag } from '../i18n/index.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { createSelect } from './select.ts';
 
-type TabId = 'tools' | 'sound';
+type TabId = 'tools' | 'sound' | 'stretch';
 const TABS: Record<TabId, readonly SampleFxId[]> = {
   tools: ['reverse', 'normalize', 'dc', 'polarity', 'swap', 'fadeStereo', 'fadeIn', 'fadeOut', 'trim'],
   sound: ['pogo', 'boost', 'clip', 'eq', 'cut', 'res', 'reverb', 'room', 'stereo', 'ring', 'ringFreq'],
+  stretch: [],
 };
 /** La última pestaña vista, para la próxima ventana. */
 let last: TabId = 'tools';
@@ -57,6 +59,31 @@ export function createSampleFx(channel: Channel, hint: (text: string) => void): 
     [{ value: 0, label: 'fx.room.near' }, { value: 1, label: 'fx.room.far' }],
     () => channel.fx.room, (value) => channel.setFx({ room: value }))));
 
+  /** Lo de estirar: con el modo apagado, lo demás no hace nada. */
+  const change = (to: Partial<Stretch>) => { channel.stretch = { ...NO_STRETCH, mode: 'voice', ...channel.stretch, ...to }; };
+  const stretchKnob = (id: 'time' | 'shift' | 'bpm') => use(specKnob(STRETCH_SPECS[id], `stretch.${id}`,
+    () => channel.stretch?.[id] || STRETCH_SPECS[id].reset, (value) => change({ [id]: value }), hint, 'big ring orange'));
+  const mode = () => use(labelled('stretch.mode', createSelect('stretch.mode',
+    [{ value: '' as const, label: 'stretch.off' as const }, ...STRETCH_MODES.map((value) => ({ value, label: `stretch.${value}` as const }))],
+    () => channel.stretch?.mode ?? '', (value) => {
+      if (value) change({ mode: value });
+      else channel.stretch = undefined;
+    })));
+  const tempo = stretchKnob('bpm');
+  const follow = () => {
+    const el = button('check');
+    const led = document.createElement('i');
+    led.className = 'option';
+    el.append(led, tag(document.createElement('span'), 'text', 'stretch.follow'));
+    // Al encenderlo se propone el tempo que le cuadra por lo que dura.
+    el.onclick = () => change({ bpm: channel.stretch?.bpm ? 0 : guessTempo(channel.seconds, channel.songTempo) });
+    return use({ el, refresh() {
+      const on = !!channel.stretch?.bpm;
+      for (const x of [el, led]) x.setAttribute('aria-pressed', String(on));
+      tempo.classList.toggle('off', !on);
+    } });
+  };
+
   const group = (...content: Node[]) => div('fx-group', ...content);
   const pogo = dial('pogo');
   tag(pogo, 'title', 'fx.pogo.tip');
@@ -67,6 +94,10 @@ export function createSampleFx(channel: Channel, hint: (text: string) => void): 
     sound: div('fx-page',
       div('fx-row', group(pogo), group(dial('boost'), clip(), dial('eq')), group(dial('cut'), dial('res'))),
       div('fx-row', group(dial('reverb'), room()), group(dial('stereo')), group(dial('ring'), dial('ringFreq')))),
+    stretch: div('fx-page',
+      div('fx-row', group(mode())),
+      div('checks', follow()),
+      div('fx-row', group(tempo), group(stretchKnob('time'), stretchKnob('shift')))),
   };
 
   const tabs = Object.keys(TABS).map((key) => {
@@ -76,7 +107,7 @@ export function createSampleFx(channel: Channel, hint: (text: string) => void): 
     tag(el, 'text', `fx.${id}`);
     el.onclick = () => show(id);
     // Un punto avisa de que hay algo puesto, aunque se esté viendo la otra.
-    controls.push({ el, refresh: () => el.classList.toggle('used', changesSound(channel.fx, TABS[id])) });
+    controls.push({ el, refresh: () => el.classList.toggle('used', id === 'stretch' ? channel.stretch !== undefined : changesSound(channel.fx, TABS[id])) });
     return { id, el };
   });
   const show = (id: TabId) => {
@@ -91,10 +122,13 @@ export function createSampleFx(channel: Channel, hint: (text: string) => void): 
 
   const reset = button('key');
   tag(reset, 'text', 'fx.clear');
-  reset.onclick = () => channel.setFx(defaultSampleFx());
-  controls.push({ el: reset, refresh: () => { reset.disabled = !changesSound(channel.fx); } });
+  reset.onclick = () => {
+    channel.setFx(defaultSampleFx());
+    channel.stretch = undefined;
+  };
+  controls.push({ el: reset, refresh: () => { reset.disabled = !changesSound(channel.fx) && !channel.stretch; } });
 
-  const el = div('box sample-fx', div('fx-head', list, reset), div('fx-pages', pages.tools, pages.sound));
+  const el = div('box sample-fx', div('fx-head', list, reset), div('fx-pages', ...Object.values(pages)));
   const refresh = () => { for (const c of controls) c.refresh(); };
   show(last);
   refresh();

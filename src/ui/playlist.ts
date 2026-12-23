@@ -125,7 +125,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
   const shareOf = (c: AudioClip): [number, number] => {
     const whole = c.audio.clipSeconds || 1;
-    const from = Math.min(1, (c.skip ?? 0) / whole);
+    const from = Math.min(1, (c.skip ?? 0) * (c.audio.clipStretch ?? 1) / whole);
     return [from, from + (1 - from) * Math.min(1, song.clipLength(c) / song.naturalLength(c))];
   };
   /** De las tomas de una grabación, cuál es: por su pista, de arriba abajo. */
@@ -177,7 +177,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         const place = `${c.start} ${length} ${c.track} ${off} ${view.px}`;
         if (c.audio) {
           const { name, color, sample, from, to, thumb } = audio(c.audio);
-          return `${place} ${c.skip} ${c.audio.clipSeconds} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length}`;
+          return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length}`;
         }
         const { pattern } = c;
         return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;

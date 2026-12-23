@@ -21,6 +21,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   readonly clipSeconds?: number;
   /** Si sus clips pueden durar más que eso: una foto. */
   readonly clipStretches?: boolean;
+  /** Cuántas veces más dura lo que se oye que lo grabado, si está estirado. */
+  readonly clipStretch?: number;
   /** Los clips de audio que toca. Sin ninguno en el playlist, nada. */
   setClips?(clips: ClipSequence | undefined): void;
 };
@@ -110,7 +112,7 @@ export interface PatternClip extends Placed {
 export interface AudioClip extends Placed {
   readonly audio: Player;
   readonly pattern?: undefined;
-  /** Segundos que se salta, de los que se oyen: los trozos de un clip cortado. */
+  /** Segundos que se salta, sin contar lo que esté estirado: los trozos de un clip cortado. */
   skip?: number;
   /** Las tomas de una misma grabación llevan el mismo número: se cortan juntas y suena una en cada sitio. */
   take?: number;
@@ -544,7 +546,7 @@ export class Song {
     if (by <= 0 || by >= length) return undefined;
     const rest: Clip = clip.audio
       // En segundos: así, aunque cambie el tempo, sigue por el mismo sitio. Si llegaba al final, sigue llegando.
-      ? { ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at), ...(clip.length !== undefined && { length: length - by }) }
+      ? { ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at) / (clip.audio.clipStretch ?? 1), ...(clip.length !== undefined && { length: length - by }) }
       : { ...clip, start: at, offset: (clip.offset ?? 0) + by, length: length - by };
     clip.length = by;
     this.clips.splice(this.clips.indexOf(clip) + 1, 0, rest);
@@ -628,7 +630,7 @@ export class Song {
   /** Lo que dura sin recortar: hasta el final de su patrón o de su sample. */
   naturalLength(clip: Clip): number {
     if (!clip.audio) return Math.max(1, this.patternLength(clip.pattern) - (clip.offset ?? 0));
-    const left = Math.max(0, (clip.audio.clipSeconds ?? 0) - (clip.skip ?? 0));
+    const left = Math.max(0, (clip.audio.clipSeconds ?? 0) - (clip.skip ?? 0) * (clip.audio.clipStretch ?? 1));
     return Math.max(1, stepAfter(this.tempoMap, secondsUntil(this.tempoMap, clip.start) + left) - clip.start);
   }
   private get tempoMap(): TempoMap { return { bpm: this.beats, points: this.tempo, length: Infinity, offset: 0 }; }
@@ -753,7 +755,7 @@ export class Song {
         const last = from + this.length;
         /** Desde ese paso de la canción hasta que acaba el clip, o la vuelta. */
         const part = (start: number): [number, number] => [
-          (c.skip ?? 0) + this.seconds(c.start, start),
+          (c.skip ?? 0) * (channel.clipStretch ?? 1) + this.seconds(c.start, start),
           c.length === undefined && end <= last ? Infinity : this.seconds(start, Math.min(end, last)),
         ];
         const start = Math.max(c.start, from);

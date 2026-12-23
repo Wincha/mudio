@@ -65,6 +65,8 @@ export interface Instrument {
   setWheel(semitones: number): void;
   /** Cambia de sample; las notas que ya suenan acaban con el suyo. */
   setSample(sample: SampleData): void;
+  /** Cuántas veces más dura el sample que suena que el que se ve: lo que se le recorte se mide en este. */
+  setScale(scale: number): void;
   /** Toca con el sintetizador en lugar del sample; sin valor, al revés. También cambia las notas que suenan. */
   setSynth(synth: SynthState | undefined): void;
   /** Volumen de cada lado. El motor lo suaviza. */
@@ -135,11 +137,18 @@ export async function createInstrument(
   let kind: SynthState['id'] | undefined;
   let tables: readonly Float32Array[] = [];
   let wheel = 0;
+  let scale = 1;
+  /** El recorte, en segundos del que suena. */
+  const cut = () => (scale === 1 ? params : {
+    ...params, start: params.start * scale, end: params.end * scale, loopStart: params.loopStart * scale, loopEnd: params.loopEnd * scale,
+    slices: params.slices.map((x) => x * scale),
+  });
   const root = () => params.root - params.tune - wheel;
   const sendParams = () => {
-    const { end, envelopeOn: gated, polyphony, cutGroup, cutBy, keyFrom, keyTo, slices } = params;
+    const { envelopeOn: gated, polyphony, cutGroup, cutBy, keyFrom, keyTo } = params;
+    const { end, slices } = cut();
     engine.setParams({
-      root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, keyFrom, keyTo, loop: loopToDsp(params), slices,
+      root: root(), end, gated, envelope: envelope(), polyphony, cutGroup, cutBy, keyFrom, keyTo, loop: loopToDsp(cut()), slices,
     });
   };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
@@ -151,7 +160,7 @@ export async function createInstrument(
   const makeNote = (id: number, note: number, velocity: number, when: number, duration: number): LiveNote => {
     const { in: declickIn, out: declick, bleed } = DECLICKING[params.declick];
     return {
-      id, when, duration, note, velocity, root: root(), start: params.start, end: params.end,
+      id, when, duration, note, velocity, root: root(), start: cut().start, end: cut().end,
       key: Infinity, gated: params.envelopeOn, adsr: envelope(), declick, declickIn, bleed,
     };
   };
@@ -180,6 +189,12 @@ export async function createInstrument(
       if (playing()) sendSteps();
     },
     setSample: (next) => engine.setSample(next),
+    setScale(next) {
+      if (next === scale) return;
+      scale = next;
+      sendParams();
+      if (playing()) sendSteps();
+    },
     setSynth(next) {
       engine.setSynth(next ? synthToDsp(next) : null);
       // Otro instrumento empieza sin tablas.

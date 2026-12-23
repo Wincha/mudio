@@ -60,10 +60,12 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
 - **Playlist** con modo canción: dibujar (P), silenciar (T) y cortar (C) clips, y pistas con nombre y color.
   > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.
+- **Estirar**: en la ventana de un sample, alárgalo o acórtalo sin cambiar su tono, haz que siga el tempo de la canción o cámbiale el tono sin que dure otra cosa. Con un modo para voz o un instrumento y otro para mezclas. Se calcula una vez: al sonar no gasta nada.
+  > **Stretch**: in a sample's window, make it longer or shorter without changing its pitch, have it follow the song's tempo, or change its pitch without changing its length. One mode for voice or a single instrument, another for full mixes. It is computed once: it costs nothing while playing.
 - **Disposiciones**: varias versiones del playlist en la misma canción (corta, larga, para directo…), con los mismos patrones y canales. Suena y se exporta la elegida.
   > **Arrangements**: several versions of the playlist in the same song (short, long, for live…), sharing patterns and channels. The selected one plays and gets exported.
-- **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Van a su velocidad original: el tempo no los estira.
-  > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They run at their original speed: the tempo does not stretch them.
+- **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
+  > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They can follow the tempo without changing pitch (see "Stretch"); what you record or render to audio does so by itself.
 - **Regla**: pulsando en ella eliges dónde empieza a sonar la canción (en el playlist) o el patrón (en el piano roll). Los dos siguen la reproducción.
   > **Ruler**: click it to choose where the song (playlist) or the pattern (piano roll) starts playing. Both follow the playhead.
 - **Graph editor** bajo el rack: nota, velocidad, afinado, balance, retraso y probabilidad de cada paso.

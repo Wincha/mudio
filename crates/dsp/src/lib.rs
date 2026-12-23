@@ -19,6 +19,7 @@ use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
+use fx::stretch;
 use std::cell::UnsafeCell;
 
 const MAX_BLOCK: usize = 4096;
@@ -423,6 +424,15 @@ pub extern "C" fn render_param(param: usize, value: f64) {
 pub extern "C" fn render_run() -> usize {
     let r = rendering();
     r.channels = sample::render(std::mem::take(&mut r.channels), r.rate, &r.params);
+    r.channels[0].len()
+}
+
+/// Estira el sample o le cambia el tono, sin los efectos, y devuelve cuántos frames han quedado. `mode`, el de `core/stretch.ts`.
+#[unsafe(no_mangle)]
+pub extern "C" fn render_stretch(mode: usize, ratio: f64, shift: f64) -> usize {
+    let r = rendering();
+    let mode = if mode == 0 { stretch::Mode::Voice } else { stretch::Mode::Music };
+    r.channels = stretch::stretch(&r.channels, r.rate, mode, ratio, shift);
     r.channels[0].len()
 }
 

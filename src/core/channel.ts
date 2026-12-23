@@ -7,7 +7,8 @@ import type { VisualState } from './visual.ts';
 import { controlChange, noteOff, noteOn } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
-import { renderSample } from './sample-renderer.ts';
+import { renderSample, stretchSample } from './sample-renderer.ts';
+import { ratioOf, type Stretch } from './stretch.ts';
 import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
@@ -33,6 +34,8 @@ export interface ChannelSettings {
   /** Efectos que se calculan sobre el sample. */
   fx: SampleFx;
   params: SamplerParams;
+  /** Si está, el sample suena estirado o en otro tono. */
+  stretch?: Stretch;
   /** Si está, el canal es un sintetizador: toca esto y no el sample. */
   synth?: SynthState;
   /** Si está, lo toca un equipo externo. */
@@ -108,8 +111,12 @@ export class Channel {
   private moves: { lanes: ReadonlyMap<string, readonly Point[]>; length: number; offset: number } = { lanes: new Map(), length: STEPS, offset: 0 };
   private automated: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
   private disposed = false;
-  /** Con qué se ha calculado `sample`. */
+  /** Cómo se estira el sample. */
+  private stretching?: Stretch;
+  private tempo = 130;
+  /** Con qué se ha calculado `sample`, y con qué se ha estirado lo que suena. */
   private made: { source: SampleData; fx: SampleFx };
+  private stretched = { mode: '', ratio: 1, shift: 0 };
   private timer?: ReturnType<typeof setTimeout>;
   private rendering?: Promise<void>;
   private instrument!: Instrument;
@@ -126,10 +133,17 @@ export class Channel {
   }
 
   static async create(
-    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode, fx = defaultSampleFx(),
+    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode, fx = defaultSampleFx(), stretch?: Stretch, tempo = 130,
   ): Promise<Channel> {
     const channel = new Channel(ctx, name, source, await renderSample(source, fx), fx, output);
-    channel.instrument = await createInstrument(ctx, channel.sample, channel.params, output);
+    channel.stretching = stretch;
+    channel.tempo = tempo;
+    // Ya estirado: cambiarlo después tarda unos bloques, y la primera nota sonaría sin estirar.
+    const to = channel.wanted();
+    const played = stretch ? await stretchSample(channel.sample, stretch, to.ratio) : channel.sample;
+    channel.stretched = to;
+    channel.instrument = await createInstrument(ctx, played, channel.params, output);
+    channel.instrument.setScale(to.ratio);
     channel.instrument.route(channel.track);
     channel.sendGains();
     return channel;
@@ -151,6 +165,8 @@ export class Channel {
     this.synth = undefined;
     this.midi = undefined;
     this.visual = undefined;
+    this.stretching = undefined;
+    this.stretched = { mode: '', ratio: 1, shift: 0 };
     this.sample = sample;
     this.made = { source, fx };
     if (other) this.fx = other;
@@ -167,12 +183,31 @@ export class Channel {
     void this.render();
   }
 
+  /** Cómo se estira. Se oye en las notas siguientes, en cuanto está calculado. */
+  get stretch(): Stretch | undefined { return this.stretching; }
+  set stretch(to: Stretch | undefined) {
+    this.stretching = to;
+    this.later();
+    this.changed();
+  }
+
+  /** El tempo de la canción, el del campo: lo que lo siga dura lo que le toque. */
+  get songTempo(): number { return this.tempo; }
+  set songTempo(bpm: number) {
+    if (bpm === this.tempo) return;
+    this.tempo = bpm;
+    if (this.stretching?.bpm) this.later();
+  }
+
   /** Cambia los efectos del sample. Se oyen en las notas siguientes, en cuanto están calculados. */
   setFx(changes: Partial<SampleFx>): void {
     this.fx = { ...this.fx, ...changes };
+    this.later();
+    this.changed();
+  }
+  private later(): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.render(), SETTLE);
-    this.changed();
   }
 
   /** Espera a que suene con los efectos que tiene puestos. */
@@ -187,7 +222,11 @@ export class Channel {
   }
 
   private async renderAll(): Promise<void> {
-    while (!this.disposed && !(this.made.source === this.source && sameSampleFx(this.made.fx, this.fx))) {
+    while (!this.disposed && (!this.fresh() || !this.fits())) {
+      if (this.fresh()) {
+        await this.stretchNow();
+        continue;
+      }
       const { source, fx } = this;
       let sample = this.sample;
       try {
@@ -201,21 +240,50 @@ export class Channel {
       this.made = { source, fx };
       if (sample === this.sample) continue;
       this.sample = sample;
+      // Lo que suena hay que volver a estirarlo, si se estira.
+      this.stretched = { mode: '', ratio: 1, shift: 0 };
+      if (this.stretching) continue;
+      this.instrument.setScale(1);
       this.instrument.setSample(sample);
       this.changed();
     }
   }
 
+  private fresh(): boolean { return this.made.source === this.source && sameSampleFx(this.made.fx, this.fx); }
+  /** Lo que tendría que estar puesto. Sin estirar, da igual el modo. */
+  private wanted() {
+    const [ratio, shift] = [ratioOf(this.stretching, this.tempo), this.stretching?.shift ?? 0];
+    return { mode: ratio === 1 && shift === 0 ? '' : this.stretching!.mode, ratio, shift };
+  }
+  private fits(): boolean {
+    const [now, to] = [this.stretched, this.wanted()];
+    return now.mode === to.mode && now.ratio === to.ratio && now.shift === to.shift;
+  }
+  private async stretchNow(): Promise<void> {
+    const [to, base] = [this.wanted(), this.sample];
+    let sample = base;
+    try {
+      if (this.stretching) sample = await stretchSample(base, this.stretching, to.ratio);
+    } catch (e) {
+      console.error(e);
+    }
+    if (this.disposed || base !== this.sample) return;
+    this.stretched = to;
+    this.instrument.setScale(to.ratio);
+    this.instrument.setSample(sample);
+    this.changed();
+  }
+
   /** Copia con todos los ajustes y sin pasos. */
   async clone(): Promise<Channel> {
-    const copy = await Channel.create(this.ctx, this.name, this.source, this.output, this.fx);
+    const copy = await Channel.create(this.ctx, this.name, this.source, this.output, this.fx, this.stretching, this.tempo);
     copy.restore(this.settings);
     return copy;
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, visual, time, noteFx } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, params, synth, midi, visual, time, noteFx };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, params, synth, midi, visual, time, noteFx } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), params, synth, midi, visual, time, noteFx };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -232,6 +300,7 @@ export class Channel {
     this.range = to.pitchRange;
     this.cents = to.fineTune;
     this.fx = to.fx;
+    this.stretching = to.stretch;
     void this.ready();
     if (this.synth !== to.synth) {
       this.synth = to.synth;
@@ -403,8 +472,9 @@ export class Channel {
     if (this.visual) return this.visual.media?.seconds ?? 0;
     if (this.synth || this.midi) return 0;
     const { start, end, root, tune } = this.params;
-    return Math.max(0, Math.min(end, this.seconds) - start) * 2 ** ((root - tune - STEP_NOTE) / 12);
+    return Math.max(0, Math.min(end, this.seconds) - start) * this.stretched.ratio * 2 ** ((root - tune - STEP_NOTE) / 12);
   }
+  get clipStretch(): number { return this.stretched.ratio; }
 
   /** Una foto dura lo que se quiera. */
   get clipStretches(): boolean { return this.visual?.media?.kind === 'image'; }

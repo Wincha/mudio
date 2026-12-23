@@ -6,6 +6,7 @@ import { gainOf, MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
 import { restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
+import { ratioOf } from './stretch.ts';
 import { renderSample } from './sample-renderer.ts';
 import { Song, type ChannelTime, type Player } from './song.ts';
 import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
@@ -106,6 +107,7 @@ class Part implements Player {
   time?: ChannelTime;
   noteFx?: NoteFx;
   clipSeconds = 0;
+  clipStretch = 1;
   clips = NO_CLIPS;
   onNotesChange = () => {};
   showNotes(notes: PatternNote[]): void { this.notes = notes; }
@@ -142,7 +144,7 @@ function longestMixer(state: Pick<ProjectState, 'mixer' | 'bpm'>, lanes: Lanes):
 }
 
 /** Segundos que puede durar la nota más larga. */
-function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, sample: SampleData, step: number): number {
+function longestVoice({ events }: Sequence, { params, synth, stretch }: ChannelSettings, sample: SampleData, step: number, bpm: number): number {
   let longest = 0;
   for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
   if (synth) return synthSeconds(synth, longest * step);
@@ -150,7 +152,7 @@ function longestVoice({ events }: Sequence, { params, synth }: ChannelSettings, 
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
   // Solo clips de audio, que caben en la canción: queda, si acaso, lo que tarda en soltarse la envolvente.
   if (lowest === Infinity) return params.envelopeOn ? inSeconds(params.envelope, step).release : 0;
-  const whole = (sample.channels[0].length / sample.sampleRate) * 2 ** ((params.root - params.tune - lowest) / 12);
+  const whole = (sample.channels[0].length / sample.sampleRate) * ratioOf(stretch, bpm) * 2 ** ((params.root - params.tune - lowest) / 12);
   if (params.loop === 'off') return whole;
   // Da vueltas mientras dura la tecla. Después sale, quizá volviendo antes al inicio, o se apaga con la envolvente.
   return longest * step + (params.envelopeOn ? inSeconds(params.envelope, step).release : whole * 2);
@@ -254,6 +256,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
     part.id = state.channels[i].id;
     part.time = state.channels[i].time;
     part.noteFx = state.channels[i].noteFx;
+    part.clipStretch = ratioOf(state.channels[i].stretch, state.bpm);
     part.clipSeconds = state.clips.flatMap((c) => (c.audio === part.id && c.audio !== undefined ? [c.seconds] : [])).at(0) ?? 0;
   });
   for (const part of parts) song.addChannel(part);
@@ -289,7 +292,7 @@ export async function renderProject(
   signal?.throwIfAborted();
 
   const tail = Math.min(LONGEST_TAIL, 0.1
-    + Math.max(0, ...playing.map(({ sequence, settings, own, sample }) => longestVoice(sequence, longestSettings(settings, own), sample, slowest(map))))
+    + Math.max(0, ...playing.map(({ sequence, settings, own, sample }) => longestVoice(sequence, longestSettings(settings, own), sample, slowest(map), state.bpm)))
     + mixerTail(longestMixer(state, split.mixer)));
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
@@ -314,7 +317,7 @@ export async function renderProject(
   for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
   const channels = await Promise.all(playing.map(async ({ settings, sequence, clips, own, sample }) => {
-    const channel = await Channel.create(ctx, settings.name, sample, master);
+    const channel = await Channel.create(ctx, settings.name, sample, master, undefined, settings.stretch, state.bpm);
     channel.mainPitch = state.pitch;
     channel.restore(settings);
     channel.setSequence(sequence);

@@ -207,6 +207,7 @@ export async function startApp(): Promise<void> {
   function setBpm(value: number): void {
     transport.bpm = value;
     song.bpm = value;
+    for (const { channel } of entries) channel.songTempo = value;
     applyTempo(transport.playing ? transport.bpmAt(heardPosition()) : value);
     exporter.refresh();
     if (!transport.playing) showClock(paused);
@@ -252,6 +253,7 @@ export async function startApp(): Promise<void> {
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
     channel.setTempo(applied);
+    channel.songTempo = transport.bpm;
     channel.mainPitch = pitch;
     const entry: Entry = {
       id,
@@ -426,7 +428,7 @@ export async function startApp(): Promise<void> {
     // Primero todo lo que tarda. El sample que ya tiene un canal sale de la biblioteca siendo el mismo.
     const samples = await Promise.all(state.channels.map((c) => library.get(c.sample)));
     const channels = await Promise.all(state.channels.map((c, i) =>
-      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master, c.fx)));
+      known.get(c.id) ?? Channel.create(ctx, c.name, samples[i], master, c.fx, c.stretch, state.bpm)));
     await Promise.all(channels.map((channel, i) =>
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 

@@ -17,6 +17,7 @@ mod phaser;
 mod repeater;
 mod reverb;
 pub mod sample;
+pub mod stretch;
 mod vocoder;
 
 /// Se suma a lo que entra en cada efecto. Evita los números denormales, que multiplican el gasto

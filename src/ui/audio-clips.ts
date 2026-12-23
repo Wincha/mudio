@@ -9,6 +9,7 @@ import { encodeWav } from '../core/wav.ts';
 import { t } from '../i18n/index.ts';
 import type { AudioCapture } from './recording.ts';
 import { mediaKind } from '../core/media.ts';
+import { NO_STRETCH } from '../core/stretch.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
 export interface AudioClipsHost {
@@ -125,6 +126,8 @@ export function createAudioClips(host: AudioClipsHost) {
       copy.volume = 1;
       // El tono general ya va dentro.
       copy.setParams({ mainPitch: false });
+      // Si después cambia el tempo, lo sigue.
+      copy.stretch = { ...NO_STRETCH, mode: 'music', bpm: state.bpm };
       placeFree(copy, made.step + (inSong ? 0 : song.start));
       for (const c of channels) c.muted = true;
     } finally {
@@ -141,6 +144,7 @@ export function createAudioClips(host: AudioClipsHost) {
     // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
     channel.mixerTrack = track;
     channel.volume = 1;
+    channel.stretch = { ...NO_STRETCH, mode: 'voice', bpm: song.bpm };
     song.placeTakes(channel, laps);
     project.touch();
   }
