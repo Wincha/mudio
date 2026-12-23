@@ -1,8 +1,8 @@
 import { connectFollows } from './follows.ts';
-import { WavTape } from '../core/wav.ts';
-import { download } from './files.ts';
+import { createPatterns } from './patterns.ts';
+import { createTape } from './tape.ts';
 import { playsSample } from '../core/synth.ts';
-import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
+import { Channel } from '../core/channel.ts';
 import { buildDemo, buildTemplate, DEMO_INFO, DEMOS, TEMPLATES, type TemplateId } from '../core/demos.ts';
 import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
@@ -16,7 +16,6 @@ import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
 import { impulsesOf, MASTER, Mixer } from '../core/mixer.ts';
-import { chordsIn, type ChordSpan } from '../core/chords.ts';
 import { MediaFiles } from './media.ts';
 import { shiftLyrics, type LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
@@ -26,7 +25,8 @@ import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
-import { Song, type Clip, type Pattern, type Player } from '../core/song.ts';
+import { Song, type Player } from '../core/song.ts';
+import { refreshCurves } from './curve-window.ts';
 import { Transport } from '../core/transport.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
@@ -40,8 +40,6 @@ import { openTap } from './tap.ts';
 import { createChannelRow } from './channel-row.ts';
 import { createChannelSounds, type Entry } from './channel-sounds.ts';
 import { toggleChannelWindow } from './channel-window.ts';
-import { openConfirm, openRename } from './forms.ts';
-import { openCurve, refreshCurves } from './curve-window.ts';
 import { createEvents, type EventsView } from './events.ts';
 import { createAudioClips } from './audio-clips.ts';
 import { createExport } from './export.ts';
@@ -83,13 +81,10 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
-import { openSession } from './session.ts';
 import { createLauncher, type LauncherView } from './launcher.ts';
 import type { Launcher } from '../core/launcher.ts';
 import { openSeparate } from './separate.ts';
 import { openTranscribe } from './transcribe.ts';
-import { soundOf as sessionSound, volumeOf, type Role, type StyleId } from '../core/session.ts';
-import type { SynthPresetName } from '../core/synth-presets.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
@@ -542,7 +537,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || taping !== undefined, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on, pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
     editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
@@ -1011,87 +1006,14 @@ export async function startApp(): Promise<void> {
   }
   modes.song.onclick = () => setMode('song');
 
-  /** Los acordes de la canción en el patrón elegido: los de donde se toca por primera vez. */
-  function patternChords(steps = song.patternLength(song.current)): ChordSpan[] {
-    const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
-    const from = first?.pattern ? first.start - (first.offset ?? 0) : 0;
-    return chordsIn(song.markers, from, from + steps);
-  }
-  const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
-  /** Un clip de automatización para ese mando, en el compás donde empieza la canción, listo para dibujar. */
-  function addCurve(id: string): void {
-    const { pattern } = song.addCurve(id, knobs.fixedOf(id) ?? 0, describe(id), Math.floor(song.start / 16) * 16);
-    project.touch();
-    if (!playlist) $('open-playlist').click();
-    song.select(pattern);
-    editCurve(pattern);
-  }
-  /** Los músicos de sesión tocan en ese patrón. */
-  function playSession(pattern: Pattern): void {
-    song.select(pattern);
-    const sound = (channel: Channel, role: Role, style: StyleId) => {
-      const preset = sessionSound(role, style);
-      if (!preset.startsWith('kit:')) setPreset(channel, preset as SynthPresetName);
-      channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
-    };
-    openSession({ of: song,
-      hint, hold: project.hold, sound,
-      channels: () => entries.map((e) => e.channel).filter((c) => !c.visual),
-      length: () => song.current.length,
-      chords: patternChords,
-      async create(role, style) {
-        const channel = await newChannel(t(`session.${role}`), sessionSound(role, style));
-        channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
-        return channel;
-      },
-      remove(channel) {
-        const entry = entries.find((e) => e.channel === channel);
-        if (entry) remove(entry);
-      },
-      report,
-    });
-  }
-  function patternMenu(pattern: Pattern, x: number, y: number): void {
-    openMenu(x, y, patternName(pattern), [[
-      [{
-        label: t('menu.rename'),
-        run() {
-          const now = patternName(pattern);
-          // Si se deja el nombre automático, sigue siéndolo.
-          openRename({ name: now, color: pattern.color }, x, y, (name, color) =>
-            song.describe(pattern, name === now ? pattern.name : name, color));
-        },
-      }],
-      ...(pattern.curve ? [[{ label: t('curve.edit'), run: () => editCurve(pattern) }]] : [[{ label: t('session.menu'), run: () => playSession(pattern) }]]),
-      [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
-      [
-        { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
-        {
-          label: t('pattern.split'), disabled: entries.filter(({ channel }) => (pattern.notes.get(channel)?.length ?? 0) > 0).length < 2,
-          run() {
-            const made = song.splitByChannel(pattern, (player) => ({ name: (player as Channel).name, color: (player as Channel).color }));
-            hint(t('pattern.split.done', { n: made.length + 1 }));
-          },
-        },
-        {
-          label: t('menu.remove'), disabled: song.patterns.length === 1,
-          run: () => openConfirm(t('pattern.remove', { name: patternName(pattern) }), t('remove'), x, y,
-            () => song.removePattern(pattern)),
-        },
-      ],
-    ]]);
-  }
-  /** Lo que dura un patrón: automática, de tiempo en tiempo para compases raros, o de compás en compás. */
-  function lengthMenu(pattern: Pattern, x: number, y: number): void {
-    const item = (length: number | undefined, label: string) =>
-      ({ label, checked: pattern.length === length, run: () => song.setLength(pattern, length) });
-    const odd = pattern.length !== undefined && ![12, 20, 24, 28, 16, 32, 64, 128, 256, 512].includes(pattern.length);
-    openMenu(x, y, t('pattern.lengthOf', { name: patternName(pattern) }), [[
-      [item(undefined, t('pattern.auto')), ...(odd ? [item(pattern.length, t('pattern.steps', { n: pattern.length! }))] : [])],
-      [3, 5, 6, 7].map((n) => item(n * 4, t('pattern.beats', { n }))),
-      [1, 2, 4, 8, 16, 32].map((n) => item(n * 16, n === 1 ? t('pattern.bar') : t('pattern.bars', { n }))),
-    ]]);
-  }
+  const { patternChords, editCurve, addCurve, patternMenu } = createPatterns({
+    song, knobs, project, channels: () => entries.map((e) => e.channel), newChannel, setPreset, describe, hint, report,
+    remove(channel) {
+      const entry = entries.find((e) => e.channel === channel);
+      if (entry) remove(entry);
+    },
+    showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
+  });
   const current = $('pattern');
   current.onclick = () => {
     const box = current.getBoundingClientRect();
@@ -1311,24 +1233,9 @@ export async function startApp(): Promise<void> {
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
-  // Grabar a un archivo lo que se oye, hasta que se pare.
-  let taping: { tape: WavTape; stop(): Promise<void> } | undefined;
-  async function endTape(): Promise<void> {
-    if (!taping) return;
-    const { tape, stop } = taping;
-    taping = undefined;
-    await stop();
-    const file = `${project.name || t('file.untitled')}.wav`;
-    download(tape.finish(ctx.sampleRate, info), file.replace(/[\\/:*?"<>|]/g, '_'));
-    hint(t('record.tape.saved', { file, seconds: Math.round(tape.frames / ctx.sampleRate) }));
-  }
-  function startTape(): void {
-    const tape = new WavTape();
-    taping = { tape, stop: mixer.tape((sides) => tape.push(sides)) };
-  }
-
+  const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint, report });
   recording = createRecording({
-    tape: { get on() { return taping !== undefined; }, toggle: () => (taping ? report(endTape()) : startTape()) },
+    tape,
     ctx, heard: heardClock, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
