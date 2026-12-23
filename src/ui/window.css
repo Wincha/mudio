@@ -183,6 +183,14 @@ button.preset-name { cursor: pointer; }
 .marker[data-kind=loop] { border-left-color: var(--good); }
 .marker[data-kind=meter] { border-left-color: var(--accent); }
 .line[hidden] { display: none; }
+.welcome { display: grid; gap: 10px; box-sizing: border-box; width: min(520px, 100vw - 24px); padding: 14px 16px 16px; }
+.welcome p { margin: 4px 0 0; font-weight: 600; }
+.welcome-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.welcome-row .key { min-height: 36px; padding: 6px 16px; }
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; box-sizing: border-box; width: min(720px, 100vw - 24px); max-height: calc(100vh - 140px); overflow-y: auto; padding: 12px; }
+.shortcuts dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; font-size: 13px; }
+.shortcuts dd { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin: 0; }
+.shortcuts kbd { padding: 1px 7px; border-radius: 4px; background: var(--key); box-shadow: var(--raised); font: 600 11px/18px var(--font); white-space: nowrap; }
 .time-range { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); box-sizing: border-box; border: solid var(--hot); border-width: 0 2px; background: color-mix(in srgb, var(--hot) 28%, transparent); }
 .loop-region { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * var(--px) * 1px); width: calc(var(--steps) * var(--px) * 1px); background: color-mix(in srgb, var(--good) 25%, transparent); }
 .heads { position: sticky; z-index: 2; left: 0; background: var(--title); }

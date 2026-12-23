@@ -23,6 +23,7 @@ import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 import { showError } from './hint.ts';
 import { openConfirm } from './forms.ts';
+import { toggleShortcuts } from './welcome.ts';
 import { install, installable, onInstallable } from './install.ts';
 
 const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, also: [OLD_ENVIRONMENT_EXTENSION], type: ENVIRONMENT_TYPE };
@@ -307,7 +308,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
         make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
-      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim')),
+      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim'), make('div', 'line', button('shortcuts', () => toggleShortcuts()))),
       make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), installer, repository(),
         text('agreement.warranty', 'dim'),
         ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));

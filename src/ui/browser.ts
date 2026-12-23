@@ -34,6 +34,8 @@ export interface Browser {
   toggle(): void;
   /** Las carpetas o los botones han podido cambiar. */
   refresh(): void;
+  /** Se abre por las canciones de fábrica. */
+  showDemos(): void;
 }
 
 const ICONS = {
@@ -335,6 +337,10 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
 
   return {
     refresh,
+    showDemos() {
+      if (isCompact() ? !findWindow('browser') : !env.browser) this.toggle();
+      demos.open();
+    },
     toggle() {
       refresh();
       if (isCompact()) {

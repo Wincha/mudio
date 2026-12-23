@@ -67,6 +67,8 @@ export interface ProjectHost {
   missing(): number;
   /** Enseña los samples que faltan. */
   showMissing(): void;
+  /** Las plantillas para empezar otro proyecto, por su nombre. */
+  templates(): { label: string; run(): void }[];
   exportAudio(): void;
   /** Abre la información del proyecto: título, autor, género… */
   editInfo(): void;
@@ -440,6 +442,13 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   onMenu(redoButton, openHistory);
   const files: FileAction[] = [
     { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
+    {
+      label: 'file.template', icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7"/></svg>',
+      run(from) {
+        const { left, bottom } = from.getBoundingClientRect();
+        openMenu(left, bottom, t('file.template'), [[host.templates()]], true);
+      },
+    },
     { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
     {
       label: 'file.recent', run: (from) => void openRecent(from), disabled: () => recent.length + copies.length === 0,
@@ -447,7 +456,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     },
     { label: 'file.save', keys: 'Ctrl+S', run: () => save(), icon: '<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>' },
     { label: 'file.saveAs', keys: 'Ctrl+Shift+S', run: () => save(true), icon: '<svg viewBox="0 0 24 24"><path d="M20 10V7l-3-3H4v16h6M8 4v5h7V4M13 20l1-3.5 6-6 2.5 2.5-6 6z"/></svg>' },
-    { label: 'export.menu', run: host.exportAudio, icon: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 15v5h16v-5"/></svg>' },
+    { label: 'export.menu', keys: 'Ctrl+E', run: host.exportAudio, icon: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 15v5h16v-5"/></svg>' },
     { label: 'info.menu', run: host.editInfo, icon: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 10.5V17M12 7v.1"/></svg>' },
     {
       label: 'missing.menu', disabled: () => host.missing() === 0, run: host.showMissing,

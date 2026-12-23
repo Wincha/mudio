@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const names = (page: Page) => page.locator('.channel .name').allTextContents();
+const shortcuts = (page: Page) => page.getByRole('dialog', { name: 'Atajos de teclado' });
+
+test.describe('la primera vez', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('la bienvenida ofrece por dónde empezar, y no vuelve a salir', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Acept/ }).click();
+    const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
+    await expect(welcome).toBeVisible();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await welcome.getByRole('button', { name: 'Trap' }).click();
+    await expect(welcome).toHaveCount(0);
+    await expect.poll(() => names(page)).toEqual(['Kick', 'Snare', 'Hat', 'Bass', 'Bells', 'Pad']);
+    await expect(page.locator('#bpm')).toHaveValue('140');
+    await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+    await page.reload();
+    await expect(page.locator('.channel')).toHaveCount(6);
+    await expect(welcome).toHaveCount(0);
+  });
+  test('desde ella se llega a las canciones de fábrica', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Acept/ }).click();
+    await page.getByRole('button', { name: 'Canciones de fábrica' }).click();
+    await expect(page.locator('.browser').getByText('Oda a la alegría (Beethoven)')).toBeVisible();
+  });
+});
+
+test('cada plantilla se abre con su ritmo y se oye', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#open-browser').click();
+  for (const name of ['House', 'Lo-fi', 'Acústico y voz']) {
+    await page.locator('.file-bar').getByRole('button', { name: 'Nuevo desde una plantilla…' }).click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+    await expect(page.locator('.channel')).toHaveCount(6);
+    await expect(page.locator('#mode-pattern')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#play').click();
+    await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-30);
+    await page.locator('#stop').click();
+  }
+});
+
+test('la ventana de atajos sale con «?», y los nuevos funcionan', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.keyboard.press('?');
+  await expect(shortcuts(page)).toContainText('Ctrl+Mayús+S');
+  await page.keyboard.press('?');
+  await expect(shortcuts(page)).toHaveCount(0);
+  await page.keyboard.press('F4');
+  await expect(page.locator('#pattern')).toHaveText('Patrón 2');
+  await page.keyboard.press('-');
+  await expect(page.locator('#pattern')).toHaveText('Patrón 1');
+  await page.keyboard.press('+');
+  await expect(page.locator('#pattern')).toHaveText('Patrón 2');
+  await page.keyboard.press('F8');
+  await expect(page.getByRole('dialog', { name: 'Playlist' })).toBeVisible();
+  await page.keyboard.press('Control+e');
+  await expect(page.getByRole('dialog', { name: 'Exportar' })).toBeVisible();
+});
+
+for (const [width, height] of [[320, 700], [700, 330]]) {
+  test(`los atajos caben en ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('.channel')).toHaveCount(4);
+    await page.keyboard.press('?');
+    for (const key of [shortcuts(page).locator('kbd').first(), shortcuts(page).locator('kbd').last()]) {
+      await key.scrollIntoViewIfNeeded();
+      const box = (await key.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+  });
+}

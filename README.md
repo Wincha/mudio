@@ -246,6 +246,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go.
 - **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth.
   > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth.
+- **Plantillas** para empezar: house, trap, lo-fi, y acústico con voz, con sus canales, su mezcla y un ritmo. Salen en la bienvenida la primera vez, y en «Nuevo desde una plantilla…».
+  > **Templates** to start from: house, trap, lo-fi, and acoustic with vocals, each with its channels, mix and a beat. They show up on the first-run welcome, and under "New from a template…".
 
 ### Interfaz
 > Interface
@@ -286,10 +288,13 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 | Modo patrón o canción | `L` |
 | Navegador · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
 | Graph editor | `Ctrl` + `K` |
+| Playlist · exportar | `F8` · `Ctrl` + `E` |
+| Patrón anterior · siguiente · nuevo | `-` · `+` · `F4` |
 | Deshacer · rehacer | `Ctrl` + `Z` · `Ctrl` + `Y` |
 | Abrir · guardar · guardar como | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Mayús` + `S` |
 | Grabar · metrónomo | `Alt` + `R` · `Ctrl` + `M` |
 | Recuperar lo tocado sin grabar | `Alt` + `Mayús` + `R` |
+| Ver todos los atajos | `?` |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
 
 > | To | Keys |
@@ -298,10 +303,13 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 > | Pattern or song mode | `L` |
 > | Browser · rack · piano roll · mixer | `Alt` + `F8` · `F6` · `F7` · `F9` |
 > | Graph editor | `Ctrl` + `K` |
+> | Playlist · export | `F8` · `Ctrl` + `E` |
+> | Previous · next · new pattern | `-` · `+` · `F4` |
 > | Undo · redo | `Ctrl` + `Z` · `Ctrl` + `Y` |
 > | Open · save · save as | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Shift` + `S` |
 > | Record · metronome | `Alt` + `R` · `Ctrl` + `M` |
 > | Recover what you played without recording | `Alt` + `Shift` + `R` |
+> | See every shortcut | `?` |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 
 ## Tocar y grabar con MIDI

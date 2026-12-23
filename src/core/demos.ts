@@ -630,3 +630,55 @@ const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
 /** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */
 export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): ProjectState =>
   ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
+
+/** Plantillas: los canales de un estilo, con su mezcla y un ritmo de un compás para empezar. Los demás, por escribir. */
+export const TEMPLATES = ['house', 'trap', 'lofi', 'acoustic'] as const;
+export type TemplateId = (typeof TEMPLATES)[number];
+const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectState> = {
+  house(kit) {
+    const d = new Demo(kit, 124);
+    d.notes(d.channel('Kick', 'kick', 'house'), hits(FOUR, 1));
+    d.notes(d.channel('Clap', 'sample', 'Clap', { volume: 0.7 }), hits([4, 12], 1));
+    d.notes(d.channel('Hat', 'sample', 'Open Hat', { volume: 0.5 }), hits(OFFBEATS, 1, 0.6));
+    d.channel('Bass', 'trio', 'sub', { volume: 0.7 });
+    d.effect(d.channel('Keys', 'trio', 'house', { volume: 0.55 }), 'reverb', { size: 0.25, seconds: 0.5 }, 0.2);
+    const lead = d.channel('Lead', 'wave', 'anthem', { volume: 0.6 });
+    d.effect(lead, 'delay', { time: 3, feedback: 0.3 }, 0.2);
+    d.effect(lead, 'reverb', { size: 0.75, seconds: 2.6 }, 0.2);
+    return d.done();
+  },
+  trap(kit) {
+    const d = new Demo(kit, 140);
+    d.notes(d.channel('Kick', 'kick', 'k808', { volume: 0.8 }), hits([0, 6, 10], 1));
+    d.notes(d.channel('Snare', 'sample', 'Snare', { volume: 0.65 }), hits([8], 1));
+    d.notes(d.channel('Hat', 'sample', 'Hat', { volume: 0.45 }), hits([0, 2, 4, 6, 8, 10, 12, 13, 14, 15], 1, 0.6));
+    d.channel('Bass', 'trio', 'sub', { volume: 0.7 });
+    d.effect(d.channel('Bells', 'trio', 'soft', { volume: 0.55 }), 'delay', { time: 3, feedback: 0.35 }, 0.25);
+    d.effect(d.channel('Pad', 'wave', 'anthem', { volume: 0.4 }), 'reverb', { size: 0.9, seconds: 4 }, 0.4);
+    return d.done();
+  },
+  lofi(kit) {
+    const d = new Demo(kit, 82);
+    d.song({ swing: 0.5 });
+    d.notes(d.channel('Kick', 'kick', 'k808', { volume: 0.75 }), hits([0, 7, 10], 1));
+    d.notes(d.channel('Snare', 'sample', 'Snare', { volume: 0.45 }), hits([4, 12], 1));
+    d.notes(d.channel('Hat', 'sample', 'Hat', { volume: 0.3 }), hits([0, 2, 4, 6, 8, 10, 12, 14], 1, 0.5));
+    d.channel('Bass', 'trio', 'sub', { volume: 0.5 });
+    const keys = d.channel('Keys', 'trio', 'electric', { volume: 0.5 });
+    d.effect(keys, 'chorus', {}, 0.4);
+    d.effect(keys, 'reverb', { size: 0.6, seconds: 1.8 }, 0.25);
+    d.effect(d.channel('Guitar', 'guitar', 'clean', { volume: 0.7 }), 'delay', { time: 3, feedback: 0.3 }, 0.2);
+    return d.done();
+  },
+  acoustic(kit) {
+    const d = new Demo(kit, 100);
+    d.notes(d.channel('Kick', 'kick', 'house', { volume: 0.65 }), hits([0, 8, 10], 1));
+    d.notes(d.channel('Snare', 'sample', 'Snare', { volume: 0.5 }), hits([4, 12], 1));
+    d.notes(d.channel('Shaker', 'sample', 'Shaker', { volume: 0.35 }), hits([0, 2, 4, 6, 8, 10, 12, 14], 1, 0.5));
+    d.channel('Bass', 'trio', 'sub', { volume: 0.55 });
+    d.effect(d.channel('Guitar', 'guitar', 'strummer', { volume: 0.7 }), 'reverb', { size: 0.4, seconds: 1.2 }, 0.2);
+    d.effect(d.channel('Voice', 'voice', 'pop', { volume: 0.7 }), 'reverb', { size: 0.5, seconds: 1.6 }, 0.2);
+    return d.done();
+  },
+};
+export const buildTemplate = (id: TemplateId, kit: readonly string[]): ProjectState => TEMPLATE_BUILDERS[id](kit);

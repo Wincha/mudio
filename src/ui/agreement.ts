@@ -7,8 +7,10 @@ import { button, languageSelect, make, text } from './settings.ts';
  * No termina hasta que se acepta el acuerdo de uso. La aplicación se monta después: quitar este
  * aviso de la página no sirve para usarla, porque detrás todavía no hay nada.
  */
-export async function askAgreement(env: Environment): Promise<void> {
-  if (isCurrent(env.agreement)) return;
+/** Contesta si es la primera vez que se acepta. */
+export async function askAgreement(env: Environment): Promise<boolean> {
+  if (isCurrent(env.agreement)) return false;
+  const first = !env.agreement;
   const behind = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement);
   for (const el of behind) el.inert = true;
   const dialog = make('div', 'agreement');
@@ -37,6 +39,7 @@ export async function askAgreement(env: Environment): Promise<void> {
   for (const el of behind) el.inert = false;
   // Si el navegador no deja guardar, se puede trabajar; volverá a preguntar la próxima vez.
   await saveEnvironment(env).catch(console.error);
+  return first;
 }
 
 /** Enlace al código, la licencia y las instrucciones. */

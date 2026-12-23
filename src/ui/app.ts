@@ -1,5 +1,5 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
-import { buildDemo, DEMO_INFO, DEMOS } from '../core/demos.ts';
+import { buildDemo, buildTemplate, DEMO_INFO, DEMOS, TEMPLATES, type TemplateId } from '../core/demos.ts';
 import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { HeardClock } from '../core/live-clock.ts';
@@ -51,6 +51,7 @@ import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showError, showHint as hint } from './hint.ts';
 import { goOffline, keepAwake } from './install.ts';
+import { openWelcome, toggleShortcuts } from './welcome.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
@@ -114,7 +115,7 @@ export async function startApp(): Promise<void> {
   showTheme(env);
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
-  await askAgreement(env);
+  const newcomer = await askAgreement(env);
   const audio = await openAudio(env.audio);
   const { ctx } = audio;
   const transport = new Transport(ctx);
@@ -510,10 +511,11 @@ export async function startApp(): Promise<void> {
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), busy: () => recording?.capturing ?? false, pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
-    editInfo: () => infoEditor.open(), arranged, filesChanged: () => browser?.refresh(),
+    editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
     layout: () => ({ ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) }),
   }, library, env);
+  const useTemplate = (id: TemplateId) => project.openState(buildTemplate(id, kitNames), '', () => setMode('pattern'));
   onPlaced(project.keepLayout);
   mixer.onChange(project.touch);
   usePresets(env, () => report(saveEnvironment(env)));
@@ -1379,6 +1381,10 @@ export async function startApp(): Promise<void> {
       if (!e.repeat) recording?.toggleMetronome();
       return;
     }
+    if (isMod(e) && letterOf(e) === 'e' && !e.shiftKey && !e.altKey && !isTyping(e)) {
+      e.preventDefault();
+      return exporter.open();
+    }
     if (e.altKey && e.code === 'F8' && !e.repeat) {
       e.preventDefault();
       return browser?.toggle();
@@ -1398,6 +1404,15 @@ export async function startApp(): Promise<void> {
       e.preventDefault();
       return toggleRoll();
     }
+    if (e.code === 'F8') {
+      e.preventDefault();
+      return $('open-playlist').click();
+    }
+    if (e.code === 'F4') {
+      e.preventDefault();
+      if (!e.repeat) $('pattern-add').click();
+      return;
+    }
     if (e.code === 'F9') {
       e.preventDefault();
       return toggleMixer();
@@ -1416,6 +1431,8 @@ export async function startApp(): Promise<void> {
       return;
     }
     if (e.code === 'KeyL' && !typing && !e.repeat) return setMode(song.mode === 'song' ? 'pattern' : 'song');
+    if (!typing && !e.repeat && e.key === '?') return toggleShortcuts();
+    if (!typing && (e.key === '+' || e.key === '-')) return turnPattern(e.key === '+' ? 1 : -1);
     const key = KEYS.indexOf(e.code);
     if (key < 0 || e.repeat || typing || !selected) return;
     wake();
@@ -1438,6 +1455,7 @@ export async function startApp(): Promise<void> {
     if (file) project.openFile(() => file.getFile(), file);
   });
   assistant.sync();
+  if (newcomer) openWelcome({ template: useTemplate, demos: () => browser?.showDemos() });
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
   if (env.midi.cable && await midi.allowed()) void midi.connectCable().catch(console.error);
