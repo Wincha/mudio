@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { readSynthParams, SYNTHS, type SynthId, type SynthParams } from '../core/synth.ts';
+import { playsSample, readSynthParams, SYNTHS, type SynthId, type SynthParams } from '../core/synth.ts';
 import { ALGORITHM_ROUTES, carriers, OPERATORS } from '../core/fm.ts';
 import { ALGORITHMS, type SynthChoice, type SynthLabel, type SynthSpec } from '../core/synth-spec.ts';
 import { synthPresets } from '../core/synth-presets.ts';
@@ -14,11 +14,13 @@ import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
 import { joinText, splitText, spread } from '../core/speech.ts';
-import { browse, isSfz, walk } from '../core/folders.ts';
+import { AUDIO_EXTENSIONS, browse, isSfz, walk } from '../core/folders.ts';
+import type { SampleData } from '../core/types.ts';
+import { wavePath } from './waveform.ts';
 import type { PresetSample } from '../core/preset-file.ts';
 import { fontSource, sfzSource, type BankSource } from './banks.ts';
 import { pickAny, pickFolder } from './files.ts';
-import { dropSound, type Sound } from './sound-drag.ts';
+import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import type { WindowTab } from './window.ts';
 
 type Hint = (text: string) => void;
@@ -56,6 +58,8 @@ export interface BankHost {
   /** El archivo o la carpeta de donde salió y cuál es de los que trae, si se ha cargado en esta sesión. */
   source(): { source: BankSource; index: number } | undefined;
   put(source: BankSource, index?: number): Promise<void>;
+  /** Si no tiene ningún sample. */
+  empty(): boolean;
   /** Lo que se suelta encima. */
   load(sound: Sound): Promise<void>;
 }
@@ -65,6 +69,7 @@ const ICONS = {
   drive: '<svg viewBox="0 0 24 24"><path d="M2 17h4l3-10h6l3 10h4"/><path d="M2 4h20M2 21h20" stroke-dasharray="2 3"/></svg>',
   pedals: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M9 16h6"/></svg>',
   voice: '<svg viewBox="0 0 24 24"><path d="M3 12c3-5 6-6 9-4 3-2 6-1 9 4-3 5-6 6-9 6s-6-1-9-6z"/><path d="M3 12h18"/></svg>',
+  grain: '<svg viewBox="0 0 24 24"><path d="M3 14c1-6 3-6 4 0M8 12c1-8 3-8 4 0M12 15c1-6 3-6 4 0M16 12c1-7 3-7 4 0"/></svg>',
   operators: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="8.5" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9l4 6M17.5 9l-4 6"/></svg>',
   keys: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M9 5v14M15 5v14M7 5v8h4V5M13 5v8h4V5"/></svg>',
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
@@ -82,7 +87,7 @@ const factory = (id: SynthId): PresetGroup[] => [
 const NAMES = { language: 'language', level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
   sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
   time: 'param.time', hold: 'hold', delay: 'delay', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
-  mix: 'effect.mix',
+  mix: 'effect.mix', density: 'param.density', jitter: 'param.jitter', direction: 'param.direction',
   output: 'param.output', attackTension: 'tension.attack', decayTension: 'tension.decay', releaseTension: 'tension.release', tempo: 'envelope.tempo' } as const;
 /** Los compases y los algoritmos se escriben igual en todos los idiomas. */
 const BEAT_NAMES: Partial<Record<SynthChoice, string>> = {
@@ -399,6 +404,67 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       div('synth-row', group('synth.unison', ['voices', 'detune', 'spread']), group('synth.notes', ['mono', 'glide']), group('param.output', ['output'])),
       div('synth-row', group('synth.lfo', ['lfoRate', 'lfoFade', 'lfoPitch', 'lfoLevel', 'lfoTone']))),
   }];
+  /** El sample de un granular: cuál es, cómo es y por dónde empieza. */
+  function grainSource(): HTMLElement {
+    const name = document.createElement('b');
+    const status = div('status');
+    status.setAttribute('role', 'status');
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'key';
+    tag(load, 'text', 'impulse.load');
+    const wave = div('');
+    const mark = div('grain-mark');
+    const view = div('grain-view', wave, mark);
+    const run = async (work: Promise<void>) => {
+      try {
+        await work;
+        status.textContent = '';
+      } catch (e) {
+        status.textContent = (e as Error).message;
+      }
+    };
+    load.onclick = async () => {
+      const file = await pickAny(matchMedia('(pointer: coarse)').matches ? '' : AUDIO_EXTENSIONS.join(','));
+      if (file) await run(bank.load(soundOf(file)));
+    };
+    const el = div('box bank', div('line', name, load), view, status);
+    dropSound(el, (sound) => void run(bank.load(sound)));
+    const seek = (e: PointerEvent) => {
+      const { left, width } = view.getBoundingClientRect();
+      channel.setSynth({ position: Math.min(1, Math.max(0, (e.clientX - left) / width)) });
+    };
+    view.onpointerdown = (e) => {
+      view.setPointerCapture(e.pointerId);
+      seek(e);
+    };
+    view.onpointermove = (e) => { if (view.hasPointerCapture(e.pointerId)) seek(e); };
+    let drawn: SampleData | undefined;
+    const show = () => {
+      const empty = bank.empty();
+      name.textContent = name.title = empty ? t('grain.none') : channel.name;
+      name.classList.toggle('none', empty);
+      view.hidden = empty;
+      mark.style.left = `${(channel.synth?.params.position ?? 0) * 100}%`;
+      if (empty || drawn === channel.sample) return;
+      drawn = channel.sample;
+      wave.innerHTML = `<svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><path d="${wavePath(drawn, 0, channel.seconds, 340)}"/></svg>`;
+    };
+    controls.add({ el, refresh: show });
+    show();
+    return el;
+  }
+  const grain = (): WindowTab[] => [{
+    id: 'grain', label: () => t('synth.grain'), icon: ICONS.grain,
+    createGui: () => {
+      const el = page(
+      grainSource(),
+      div('synth-row', group('synth.grains', ['position', 'speed', 'size', 'density', 'soft', 'direction']), group('synth.random2', ['spray', 'jitter', 'scatter', 'octaves', 'spread'])),
+      div('synth-row', group('envelope.volume', adsr('amp')), group('synth.notes', ['mono', 'glide']), group('param.output', ['cutoff', 'output'])));
+      el.classList.add('grain-page');
+      return el;
+    },
+  }];
   const multi = (): WindowTab[] => [{
     id: 'bank', label: () => t('synth.multi'), icon: ICONS.keys,
     createGui: () => page(
@@ -412,10 +478,10 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
   });
 
   return {
-    tabs: { trio, kick, wave, guitar, voice, multi, fm, drum }[synth](),
+    tabs: { trio, kick, wave, guitar, voice, multi, fm, drum, grain }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
-      title: () => channel.name, open, ...(synth === 'multi' && { sample }),
+      title: () => channel.name, open, ...(playsSample(synth) && { sample }),
       // El idioma es de la letra, no del sonido.
       get: () => ({ ...readSynthParams(synth, channel.synth?.params), ...(synth === 'voice' && { language: 0 }) }), set: (values) => channel.setSynth(keepLanguage(channel, readSynthParams(synth, values))),
     }),

@@ -12,7 +12,7 @@ import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import type { ChannelSound } from '../core/session.ts';
 import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
-import { createSynth, readSynthParams } from '../core/synth.ts';
+import { createSynth, playsSample, readSynthParams } from '../core/synth.ts';
 import type { SampleData } from '../core/types.ts';
 import { createVisual, isVisual } from '../core/visual.ts';
 import { LANGUAGES } from '../core/languages.ts';
@@ -117,6 +117,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   /** Lo que necesita la pestaña de un canal de estos. */
   const bankOf = (entry: Entry): BankHost => ({
     name: () => entry.channel.source.bank?.name,
+    empty: () => silent(entry.channel),
     source: () => sources.get(entry.channel.source),
     put: (source, index) => setBank(entry, source, index),
     load: (sound) => load(entry, sound),
@@ -128,8 +129,13 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     const preset = await presetIn(sound);
     if (preset) return openPreset(entry, preset);
     const sample = await read(sound);
-    await entry.channel.load(title(sound), sample);
-    entry.channel.setParams(loopOf(sample));
+    const { synth } = entry.channel;
+    // Un granular se queda como está, con otro sonido.
+    if (synth?.id === 'grain') await entry.channel.load(title(sound), sample, defaultSampleFx(), synth);
+    else {
+      await entry.channel.load(title(sound), sample);
+      entry.channel.setParams(loopOf(sample));
+    }
     markSilent();
     if (entries.includes(entry)) select(entry);
   }
@@ -151,9 +157,10 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     if (target.type === 'synth') {
       const params = readSynthParams(target.id, values);
       const other = channel.synth?.id !== target.id;
-      if (target.id === 'multi' && sample) await channel.load(name, await library.get(keep(sample)), defaultSampleFx(), createSynth('multi', params));
-      // El sample que hubiera no se queda en el proyecto, y su nota base tampoco.
-      else if (other && !silent(channel)) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
+      const { id } = target;
+      if (playsSample(id) && sample) await channel.load(name, await library.get(keep(sample)), defaultSampleFx(), createSynth(id, params));
+      // El sample que hubiera no se queda en el proyecto, y su nota base tampoco. Salvo que lo vaya a tocar el granular.
+      else if (other && !silent(channel) && !(id === 'grain' && !channel.synth)) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
       if (other) {
         if (!entries.includes(entry)) return;
         channel.describe(name, channel.color);
@@ -190,13 +197,14 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     if (kind === 'media') return pickMedia();
     const { channel } = entry;
     const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
-    // El sample que hubiera no se queda en el proyecto.
-    if (kind === 'sample' || !silent(channel)) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
+    // El sample que hubiera no se queda en el proyecto, salvo que lo vaya a tocar el granular.
+    const kept = kind === 'grain' && !channel.synth && !channel.midi && !channel.visual && !silent(channel);
+    if (!kept && (kind === 'sample' || !silent(channel))) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
     if (!entries.includes(entry)) return;
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
-    channel.describe(kindName(kind), channel.color);
+    if (!kept) channel.describe(kindName(kind), channel.color);
     channel.fineTune = 0;
     channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo });
     markSilent();

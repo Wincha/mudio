@@ -171,6 +171,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 68: compresor multibanda.
   (p) => p,
+  // 69: granular, que toca el sample de su canal.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

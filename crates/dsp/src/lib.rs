@@ -14,6 +14,7 @@ pub mod synth;
 pub mod multi;
 pub mod fm;
 pub mod drum;
+pub mod grain;
 pub mod voice;
 pub mod wave;
 pub mod wavetable;

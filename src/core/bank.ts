@@ -17,6 +17,9 @@ const HEADER = MAGIC.length + 4;
 
 const LOOPS = ['off', 'on', 'held'] as const;
 
+/** Un lado de un sonido, en 16 bits. */
+export const packSide = (side: Float32Array) => Int16Array.from(side, (x) => Math.round(32767 * Math.min(1, Math.max(-1, x))));
+
 export function encodeBank({ name, zones, samples }: Bank): ArrayBuffer {
   const about = { name, zones, samples: samples.map((s) => ({ name: s.name, rate: s.rate, frames: s.pcm.length })) };
   const json = new TextEncoder().encode(JSON.stringify(about));
@@ -108,7 +111,7 @@ export function sfzBank(name: string, { zones, files }: SfzInstrument, sounds: r
     if (!sound) return -1;
     const at = samples.length;
     for (const side of sound.channels.slice(0, 2)) {
-      samples.push({ name: sound.name, rate: sound.rate, pcm: Int16Array.from(side, (x) => Math.round(32767 * Math.min(1, Math.max(-1, x)))) });
+      samples.push({ name: sound.name, rate: sound.rate, pcm: packSide(side) });
     }
     return at;
   });

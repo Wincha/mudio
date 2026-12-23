@@ -50,6 +50,12 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       DELAY_MIX: 'delayMix', REVERB_ON: 'reverbOn', REVERB_SIZE: 'reverbSize', REVERB_MIX: 'reverbMix',
     },
   },
+  grain: {
+    file: 'grain', places: {
+      POSITION: 'position', SPEED: 'speed', SIZE: 'size', DENSITY: 'density', SPRAY: 'spray', JITTER: 'jitter', SCATTER: 'scatter', SPREAD: 'spread', SOFT: 'soft',
+      DIRECTION: 'direction', OCTAVES: 'octaves', CUTOFF: 'cutoff', ENVELOPE: 'ampAttack', MONO: 'mono', GLIDE: 'glide', OUTPUT: 'output',
+    },
+  },
   drum: {
     file: 'drum', places: {
       BODY: 'body', SHAPE: 'shape', FREQ: 'freq', RATIO: 'ratio', SECOND: 'second', SWEEP: 'sweep', DROP: 'drop', BODY_DECAY: 'bodyDecay', NOISE: 'noise', FILTER: 'noiseFilter',

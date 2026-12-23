@@ -15,7 +15,7 @@ import { channelTarget, MAIN_PARAMS, mainTarget } from './automation.ts';
 import { MAX_CURVE_POINTS } from './curve.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
 import type { LfoPoint } from './wave.ts';
-import { createSynth, SYNTHS, type SynthId } from './synth.ts';
+import { createSynth, playsSample, SYNTHS, type SynthId } from './synth.ts';
 import { inEngine } from './synth-spec.ts';
 import { ARP_MODES, ARP_TIME_MAX, ARP_TIME_MIN, ECHO_TIME_MAX, ECHO_TIME_MIN, MAX_ECHOES, type ArpMode } from './note-fx.ts';
 import { synthPresets } from './synth-presets.ts';
@@ -180,8 +180,8 @@ function findPreset(id: SynthId, name: string) {
     ?? fail(`preset ${JSON.stringify(name)} does not exist for ${id}: there are ${all.map((p) => p.short).join(', ')}`);
 }
 
-/** El de muchos samples no suena a nada sin un archivo del usuario, y desde aquí no se le puede dar. */
-const INSTRUMENTS = (Object.keys(SYNTHS) as SynthId[]).filter((id) => id !== 'multi');
+/** Los que tocan un sample no suenan a nada sin un archivo del usuario, y desde aquí no se les puede dar. */
+const INSTRUMENTS = (Object.keys(SYNTHS) as SynthId[]).filter((id) => !playsSample(id));
 
 function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
   const state = copy(ctx.state);

@@ -2,6 +2,7 @@ import { ownTable } from './own-tables.ts';
 import { VOICE_PARAMS } from './voice.ts';
 import { DRUM_PARAMS, drumSeconds } from './drum.ts';
 import { FM_PARAMS, fmRelease } from './fm.ts';
+import { GRAIN_PARAMS } from './grain.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
 import { MULTI_PARAMS } from './multi.ts';
@@ -60,8 +61,12 @@ export const SYNTHS = {
   multi: { kind: 5, params: MULTI_PARAMS },
   fm: { kind: 6, params: FM_PARAMS },
   drum: { kind: 7, params: DRUM_PARAMS },
+  grain: { kind: 8, params: GRAIN_PARAMS },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
+
+/** Los que tocan el sample del canal: sin uno, no suenan. */
+export const playsSample = (id: SynthId) => id === 'multi' || id === 'grain';
 
 /** Un instrumento con sus ajustes. */
 export interface SynthState { readonly id: SynthId; readonly params: SynthParams }

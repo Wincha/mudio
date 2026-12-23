@@ -1,5 +1,6 @@
 import { createWasm } from '../engines/worklet.ts';
 import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
+import { soundBank } from './grain.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import { loopToDsp, WHOLE, type SampleCut } from './sample-loop.ts';
 import { DEFAULT_SHAPE, shapeToDsp, type SamplerShape } from './sampler-shape.ts';
@@ -168,6 +169,11 @@ export async function createInstrument(
   /** Lo que canta una voz. Tiene que llegar antes que las notas que lo usan. */
   let words: readonly string[] = [''];
   const sendWords = () => { if (kind === 'voice') engine.setTable(0, wordTable(words, reads)); };
+  /** Lo que toca un instrumento de samples. */
+  const sendBank = () => {
+    if (kind === 'multi' && sample.bank) engine.setBank(sample.bank);
+    else if (kind === 'grain' && !sample.bank) engine.setBank(soundBank(sample));
+  };
   /** En qué idioma. */
   let reads: Language = 'es';
   const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.cutSelf);
@@ -191,7 +197,11 @@ export async function createInstrument(
       sendParams();
       if (playing()) sendSteps();
     },
-    setSample: (next) => engine.setSample(next),
+    setSample(next) {
+      sample = next;
+      engine.setSample(next);
+      sendBank();
+    },
     setScale(next) {
       if (next === scale) return;
       scale = next;
@@ -206,8 +216,8 @@ export async function createInstrument(
       const again = language !== reads;
       reads = language;
       if (other) tables = [];
-      if (other && next?.id === 'multi' && sample.bank) engine.setBank(sample.bank);
       kind = next?.id;
+      if (other) sendBank();
       if (other || again) sendWords();
       const now = next ? tablesOf(next) : [];
       now.forEach((table, i) => { if (table !== tables[i]) engine.setTable(i, table); });

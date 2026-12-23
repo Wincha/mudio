@@ -1,3 +1,4 @@
+import { playsSample } from '../core/synth.ts';
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { buildDemo, buildTemplate, DEMO_INFO, DEMOS, TEMPLATES, type TemplateId } from '../core/demos.ts';
 import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
@@ -642,7 +643,7 @@ export async function startApp(): Promise<void> {
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
   });
-  const isEmpty = (channel: Channel) => !channel.visual?.media && (!channel.synth || channel.synth.id === 'multi') && !channel.midi && library.idOf(channel.source) === EMPTY;
+  const isEmpty = (channel: Channel) => !channel.visual?.media && (!channel.synth || playsSample(channel.synth.id)) && !channel.midi && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
   function markSilent(): void {
     for (const { channel, row } of entries) {

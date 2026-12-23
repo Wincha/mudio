@@ -2,6 +2,7 @@
 
 use crate::drum::Drum;
 use crate::fm::Fm;
+use crate::grain::Granular;
 use crate::guitar::Guitar;
 use crate::kick::Kick;
 use crate::multi::Multi;
@@ -70,6 +71,7 @@ pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
         5 => Box::new(Multi::new(rate)),
         6 => Box::new(Fm::new(rate)),
         7 => Box::new(Drum::new(rate)),
+        8 => Box::new(Granular::new(rate)),
         _ => Box::new(Kick::new(rate)),
     }
 }
