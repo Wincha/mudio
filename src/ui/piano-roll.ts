@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { chordNotes, fitToChords, inChord, type ChordSpan } from '../core/chords.ts';
 import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
+import { openFeel } from './feel.ts';
 import { SCALES, type ScaleId } from '../core/melody.ts';
 import { fitToKey, inKey, isRoot, ROOTS, toKey, type SongKey } from '../core/song-key.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
@@ -32,6 +33,8 @@ export interface RollHost {
   ghosts: { get(): boolean; set(on: boolean): void };
   /** Si sigue la reproducción. También es del programa. */
   follow: { get(): boolean; set(on: boolean): void };
+  /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
+  hold(on: boolean): void;
   /** El patrón empieza a sonar en ese paso: se ha pulsado ahí en la regla. */
   seek(step: number): void;
   /** Los acordes de la canción en el patrón que se edita. */
@@ -44,6 +47,7 @@ export interface RollHost {
 const STRUM = 4 * TICK;
 /** Lo que se adelanta la nota que pone el flam, en pasos. */
 const FLAM = 6 * TICK;
+const ENTRY = '<path d="M2 3v10M5 11.5h3v-3h3v-3h3"/>';
 const SLIDE = '<path d="M2 13L14 4v9z"/>';
 const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2 2l5.4-5.4a3.5 3.5 0 0 0 4.6-3.3l-2 2-2-.6-.6-2z"/>';
 
@@ -52,6 +56,9 @@ export interface PianoRoll {
   show(channel: Channel): void;
   /** Los acordes o la tonalidad pueden haber cambiado. */
   drawGuides(): void;
+  /** Se ha tocado, o soltado, una tecla de ese canal: escribe si se están metiendo notas paso a paso. */
+  pressed(channel: Channel, note: number, velocity: number): void;
+  released(channel: Channel, note: number): void;
   /** Sin valor, no hay nada sonando que seguir. */
   setPosition(step: number | undefined): void;
   destroy(): void;
@@ -180,6 +187,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     const left_: MenuGroup[] = [
       [
         { label: t('roll.quantize'), shortcut: 'Ctrl+Q', run: quantizeNow },
+        { label: t('feel.open'), disabled: channel.notes.length === 0, run: () => openFeel(channel, targets(), view.snap, { hint, hold: host.hold, others: host.channels().map((c) => c.channel).filter((c) => c !== channel) }) },
         { label: t('roll.legato'), shortcut: 'Ctrl+L', run: legatoNow },
         { label: t('roll.glue'), shortcut: 'Ctrl+G', run: glueNow },
         { label: t('roll.unoverlap'), run: () => drop(unoverlap(targets())) },
@@ -251,10 +259,78 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     slideButton.blur();
   };
 
-  tools.append(toolsButton, slideButton, ...extra);
+  // --- escribir paso a paso: cada nota o acorde que se toca, en su sitio, y se avanza al soltar ---
+  let entry: number | undefined;
+  const pressing = new Set<number>();
+  /** Lo que se ha ido metiendo, para poder volver. */
+  let entered: { at: number; notes: PatternNote[] }[] = [];
+  const cursor = document.createElement('div');
+  cursor.className = 'entry-cursor';
+  const stride = () => (view.snap >= 0.25 ? view.snap : 1);
+  const entryButton = document.createElement('button');
+  entryButton.type = 'button';
+  entryButton.className = 'tool';
+  entryButton.innerHTML = `<svg viewBox="0 0 16 16">${ENTRY}</svg>`;
+  tag(tag(entryButton, 'label', 'roll.entry'), 'title', 'roll.entry.tip');
+  function moveEntry(to: number | undefined): void {
+    entry = to === undefined ? undefined : Math.min(MAX_STEPS - 1, Math.max(0, to));
+    entryButton.setAttribute('aria-pressed', String(entry !== undefined));
+    cursor.hidden = entry === undefined;
+    if (entry === undefined) return;
+    cursor.style.setProperty('--start', String(entry));
+    cursor.style.setProperty('--length', String(stride()));
+    const x = entry * view.px;
+    if (x < scroll.scrollLeft || x + 40 > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = Math.max(0, x - 80);
+  }
+  entryButton.onclick = () => {
+    entered = [];
+    pressing.clear();
+    // Donde está la regla o, si hay algo elegido, detrás.
+    const chosen = selection.size > 0 ? Math.max(...targets().map((n) => n.start + shownLength(n))) : 0;
+    moveEntry(entry === undefined ? grid(chosen, Math.ceil) : undefined);
+    // Sin foco: las teclas del ordenador tocan notas.
+    entryButton.blur();
+    hint(entry === undefined ? '' : t('roll.entry.tip'));
+  };
+  moveEntry(undefined);
+  function pressed(from: Channel, note: number, velocity: number): void {
+    if (entry === undefined || from !== channel) return;
+    const added = { ...last, start: entry, length: stride(), note, fine: 0, velocity };
+    if (pressing.size === 0) entered.push({ at: entry, notes: [] });
+    pressing.add(note);
+    // La misma nota en el mismo sitio, una vez.
+    if (channel.notes.some((n) => n.note === note && Math.abs(n.start - added.start) < 1e-6)) return;
+    entered.at(-1)!.notes.push(added);
+    channel.notes.push(added);
+    channel.edited();
+  }
+  function released(from: Channel, note: number): void {
+    if (entry === undefined || from !== channel || !pressing.delete(note) || pressing.size > 0) return;
+    moveEntry(entry + stride());
+  }
+  /** Las flechas dejan un silencio o vuelven; borrar quita lo último que se metió. */
+  function entryKey(e: KeyboardEvent): boolean {
+    if (entry === undefined || isMod(e) || e.altKey) return false;
+    if (e.key === 'ArrowRight') moveEntry(entry + stride());
+    else if (e.key === 'ArrowLeft') moveEntry(entry - stride());
+    else if (e.key === 'Escape') moveEntry(undefined);
+    else if (e.key === 'Backspace') {
+      const gone = entered.pop();
+      if (gone) drop(gone.notes);
+      moveEntry(gone?.at ?? entry - stride());
+    } else return false;
+    return true;
+  }
+
+  tools.append(toolsButton, slideButton, entryButton, ...extra);
   el.append(tools, scroll, values, bar);
   el.onkeydown = (e) => {
     const quick = isMod(e) && !e.shiftKey && !e.altKey && { q: quantizeNow, l: legatoNow, g: glueNow, b: duplicateNow }[letterOf(e)];
+    if (!quick && entryKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!quick) return onkeydown(e);
     e.preventDefault();
     e.stopPropagation();
@@ -305,6 +381,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   const ghostLayer = document.createElement('div');
   ghostLayer.className = 'ghosts';
   lanes.prepend(ghostLayer);
+  lanes.append(cursor);
   function drawGhosts(): void {
     const others = host.ghosts.get() ? host.channels().filter((c) => c.channel !== channel) : [];
     ghostLayer.replaceChildren(...others.flatMap(({ channel: other, color }) => other.notes.map((n) => {
@@ -379,6 +456,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   }
 
   function refresh(): void {
+    if (entry !== undefined) cursor.style.setProperty('--length', String(stride()));
     slideButton.setAttribute('aria-pressed', String(sliding()));
     // Las notas de un canal de vídeo son acciones, y las de un equipo no deslizan.
     slideButton.hidden = channel.visual !== undefined || channel.midi !== undefined;
@@ -432,6 +510,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
 
   function show(next: Channel): void {
     stop();
+    if (next !== channel) moveEntry(undefined);
     channel = next;
     selection.clear();
     // Lo que cambie en los demás canales se ve detrás.
@@ -460,7 +539,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     requestAnimationFrame(() => { scroll.scrollTop = (ROWS - 0.5 - middle) * (lanes.offsetHeight / ROWS) - scroll.clientHeight / 2; });
   }
   return {
-    drawGuides,
+    drawGuides, pressed, released,
     el, show,
     setPosition(step) {
       playhead.hidden = step === undefined;

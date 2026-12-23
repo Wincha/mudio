@@ -6,7 +6,7 @@ import { sliceSample } from './slicer.ts';
 
 /** Pasar a notas lo que suena en un sample: una melodía de una sola voz, unos acordes o una batería. Puro. */
 
-export const TRANSCRIPTIONS = ['melody', 'chords', 'drums'] as const;
+export const TRANSCRIPTIONS = ['melody', 'chords', 'drums', 'markers'] as const;
 export type Transcription = (typeof TRANSCRIPTIONS)[number];
 /** Las piezas que se distinguen en una batería. */
 export type DrumPart = 'kick' | 'snare' | 'hat';
@@ -293,6 +293,7 @@ export function drumNotes(x: Float32Array, rate: number, stepSeconds: number): R
 }
 
 /** Lo que ha salido, por piezas; una melodía o unos acordes son una sola. */
-export type Transcribed = Partial<Record<DrumPart | 'notes', PatternNote[]>>;
+/** `markers` da los acordes por su nombre, para ponerlos en la regla de la canción. */
+export type Transcribed = Partial<Record<DrumPart | 'notes', PatternNote[]>> & { chords?: ChordSpan[] };
 export const transcribe = (kind: Transcription, x: Float32Array, rate: number, stepSeconds: number): Transcribed =>
-  (kind === 'drums' ? drumNotes(x, rate, stepSeconds) : { notes: (kind === 'melody' ? melodyNotes : chordsAsNotes)(x, rate, stepSeconds) });
+  (kind === 'markers' ? { chords: heardChords(x, rate, stepSeconds) } : kind === 'drums' ? drumNotes(x, rate, stepSeconds) : { notes: (kind === 'melody' ? melodyNotes : chordsAsNotes)(x, rate, stepSeconds) });

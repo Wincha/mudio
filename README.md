@@ -56,6 +56,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > quantize (Ctrl+Q), legato (Ctrl+L), glue notes (Ctrl+G), duplicate after (Ctrl+B) and remove overlaps;
   - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
     > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
+  - **Groove y humanizar**: cuantizar en parte, siete grooves o el de otro canal, y un poco de azar en el tiempo y la fuerza, oyéndolo mientras lo ajustas.
+    > **Groove and humanize**: partial quantize, seven grooves or another channel's, and a little randomness in timing and velocity, heard as you tweak it.
   - **Tonalidad de la canción** (en las herramientas): el piano roll oscurece lo que se sale de la escala, puede dibujar solo dentro de ella, y lleva a ella lo que elijas. El generador de melodías y el editor de tono la proponen.
     > **Song key** (in the tools): the piano roll dims whatever is outside the scale, can draw only inside it, and snaps your selection to it. The melody generator and the pitch editor suggest it.
 - **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
@@ -98,8 +100,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > Forward or ping-pong loop, with crossfade. Loop points in the wav are kept.
   - **Troceador** (menú del canal, «Trocear…»): parte el sample por sus golpes, al tempo o en partes iguales. Cada nota desde C5 toca un trozo, y el patrón se llena con todos en su sitio para quedarte con los que quieras.
     > **Slicer** (channel menu, "Slice…"): chops the sample at its hits, to the tempo or in equal parts. Each note from C5 up plays one slice, and the pattern gets all of them in place so you keep the ones you want.
-  - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado.
-    > **Convert to notes** (channel menu): what plays in the sample is written as notes on new channels that play it. A single-voice melody, chords, or drums with kick, snare and hi-hat apart.
+  - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado. Los acordes también pueden ir a la regla del playlist.
+    > **Convert to notes** (channel menu): what plays in the sample is written as notes on new channels that play it. A single-voice melody, chords, or drums with kick, snare and hi-hat apart. Chords can also go onto the playlist ruler.
   - **Editor de tono** (menú del canal, «Editar el tono…»): las notas que canta una voz grabada, cada una a su altura. Se arrastran a otra, se llevan todas a una escala, del todo o en parte, y se les quita el vibrato que sobre. El timbre de la voz se conserva, y al sonar no gasta nada.
     > **Pitch editor** (channel menu, "Edit pitch…"): the notes sung in a recorded voice, each at its own height. Drag them to another, snap them all to a scale, fully or partly, and take out unwanted vibrato. The character of the voice is kept, and playing it costs nothing.
   - **Separar pistas** (menú del canal, «Separar pistas…»): saca de una canción ya mezclada la voz, la batería, el bajo y lo demás, cada cosa en su canal, para remezclar o cantar encima. Sin inteligencia artificial y sin salir del navegador; la separación es aproximada, y va mejor con la voz en el centro de una mezcla estéreo.
@@ -204,6 +206,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
 - **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
+- **Escribir paso a paso**: con el botón del piano roll, cada nota o acorde que tocas se pone en la rejilla y se avanza al soltarlo.
+  > **Step entry**: with the piano roll button, every note or chord you play goes onto the grid, moving on as you let go.
 - **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
   > **Recover what you played**: did it come out great and you were not recording? From the record panel, or with `Alt` + `Shift` + `R`, pick one of your last five takes and it becomes notes. If the pattern was playing, in its place in the bar.
 - **Pasar un canal a audio**: en el menú del canal. Lo que toca queda como clip de audio en el playlist, con sus notas, su arpegio y sus mandos ya dentro, y el canal original se silencia. Gasta menos y se puede cortar. También una pista entera del mixer, en su menú: con sus efectos dentro.
@@ -218,6 +222,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
 - **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando. Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.
   > **Changing tempo**: tempo is recorded and drawn like any other knob. Notes, the clock, the metronome, MIDI devices and exports follow it.
+- **Tempo a golpes** (clic derecho en el tempo) y **medir el tempo** de un sample (menú del canal): para llevar la canción al suyo, o estirarlo para que la siga.
+  > **Tap tempo** (right-click the tempo) and **tempo detection** for a sample (channel menu): set the song to it, or stretch the sample to follow the song.
 - **Marcadores, bucles y compás**: con clic derecho en la regla del playlist. Un marcador lleva a su sitio con un clic; un bucle hace que la canción repita solo desde él hasta el marcador siguiente; un cambio de compás (2/4 a 12/8) renumera la regla y mueve los acentos del metrónomo. Lo exportado es siempre la canción entera.
   > **Markers, loops and time signature**: right-click the playlist ruler. A marker takes you there with a click; a loop makes the song repeat only from it to the next marker; a time signature change (2/4 to 12/8) renumbers the ruler and moves the metronome accents. Exports are always the whole song.
 - **Tramos de la canción**: con Mayús y arrastrando en la regla eliges uno, y suena en bucle. Se puede exportar solo, repetir detrás, meter el mismo tiempo vacío o quitarlo (Ctrl+Supr): los clips, los mandos, los marcadores, los acordes y la letra se mueven con él. En el menú de la regla, lo mismo con un compás.

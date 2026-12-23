@@ -31,6 +31,8 @@ import { onLanguage, setLanguage, t, tag } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
+import { openDetectTempo } from './detect-tempo.ts';
+import { openTap } from './tap.ts';
 import { createChannelRow } from './channel-row.ts';
 import { createChannelSounds, type Entry } from './channel-sounds.ts';
 import { toggleChannelWindow } from './channel-window.ts';
@@ -215,6 +217,11 @@ export async function startApp(): Promise<void> {
     if (!transport.playing) showClock(paused);
     project.touch();
   }
+  /** Lo mismo, cuando no sale del campo: tiene que enseñarlo. */
+  function putBpm(value: number): void {
+    setBpm(value);
+    showTempo();
+  }
   const tempoHandle = { get bpm() { return transport.bpm; }, set bpm(value: number) { setBpm(value); } };
   /** Lo que se está oyendo. Uno para todos: cuanto más se mira, mejor sabe la hora. */
   const heardClock = new HeardClock(ctx);
@@ -296,6 +303,7 @@ export async function startApp(): Promise<void> {
               : () => openSeparate(channel, { song, mixer, hint, report, hold: project.hold, insert: audioClips.insert, toPlaylist: audioClips.toPlaylist, alive: (c) => entries.some((e) => e.channel === c) }, x, y),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
+            detectTempo: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined : () => openDetectTempo(channel, { hint, setBpm: putBpm }, x, y),
             openRoll: () => toggleRoll(true),
             video: channel.visual ? openVideo : undefined,
             toggleGraph,
@@ -313,10 +321,16 @@ export async function startApp(): Promise<void> {
     };
     channel.id = id;
     channel.onChange(tint);
-    channel.onPlay = (note, velocity, at) => recording?.play(channel, note, velocity, at);
+    channel.onPlay = (note, velocity, at) => {
+      recording?.play(channel, note, velocity, at);
+      if (!transport.playing) roll?.pressed(channel, note, velocity);
+    };
     channel.onSend = (to, data, time) => sender.send(to, data, time);
     channel.onWheel = (turned) => recording?.wheel(channel, turned);
-    channel.onRelease = (note, at) => recording?.release(channel, note, at);
+    channel.onRelease = (note, at) => {
+      recording?.release(channel, note, at);
+      roll?.released(channel, note);
+    };
     channel.onChange(() => mixerView?.refresh());
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
@@ -1113,7 +1127,7 @@ export async function startApp(): Promise<void> {
             if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords, key: song.key });
           };
           roll = createPianoRoll(selected!.channel, {
-            hint, chords: patternChords, song,
+            hint, chords: patternChords, song, hold: project.hold,
             channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
             ghosts: {
               get: () => env.ghosts,
@@ -1353,6 +1367,7 @@ export async function startApp(): Promise<void> {
     tempo.release();
   };
   showTempo();
+  onMenu(bpm.parentElement!, (x, y) => openMenu(x, y, 'BPM', [[[{ label: t('tap.menu'), run: () => openTap({ get: () => transport.bpm, set: putBpm, hold: project.hold }) }]]]));
 
   const held = new Set<number>();
   function releaseKeys(): void {

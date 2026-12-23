@@ -62,6 +62,12 @@ export function chordsIn(markers: readonly Marker[], from: number, to: number): 
   });
 }
 
+/** El mismo acorde, esos semitonos más arriba. */
+export const transposeChord = (name: string, by: number): string => {
+  const chord = parseChord(name);
+  return chord ? name.replace(/^[A-G][#b♯♭]?/, NOTE_NAMES[(((chord.root + by) % 12) + 12) % 12]) : name;
+};
+
 /** Los acordes como notas, cada uno en la inversión que menos se mueve del anterior, alrededor de `middle`. */
 export function chordNotes(spans: readonly ChordSpan[], middle = 60): PatternNote[] {
   let before = middle + 3;

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chordNotes, chordsIn, fitToChords, inChord, parseChord, progression } from '../../src/core/chords.ts';
+import { chordNotes, chordsIn, fitToChords, inChord, parseChord, progression, transposeChord } from '../../src/core/chords.ts';
 import { loopRegion, nextMarker, readMarkers, type Marker } from '../../src/core/markers.ts';
 
 const chord = (step: number, name: string): Marker => ({ step, kind: 'chord', name });
@@ -48,4 +48,9 @@ test('un acorde no corta un bucle ni es un sitio al que saltar, y se guarda con 
   expect(loopRegion(markers, 0, 64)).toEqual([0, 32]);
   expect(nextMarker(markers, 0, 1)?.step).toBe(32);
   expect(readMarkers(JSON.parse(JSON.stringify(markers)))).toEqual(markers);
+});
+
+test('un acorde subido de tono conserva su clase', () => {
+  expect(['Am7', 'Bb', 'F#m', 'raro'].map((c) => transposeChord(c, 3))).toEqual(['Cm7', 'C#', 'Am', 'raro']);
+  expect(transposeChord('C', -1)).toBe('B');
 });

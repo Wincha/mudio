@@ -74,3 +74,14 @@ test('una batería: cada pieza, a su canal, y las que no suenan no se crean', as
   await expect(page.locator('.channel')).toHaveCount(5);
   await expect(page.locator('.channel .name').last()).toHaveText('Bombo');
 });
+
+test('los acordes, a la regla del playlist donde está su clip', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  const second = 60 / 130 * 4;
+  await load(page, wav([[48, 0, second], [60, 0, second], [64, 0, second], [67, 0, second], [45, second, second], [60, second, second], [64, second, second], [69, second, second]], Math.ceil(second * 2)));
+  await transcribe(page, 'Acordes, a la regla del playlist');
+  await expect(page.locator('#hint')).toContainText('2 acordes en la regla');
+  await page.locator('#open-playlist').click();
+  await expect(page.locator('.marker[data-kind=chord]')).toHaveText(['C', 'Am']);
+});

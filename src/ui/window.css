@@ -734,3 +734,17 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .effect-band h3 { grid-column: 1 / -1; margin: 0; }
 [data-compact=tall] .effect-bands { grid-template-columns: minmax(0, 1fr); }
 [data-compact=tall] .effect-band { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Donde irá lo próximo que se toque, al escribir paso a paso. */
+.entry-cursor { position: absolute; z-index: 3; top: 0; bottom: 0; left: calc(var(--start) * var(--px) * 1px); width: calc(var(--length) * var(--px) * 1px); box-sizing: border-box; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, #0000); pointer-events: none; }
+.entry-cursor[hidden] { display: none; }
+
+.tab-feel { display: grid; gap: 8px; width: 420px; max-width: 100%; box-sizing: border-box; padding: 12px; }
+.tab-feel .line { flex-wrap: wrap; gap: 12px 20px; }
+.tab-tap { width: 300px; max-width: 100%; box-sizing: border-box; padding: 12px; }
+.tap-pad { display: grid; gap: 8px; width: 100%; padding: 36px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--key); color: var(--ink); cursor: pointer; touch-action: manipulation; user-select: none; }
+.tap-pad strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+.tap-pad span { color: var(--dim); font-size: 12px; }
+.tap-pad:active { background: var(--accent); color: var(--on-accent); }
+.tap-pad:active span { color: inherit; }
+.window:has(:is(.tab-feel, .tab-tap)) { min-width: 0; }
