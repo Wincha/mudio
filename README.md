@@ -42,8 +42,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 ### Componer
 > Compose
 
-- **Rack de canales**: cada canal con sus pasos, volumen, balance y tono.
-  > **Channel rack**: every channel has its steps, volume, pan and pitch.
+- **Rack de canales**: cada canal con sus pasos, volumen, balance y tono. Arrastra su borde derecho para ver hasta 64 pasos.
+  > **Channel rack**: every channel has its steps, volume, pan and pitch. Drag its right edge to see up to 64 steps.
 - **Patrones** de hasta 512 pasos. Duran hasta el compás de su última nota, o lo que les fijes (también 3, 5, 6 o 7 tiempos).
   > **Patterns** up to 512 steps long. They last until the bar of their last note, or whatever length you set (3, 5, 6 or 7 beats too).
 - **Menú del canal** (botón derecho en su nombre): cargar, insertar, clonar, borrar, cambiar de instrumento sin perder las notas, llevarlo a una pista libre del mixer, y rellenar, rotar, copiar y pegar sus pasos.
@@ -56,17 +56,20 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > quantize (Ctrl+Q), legato (Ctrl+L), glue notes (Ctrl+G), duplicate after (Ctrl+B) and remove overlaps;
   - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
     > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
-- **Notas que deslizan** (botón del piano roll): no suenan ellas, llevan a su altura lo que esté sonando, a lo largo de lo que duran. En el sampler y en todos los instrumentos.
 - **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
-- **Músicos de sesión** (clic derecho en el patrón): batería, bajo y acordes en once estilos, de house a balada, sobre los canales que ya tienes o con canales nuevos con su sonido. Siguen los acordes de la canción o una progresión, con complejidad, swing, redoble y semilla.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
+- **Notas que deslizan** (botón del piano roll): no suenan ellas, llevan a su altura lo que esté sonando, a lo largo de lo que duran. En el sampler y en todos los instrumentos.
+  > **Slide notes** (piano roll button): they make no sound themselves; they bend whatever is playing to their pitch, over their length. In the sampler and in every instrument.
+- **Músicos de sesión** (clic derecho en el patrón): batería, bajo y acordes en once estilos, de house a balada, sobre los canales que ya tienes o con canales nuevos con su sonido. Siguen los acordes de la canción o una progresión, con complejidad, swing, redoble y semilla.
+  > **Session players** (right click on the pattern): drums, bass and chords in eleven styles, from house to ballad, on the channels you already have or on new ones with their own sound. They follow the chords of the song or a progression, with complexity, swing, fills and a seed.
 - **Playlist** con modo canción: dibujar (P), silenciar (T) y cortar (C) clips, y pistas con nombre y color.
   > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.
 - **Estirar**: en la ventana de un sample, alárgalo o acórtalo sin cambiar su tono, haz que siga el tempo de la canción o cámbiale el tono sin que dure otra cosa. Con un modo para voz o un instrumento y otro para mezclas. Se calcula una vez: al sonar no gasta nada.
   > **Stretch**: in a sample's window, make it longer or shorter without changing its pitch, have it follow the song's tempo, or change its pitch without changing its length. One mode for voice or a single instrument, another for full mixes. It is computed once: it costs nothing while playing.
 - **Disposiciones**: varias versiones del playlist en la misma canción (corta, larga, para directo…), con los mismos patrones y canales. Suena y se exporta la elegida.
-- **Lanzador**, para tocar en directo (botón del playlist): cada pista enseña sus patrones como botones, que entran y salen a compás, uno por pista a la vez. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
   > **Arrangements**: several versions of the playlist in the same song (short, long, for live…), sharing patterns and channels. The selected one plays and gets exported.
+- **Lanzador**, para tocar en directo (botón del playlist): cada pista enseña sus patrones como botones, que entran y salen a compás, uno por pista a la vez. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
+  > **Launcher**, to play live (playlist button): each track shows its patterns as pads that come in and out on the bar, one per track at a time. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
 - **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
   > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They can follow the tempo without changing pitch (see "Stretch"); what you record or render to audio does so by itself.
 - **Regla**: pulsando en ella eliges dónde empieza a sonar la canción (en el playlist) o el patrón (en el piano roll). Los dos siguen la reproducción.
@@ -78,7 +81,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 - **Swing** del rack, y en cada canal cuánto le llega, un retraso y una duración máxima de sus notas.
   > **Swing** for the rack, plus per-channel swing amount, note delay and maximum note length.
 - **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. El arpegio también suena al tocar en vivo. Se pueden escribir en las notas.
-  > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. You can burn them into notes.
+  > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. The arpeggio also plays when you play live. You can burn them into notes.
 
 ### Instrumentos
 > Instruments
@@ -90,8 +93,9 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   - Bucle hacia delante o de ida y vuelta, con fundido. Los puntos de bucle del wav se respetan.
     > Forward or ping-pong loop, with crossfade. Loop points in the wav are kept.
   - **Troceador** (menú del canal, «Trocear…»): parte el sample por sus golpes, al tempo o en partes iguales. Cada nota desde C5 toca un trozo, y el patrón se llena con todos en su sitio para quedarte con los que quieras.
-  - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado.
     > **Slicer** (channel menu, "Slice…"): chops the sample at its hits, to the tempo or in equal parts. Each note from C5 up plays one slice, and the pattern gets all of them in place so you keep the ones you want.
+  - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado.
+    > **Convert to notes** (channel menu): what plays in the sample is written as notes on new channels that play it. A single-voice melody, chords, or drums with kick, snare and hi-hat apart.
   - **Antichasquido**: solo el final, un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads.
     > **Declicking**: end only, a barely softened attack, or 20, 100 or 200 ms ramps for pads.
   - **Zona de teclas**: arrastra en la regla del teclado del canal para elegir en qué notas suena.
@@ -145,6 +149,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 - **Afinador** en una pista o con el micro: la nota, su frecuencia y cuánto se desvía, en verde dentro del margen. Su La (440 Hz) es el del tono general.
   > **Tuner** on a track or with the microphone: the note, its frequency and how far off it is, green within the tolerance. Its A (440 Hz) follows the master pitch.
 - **Reverb por convolución**: habitación, estudio, sala de conciertos, iglesia, cueva, placa, muelles, al revés y altavoz de guitarra, o la respuesta de cualquier sitio en un archivo tuyo, que se guarda con la canción. Sin retraso.
+  > **Convolution reverb**: room, studio, concert hall, church, cave, plate, springs, backwards and guitar speaker, or the response of any place from a file of yours, saved with the song. No latency.
 - **Vocoder** de 4 a 32 bandas: la voz de la pista da forma a otra pista (un pad con los acordes) o a su propia sierra, con formantes, ruido para las consonantes, ataque y caída.
   > **Vocoder** with 4 to 32 bands: the track's voice shapes another track (a pad playing the chords) or its own saw, with formant shift, noise for consonants, attack and release.
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
@@ -166,8 +171,9 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 - **Teclados MIDI** por cable y por Bluetooth, con fuerza, pedal y rueda de tono. Se conectan en marcha.
   > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
 - **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
-- **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
+- **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
+  > **Recover what you played**: did it come out great and you were not recording? From the record panel, or with `Alt` + `Shift` + `R`, pick one of your last five takes and it becomes notes. If the pattern was playing, in its place in the bar.
 - **Pasar un canal a audio**: en el menú del canal. Lo que toca queda como clip de audio en el playlist, con sus notas, su arpegio y sus mandos ya dentro, y el canal original se silencia. Gasta menos y se puede cortar. También una pista entera del mixer, en su menú: con sus efectos dentro.
   > **Render a channel to audio**: in the channel's menu. What it plays becomes an audio clip in the playlist, with its notes, arpeggio and knob moves baked in, and the original channel is muted. It uses less CPU and can be cut. A whole mixer track too, from its menu: with its effects baked in.
 - **Grabar el micro o la entrada de la tarjeta**: elige la entrada en una pista del mixer y graba «Audio de entrada». Queda como clip de audio en el playlist, sin efectos: suena por esa misma pista, con los suyos, y los puedes cambiar después.
@@ -214,8 +220,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 ### Interfaz
 > Interface
 
-- **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio.
-  > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load.
+- **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio, con su gráfica del último minuto al pulsarla.
+  > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load, with a graph of the last minute when you click it.
 - **Ventanas**: se mueven y se minimizan; el playlist, el piano roll y el mixer, además, cambian de tamaño y se maximizan al espacio de trabajo (botón del título o doble clic).
   > **Windows**: they move and minimize; the playlist, piano roll and mixer also resize and maximize to the workspace (title button or double-click).
 - **Canales de vídeo**: «Añadir canal → Vídeo → Visualizador» crea un canal que no suena: cada nota es una acción (desde C5: onda, barras y círculo, que se quedan hasta la siguiente escena; destello, título del proyecto, fundido y sacudida, que duran lo que la nota). En el piano roll, las teclas y las notas dicen su acción. «Ver el vídeo» (en su ventana o su menú) abre el visor, que pinta con lo que suena y se puede maximizar; varios canales de vídeo se pintan uno encima de otro, en el orden del rack.
@@ -263,6 +269,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 > | Undo · redo | `Ctrl` + `Z` · `Ctrl` + `Y` |
 > | Open · save · save as | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Shift` + `S` |
 > | Record · metronome | `Alt` + `R` · `Ctrl` + `M` |
+> | Recover what you played without recording | `Alt` + `Shift` + `R` |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 
 ## Tocar y grabar con MIDI

@@ -1,6 +1,9 @@
 import { bands, clockText, VISUALIZERS } from '../core/console.ts';
 import type { Environment } from '../core/environment.ts';
 import type { Mixer } from '../core/mixer.ts';
+import { tag, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
+import { openPopup } from './popup.ts';
 
 /** Cada cuánto se escribe el reloj mientras corre, en ms. */
 const REWRITE = 50;
@@ -142,11 +145,70 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
 
 /** Lo que tarda en calcularse el audio, sobre lo que tiene. */
 export function createLoad(el: HTMLElement, mixer: Mixer): void {
+  const history: number[] = [];
+  /** La gráfica, si está abierta. */
+  let draw: (() => void) | undefined;
   const value = el.appendChild(document.createElement('span'));
   const show = (load: number) => {
     value.textContent = `${Math.round(load * 100)} %`;
     el.classList.toggle('high', load > 0.8);
   };
   show(0);
-  mixer.onLoad(show);
+  mixer.onLoad((load) => {
+    history.push(load);
+    if (history.length > HISTORY) history.shift();
+    show(load);
+    draw?.();
+  });
+  el.tabIndex = 0;
+  const open = () => {
+    const { left, bottom } = el.getBoundingClientRect();
+    const graph = loadGraph(mixer.node.context as AudioContext, history);
+    draw = () => {
+      if (graph.el.isConnected) graph.draw();
+      else draw = undefined;
+    };
+    openPopup(graph.el, left, bottom + 4);
+    graph.draw();
+  };
+  el.onclick = open;
+  el.onkeydown = (e) => { if (e.key === 'Enter') open(); };
+}
+
+/** Medidas que se recuerdan: el último minuto, a dos por segundo. */
+const HISTORY = 120;
+
+/** La carga del último minuto y lo que la rodea: frecuencia, retraso de salida y memoria. */
+function loadGraph(ctx: AudioContext, history: readonly number[]): { el: HTMLElement; draw(): void } {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${HISTORY - 1} 100`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const line = svg.appendChild(document.createElementNS(NS, 'path'));
+  const rows = div('load-rows');
+  const row = (label: Key) => {
+    const value = document.createElement('b');
+    rows.append(tag(document.createElement('span'), 'text', label), value);
+    return value;
+  };
+  const [average, highest, rate, latency] = [row('load.average'), row('load.highest'), row('load.rate'), row('load.latency')];
+  // Solo lo dice Chromium.
+  const heap = () => (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+  const memory = heap() === undefined ? undefined : row('load.memory');
+  const el = div('load-panel', tag(document.createElement('strong'), 'text', 'load.title'), svg, rows);
+  el.setAttribute('role', 'dialog');
+  tag(el, 'label', 'load.title');
+  return {
+    el,
+    draw() {
+      const percent = (load: number) => `${Math.round(load * 100)} %`;
+      const start = HISTORY - history.length;
+      line.setAttribute('d', history.map((load, i) => `${i ? 'L' : 'M'}${start + i} ${100 - Math.min(1, load) * 100}`).join(''));
+      average.textContent = percent(history.reduce((a, b) => a + b, 0) / Math.max(1, history.length));
+      highest.textContent = percent(Math.max(0, ...history));
+      rate.textContent = `${ctx.sampleRate / 1000} kHz`;
+      latency.textContent = `${Math.round((ctx.baseLatency + (ctx.outputLatency || 0)) * 1000)} ms`;
+      if (memory) memory.textContent = `${Math.round(heap()! / 2 ** 20)} MB`;
+    },
+  };
 }

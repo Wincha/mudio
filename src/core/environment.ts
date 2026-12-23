@@ -84,6 +84,8 @@ export interface Environment {
   ghosts: boolean;
   /** Si el playlist y el piano roll siguen la reproducción cuando se sale de lo que se ve. */
   follow: boolean;
+  /** Los pasos que enseña el rack de una vez. */
+  rackSteps: number;
   audio: AudioOptions;
   midi: MidiOptions;
   record: RecordOptions;
@@ -148,6 +150,8 @@ const STEPS: Step[] = [
   // 14: de dónde llega la entrada de audio. Como la tarjeta, no va en el archivo.
   (p) => p,
   // 15: grabar la entrada de audio (`audio` en lo que se graba). Las versiones anteriores graban notas y mandos.
+  (p) => p,
+  // 16: los pasos que enseña el rack. Sin ello, dieciséis.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -249,6 +253,7 @@ function readEnvironment(from: object, version: number): Environment {
     browser: raw.browser !== false,
     ghosts: raw.ghosts !== false,
     follow: raw.follow !== false,
+    rackSteps: readRackSteps(raw.rackSteps),
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),
     record: readRecord(raw.record),
@@ -336,6 +341,11 @@ async function* filesIn({ handle, files }: UserFolder): AsyncGenerator<{ name: s
     }
   }
 }
+
+/** Lo menos y lo más que se ensancha el rack, en pasos. Va por tiempos enteros. */
+export const [RACK_STEPS_MIN, RACK_STEPS_MAX, RACK_BEAT] = [16, 64, 4];
+export const readRackSteps = (raw: unknown): number =>
+  (typeof raw === 'number' && Number.isFinite(raw) ? Math.min(RACK_STEPS_MAX, Math.max(RACK_STEPS_MIN, Math.round(raw / RACK_BEAT) * RACK_BEAT)) : RACK_STEPS_MIN);
 
 export interface Found {
   file: File;

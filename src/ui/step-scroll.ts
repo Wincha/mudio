@@ -3,10 +3,11 @@ import { t, tag, type Key } from '../i18n/index.ts';
 
 // Se mueve por tiempos enteros, para que los grupos de color no se descoloquen.
 const BEAT = 4;
-const LAST = MAX_STEPS - STEPS;
 
-/** Barra bajo los pasos: elige qué 16 se ven. `moved` recibe el primero. */
-export function createStepScroll(moved: (first: number) => void, hint: (text: string) => void): HTMLElement {
+/** Barra bajo los pasos: elige cuáles se ven. `moved` recibe el primero. */
+export function createStepScroll(moved: (first: number) => void, hint: (text: string) => void): { el: HTMLElement; setVisible(count: number): void } {
+  let visible = STEPS;
+  const last = () => MAX_STEPS - visible;
   const el = document.createElement('div');
   el.className = 'step-scroll';
   const bar = document.createElement('div');
@@ -16,20 +17,20 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   tag(bar, 'label', 'steps.view');
   bar.setAttribute('aria-orientation', 'horizontal');
   bar.setAttribute('aria-valuemin', '1');
-  bar.setAttribute('aria-valuemax', String(LAST + 1));
   const thumb = bar.appendChild(document.createElement('div'));
   thumb.className = 'thumb';
 
   let first = 0;
-  const help = () => hint(t('steps.tip', { from: first + 1, to: first + STEPS, n: MAX_STEPS }));
+  const help = () => hint(t('steps.tip', { from: first + 1, to: first + visible, n: MAX_STEPS }));
   const show = (next: number) => {
-    const to = Math.max(0, Math.min(LAST, Math.round(next / BEAT) * BEAT));
+    const to = Math.max(0, Math.min(last(), Math.round(next / BEAT) * BEAT));
     if (to !== first) {
       first = to;
       moved(first);
     }
+    bar.setAttribute('aria-valuemax', String(last() + 1));
     bar.setAttribute('aria-valuenow', String(first + 1));
-    bar.style.setProperty('--at', String(first / LAST));
+    bar.style.setProperty('--at', String(first / last()));
   };
   const arrow = (label: Key, path: string, by: number) => {
     const b = document.createElement('button');
@@ -54,12 +55,12 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   };
   const drag = (e: PointerEvent) => {
     const box = bar.getBoundingClientRect();
-    show(((e.clientX - grab - box.left) / (box.width - thumb.offsetWidth)) * LAST);
+    show(((e.clientX - grab - box.left) / (box.width - thumb.offsetWidth)) * last());
     help();
   };
   bar.onpointermove = (e) => { if (bar.hasPointerCapture(e.pointerId)) drag(e); };
   bar.onkeydown = (e) => {
-    const by = { ArrowLeft: -BEAT, ArrowRight: BEAT, PageUp: -STEPS, PageDown: STEPS, Home: -LAST, End: LAST }[e.key];
+    const by = { ArrowLeft: -BEAT, ArrowRight: BEAT, PageUp: -visible, PageDown: visible, Home: -MAX_STEPS, End: MAX_STEPS }[e.key];
     if (!by || e.ctrlKey) return;
     e.preventDefault();
     show(first + by);
@@ -74,5 +75,8 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
 
   el.append(arrow('steps.previous', 'M8 2L4 6l4 4', -BEAT), bar, arrow('steps.next', 'M4 2l4 4-4 4', BEAT));
   show(0);
-  return el;
+  return { el, setVisible(count) {
+    visible = count;
+    show(first);
+  } };
 }

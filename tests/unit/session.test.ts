@@ -28,15 +28,9 @@ describe('los estilos', () => {
       const parts = play({ style, complexity, seed, human: 1, swing: 1 }, ROLES, steps);
       for (const role of ['kick', 'bass', 'chords'] as const) expect(parts[role]!.length, `${style} ${role}`).toBeGreaterThan(0);
       for (const notes of Object.values(parts)) {
-        for (const n of notes) {
-          expect(n.start).toBeGreaterThanOrEqual(0);
-          expect(n.start).toBeLessThan(steps);
-          expect(n.start + n.length).toBeLessThanOrEqual(steps + 1e-9);
-          expect(n.velocity).toBeGreaterThan(0);
-          expect(n.velocity).toBeLessThanOrEqual(1);
-          expect(n.note).toBeGreaterThanOrEqual(24);
-          expect(n.note).toBeLessThanOrEqual(96);
-        }
+        const wrong = notes.filter((n) => n.start < 0 || n.start >= steps || n.start + n.length > steps + 1e-9
+          || n.velocity <= 0 || n.velocity > 1 || n.note < 24 || n.note > 96);
+        expect(wrong, style).toEqual([]);
         expect(new Set(notes.map((n) => `${n.start}/${n.note}`)).size).toBe(notes.length);
       }
     }

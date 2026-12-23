@@ -15,6 +15,8 @@ export interface ChannelRow {
   scrollTo(first: number): void;
   /** Marca el paso que suena, o ninguno con -1. */
   setNow(step: number): void;
+  /** Cuántos pasos se ven. */
+  setVisible(count: number): void;
   /** Enciende un instante el piloto: el canal acaba de sonar. */
   flash(): void;
   /** Abre el menú del canal. */
@@ -69,7 +71,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     const roll = isRoll(channel.notes);
     steps.hidden = roll;
     overview.hidden = !roll;
-    if (roll) overview.replaceChildren(preview([channel.notes], first, STEPS));
+    if (roll) overview.replaceChildren(preview([channel.notes], first, buttons.length));
     if (channel.color) el.style.setProperty('--c', channel.color);
     else el.style.removeProperty('--c');
     const levels = new Map(channel.notes.map((n) => [stepOf(n), n.velocity]));
@@ -91,23 +93,32 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   // El compás con el que empieza la vista y, si lo hay, la línea donde empieza el siguiente.
   const number = document.createElement('span');
   number.className = 'bar-number';
-  const line = document.createElement('div');
-  line.className = 'bar-line';
-  const nextNumber = number.cloneNode() as HTMLElement;
-  line.append(nextNumber);
-  cell.append(steps, overview, number, line);
+  cell.append(steps, overview, number);
+  /** Una por cada compás que empieza a la vista. */
+  const lines: HTMLElement[] = [];
   let now = -1;
   let first = 0;
-  const buttons = Array.from({ length: STEPS }, () => button('step'));
-  steps.append(...buttons);
+  const buttons: HTMLButtonElement[] = [];
   const scrollTo = (next: number) => {
     first = next;
     const bar = Math.floor(first / STEPS) + 1;
     number.textContent = String(bar);
-    nextNumber.textContent = String(bar + 1);
-    line.hidden = first % STEPS === 0;
-    line.style.setProperty('--from', String(STEPS - first % STEPS));
-    line.dataset.from = String(STEPS - first % STEPS);
+    const starts = [];
+    for (let at = STEPS - first % STEPS; at < buttons.length; at += STEPS) starts.push(at);
+    while (lines.length > starts.length) lines.pop()!.remove();
+    starts.forEach((from, i) => {
+      if (!lines[i]) {
+        lines[i] = document.createElement('div');
+        lines[i].className = 'bar-line';
+        const next = document.createElement('span');
+        next.className = 'bar-number';
+        lines[i].append(next);
+        cell.append(lines[i]);
+      }
+      lines[i].firstElementChild!.textContent = String(bar + i + 1);
+      lines[i].style.setProperty('--from', String(from));
+      lines[i].dataset.from = String(from);
+    });
     buttons.forEach((b, i) => {
       tag(b, 'label', 'step', { n: first + i + 1 });
       b.classList.toggle('now', first + i === now);
@@ -172,9 +183,15 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     light = pilot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in' });
   };
   channel.onLiveNote = flash;
-  scrollTo(0);
+  const setVisible = (count: number) => {
+    if (count === buttons.length) return;
+    while (buttons.length > count) buttons.pop()!.remove();
+    while (buttons.length < count) steps.appendChild(buttons[buttons.push(button('step')) - 1]);
+    scrollTo(first);
+  };
+  setVisible(STEPS);
   return {
-    scrollTo,
+    scrollTo, setVisible,
     flash,
     menu: (x, y) => events.menu(x, y),
     el,

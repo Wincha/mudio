@@ -53,6 +53,7 @@ import { connectKnobs, moving, show } from './knobs.ts';
 import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
 import { createMissing } from './missing.ts';
+import { STEPS } from '../core/notes.ts';
 import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
@@ -73,6 +74,7 @@ import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
+import { createRackEdge } from './rack-edge.ts';
 import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
 import { NOTE_KNOB_LABELS } from './note-fx.ts';
@@ -317,6 +319,7 @@ export async function startApp(): Promise<void> {
     channel.onChange(() => mixerView?.refresh());
     $('channels').insertBefore(entry.row.el, entries[at]?.row.el ?? null);
     entries.splice(at, 0, entry);
+    entry.row.setVisible(isCompact() ? STEPS : env.rackSteps);
     entry.row.scrollTo(first);
     channel.onChange(project.touch);
     song.addChannel(channel);
@@ -870,11 +873,29 @@ export async function startApp(): Promise<void> {
     else if (isEnvironment(name)) settings.openEnvironment(file);
   });
 
-  $('foot').append(createStepScroll((to) => {
+  const stepScroll = createStepScroll((to) => {
     first = to;
     for (const { row } of entries) row.scrollTo(to);
     graph?.scrollTo(to);
-  }, hint));
+  }, hint);
+  $('foot').append(stepScroll.el);
+  /** Los pasos a la vista: en pantallas pequeñas, siempre un compás. */
+  const visibleSteps = () => (isCompact() ? STEPS : env.rackSteps);
+  function widen(): void {
+    const count = visibleSteps();
+    $('rack').style.setProperty('--steps', String(count));
+    for (const { row } of entries) row.setVisible(count);
+    stepScroll.setVisible(count);
+    graph?.setVisible(count);
+  }
+  $('rack').append(createRackEdge({
+    hint, get: visibleSteps,
+    set(steps) {
+      env.rackSteps = steps;
+      widen();
+    },
+    done: () => report(saveEnvironment(env)),
+  }));
 
   const play = $<HTMLButtonElement>('play');
   /** Donde no cabe el botón de parar, reproducir para. */
@@ -886,6 +907,7 @@ export async function startApp(): Promise<void> {
     if (isCompact()) $('add').after($('open-graph'));
     else $('rack-title').append($('open-graph'));
     placeSwing();
+    widen();
     // Sin botón de parar, reproducir para: su ayuda lo dice.
     play.dataset.keys = noStop() ? 'Space' : 'Ctrl+Space';
     tag(play, 'title', noStop() ? 'play.alone' : 'play.tip');
@@ -1229,7 +1251,7 @@ export async function startApp(): Promise<void> {
       graph.destroy();
       graph = undefined;
     } else if (selected) {
-      graph = createGraphEditor(hint, first);
+      graph = createGraphEditor(hint, first, visibleSteps());
       $('channels').append(graph.el);
       graph.show(selected.channel, selected.row.el);
     }

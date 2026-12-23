@@ -137,6 +137,13 @@ test('la carga del audio se ve en la consola', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   const cpu = page.getByRole('status', { name: 'Carga del audio' });
   await expect(cpu).toHaveText(/^CPU\d+ %$/);
+  await cpu.click();
+  const graph = page.getByRole('dialog', { name: 'Carga del audio, último minuto' });
+  await expect(graph).toContainText('kHz');
+  // Dos medidas por segundo: la línea crece sola.
+  await expect.poll(() => graph.locator('path').getAttribute('d')).toMatch(/L/);
+  await page.keyboard.press('Escape');
+  await expect(graph).toHaveCount(0);
 });
 
 test('el volumen general baja todo lo que suena, también al exportar, y va con el proyecto', async ({ page }) => {

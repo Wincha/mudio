@@ -9,12 +9,14 @@ export interface GraphEditor {
   /** Se pone bajo esa fila y edita su canal. */
   show(channel: Channel, row: HTMLElement): void;
   scrollTo(first: number): void;
+  /** Cuántos pasos se ven. */
+  setVisible(count: number): void;
   refresh(): void;
   destroy(): void;
 }
 
 /** Panel bajo la fila del canal, con una barra por paso. */
-export function createGraphEditor(hint: (text: string) => void, start: number): GraphEditor {
+export function createGraphEditor(hint: (text: string) => void, start: number, count: number): GraphEditor {
   const el = document.createElement('div');
   el.className = 'graph';
   el.setAttribute('role', 'group');
@@ -33,7 +35,8 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   let value = VELOCITY;
 
   const notesAt = (column: number) => channel?.notes.filter((n) => stepOf(n) === first + column) ?? [];
-  const columns = Array.from({ length: STEPS }, (_, i) => {
+  const columns: { column: HTMLElement; bar: HTMLElement }[] = [];
+  const createColumn = (i: number) => {
     const column = document.createElement('div');
     column.className = 'graph-column';
     const bar = column.appendChild(document.createElement('div'));
@@ -47,7 +50,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
     };
     area.append(column);
     return { column, bar };
-  });
+  };
   const buttons = VALUES.map((v) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -124,8 +127,15 @@ export function createGraphEditor(hint: (text: string) => void, start: number): 
   area.onpointerenter = () => hint(t('graph.tip'));
   area.onpointerleave = () => hint('');
 
+  const setVisible = (next: number) => {
+    while (columns.length > next) columns.pop()!.column.remove();
+    while (columns.length < next) columns.push(createColumn(columns.length));
+    refresh();
+  };
+  setVisible(count);
+
   return {
-    el, refresh,
+    el, refresh, setVisible,
     show(next, nextRow) {
       stop();
       channel = next;

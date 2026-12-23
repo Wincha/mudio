@@ -15,5 +15,6 @@ export default defineConfig({
   preview: { headers },
   worker: { format: 'es' },
   build: { target: 'es2023', rollupOptions: { input: ['index.html', 'bench.html'] } },
-  test: { include: ['tests/unit/**/*.test.ts'] },
+  // Uno por núcleo se estorban: tarda más, y las pruebas pesadas se pasan de tiempo.
+  test: { include: ['tests/unit/**/*.test.ts'], maxWorkers: 8 },
 });
