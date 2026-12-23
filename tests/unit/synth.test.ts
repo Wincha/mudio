@@ -82,6 +82,7 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       MONO: 'mono', SIZE: 'size', TONE: 'tone', BREATH: 'breath', VOICING: 'voicing', GROWL: 'growl', CONSONANTS: 'consonants', SLOW: 'slow',
       VIBRATO: 'vibrato', VIBRATO_RATE: 'vibratoRate', VIBRATO_DELAY: 'vibratoDelay', GLIDE: 'glide', SCOOP: 'scoop', HUMAN: 'human',
       ATTACK: 'attack', RELEASE: 'release', CHOIR: 'choir', DETUNE: 'detune', SPREAD: 'spread', OUTPUT: 'output',
+      TENSION: 'tension', RING: 'ring', NASAL: 'nasal',
     },
   },
 };

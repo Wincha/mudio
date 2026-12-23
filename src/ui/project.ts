@@ -170,6 +170,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let layoutTimer = 0;
   /** Se ha movido una ventana: la sesión lo guarda, sin que sea un cambio que deshacer. */
   function keepLayout(): void {
+    // Hasta entonces, lo guardado no está al día.
+    delete document.documentElement.dataset.session;
     clearTimeout(layoutTimer);
     layoutTimer = window.setTimeout(() => { if (!dirty) store(); }, REST);
   }

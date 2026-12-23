@@ -10,8 +10,8 @@ const hertz = (min: number, max: number) => ({ min, max, unit: 'hertz', exp: tru
 export const VOICE_PARAMS: readonly SynthSpec[] = [
   { id: 'mono', label: 'mode', ...list(MODES), reset: 1 },
   { id: 'size', label: 'size', min: -12, max: 12, step: 0.1, unit: 'semitones', reset: 0 },
-  { id: 'tone', label: 'tone', ...hertz(500, 12000), reset: 3500 },
-  { id: 'breath', label: 'breath', ...percent, reset: 0.08 },
+  { id: 'tone', label: 'tone', ...hertz(500, 12000), reset: 8000 },
+  { id: 'breath', label: 'breath', ...percent, reset: 0.2 },
   { id: 'voicing', label: 'voicing', ...percent, reset: 1 },
   { id: 'growl', label: 'growl', ...percent, reset: 0 },
   { id: 'consonants', label: 'level', ...percent, max: 1.5, reset: 1 },
@@ -28,5 +28,8 @@ export const VOICE_PARAMS: readonly SynthSpec[] = [
   { id: 'detune', label: 'detune', min: 0, max: 50, step: 0.5, unit: 'cents', reset: 12 },
   { id: 'spread', label: 'spread', ...percent, reset: 0.6 },
   { id: 'output', label: 'output', min: -24, max: 12, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'tension', label: 'tension', ...percent, reset: 0.5 },
+  { id: 'ring', label: 'ring', ...percent, reset: 0.2 },
+  { id: 'nasal', label: 'nasal', ...percent, reset: 0 },
   { id: 'language', label: 'language', ...list(LANGUAGES), reset: 0 },
 ];

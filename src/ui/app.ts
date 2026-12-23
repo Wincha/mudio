@@ -1382,12 +1382,17 @@ export async function startApp(): Promise<void> {
 
   // Panel de ayuda: dice qué es lo que hay bajo el ratón. Los mandos ponen además su valor.
   const named = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>('[title]') : null);
+  /** Dónde está el ratón. Si no se ha movido, lo que ha cambiado es lo de debajo (un menú que se cierra): el aviso que haya se queda. */
+  let mouse = '';
+  const place = (e: PointerEvent) => `${e.clientX} ${e.clientY}`;
+  for (const type of ['pointermove', 'pointerdown', 'pointerup'] as const) addEventListener(type, (e) => { mouse = place(e); }, true);
   addEventListener('pointerover', (e) => {
+    if (place(e) === mouse) return;
     // Con el dedo saldría al tocar cada botón, cuando ya se ha pulsado.
     const el = e.pointerType === 'touch' ? null : named(e);
     if (el) hint(el.title);
   });
-  addEventListener('pointerout', (e) => { if (named(e)) hint(''); });
+  addEventListener('pointerout', (e) => { if (place(e) !== mouse && named(e)) hint(''); });
 
   const bpm = $<HTMLInputElement>('bpm');
   const bpmValid = () => bpm.value !== '' && bpm.validity.valid;

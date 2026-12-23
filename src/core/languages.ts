@@ -206,11 +206,17 @@ export const READINGS: Readonly<Record<Exclude<Language, 'es'>, Reading>> = {
 
 const compiled = new Map<Reading, (readonly [RegExp, Phoneme[]])[]>();
 
+/** En inglés, la p, la t y la k que empiezan palabra sueltan aire antes de la voz: es lo que las distingue de la b, la d y la g. */
+function puffed(said: Phoneme[]): Phoneme[] {
+  return ['p', 't', 'k'].includes(said[0]) && said.length > 1 ? [said[0], 'ʰ', ...said.slice(1)] : said;
+}
+
 /** Los fonemas de una sílaba, que lleva un guion delante si no empieza palabra. */
 export function sayWith(reading: Reading, syllable: string): Phoneme[] {
   const own = reading.odd;
   const known = own && Object.hasOwn(own, syllable) ? own[syllable] : undefined;
-  if (known !== undefined) return known.split(' ') as Phoneme[];
+  const finish = (said: Phoneme[]) => (reading === english && !syllable.startsWith('-') ? puffed(said) : said);
+  if (known !== undefined) return finish(known.split(' ') as Phoneme[]);
   let rules = compiled.get(reading);
   if (!rules) compiled.set(reading, rules = reading.rules.map(([from, to]) => [new RegExp(from, 'yu'), to.split(' ').filter(Boolean) as Phoneme[]]));
   const text = reading === japanese ? syllable.replace(/[^-]+/, romaji) : syllable;
@@ -224,5 +230,5 @@ export function sayWith(reading: Reading, syllable: string): Phoneme[] {
     if (next) out.push(...next[1]);
     at = next ? next[0].lastIndex : at + 1;
   }
-  return out;
+  return finish(out);
 }

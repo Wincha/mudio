@@ -187,6 +187,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 75: los botones del modo JAM (`jam`).
   (p) => p,
+  // 76: tensión, brillo y nariz de la Voz.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

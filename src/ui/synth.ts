@@ -280,7 +280,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     id: 'voice', label: () => t('synth.voiceTab'), icon: ICONS.voice,
     createGui: () => page(
       singing(),
-      div('synth-row', group('synth.timbre', ['size', 'tone', 'breath', 'voicing', 'growl']), group('synth.consonants', ['consonants', 'slow']))),
+      div('synth-row', group('synth.timbre', ['size', 'tone', 'tension', 'ring', 'nasal', 'breath', 'voicing', 'growl']), group('synth.consonants', ['consonants', 'slow']))),
   }, {
     id: 'singing', label: () => t('synth.singingTab'), icon: ICONS.oscillators,
     createGui: () => page(

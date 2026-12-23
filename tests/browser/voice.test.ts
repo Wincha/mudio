@@ -48,21 +48,31 @@ test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({
       c.synth = createSynth('voice', { human: 0, vibrato: 0 });
       state.patterns[0].notes = { [c.id]: [[0, 8, 57, 0, 0.78, 0, 1, word]] };
       const { channels: [x] } = await renderProject(state, async () => synthSample(() => 0, 0.1), { pattern: 1, ending: 'cut', sampleRate: 48000 });
-      return (from: number, to: number) => {
+      /** Lo que hay de una frecuencia, con la nota sostenida. */
+      const at = (hz: number) => {
+        let [re, im] = [0, 0];
+        for (let i = 14400; i < 24000; i++) {
+          const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i - 14400)) / 9600);
+          re += w * x[i] * Math.cos((2 * Math.PI * hz * i) / 48000);
+          im += w * x[i] * Math.sin((2 * Math.PI * hz * i) / 48000);
+        }
+        return Math.hypot(re, im);
+      };
+      return Object.assign((from: number, to: number) => {
         let [move, level] = [0, 0];
         for (let i = Math.round(from * 48000); i < to * 48000; i++) {
           move += Math.abs(x[i] - x[i - 1]);
           level += Math.abs(x[i]);
         }
         return level > 0 ? move / level : 0;
-      };
+      }, { at });
     };
     const [sa, sol, i] = [await sing('sa'), await sing('sol'), await sing('i')];
-    return { hiss: sa(0.03, 0.08) / sa(0.3, 0.5), start: sol(0.03, 0.08), i: i(0.3, 0.5), a: sa(0.3, 0.5) };
+    return { hiss: sa(0.03, 0.08) / sa(0.3, 0.5), start: sol(0.03, 0.08), i: i.at(2420) / i.at(660), a: sa.at(2420) / sa.at(660) };
   });
-  // La ese sisea antes de la vocal; y la i y la a no son la misma.
+  // La ese sisea antes de la vocal; y cada vocal tiene lo suyo: la i, arriba; la a, abajo.
   expect(r.hiss).toBeGreaterThan(2.5);
-  expect(Math.abs(r.i - r.a) / r.a).toBeGreaterThan(0.15);
+  expect(r.i / r.a).toBeGreaterThan(10);
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');

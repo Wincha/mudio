@@ -192,7 +192,7 @@ function parlour(kit: readonly string[]): ProjectState {
 /** La Voz, cantando en inglés, con guitarra y coro. */
 function lighthouse(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 88);
-  const voice = d.channel('Voice', 'voice', 'ballad', { volume: 0.85 });
+  const voice = d.channel('Voice', 'voice', 'pop', { volume: 0.85 });
   const choir = d.channel('Choir', 'voice', 'angels', { volume: 0.4 });
   const guitar = d.channel('Guitar', 'guitar', 'twelve', { volume: 0.7 });
   const bass = d.channel('Bass', 'guitar', 'fingerBass', { volume: 0.7 });

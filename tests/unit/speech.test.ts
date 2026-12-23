@@ -62,7 +62,7 @@ test('cada idioma se parte y se lee a su manera', () => {
   expect(sung('pt', 'olha coração não gente')).toEqual(['o-lha o.lja', 'co-ra-ção ko.ra.sawŋ', 'não nawŋ', 'gen-te ʒeŋ.ti']);
   expect(sung('fr', 'je petite rose beaucoup nuit soleil quand')).toEqual(['je ʒø', 'pe-tite pø.tit', 'rose rɔzz', 'beau-coup bo.ku', 'nuit nwi', 'so-leil so.lɛj', 'quand kaŋ']);
   expect(sung('en', 'you love never making light table wanted phone sunshine nation')).toEqual([
-    'you ju', 'love lʌv', 'nev-er nɛv.əɹ', 'ma-king mej.kɪŋ', 'light lajt', 'ta-ble tej.bəl', 'wan-ted wæn.tɪd', 'phone fown', 'sun-shine sʌn.shajn', 'na-tion na.shən']);
+    'you ju', 'love lʌv', 'nev-er nɛv.əɹ', 'ma-king mej.kɪŋ', 'light lajt', 'ta-ble tʰej.bəl', 'wan-ted wæn.tɪd', 'phone fown', 'sun-shine sʌn.shajn', 'na-tion na.shən']);
   expect(sung('ja', 'さくら きょう kimi ラーメン がっこう shinjitsu')).toEqual(['さ-く-ら sa.ku.ra', 'きょ-う kjo.u', 'ki-mi ki.mi', 'らー-め-ん ra.me.ŋ', 'が-っこ-う ga.ko.u', 'shi-n-ji-tsu shi.ŋ.dʒi.tsu']);
 });
 

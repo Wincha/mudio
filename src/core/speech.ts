@@ -10,7 +10,7 @@ import { READINGS, sayWith, type Language } from './languages.ts';
 export const PHONEMES = [
   '', 'a', 'e', 'i', 'o', 'u', 'j', 'w', 'm', 'n', 'ñ', 'l', 'r', 'rr', 'y', 'p', 't', 'k', 'b', 'd', 'g', 'ch', 'f', 's', 'z', 'x', 'sh', 'zz', 'v',
   'ə', 'ɛ', 'ɔ',
-  'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø', 'ɹ', 'ʒ', 'ŋ', 'ð', 'h',
+  'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø', 'ɹ', 'ʒ', 'ŋ', 'ð', 'h', 'ʰ',
 ] as const;
 export type Phoneme = (typeof PHONEMES)[number];
 /** Al final de lo que canta una nota, si solo sostiene la vocal de la de antes. */
