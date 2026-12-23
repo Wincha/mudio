@@ -41,7 +41,7 @@ const PIECES: Readonly<Record<number, Piece>> = {
 };
 /** Al revés, para escribir los de fábrica. */
 const DRUM_NOTES: Readonly<Record<string, number>> = { Kick: 36, Snare: 38, Clap: 39, Hat: 42, 'Open Hat': 46, Shaker: 70 };
-const PROGRAM_OF: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, kick: 0 };
+const PROGRAM_OF: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0 };
 
 /** Lo que suma un canal de más se baja en el volumen general, para no aplastar la mezcla. */
 const ROOM = 4;

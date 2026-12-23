@@ -27,7 +27,7 @@ test('una nota que desliza lleva a su altura lo que suena, en el sampler y en ca
       return createSynth(id, id === 'voice' ? { ...params, vibrato: 0, breath: 0 } : params);
     };
     const out: Record<string, number[]> = {};
-    for (const [name, synth] of Object.entries({ sampler: undefined, trio: createSynth('trio', { level2: 0, level3: 0 }), wave: createSynth('wave'), guitar: preset('guitar', 'steel'), voice: preset('voice', 'soprano') })) {
+    for (const [name, synth] of Object.entries({ sampler: undefined, trio: createSynth('trio', { level2: 0, level3: 0 }), wave: createSynth('wave'), fm: createSynth('fm', { level2: 0, tracking: 0 }), guitar: preset('guitar', 'steel'), voice: preset('voice', 'soprano') })) {
       const state = defaultProject();
       state.bpm = 120;
       const [channel] = state.channels;

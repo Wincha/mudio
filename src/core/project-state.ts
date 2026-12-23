@@ -165,6 +165,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 65: instrumento de muchos samples (`multi`), con su `.mdbank` como sample del canal.
   (p) => p,
+  // 66: sintetizador FM.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

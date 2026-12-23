@@ -3,7 +3,8 @@ import { expect, test } from 'vitest';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { sameValues } from '../../src/core/presets.ts';
 import { createSynth, readSynth, readSynthParams, SYNTHS, synthSeconds, synthToDsp, type SynthId } from '../../src/core/synth.ts';
-import { BEATS, TABLES } from '../../src/core/synth-spec.ts';
+import { ALGORITHM_ROUTES, fmRelease } from '../../src/core/fm.ts';
+import { ALGORITHMS, BEATS, TABLES } from '../../src/core/synth-spec.ts';
 import { lfoHeight, lfoShape, POINTS, readLfo, readMods, setMod, matrix, ROWS, TARGETS } from '../../src/core/wave.ts';
 import { factoryTable, FRAME } from '../../src/core/wave-tables.ts';
 import { synthPresets } from '../../src/core/synth-presets.ts';
@@ -49,6 +50,13 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       DELAY_MIX: 'delayMix', REVERB_ON: 'reverbOn', REVERB_SIZE: 'reverbSize', REVERB_MIX: 'reverbMix',
     },
   },
+  fm: {
+    file: 'fm', places: {
+      RATIO: 'ratio1', FINE: 'fine1', LEVEL: 'level1', FORCE: 'velocity1', ENVELOPE: 'op1Attack', PER_OPERATOR: 'ratio2', ALGORITHM: 'algorithm', FEEDBACK: 'feedback',
+      BRIGHT: 'bright', TRACKING: 'tracking', VOICES: 'voices', DETUNE: 'detune', SPREAD: 'spread', MONO: 'mono', GLIDE: 'glide', LFO_RATE: 'lfoRate',
+      LFO_FADE: 'lfoFade', LFO_PITCH: 'lfoPitch', LFO_LEVEL: 'lfoLevel', LFO_TONE: 'lfoTone', OUTPUT: 'output',
+    },
+  },
   multi: {
     file: 'multi', places: {
       VELOCITY: 'velocity', ATTACK: 'attack', RELEASE: 'release', CUTOFF: 'cutoff', RESONANCE: 'resonance', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade',
@@ -75,6 +83,19 @@ test('wave: la matriz llega a los mismos mandos que en el motor, con el mismo re
   for (const name of ['ROWS', 'POINTS']) expect(Number(new RegExp(`const ${name}: usize = (\\d+);`).exec(rust)![1])).toBe({ ROWS, POINTS }[name]);
   const beats = /const BEATS: \[f64; (\d+)\]/.exec(rust)![1];
   expect(Number(beats)).toBe(BEATS.length);
+});
+
+test('fm: los algoritmos conectan lo mismo que en el motor', () => {
+  const rust = readFileSync('crates/dsp/src/fm.rs', 'utf8');
+  const table = /const ALGORITHMS[^=]*= \[([^]*?)\n\];/.exec(rust)![1];
+  const rows = [...table.matchAll(/^    \[(.*)\],$/gm)].map(([, row]) => row.split(', ').map(Number));
+  expect(rows).toEqual(ALGORITHM_ROUTES.map((ops) => ops.map((to) => to.reduce((bits, n) => bits | (1 << (n - 1)), 0))));
+  expect(rows).toHaveLength(ALGORITHMS.length);
+  // Cuánto tarda en callar: solo los que se oyen, y si suenan.
+  const p = readSynthParams('fm', { algorithm: 0, op1Release: 0.5, op2Release: 9 });
+  expect(fmRelease(p)).toBe(0.5);
+  expect(fmRelease({ ...p, algorithm: 7 })).toBe(9);
+  expect(fmRelease({ ...p, algorithm: 7, level2: 0 })).toBe(0.5);
 });
 
 test('wave: las tablas de fábrica son distintas, sin continua y con un nivel parecido', () => {

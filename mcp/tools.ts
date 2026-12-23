@@ -59,7 +59,7 @@ export const TOOLS: readonly ToolSpec[] = [
   }, ['channel', 'notes']),
   tool('clear_notes', 'Delete the notes of a channel in a pattern, or of every channel if no channel is given.', { channel, pattern }),
   tool('add_channel', 'Add a channel at the end of the rack. A synth may start from one of its presets (see list_sounds).', {
-    instrument: { type: 'string', enum: ['sample', 'trio', 'kick', 'wave', 'guitar'], description: 'sample, trio (3 Osc, a subtractive synth), kick (Kick Synth), wave (Wave Synth, wavetables) or guitar (Guitar Synth, plucked strings: acoustic, electric, bass, harp…).' },
+    instrument: { type: 'string', enum: ['sample', 'trio', 'kick', 'wave', 'fm', 'voice', 'guitar'], description: 'sample, trio (3 Osc, a subtractive synth), kick (Kick Synth), wave (Wave Synth, wavetables), fm (FM Synth, four operators: electric pianos, bells, basses, brass), voice (a singer: its notes carry the syllables) or guitar (Guitar Synth, plucked strings: acoustic, electric, bass, harp…).' },
     sample: { type: 'string', description: 'For a sample channel: a sample of the built-in kit.' },
     preset: { type: 'string', description: 'For a synth: one of its presets.' },
     name: { type: 'string', description: 'Default: the preset, the sample or the instrument.' },

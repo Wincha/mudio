@@ -12,6 +12,7 @@ pub mod shape;
 pub mod slide;
 pub mod synth;
 pub mod multi;
+pub mod fm;
 pub mod voice;
 pub mod wave;
 pub mod wavetable;

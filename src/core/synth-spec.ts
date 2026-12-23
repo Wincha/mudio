@@ -19,6 +19,7 @@ export const KICK_MODES = ['whole', 'held'] as const;
 export const DRIVES = ['soft', 'hard', 'tube', 'fold'] as const;
 export const GUITAR_KINDS = ['acoustic', 'electric'] as const;
 export const PEDAL = ['off', 'on'] as const;
+export const ALGORITHMS = ['fm1', 'fm2', 'fm3', 'fm4', 'fm5', 'fm6', 'fm7', 'fm8'] as const;
 
 /** Nombre de cada mando. Varios parámetros pueden llamarse igual, si están en grupos distintos. */
 export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width' | 'voices' | 'detune' | 'spread' | 'random'
@@ -26,10 +27,10 @@ export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width'
   | 'rate' | 'fade' | 'pitch' | 'freq' | 'sweep' | 'time' | 'curve' | 'hold' | 'tail' | 'length' | 'boost' | 'boostFreq'
   | 'table' | 'position' | 'warp' | 'warpAmount' | 'blend' | 'phase' | 'route' | 'mix' | 'series' | 'beat' | 'points' | 'macro' | 'modAmount' | 'own'
   | 'attackTension' | 'decayTension' | 'releaseTension' | 'tempo' | 'drive' | 'sub' | 'lowCut' | 'tone' | 'toneTail' | 'slide' | 'bias' | 'clip' | 'delay' | 'output'
-  | 'damping' | 'pickup' | 'pedal' | 'depth' | 'feedback' | 'size' | 'breath' | 'voicing' | 'growl' | 'human' | 'scoop' | 'language' | 'velocity';
+  | 'damping' | 'pickup' | 'pedal' | 'depth' | 'feedback' | 'size' | 'breath' | 'voicing' | 'growl' | 'human' | 'scoop' | 'language' | 'velocity' | 'ratio' | 'algorithm' | 'selfMod' | 'bright';
 export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILTERS | typeof MODES | typeof KICK_SHAPES
   | typeof KICK_MODES | typeof DRIVES | typeof TABLES | typeof WARPS | typeof FILTER_ROUTES | typeof WAVE_FILTERS | typeof SERIES
-  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS | typeof GUITAR_KINDS | typeof PEDAL | typeof LANGUAGES)[number];
+  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS | typeof GUITAR_KINDS | typeof PEDAL | typeof ALGORITHMS | typeof LANGUAGES)[number];
 export type SynthSpec = Omit<Spec, 'choices'> & { label: SynthLabel; choices?: readonly SynthChoice[] };
 
 /** Si lo tiene el motor. Lo que no, solo dice cómo prepararle lo demás: la tabla de ondas del usuario o el idioma de la letra. */

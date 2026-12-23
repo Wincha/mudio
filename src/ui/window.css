@@ -704,3 +704,17 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 [data-compact] .bank select { height: 38px; }
 .bank .status { min-height: 0; margin: 6px 0 0; }
 .bank .status:empty { display: none; }
+
+/* El FM: el algoritmo se elige por su dibujo, y los operadores que se oyen llevan el color del tema. */
+.algorithms { display: grid; align-content: center; box-sizing: border-box; height: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding-top: 8px; }
+.algorithms button { min-width: 0; padding: 2px 0; border: 1px solid #0000; border-radius: min(6px, var(--control-radius)); background: var(--sunk); cursor: pointer; }
+.algorithms button:hover { border-color: var(--line); }
+.algorithms [aria-checked=true] { border-color: var(--accent); }
+.algorithms svg { display: block; width: 100%; }
+.algorithms path { stroke: var(--dim); }
+.algorithms rect { fill: var(--dim); }
+.algorithms text { fill: var(--sunk); font-size: 8.5px; font-weight: 700; text-anchor: middle; }
+.algorithms [aria-checked=true] .heard { fill: var(--accent); }
+[data-compact=tall] .algorithms { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fm-row .synth-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fm-row .heard h3 { color: var(--accent); }
