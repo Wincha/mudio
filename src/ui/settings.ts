@@ -22,8 +22,8 @@ import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from '../co
 import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
 
-const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, older: OLD_ENVIRONMENT_EXTENSION, type: ENVIRONMENT_TYPE };
-const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, older: OLD_THEME_EXTENSION, type: THEME_TYPE };
+const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, also: [OLD_ENVIRONMENT_EXTENSION], type: ENVIRONMENT_TYPE };
+const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, also: [OLD_THEME_EXTENSION], type: THEME_TYPE };
 
 export interface Settings {
   /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */

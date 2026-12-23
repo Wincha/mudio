@@ -18,6 +18,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   id?: number;
   time?: ChannelTime;
   noteFx?: NoteFx;
+  /** El canal del que toca también las notas, por su `id`. */
+  receives?: number;
   /** Segundos que dura su sample tal como suena, para ponerlo de clip de audio. Sin sample, nada. */
   readonly clipSeconds?: number;
   /** Si sus clips pueden durar más que eso: una foto. */
@@ -824,20 +826,22 @@ export class Song {
     for (const channel of this.channels) {
       channel.length = patternSteps;
       const events: NoteEvent[] = [];
+      // Solo las escritas en el otro, no las que él reciba: así dos que se escuchan no dan vueltas.
+      const other = channel.receives === undefined ? undefined : [...this.channels].find((c) => c.id === channel.receives && c !== channel);
+      const heard = other ? [channel, other] : [channel];
       if (this.only && channel !== this.only) {
         // Callado mientras se graba otro.
       } else if (this.inPattern) {
         // Con la duración fijada, lo que se sale no suena.
         const fixed = this.current.length !== undefined;
-        for (const n of channel.notes) {
+        for (const n of heard.flatMap((c) => c.notes)) {
           if (!fixed) events.push(noteEvent(n));
           else if (n.start < patternSteps) events.push({ ...noteEvent(n), length: n.length && Math.min(n.length, patternSteps - n.start) });
         }
       } else {
         for (const c of clips) {
           const skip = c.offset ?? 0;
-          const notes = c.pattern.notes.get(channel);
-          if (notes) for (const n of notes) {
+          for (const n of heard.flatMap((x) => c.pattern.notes.get(x) ?? [])) {
             // Lo que empieza fuera del clip no suena, y lo que se sale se corta.
             const at = n.start - skip;
             if (at < 0 || at >= c.length) continue;

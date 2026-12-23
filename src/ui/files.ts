@@ -9,8 +9,8 @@ export interface FileKind {
   name(): string;
   /** Con la que se guarda. */
   extension: string;
-  /** Otra con la que también se abre. */
-  older?: string;
+  /** Otras con las que también se abre. */
+  also?: string[];
   type: string;
 }
 
@@ -29,7 +29,7 @@ interface Pickers {
 }
 const native = window as unknown as Pickers;
 
-const extensions = ({ extension, older }: FileKind) => [extension, ...(older ? [older] : [])];
+const extensions = ({ extension, also = [] }: FileKind) => [extension, ...also];
 const only = ({ name, type }: FileKind, accept: string[]) => ({
   types: [{ description: name(), accept: { [type]: accept } }], excludeAcceptAllOption: true,
 });

@@ -328,3 +328,27 @@ test('cada pista del playlist puede tener nombre y color', () => {
   s.nameTrack(5, { name: '' });
   expect([...s.tracks.keys()]).toEqual([2]);
 });
+
+test('un canal que recibe las notas de otro las toca además de las suyas, con su propio tiempo', () => {
+  const { s, kick, hat } = song();
+  kick.id = 7;
+  kick.on(0, 4);
+  hat.receives = 7;
+  hat.on(2);
+  expect([heard(kick)[0], heard(hat)[0]]).toEqual([[0, 4], [0, 2, 4]]);
+  hat.time = { swing: 1, shift: 0.5 };
+  kick.on(8);
+  expect(heard(hat)[0]).toEqual([0.5, 2.5, 4.5, 8.5]);
+  // En la canción, igual. Y si el otro recibe de él, cada uno toca solo lo escrito: no dan vueltas.
+  hat.id = 8;
+  kick.receives = 8;
+  s.place(s.patterns[0], 0, 16);
+  s.mode = 'song';
+  expect(heard(kick)[0]).toEqual([16, 18, 20, 24]);
+  expect(heard(hat)[0]).toEqual([16.5, 18.5, 20.5, 24.5]);
+  // Uno que ya no está, o él mismo, no añade nada.
+  hat.receives = 99;
+  kick.receives = 7;
+  s.rewind();
+  expect([heard(kick)[0], heard(hat)[0]]).toEqual([[16, 20, 24], [18.5]]);
+});

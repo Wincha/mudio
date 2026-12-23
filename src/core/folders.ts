@@ -9,7 +9,10 @@ import { OLD_THEME_EXTENSION, THEME_EXTENSION } from './theme.ts';
 export const AUDIO_EXTENSIONS = ['.wav', '.ogg', '.mp3', '.flac'];
 const endsWith = (name: string, ...extensions: string[]) => extensions.some((x) => name.toLowerCase().endsWith(x));
 export const isSound = (name: string) => endsWith(name, ...AUDIO_EXTENSIONS);
-export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION);
+export const MIDI_EXTENSIONS = ['.mid', '.midi'];
+export const isMidi = (name: string) => endsWith(name, ...MIDI_EXTENSIONS);
+/** Un archivo MIDI se abre como una canción más. */
+export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION) || isMidi(name);
 export const isMixer = (name: string) => endsWith(name, MIXER_EXTENSION);
 export const isTheme = (name: string) => endsWith(name, THEME_EXTENSION, OLD_THEME_EXTENSION);
 export const isEnvironment = (name: string) => endsWith(name, ENVIRONMENT_EXTENSION, OLD_ENVIRONMENT_EXTENSION);

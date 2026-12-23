@@ -5,6 +5,8 @@ import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
+import { writeMidiFile } from '../core/midi/file.ts';
+import { projectToMidi } from '../core/midi/song.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts';
 import type { MediaFiles } from './media.ts';
@@ -30,13 +32,14 @@ export interface ExportHost {
 const WAV: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
 const FLAC: FileKind = { name: () => 'FLAC', extension: '.flac', type: 'audio/flac' };
 const ZIP: FileKind = { name: () => 'ZIP', extension: '.zip', type: 'application/zip' };
+const MIDI: FileKind = { name: () => 'MIDI', extension: '.mid', type: 'audio/midi' };
 const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/webm' };
 /** Lo que lleva el audio de un vídeo, en bits por segundo. */
 const SOUND = 192000;
 /** Todo en un archivo, o un archivo por pista del mixer, juntos en un zip. */
 type Split = 'mix' | 'stems';
 const clean = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_');
-const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'video'] as const;
+const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'video', 'midi'] as const;
 type Format = (typeof FORMATS)[number];
 /** Los bits de un FLAC; nada si es WAV. */
 const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
@@ -93,6 +96,7 @@ export function createExport(host: ExportHost) {
       () => size, (v) => { size = v; refresh(); });
     const audio = createSelect<boolean>('export.sound', [{ value: true, label: 'export.sound.on' }, { value: false, label: 'export.sound.off' }],
       () => sound, (v) => { sound = v; refresh(); });
+    const endRow = row('export.end', end.el);
     const splitRow = row('export.split', parts.el);
     const videoRows = [row('export.size', sizes.el), row('export.sound', audio.el)];
     const info = div('dim export-info');
@@ -113,17 +117,19 @@ export function createExport(host: ExportHost) {
       const seconds = lapSeconds(state, source === 'song' ? undefined : pattern.id);
       const bits = flacBits(format);
       const video = format === 'video';
-      const files = split === 'stems' && !video ? Math.max(1, stemTracks(state).length) : 1;
+      const midi = format === 'midi';
+      const files = split === 'stems' && !video && !midi ? Math.max(1, stemTracks(state).length) : 1;
       // Lo que ocupe un vídeo depende de la imagen: se da lo que se espera.
       const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8
         : files * wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat)) / 1e6;
-      splitRow.hidden = video;
+      splitRow.hidden = video || midi;
+      endRow.hidden = midi;
       for (const r of videoRows) r.hidden = !video;
       info.textContent = empty ? t('export.empty') : [
         ...(source === 'pattern' ? [pattern.name] : []), ...(files > 1 ? [t('export.split.count', { n: files })] : []), clock(seconds),
         // Lo que ocupe un FLAC depende de la música: solo se sabe que será menos.
-        video ? VIDEO_SIZES[size].join(' × ') : `${host.sampleRate / 1000} kHz`,
-        `${bits ? '< ' : video ? '≈ ' : ''}${megas < 10 ? megas.toFixed(1) : Math.round(megas)} MB`,
+        ...(midi ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${host.sampleRate / 1000} kHz`,
+        `${bits ? '< ' : video ? '≈ ' : ''}${megas < 10 ? megas.toFixed(1) : Math.round(megas)} MB`]),
       ].join(' · ');
       const busy = running !== undefined;
       go.hidden = busy;
@@ -145,7 +151,7 @@ export function createExport(host: ExportHost) {
       const bits = flacBits(format);
       const each = bits ? FLAC : WAV;
       const video = format === 'video';
-      const kind = video ? WEBM : split === 'stems' ? ZIP : each;
+      const kind = video ? WEBM : format === 'midi' ? MIDI : split === 'stems' ? ZIP : each;
       let to: FileSystemFileHandle | undefined;
       let written = false;
       try {
@@ -153,7 +159,11 @@ export function createExport(host: ExportHost) {
         if (canSave()) to = await pickDestination(kind, name);
         const encode = (audio: SampleData) => (bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
         let file: Blob;
-        if (video) {
+        if (format === 'midi') {
+          const song = projectToMidi(state, state.info.title || name, pattern?.id);
+          if (song.parts.length === 0) throw new Error(t('export.noNotes'));
+          file = new Blob([writeMidiFile(song)], { type: MIDI.type });
+        } else if (video) {
           if (!await videoCodec(size)) throw new Error(t('export.noVideo'));
           const frames = host.media.frames();
           try {
@@ -195,7 +205,8 @@ export function createExport(host: ExportHost) {
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
           console.error(e);
-          say((e as Error).message === t('export.noVideo') ? t('export.noVideo') : t('export.failed'));
+          const { message } = e as Error;
+          say(message === t('export.noVideo') || message === t('export.noNotes') ? message : t('export.failed'));
         }
       } finally {
         if (to && !written) await discard(to);
@@ -206,7 +217,7 @@ export function createExport(host: ExportHost) {
 
     refresh();
     return div('export',
-      row('export.what', what.el), row('export.end', end.el), row('export.format', quality.el), splitRow, ...videoRows,
+      row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, ...videoRows,
       tag(div('dim'), 'text', 'export.format.tip'), info, div('line', go, bar, cancel), status);
   }
 

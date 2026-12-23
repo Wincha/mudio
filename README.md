@@ -104,6 +104,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > **Key zone**: drag on the channel keyboard's ruler to choose which notes it plays.
   - Grupos de corte (el charles cerrado calla al abierto) y máximo de voces.
     > Cut groups (closed hi-hat chokes the open one) and voice limit.
+  - **Capas** (menú del canal, «Recibir notas de…»): un canal toca, además de las suyas, las notas de otro, con su propio sonido, tiempo y arpegio.
+    > **Layers** (channel menu, "Receive notes from…"): a channel plays another one's notes on top of its own, with its own sound, timing and arpeggio.
 - **Efectos del sample**: pogo, al revés, normalizar, recortar, fundidos, saturación, filtro, modulación en anillo, reverb y retardo. Se calculan una vez y no gastan al tocar.
   > **Sample effects**: pogo, reverse, normalize, trim, fades, saturation, filter, ring modulation, reverb and delay. They are rendered once and cost nothing while playing.
 - **3 Osc**: tres osciladores, unísono de 8 voces, filtro, envolventes, LFO, deslizamiento y 24 presets (bajos tipo 303 incluidos).
@@ -212,6 +214,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Dancer**: another video channel, with a dancing figure. Each note is a move (groove, sway, clap, arms up, disco, robot, twist, kicks, jump, spin, arm wave, march, salsa, shuffle, headbang and bow) lasting as long as the note, in time; several at once combine. Place notes slide it to the left, center or right. Placed after other video channels, it is drawn over them. Pick its character: mannequin, anime, flamenco, disco, hip hop, ballerina, robot or rocker.
 - **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium y Firefox actuales).
   > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium and Firefox).
+- **Archivos MIDI** (`.mid`): abrir uno, o soltarlo en la página, monta una canción con un canal por pista, o por pieza en la batería, el sonido que más se le parece, y su tempo y sus compases. Al exportar, el formato «MIDI (solo las notas)» guarda lo que tocan los canales, con su swing y sus arpegios.
+  > **MIDI files** (`.mid`): opening one, or dropping it on the page, builds a song with one channel per track, or per piece for drums, the closest matching sound, and its tempo and time signatures. When exporting, the "MIDI (notes only)" format saves what the channels play, swing and arpeggios included.
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.

@@ -46,6 +46,8 @@ export interface ChannelActions {
   slice?: () => void;
   /** Abre el editor de tono de su voz. Sin sample, nada. */
   retune?: () => void;
+  /** Los demás canales, de los que puede recibir notas. */
+  others: { id: number; name: string }[];
   /** Pasa a notas lo que suena en su sample. Sin sample, nada. */
   transcribe?: () => void;
   openRoll(): void;
@@ -95,6 +97,13 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },
       { label: t('menu.retune'), disabled: !actions.retune, run: () => actions.retune?.() },
       { label: t('menu.transcribe'), disabled: !actions.transcribe, run: () => actions.transcribe?.() },
+      {
+        label: t('menu.receive'), checked: channel.receives !== undefined, disabled: actions.others.length === 0,
+        run: () => openMenu(x, y, t('menu.receive'), [[
+          [{ label: t('menu.receive.none'), checked: channel.receives === undefined, run: () => { channel.receives = undefined; } }],
+          actions.others.map(({ id, name }) => ({ label: name, checked: channel.receives === id, run: () => { channel.receives = id; } })),
+        ]], true),
+      },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),

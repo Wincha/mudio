@@ -294,6 +294,7 @@ export async function startApp(): Promise<void> {
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
+            others: entries.filter((e) => e !== entry).map((e) => ({ id: e.id, name: e.channel.name })),
             retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
@@ -343,6 +344,7 @@ export async function startApp(): Promise<void> {
       const target = parseTarget(id);
       return target && 'channel' in target && target.channel === entry.id ? undefined : id;
     });
+    for (const { channel } of entries) if (channel.receives === entry.id) channel.receives = undefined;
     entry.channel.dispose();
     tint();
     graph?.refresh();
@@ -510,7 +512,7 @@ export async function startApp(): Promise<void> {
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
-    editInfo: () => infoEditor.open(), filesChanged: () => browser?.refresh(),
+    editInfo: () => infoEditor.open(), arranged, filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
     layout: () => ({ ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) }),
   }, library, env);
@@ -932,11 +934,7 @@ export async function startApp(): Promise<void> {
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
       genre: DEMO_INFO[id].genre,
-      open: () => project.openState(buildDemo(id, kitNames, t(`demo.${id}`)), t(`demo.${id}`), () => {
-        // Se oye entera: en modo canción y con el playlist a la vista.
-        setMode('song');
-        if (!findWindow('playlist')) $('open-playlist').click();
-      }),
+      open: () => project.openState(buildDemo(id, kitNames, t(`demo.${id}`)), t(`demo.${id}`), arranged),
     })),
     addFolder: settings.addFolder, allow: settings.allow,
     moved() {
@@ -1095,6 +1093,11 @@ export async function startApp(): Promise<void> {
   $('stop').onclick = () => halt();
 
   const modes = { pattern: $('mode-pattern'), song: $('mode-song') };
+  /** Lo que se abre hecho se oye entero: en modo canción y con el playlist a la vista. */
+  function arranged(): void {
+    setMode('song');
+    if (!findWindow('playlist')) $('open-playlist').click();
+  }
   function setMode(mode: 'pattern' | 'song'): void {
     if (mode === song.mode) return;
     const playing = transport.playing;

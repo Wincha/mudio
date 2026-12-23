@@ -2,8 +2,11 @@ import { describeChange, type ChangeName } from '../core/change-names.ts';
 import { History } from '../core/history.ts';
 import { forgetRecent, loadRecent, rememberRecent, type Recent } from '../core/recent.ts';
 import { keepTables } from '../core/own-tables.ts';
+import { isMidi, MIDI_EXTENSIONS } from '../core/folders.ts';
+import { readMidiFile } from '../core/midi/file.ts';
+import { midiToProject } from '../core/midi/song.ts';
 import { isCurrent } from '../core/agreement.ts';
-import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn } from '../core/project-file.ts';
+import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn, type ProjectFile } from '../core/project-file.ts';
 import { defaultProject, readProject, type Place, type ProjectState } from '../core/project-state.ts';
 import { impulsesOf } from '../core/mixer.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
@@ -62,6 +65,8 @@ export interface ProjectHost {
   exportAudio(): void;
   /** Abre la información del proyecto: título, autor, género… */
   editInfo(): void;
+  /** Se ha abierto algo hecho para oírse entero: en modo canción y con el playlist a la vista. */
+  arranged(): void;
   /** Ha cambiado algo de lo que dice si se ve una acción de archivo. */
   filesChanged(): void;
   /** Dónde están las ventanas y el rack. Va en el archivo y en la sesión, pero no en el historial. */
@@ -70,7 +75,7 @@ export interface ProjectHost {
   hint(text: string): void;
 }
 
-const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, older: OLD_EXTENSION, type: FILE_TYPE };
+const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, also: [OLD_EXTENSION, ...MIDI_EXTENSIONS], type: FILE_TYPE };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
@@ -225,19 +230,22 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   });
 
   async function read(file: File, from?: FileSystemFileHandle): Promise<void> {
-    let content;
+    let content: ProjectFile;
+    const midi = isMidi(file.name);
     try {
-      content = await decodeProject(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
+      content = midi ? { project: midiToProject(readMidiFile(new Uint8Array(bytes)), withoutExtension(file.name)), samples: [], external: [], newer: false } : await decodeProject(bytes);
     } catch (e) {
       console.error(e);
-      throw new Error(explain(e, file.name, 'file.bad'));
+      throw new Error(explain(e, file.name, midi ? 'file.badMidi' : 'file.bad'));
     }
     discard(async () => {
       library.store(content.samples, content.external);
-      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer ? undefined : from });
+      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || midi ? undefined : from });
       store();
       if (from && !content.newer) remember(from);
       host.opened();
+      if (midi) host.arranged();
       // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
       if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
     });

@@ -107,6 +107,7 @@ class Part implements Player {
   sequence!: Sequence;
   time?: ChannelTime;
   noteFx?: NoteFx;
+  receives?: number;
   clipSeconds = 0;
   clipStretch = 1;
   clips = NO_CLIPS;
@@ -248,7 +249,8 @@ async function frozen(
   return { sample: { sampleRate, channels }, step };
 }
 
-function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {
+/** La canción (o un patrón) compilada: lo que va a tocar cada canal, ya con su swing, su arpegio y su eco. */
+export function arrange(state: ProjectState, pattern: number | undefined, loops: boolean) {
   const song = new Song();
   let moves: { lanes: Lanes; length: number } = { lanes: new Map(), length: STEPS };
   song.onAutomation = (lanes, length) => { moves = { lanes, length }; };
@@ -257,6 +259,7 @@ function arrange(state: ProjectState, pattern: number | undefined, loops: boolea
     part.id = state.channels[i].id;
     part.time = state.channels[i].time;
     part.noteFx = state.channels[i].noteFx;
+    part.receives = state.channels[i].receives;
     part.clipStretch = ratioOf(state.channels[i].stretch, state.bpm);
     part.clipSeconds = state.clips.flatMap((c) => (c.audio === part.id && c.audio !== undefined ? [c.seconds] : [])).at(0) ?? 0;
   });

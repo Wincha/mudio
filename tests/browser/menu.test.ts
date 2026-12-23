@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -220,4 +221,27 @@ test('la ventana recuerda su sitio, y vuelve a la vista si quedó fuera', async 
   await name.click();
   await expect(win).toHaveCount(1);
   expect(await visible()).toBe(true);
+});
+
+test('un canal recibe las notas de otro: se guarda, se quita al eliminar el otro y deshacer lo devuelve', async ({ page }) => {
+  await row(page, 1).locator('.name').click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Recibir notas de…' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Kick' }).click();
+  await saved(page);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  const from = async (name: string) => {
+    await row(page, name === 'Clap' ? (await names(page)).indexOf('Clap') : 0).locator('.name').click({ button: 'right' });
+    const on = await page.getByRole('menuitemcheckbox', { name: 'Recibir notas de…' }).getAttribute('aria-checked');
+    await page.keyboard.press('Escape');
+    return on;
+  };
+  expect(await from('Clap')).toBe('true');
+  await choose(page, 0, 'Eliminar…');
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(page.locator('.channel')).toHaveCount(3);
+  expect(await from('Clap')).toBe('false');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  expect(await from('Clap')).toBe('true');
 });

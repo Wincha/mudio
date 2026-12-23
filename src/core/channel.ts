@@ -50,6 +50,8 @@ export interface ChannelSettings {
   time: ChannelTime;
   /** Arpegiador, eco y seguimiento de sus notas. */
   noteFx: NoteFx;
+  /** Si está, toca también las notas de ese canal. */
+  receives?: number;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
@@ -73,6 +75,7 @@ export class Channel {
   visual?: VisualState;
   private timing: ChannelTime = STRAIGHT;
   private noteEffects: NoteFx = NO_NOTE_FX;
+  private from?: number;
   /** Lo que hay que mandarle ya. */
   onSend: (to: MidiOut, data: readonly number[], time?: number) => void = () => {};
   /** Las notas que se ven y se editan: las del patrón elegido. Tras cambiarlas hay que llamar a `edited`. */
@@ -317,8 +320,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }) };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -344,9 +347,10 @@ export class Channel {
     }
     this.midi = to.midi;
     this.visual = to.visual;
-    if (!sameTime(this.timing, to.time) || JSON.stringify(this.noteEffects) !== JSON.stringify(to.noteFx)) {
+    if (this.from !== to.receives || !sameTime(this.timing, to.time) || JSON.stringify(this.noteEffects) !== JSON.stringify(to.noteFx)) {
       this.timing = to.time;
       this.noteEffects = to.noteFx;
+      this.from = to.receives;
       this.onNotesChange();
     }
     const muted = this.silent !== to.muted;
@@ -461,6 +465,13 @@ export class Channel {
   }
 
   /** Arpegiador, eco y seguimiento de sus notas. Los aplica la canción al compilar lo que suena. */
+  /** El canal del que toca también las notas, en su tiempo y con sus efectos. */
+  get receives(): number | undefined { return this.from; }
+  set receives(id: number | undefined) {
+    this.from = id;
+    this.onNotesChange();
+    this.changed();
+  }
   get noteFx(): NoteFx { return this.noteEffects; }
   set noteFx(fx: NoteFx) {
     if (JSON.stringify(fx) === JSON.stringify(this.noteEffects)) return;
