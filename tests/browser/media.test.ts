@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
 const viewer = (page: Page) => page.getByRole('dialog', { name: 'Vídeo', exact: true });
@@ -67,7 +68,7 @@ test('una foto soltada en el playlist se ve en su clip, se alarga lo que se quie
   await page.keyboard.press('Control+y');
   await expect.poll(() => clips(page)).toEqual([[1, 4, 35]]);
 
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('#mode-song').click();

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { environmentHas } from './stored.ts';
 
 const panel = (page: Page) => page.locator('.browser');
 const names = (page: Page) => page.locator('.channel .name').allTextContents();
@@ -143,7 +144,7 @@ test('las carpetas y el panel abierto se recuerdan, y el rack se aparta y vuelve
   const { width } = (await page.locator('#browser').boundingBox())!;
   expect(await rack()).toBe(24 + width);
   // El entorno se guarda aparte y sin avisar.
-  await page.waitForTimeout(500);
+  await environmentHas(page, 'Mis sonidos');
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(entry(page, 'Mis sonidos')).toBeVisible();

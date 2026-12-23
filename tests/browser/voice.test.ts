@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { saved } from './stored.ts';
 
 test('una voz canta la letra que se escribe, repartida en las notas, y se guarda', async ({ page }) => {
   await page.goto('/');
@@ -20,7 +21,7 @@ test('una voz canta la letra que se escribe, repartida en las notas, y se guarda
   await page.locator('#play').click();
   await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-40);
   await page.locator('#stop').click();
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel').nth(4).locator('.name').click();

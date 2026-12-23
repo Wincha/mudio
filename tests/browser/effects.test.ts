@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 const strip = (page: Page, i: number) => page.locator('.strip').nth(i);
 const slot = (page: Page, i: number) => page.locator('.slot').nth(i);
@@ -85,7 +86,7 @@ test('se añade un efecto, se ajusta en su ventana, se deshace y se guarda', asy
   await page.keyboard.press('Control+y');
   await page.keyboard.press('Control+y');
   await expect(strip(page, 1)).toHaveClass(/fx/);
-  await page.waitForTimeout(700);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await openMixer(page);

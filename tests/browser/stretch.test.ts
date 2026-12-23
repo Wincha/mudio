@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { saved } from './stored.ts';
 
 test('un sample que sigue el tempo dura lo que le toca, al mismo tono, y su recorte y sus clips van con él', async ({ page }) => {
   await page.goto('/bench.html');
@@ -67,7 +68,7 @@ test('en la ventana del canal: se enciende, propone su tempo, se deshace y vuelv
   const guessed = await tempo.getAttribute('aria-valuetext');
   expect(guessed).toMatch(/\d/);
   await win.getByRole('slider', { name: 'Tono', exact: true }).last().press('ArrowUp');
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('.channel .name').first().click();

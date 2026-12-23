@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { environmentHas } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -121,7 +122,7 @@ test('el visualizador enseña el espectro o la onda de lo que suena, o nada, y s
   expect(await drawn(page)).toBe(0);
   await page.locator('#play').click();
 
-  await page.waitForTimeout(700);
+  await environmentHas(page, '"visualizer":"off"');
   await page.reload();
   await expect(visualizer).toHaveAttribute('data-mode', 'off');
   await page.locator('#settings').click();

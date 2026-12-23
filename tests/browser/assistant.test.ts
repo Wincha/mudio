@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
+import { environmentHas } from './stored.ts';
 
 /** El servidor MCP de mudio, lanzado como lo lanzaría un asistente de IA, y cómo hablarle. */
 function startServer(port: number) {
@@ -84,7 +85,7 @@ test('un asistente de IA usa el proyecto abierto por MCP, y lo que cambia se des
     await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'false');
 
     // Encendido queda en el entorno: al volver, se conecta solo.
-    await page.waitForTimeout(700);
+    await environmentHas(page, '"assistant":{"enabled":true');
     await page.reload();
     await expect(page.locator('.channel')).toHaveCount(5);
     await expect.poll(async () => (await server.tool('get_project')).error ?? 'ok', { timeout: 10_000 }).toBe('ok');

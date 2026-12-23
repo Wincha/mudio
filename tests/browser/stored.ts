@@ -16,3 +16,6 @@ export async function environmentHas(page: Page, text: string): Promise<void> {
     };
   }))).toContain(text);
 }
+
+/** Espera a que lo último que ha cambiado del proyecto esté guardado en la sesión: recargar antes lo perdería. */
+export const saved = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');

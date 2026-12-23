@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
 const window = (page: Page) => page.getByRole('dialog', { name: 'Kick · Volumen' });
@@ -46,7 +47,7 @@ test('un clip de automatización se crea desde un mando, se dibuja y lo mueve en
   await expect.poll(async () => Number(await volume.getAttribute('aria-valuenow'))).toBe(before);
 
   // Vuelve al recargar, y desde el playlist se abre otra vez.
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.getByRole('button', { name: 'Playlist' }).click();

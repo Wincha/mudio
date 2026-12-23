@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
 const picker = (page: Page) => playlist(page).getByRole('button', { name: 'Disposición', exact: true });
@@ -31,7 +32,7 @@ test('la canción tiene varias disposiciones: se crean, se copian, se cambian, s
   await page.getByRole('button', { name: 'Aceptar' }).click();
   await expect(picker(page)).toHaveText('Larga');
 
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.getByRole('button', { name: 'Playlist' }).click();

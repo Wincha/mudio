@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -64,7 +65,7 @@ test('un sonido soltado en el playlist es un clip de audio en su sitio, se corta
   await page.mouse.click(...await at(page, 1, 5));
   await expect.poll(async () => (await clips(page)).length).toBe(2);
   expect((await clips(page)).map(([track]) => track).sort()).toEqual([2, 5]);
-  await page.waitForTimeout(1500);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.getByRole('button', { name: 'Playlist' }).click();

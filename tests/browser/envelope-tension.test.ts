@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 test('la tensión curva las envolventes, y al compás siguen el tempo', async ({ page }) => {
   await page.goto('/bench.html');
@@ -93,7 +94,7 @@ test('cada envolvente tiene sus tensiones y su compás, que se ven en la gráfic
     await expect(knob('Caída')).toHaveAttribute('aria-valuetext', /pasos?$/);
   }
   const text = await knob('Caída').getAttribute('aria-valuetext');
-  await page.waitForTimeout(700);
+  await saved(page);
   await page.reload();
   win = await open(page);
   await expect(tempo()).toHaveAttribute('aria-pressed', 'true');

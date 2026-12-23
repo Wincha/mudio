@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 import type { Channel } from '../../src/core/channel.ts';
 import type { Mixer } from '../../src/core/mixer.ts';
 
@@ -112,7 +113,7 @@ test('el fader sigue al puntero, se deshace y se guarda con el proyecto', async 
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', '100');
   await page.keyboard.press('Control+y');
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', value);
-  await page.waitForTimeout(700);
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
