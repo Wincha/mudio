@@ -2,7 +2,8 @@
 //! audio. Dos maneras: `voice` pega trozos de la onda donde mejor encajan (WSOLA), lo mejor para una voz o un
 //! instrumento solo; `music` trabaja con el espectro (vocoder de fase con los picos enganchados), para mezclas.
 
-use std::f64::consts::{PI, TAU};
+use super::fourier::{Fourier, hann};
+use std::f64::consts::PI;
 
 type Channels = Vec<Vec<f32>>;
 
@@ -56,10 +57,6 @@ fn resample(x: &[f32], speed: f64, out: usize) -> Vec<f32> {
         }
         (sum * cut) as f32
     }).collect()
-}
-
-fn hann(n: usize) -> Vec<f64> {
-    (0..n).map(|i| 0.5 - 0.5 * (TAU * i as f64 / n as f64).cos()).collect()
 }
 
 /// Todos los canales juntos, para decidir igual en los dos.
@@ -122,49 +119,6 @@ fn overlap(ch: &[Vec<f32>], rate: f64, ratio: f64) -> Channels {
     }
     to.iter_mut().for_each(|x| x.truncate(out));
     to
-}
-
-/// FFT de base 2 en su sitio. `sign` -1 va al espectro; 1 vuelve, sin dividir.
-struct Fourier {
-    n: usize,
-    turns: Vec<(f64, f64)>,
-}
-
-impl Fourier {
-    fn new(n: usize) -> Self {
-        Fourier { n, turns: (0..n / 2).map(|k| (-TAU * k as f64 / n as f64).sin_cos()).map(|(s, c)| (c, s)).collect() }
-    }
-
-    fn run(&self, x: &mut [(f64, f64)], back: bool) {
-        let n = self.n;
-        let mut j = 0;
-        for i in 1..n {
-            let mut bit = n >> 1;
-            while j & bit != 0 {
-                j ^= bit;
-                bit >>= 1;
-            }
-            j ^= bit;
-            if i < j {
-                x.swap(i, j);
-            }
-        }
-        let mut size = 2;
-        while size <= n {
-            let (half, step) = (size / 2, n / size);
-            for block in x.chunks_mut(size) {
-                let (a, b) = block.split_at_mut(half);
-                for (k, (a, b)) in a.iter_mut().zip(b).enumerate() {
-                    let (c, s) = self.turns[k * step];
-                    let s = if back { -s } else { s };
-                    let t = (b.0 * c - b.1 * s, b.0 * s + b.1 * c);
-                    *b = (a.0 - t.0, a.1 - t.1);
-                    *a = (a.0 + t.0, a.1 + t.1);
-                }
-            }
-            size *= 2;
-        }
-    }
 }
 
 const SPECTRUM: usize = 4096;
@@ -259,6 +213,7 @@ fn spectral(ch: &[Vec<f32>], rate: f64, ratio: f64) -> Channels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SR: f64 = 48000.0;
     const BOTH: [Mode; 2] = [Mode::Voice, Mode::Music];

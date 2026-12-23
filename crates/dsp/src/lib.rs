@@ -20,7 +20,7 @@ use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
-use fx::{retune, stretch};
+use fx::{retune, separate, stretch};
 use slide::Slide;
 use std::cell::UnsafeCell;
 
@@ -460,13 +460,14 @@ struct Render {
     rate: f64,
     params: [f64; PARAMS],
     notes: Vec<retune::Note>,
+    split: Option<separate::Separator>,
 }
 
 struct Slot(UnsafeCell<Render>);
 // SAFETY: igual que `Global`: cada instancia vive en un único hilo.
 unsafe impl Sync for Slot {}
 
-static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new() }));
+static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new(), split: None }));
 
 fn rendering() -> &'static mut Render {
     // SAFETY: igual que en `engine`.
@@ -518,6 +519,25 @@ pub extern "C" fn render_note(start: f64, end: f64, pitch: f64, to: f64, keep: f
 pub extern "C" fn render_retune() {
     let r = rendering();
     r.channels = retune::retune(&r.channels, r.rate, &std::mem::take(&mut r.notes));
+}
+
+/// Empieza a separar en pistas lo cargado con `render_begin`. `wanted`, un bit por cada una de `separate::Stem`.
+#[unsafe(no_mangle)]
+pub extern "C" fn separate_begin(wanted: usize) {
+    let r = rendering();
+    r.split = Some(separate::Separator::new(std::mem::take(&mut r.channels), r.rate, wanted));
+}
+
+/// Un trozo del trabajo. Devuelve lo que se lleva hecho: al llegar a 1, está.
+#[unsafe(no_mangle)]
+pub extern "C" fn separate_step() -> f64 {
+    rendering().split.as_mut().map_or(1.0, |s| s.step())
+}
+
+/// Con todo hecho, dónde leer un lado de una pista.
+#[unsafe(no_mangle)]
+pub extern "C" fn separate_ptr(stem: usize, channel: usize) -> *const f32 {
+    rendering().split.as_ref().map_or(std::ptr::null(), |s| s.stem(stem)[channel].as_ptr())
 }
 
 #[unsafe(no_mangle)]

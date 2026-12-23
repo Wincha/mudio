@@ -50,6 +50,8 @@ export interface ChannelActions {
   others: { id: number; name: string }[];
   /** Pasa a notas lo que suena en su sample. Sin sample, nada. */
   transcribe?: () => void;
+  /** Separa en pistas la canción que hay en su sample. Sin sample, nada. */
+  separate?: () => void;
   openRoll(): void;
   /** Abre el visor, si es un canal de vídeo. */
   video?: () => void;
@@ -96,6 +98,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.freeze'), disabled: !actions.freeze, run: () => actions.freeze?.() },
       { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },
       { label: t('menu.retune'), disabled: !actions.retune, run: () => actions.retune?.() },
+      { label: t('menu.separate'), disabled: !actions.separate, run: () => actions.separate?.() },
       { label: t('menu.transcribe'), disabled: !actions.transcribe, run: () => actions.transcribe?.() },
       {
         label: t('menu.receive'), checked: channel.receives !== undefined, disabled: actions.others.length === 0,

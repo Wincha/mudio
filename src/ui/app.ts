@@ -77,6 +77,7 @@ import { openFill } from './fill.ts';
 import { openSession } from './session.ts';
 import { createLauncher, type LauncherView } from './launcher.ts';
 import type { Launcher } from '../core/launcher.ts';
+import { openSeparate } from './separate.ts';
 import { openTranscribe } from './transcribe.ts';
 import { soundOf as sessionSound, volumeOf, type Role, type StyleId } from '../core/session.ts';
 import type { SynthPresetName } from '../core/synth-presets.ts';
@@ -281,6 +282,8 @@ export async function startApp(): Promise<void> {
             others: entries.filter((e) => e !== entry).map((e) => ({ id: e.id, name: e.channel.name })),
             retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold }),
+            separate: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
+              : () => openSeparate(channel, { song, mixer, hint, report, hold: project.hold, insert: audioClips.insert, toPlaylist: audioClips.toPlaylist, alive: (c) => entries.some((e) => e.channel === c) }, x, y),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
             openRoll: () => toggleRoll(true),

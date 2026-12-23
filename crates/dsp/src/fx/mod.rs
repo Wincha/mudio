@@ -11,6 +11,7 @@ mod delay;
 pub(crate) mod distortion;
 mod eq;
 pub(crate) mod filters;
+mod fourier;
 pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
@@ -20,6 +21,7 @@ mod repeater;
 mod reverb;
 pub mod sample;
 pub mod retune;
+pub mod separate;
 pub mod stretch;
 mod vocoder;
 

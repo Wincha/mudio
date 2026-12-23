@@ -175,5 +175,5 @@ export function createAudioClips(host: AudioClipsHost) {
     host.showPlaylist();
   }
 
-  return { addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip };
+  return { insert: host.insert, addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip };
 }

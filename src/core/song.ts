@@ -499,6 +499,47 @@ export class Song {
     this.update();
   }
 
+  /**
+   * Pone a otros canales a tocar lo mismo que uno: sus notas, en todos los patrones, y sus clips, en todas las disposiciones,
+   * cada canal en una pista donde quepan los suyos. Devuelve si tocaba algo.
+   */
+  follow(first: Player, others: readonly Player[]): boolean {
+    let some = false;
+    for (const pattern of this.patterns) {
+      const notes = pattern.notes.get(first) ?? [];
+      if (notes.length === 0) continue;
+      some = true;
+      for (const other of others) pattern.notes.set(other, notes.map((n) => ({ ...n })));
+    }
+    // Los grupos de tomas son de cada canal.
+    let takes = Math.max(0, ...this.arrangements.flatMap((a) => a.clips.map((c) => (c.audio && c.take) || 0)));
+    for (const { clips } of this.arrangements) {
+      const own = clips.filter((c) => c.audio === first) as AudioClip[];
+      if (own.length === 0) continue;
+      some = true;
+      for (const other of others) {
+        const groups = new Map<number, number>();
+        const copies = own.map((c) => {
+          if (c.take && !groups.has(c.take)) groups.set(c.take, ++takes);
+          return { ...c, audio: other, ...(c.take && { take: groups.get(c.take) }) };
+        });
+        // Se quedan como estaban entre ellos, más abajo.
+        const top = Math.min(...own.map((c) => c.track));
+        const free = (by: number) => copies.every((n) => clips.every((c) => c.track !== n.track - top + by
+          || c.start + this.clipLength(c) <= n.start || c.start >= n.start + this.clipLength(n)));
+        let by = top + 1;
+        while (by < 99 && !free(by)) by++;
+        for (const c of copies) c.track = Math.min(99, c.track - top + by);
+        clips.push(...copies);
+      }
+    }
+    if (some) {
+      for (const c of others) c.showNotes(this.notesOf(this.current, c));
+      this.update();
+    }
+    return some;
+  }
+
   /** Las demás tomas de la misma grabación. */
   private siblings(clip: Clip): Clip[] {
     return clip.audio && clip.take ? this.clips.filter((c) => c !== clip && c.audio && c.take === clip.take) : [];
