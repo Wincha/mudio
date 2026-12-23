@@ -16,11 +16,14 @@ html { touch-action: manipulation; }
 /* --- pestañas --- */
 [data-compact] #tabs { display: flex; grid-area: tabs; background: var(--img-bar), var(--bar); border-top: 1px solid var(--edge); user-select: none; -webkit-touch-callout: none; }
 #tabs button { display: grid; flex: 1 1 0; place-items: center; gap: 2px; min-width: 0; padding: 6px 2px 7px; border: 0; background: none; color: var(--dim); font-size: 11px; line-height: 14px; cursor: pointer; }
+[data-compact=tall] #tabs button { padding: 6px 0 7px; font-size: 10px; }
+#tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tabs button[aria-pressed=true] { color: var(--accent); font-weight: 600; }
 #tabs svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #tabs .fill { fill: currentColor; stroke: none; }
 [data-compact=short] #tabs { flex-direction: column; width: 62px; border-top: 0; border-right: 1px solid var(--edge); }
-[data-compact=short] #tabs button { align-content: center; padding: 2px; }
+[data-compact=short] #tabs button { align-content: center; gap: 0; padding: 1px; line-height: 13px; }
+[data-compact=short] #tabs svg { width: 18px; height: 18px; }
 
 /* --- ventanas apartadas: una tira que se desplaza de lado --- */
 [data-compact] #dock:not([hidden]) { display: flex; grid-area: dock; gap: 6px; padding: 5px 6px; overflow: auto hidden; scrollbar-width: none; background: var(--img-bar), var(--bar); border-top: 1px solid var(--edge); user-select: none; -webkit-touch-callout: none; }
@@ -37,7 +40,7 @@ html { touch-action: manipulation; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
-[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-rack, #open-roll, #open-mixer, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
+[data-compact] :is(#metronome, #open-browser, #open-playlist, #open-rack, #open-roll, #open-mixer, #open-jam, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
 [data-compact] .console .key { width: 44px; height: 38px; }
 [data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-compact] .capsule.history button { width: 38px; padding: 9px; }
@@ -309,3 +312,32 @@ html { touch-action: manipulation; }
 [data-compact] .link-bar .key { min-height: 40px; }
 [data-compact=tall] .shape-row { grid-template-columns: minmax(0, 1fr); }
 [data-compact=tall] .shape-tabs .fx-tab { flex: 1 1 auto; padding: 0 4px; font-size: 12px; }
+
+/* --- JAM: los botones ocupan lo que quede, y de lado van a la derecha de los mandos --- */
+[data-compact] .jam { width: auto; min-height: 100%; padding: 8px; gap: 8px; }
+[data-compact] .jam-tools { order: 1; gap: 6px; }
+[data-compact] .jam-tools .control { flex: 1 1 40%; min-width: 0; }
+[data-compact] .jam-tools .select-box { width: 100%; min-width: 0; height: 34px; }
+[data-compact] .jam-grid { order: -1; flex: 1; gap: 6px; grid-auto-rows: minmax(64px, 1fr); }
+[data-compact] .jam-pad { height: auto; padding: 7px 8px; font-size: 12px; }
+[data-compact] .jam-pad kbd { display: none; }
+[data-compact] .jam-foot { gap: 6px; }
+[data-compact] .jam-edit { padding: 8px; }
+[data-compact] .jam-foot .key { flex: 1 1 auto; height: 40px; padding: 0 10px; }
+[data-compact] .jam-banks { flex: 1 1 100%; }
+[data-compact] .jam-banks button { flex: 1; width: auto; min-width: 0; height: 38px; }
+[data-compact] .jam > .dim { display: none; }
+[data-compact=short] .jam { display: grid; grid-template: "tools grid foot" minmax(0, 1fr) / 124px minmax(0, 1fr) 128px; }
+[data-compact=short] .window:has(.jam) .window-header { height: 34px; }
+[data-compact=short] .window:has(.jam) .window-tab { height: 34px; padding: 6px 12px; }
+[data-compact=short] .jam-tools { grid-area: tools; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; }
+[data-compact=short] .jam-tools .control { flex: none; }
+[data-compact=short] .jam-grid { grid-area: grid; grid-auto-rows: minmax(48px, 1fr); }
+[data-compact=short] .jam-pad { padding: 4px 6px; font-size: 11px; }
+[data-compact=short] .jam-foot { grid-area: foot; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+[data-compact=short] .jam-foot .key { flex: 0 1 34px; height: auto; min-height: 28px; font-size: 12px; }
+[data-compact=short] .jam-banks { flex: none; }
+[data-compact=short] .jam-banks button { height: 30px; }
+[data-compact=short] .jam-edit { grid-area: tools; gap: 4px; overflow-y: auto; }
+[data-compact=short] .jam-edit .line { flex-flow: column; align-items: stretch; gap: 4px; }
+[data-compact=short] .jam-edit :is(.control, .select-box) { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }

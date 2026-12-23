@@ -13,7 +13,7 @@ import { patternTint } from './theme.ts';
 /** Las pistas del playlist. */
 const TRACKS = 100;
 /** Lo que tarda en llegar al audio lo que se lanza, en segundos: más cerca, entra en el siguiente. */
-const REACH = 0.06;
+export const REACH = 0.06;
 const QUANTUM_NAMES: Record<(typeof QUANTA)[number], { label: Key; n: number }> = {
   4: { label: 'launcher.beat', n: 1 }, 16: { label: 'pattern.bar', n: 1 }, 32: { label: 'pattern.bars', n: 2 }, 64: { label: 'pattern.bars', n: 4 },
 };
@@ -52,7 +52,7 @@ export interface LauncherView {
 }
 
 /** Lo tocado, como una disposición nueva: lo que había en el playlist se queda en la suya. */
-function toPlaylist(song: Song, launcher: Launcher, end: number): Arrangement {
+export function toPlaylist(song: Song, launcher: Launcher, end: number): Arrangement {
   // Antes de cambiar de disposición: lo que suena sale de ella.
   const clips = launcher.clips(padsOf(song.arrangements.flatMap((a) => a.clips), song.patterns), 0, end, song.padLength)
     .map((c) => (c.start + song.clipLength(c) > end ? { ...c, length: end - c.start } : c));

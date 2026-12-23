@@ -14,7 +14,7 @@ export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: 
     ['Ctrl+Z', 'undo'], ['Ctrl+Y', 'redo'], ['Ctrl+O', 'file.open'], ['Ctrl+S', 'file.save'], ['Ctrl+Shift+S', 'file.saveAs'], ['Ctrl+E', 'export.menu'], ['?', 'shortcuts'],
   ] },
   { title: 'shortcuts.windows', items: [
-    ['Alt+F8', 'browser'], ['F8', 'playlist'], ['F6', 'rack'], ['F7', 'roll'], ['F9', 'mixer'], ['Ctrl+K', 'graph'],
+    ['Alt+F8', 'browser'], ['F8', 'playlist'], ['F6', 'rack'], ['F7', 'roll'], ['F9', 'mixer'], ['F10', 'jam'], ['Ctrl+K', 'graph'],
     ['−', 'pattern.previous'], ['+', 'pattern.next'], ['F4', 'pattern.new'],
   ] },
   { title: 'roll', items: [

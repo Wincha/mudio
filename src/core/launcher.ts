@@ -13,7 +13,29 @@ export type Pad = Pick<PatternClip, 'pattern' | 'audio'> | Pick<AudioClip, 'audi
 /** Con números: al deshacer, los patrones son otros objetos. */
 export const padKey = (p: Pad): string => (p.audio ? `a${p.audio.id} ${p.skip ?? 0} ${p.length ?? ''}` : `p${p.pattern.id}`);
 
-interface Turn { track: number; key: string; start: number; end: number }
+/** Lo que hace un botón. Se guardan por nombre: solo se añade. */
+export const PRESS_MODES = ['toggle', 'hold', 'once', 'again'] as const;
+export type PressMode = (typeof PRESS_MODES)[number];
+export interface Press {
+  /** `toggle`, entra y sale; `hold`, mientras se pulsa; `once`, una vuelta; `again`, vuelve a su principio. */
+  mode?: PressMode;
+  /** Lo que dura una vuelta, para la de `once`. */
+  lap?: number;
+  /** Dónde empieza su vuelta, si entra ya empezada. */
+  phase?: number;
+}
+
+interface Turn {
+  track: number;
+  key: string;
+  start: number;
+  end: number;
+  phase: number;
+  /** Acaba solo, al cumplir su vuelta. */
+  once?: true;
+  /** Al acabar, calla también lo que le siga sonando. */
+  cut?: true;
+}
 export type PadState = 'playing' | 'queued' | 'leaving';
 /** Pasos de un tiempo. */
 const BEAT = 4;
@@ -22,36 +44,75 @@ export class Launcher {
   private turns: Turn[] = [];
 
   /** Lanza eso en su pista en el paso `at`: lo que suene en ella acaba ahí. */
-  launch(track: number, pad: Pad, at: number): void {
+  launch(track: number, pad: Pad, at: number, { mode, lap = Infinity, phase = at }: Press = {}): void {
     this.stop(track, at);
-    this.turns.push({ track, key: padKey(pad), start: at, end: Infinity });
+    const once = mode === 'once';
+    this.turns.push({ track, key: padKey(pad), start: at, end: once ? phase + lap : Infinity, phase, ...(once && { once }) });
   }
 
-  /** Calla la pista en ese paso, y olvida lo que estuviera por entrar. */
-  stop(track: number, at: number): void {
+  /** Calla la pista en ese paso, y olvida lo que estuviera por entrar. Con `cut`, de golpe: tampoco siguen sus notas largas. */
+  stop(track: number, at: number, cut = false): void {
     this.turns = this.turns.filter((t) => t.track !== track || t.start < at);
-    for (const t of this.turns) if (t.track === track) t.end = Math.min(t.end, at);
+    for (const t of this.turns) {
+      if (t.track !== track || t.end <= at) continue;
+      t.end = at;
+      if (cut) t.cut = true;
+    }
   }
 
-  /** Pulsar uno: si no suena, entra; si suena, sale; y si iba a entrar o a salir, se arrepiente. */
-  press(track: number, pad: Pad, now: number, at: number): void {
+  /** Pulsar uno. En `toggle`: si no suena, entra; si suena, sale; y si iba a entrar o a salir, se arrepiente. */
+  press(track: number, pad: Pad, now: number, at: number, how: Press = {}): void {
+    const { mode = 'toggle' } = how;
     const state = this.stateOf(track, pad, now);
-    if (state === 'playing') return this.stop(track, at);
-    if (!state) return this.launch(track, pad, at);
-    // Sigue el que sonaba, si suena alguno.
+    if (mode === 'toggle' && state === 'playing') return this.stop(track, at);
+    if (!state || mode === 'hold' || (mode !== 'toggle' && state !== 'queued')) return this.launch(track, pad, at, how);
+    this.regret(track, now);
+  }
+
+  /** Soltar uno de los que suenan mientras se pulsan. Si aún no había entrado, ya no entra. */
+  release(track: number, pad: Pad, now: number, at: number): void {
+    const next = this.turns.find((t) => t.track === track && t.key === padKey(pad) && t.start > now);
+    // Un toque corto que ya está entrando suena al menos un paso.
+    if (next && next.start > at) this.regret(track, now);
+    else this.stop(track, Math.max(at, next ? next.start + 1 : 0), true);
+  }
+
+  /** Olvida lo último que se pidió en esa pista: sigue el que sonaba, si suena alguno. */
+  private regret(track: number, now: number): void {
     this.turns = this.turns.filter((t) => t.track !== track || t.start <= now);
-    for (const t of this.turns) if (t.track === track && t.end > now) t.end = Infinity;
+    for (const t of this.turns) if (t.track === track && t.end > now && !t.once) t.end = Infinity;
   }
 
   /** Calla todas las pistas en ese paso. */
-  stopAll(at: number): void {
-    for (const track of new Set(this.turns.map((t) => t.track))) this.stop(track, at);
+  stopAll(at: number, cut = false): void {
+    for (const track of new Set(this.turns.map((t) => t.track))) this.stop(track, at, cut);
+  }
+
+  /** Por dónde va su vuelta, de 0 a 1. Sin sonar, 0. */
+  placeOf(track: number, pad: Pad, now: number, lap: number): number {
+    const t = this.playing(track, pad, now);
+    const long = lapOf(pad, lap);
+    return t ? ((now - t.phase) % long) / long : 0;
+  }
+  /** Lo que suena de ese botón: desde qué paso, y dónde empezó su vuelta. */
+  playing(track: number, pad: Pad, now: number): { start: number; phase: number } | undefined {
+    return this.turns.find((t) => t.track === track && t.key === padKey(pad) && t.start <= now && t.end > now);
+  }
+
+  /** Lo que ha dejado de sonar entre esos dos pasos. */
+  ended(from: number, to: number): { key: string; start: number; end: number; phase: number }[] {
+    return this.turns.filter((t) => t.end > from && t.end <= to);
+  }
+
+  /** Dónde se calla algo de golpe entre esos dos pasos. */
+  cuts(from: number, to: number): { at: number; key: string; track: number }[] {
+    return this.turns.flatMap((t) => (t.cut && t.end >= from && t.end < to ? [{ at: t.end, key: t.key, track: t.track }] : []));
   }
 
   stateOf(track: number, pad: Pad, now: number): PadState | undefined {
     const mine = this.turns.filter((t) => t.track === track && t.key === padKey(pad) && t.end > now);
     if (mine.some((t) => t.start > now)) return 'queued';
-    return mine.length === 0 ? undefined : mine[0].end === Infinity ? 'playing' : 'leaving';
+    return mine.length === 0 ? undefined : mine[0].end === Infinity || mine[0].once ? 'playing' : 'leaving';
   }
 
   /** Si suena algo en ese paso, o va a sonar. */
@@ -64,20 +125,39 @@ export class Launcher {
    * uno: los de audio dan la vuelta en tiempos enteros, para no perder el compás.
    */
   clips(pads: readonly Pad[], from: number, to: number, lengthOf: (pad: Pad) => number): Clip[] {
-    return this.turns.flatMap(({ track, key, start, end }) => {
+    return this.turns.flatMap(({ track, key, start, end, phase }) => {
       const pad = pads.find((p) => padKey(p) === key);
       if (!pad) return [];
       const long = lengthOf(pad);
-      const lap = pad.audio ? Math.max(BEAT, Math.round(long / BEAT) * BEAT) : Math.max(1, long);
+      const lap = lapOf(pad, long);
       const last = Math.min(end, to);
       const out: Clip[] = [];
-      for (let at = start + Math.max(0, Math.floor((from - start) / lap)) * lap; at < last; at += lap) {
+      for (let at = phase + Math.max(0, Math.floor((Math.max(from, start) - phase) / lap)) * lap; at < last; at += lap) {
         const cut = Math.min(end - at, lap);
-        out.push({ ...pad, track, start: at, ...((at + lap > end || (pad.audio && long > lap)) && { length: Math.min(cut, long) }) });
+        // La primera, si entró ya empezada.
+        const offset = Math.max(0, start - at);
+        out.push({ ...pad, track, start: at + offset, ...(offset > 0 && !pad.audio && { offset }),
+          ...((offset > 0 || at + lap > end || (pad.audio && long > lap)) && { length: Math.min(cut, long) - offset }) } as Clip);
       }
       return out;
     });
   }
+}
+
+/** Lo que dura una vuelta: los clips de audio la dan en tiempos enteros. */
+const lapOf = (pad: Pad, long: number) => (pad.audio ? Math.max(BEAT, Math.round(long / BEAT) * BEAT) : Math.max(1, long));
+
+/**
+ * Dónde entra lo que se pulsa: con `every` a 0, al momento; si no, en el siguiente múltiplo, o ya si se ha pulsado como mucho
+ * `late` pasos tarde: entonces entra por donde iría si hubiera llegado a tiempo.
+ */
+export function entry(now: number, every: number, ahead: number, late: number): { at: number; phase: number } {
+  const soon = Math.max(0, Math.ceil(now + ahead - 1e-9));
+  if (every === 0) return { at: soon, phase: soon };
+  const last = Math.floor(now / every) * every;
+  if (now - last <= late && last >= 0) return { at: Math.max(last, soon), phase: last };
+  const at = boundary(now, every, ahead);
+  return { at, phase: at };
 }
 
 /** El paso en el que entra lo que se lanza en `now`: el siguiente múltiplo de `every` al que le dé tiempo a llegar. */

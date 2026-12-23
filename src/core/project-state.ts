@@ -23,6 +23,7 @@ import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
 import { MAX_SYLLABLE } from './speech.ts';
+import { readJam, type Jam } from './jam.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
 
 /**
@@ -184,6 +185,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 74: las ventanas abiertas (`open`) y el modo canción o patrón (`mode`).
   (p) => p,
+  // 75: los botones del modo JAM (`jam`).
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -290,6 +293,8 @@ export interface ProjectState extends ArrangementState {
   key?: SongKey;
   /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */
   windows?: Record<string, Place>;
+  /** Los botones del modo JAM, si no están como de fábrica. */
+  jam?: Jam;
   /** Las ventanas que estaban abiertas, la de delante la última. Tampoco va en el historial. */
   open?: OpenWindow[];
   /** Si se estaba en modo canción. Tampoco va en el historial. */
@@ -489,6 +494,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     ...(readFollows(p.follows).length > 0 && { follows: readFollows(p.follows) }),
     ...(readKey(p.key) && { key: readKey(p.key) }),
     ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
+    ...(p.jam !== undefined && { jam: readJam(p.jam) }),
     ...(readOpen(p.open) && { open: readOpen(p.open) }),
     ...((p.mode === 'song' || p.mode === 'pattern') && { mode: p.mode }),
   };

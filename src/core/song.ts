@@ -8,7 +8,7 @@ import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } 
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipEvent, type ClipSequence } from './audio-clip.ts';
 import type { Laps, TakeLoop } from './audio-take.ts';
-import { padsOf, type Launcher, type Pad } from './launcher.ts';
+import { padKey, padsOf, type Launcher, type Pad } from './launcher.ts';
 import { curveAt, sampleCurve, tidy, type Curve } from './curve.ts';
 import type { LfoPoint } from './wave.ts';
 import { secondsUntil, stepAfter, type TempoMap } from './tempo.ts';
@@ -791,6 +791,8 @@ export class Song {
 
   /** Hay que llamarlo tras cambiar directamente `clips` o los movimientos de los mandos. */
   edited(): void { this.update(); }
+  /** Ha cambiado lo que se lanza en directo, y nada más: solo se vuelve a calcular lo que suena. */
+  launched(): void { if (this.live) this.compile(); }
 
   toggleTrack(track: number): void {
     const on = this.mutedTracks.has(track);
@@ -1082,6 +1084,15 @@ export class Song {
       const end = c.start + this.clipLength(c);
       events.push([c.start, CLIP_CUT, 0], [c.start, (c.skip ?? 0) * (c.audio.clipStretch ?? 1), c.length === undefined ? Infinity : this.seconds(c.start, end), ...this.envelopeOf(c, c.start)], [end, CLIP_CUT, 0]);
       mine.set(c.audio, events);
+    }
+    // Lo que se calla de golpe, también en sus canales de notas, si nada más los está usando.
+    const now = this.position() ?? 0;
+    for (const { at, key, track } of this.live!.cuts(now - LIVE_MORE, this.reached)) {
+      const cut = this.patterns.find((p) => padKey({ pattern: p }) === key);
+      for (const [channel, notes] of cut?.notes ?? []) {
+        const busy = heard.some((c) => c.track !== track && c.pattern?.notes.get(channel)?.length && c.start < at && c.start + this.clipLength(c) > at);
+        if (notes.length > 0 && !busy) mine.set(channel, [...mine.get(channel) ?? [], [at, CLIP_CUT, 0]]);
+      }
     }
     for (const channel of this.placed) if (!mine.has(channel)) channel.setClips?.(undefined);
     this.placed.clear();

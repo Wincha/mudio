@@ -43,7 +43,7 @@ button, input { font: inherit; color: inherit; }
 /* Solo el panel de ayuda cede sitio: su texto se desplaza. */
 .console > :not(.hint) { flex: none; }
 /* Los botones de las ventanas van juntos. */
-:is(#open-playlist, #open-rack, #open-roll, #open-mixer) { margin-left: -4px; }
+:is(#open-playlist, #open-rack, #open-roll, #open-jam, #open-mixer) { margin-left: -4px; }
 .hint { contain: inline-size; flex: 0 1 380px; min-width: 120px; height: 32px; box-sizing: border-box; padding: 0 10px; overflow: hidden; white-space: nowrap;
   border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well); color: var(--ink); font-size: 12px; line-height: 32px; }
 .hint span { display: inline-block; }
@@ -73,7 +73,7 @@ button, input { font: inherit; color: inherit; }
 #stop { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
 #stop::before { content: ''; display: block; width: 10px; height: 10px; border-radius: 1px; background: var(--ink); }
 /* Sin botón de parar, reproducir para: un cuadrado. */
-@media (max-width: 1040px) { #play[aria-pressed=true]::before { width: 11px; height: 11px; background: var(--on-accent); } }
+@media (max-width: 1079px) { #play[aria-pressed=true]::before { width: 11px; height: 11px; background: var(--on-accent); } }
 [data-compact] #play[aria-pressed=true]::before { width: 11px; height: 11px; background: var(--on-accent); }
 #record { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; }
 #record::before, .record-tool::before, .record-panel .primary::before { content: ''; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--record); }
@@ -267,17 +267,17 @@ pre { white-space: pre-wrap; }
 
 #settings { margin-left: auto; }
 /* Cede sitio al panel de ayuda. */
-@media (max-width: 1679px) { .meter-scale { width: 74px; } }
+@media (max-width: 1719px) { .meter-scale { width: 74px; } }
 /* Una tablet apaisada: la versión está también en la configuración. */
 /* El visualizador y la carga, solo donde caben. */
-@media (max-width: 1559px) { .visualizer, .cpu { display: none; } }
-@media (max-width: 1399px) {
+@media (max-width: 1599px) { .visualizer, .cpu { display: none; } }
+@media (max-width: 1439px) {
   .clock { min-width: 0; padding: 0 6px; }
   .clock small { display: none; }
 }
-@media (max-width: 1365px) {
+@media (max-width: 1399px) {
   .console .hint { min-width: 70px; }
-  .pattern-box #pattern { width: 90px; }
+  .pattern-box #pattern { width: 80px; }
   /* Está también en el Master del mezclador. */
   .main-volume { display: none; }
   /* El metrónomo está también en el panel de grabar, y en Ctrl+M. */
@@ -288,11 +288,11 @@ pre { white-space: pre-wrap; }
   .meter-scale { width: 76px; padding: 0; }
   .console .tempo { font-size: 0; gap: 0; }
 }
-@media (max-width: 1040px) {
-  .console .hint { min-width: 50px; }
+@media (max-width: 1079px) {
+  .console .hint { min-width: 36px; }
   /* Sin sitio: reproducir para y vuelve al principio. */
   #stop { display: none; }
-  .pattern-box #pattern { width: 70px; }
+  .pattern-box #pattern { width: 54px; }
 }
 #tabs { display: none; }
 /* Cerrado desde la consola. En el móvil es una pestaña y siempre está. */

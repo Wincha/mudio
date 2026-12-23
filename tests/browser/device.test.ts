@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
+import { reload } from './stored.ts';
 
 type Got = { name: string; data: number[]; time: number };
 const box = (page: Page) => page.locator('.box.midi');
@@ -71,7 +72,7 @@ test('un canal toca un equipo externo: pasos a su hora, teclado, sonido, y se gu
   await expect.poll(async () => (await received(page)).map(({ data }) => data.slice(0, 2))).toContainEqual([0xb1, 7]);
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await row.getByRole('button', { name: 'Equipo MIDI', exact: true }).click();
   await expect(output(page)).toHaveText('Caja');
   await expect(number(page, 'Canal MIDI')).toHaveAttribute('aria-valuenow', '2');

@@ -133,8 +133,8 @@ test('la consola lleva la versión y la firma a la izquierda de la tuerca, y cab
 });
 
 test('la consola cabe entera en cualquier ancho, a los dos lados de cada corte', async ({ page }) => {
-  const widths = [960, 1040, 1041, 1265, 1266, 1280, 1365, 1366, 1399, 1400, 1440, 1519, 1520, 1559, 1560,
-    1600, 1601, 1679, 1680, 1920];
+  const widths = [960, 1079, 1080, 1265, 1266, 1280, 1366, 1399, 1400, 1439, 1440, 1519, 1520, 1560, 1599,
+    1600, 1601, 1680, 1719, 1720, 1920];
   const over: string[] = [];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 700 });

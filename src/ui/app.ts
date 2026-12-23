@@ -83,7 +83,9 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
-import { createLauncher, type LauncherView } from './launcher.ts';
+import { createJam, type JamView } from './jam.ts';
+import { isPlain, newJam } from '../core/jam.ts';
+import { createLauncher, type LauncherHost, type LauncherView } from './launcher.ts';
 import type { Launcher } from '../core/launcher.ts';
 import { openSeparate } from './separate.ts';
 import { openTranscribe } from './transcribe.ts';
@@ -469,6 +471,7 @@ export async function startApp(): Promise<void> {
       mixer: mixer.state,
       links: links.list,
       ...(mixer.follows.length > 0 && { follows: [...mixer.follows] }),
+      ...(!isPlain(jam) && { jam }),
       ...(song.key && { key: song.key }),
     };
   }
@@ -505,6 +508,8 @@ export async function startApp(): Promise<void> {
     mainPitch.refresh();
     links.list = state.links;
     mixer.follows = state.follows ?? [];
+    jam = state.jam ?? newJam();
+    jamView?.refresh();
     info = state.info;
     setLyrics(state.lyrics ?? []);
     infoEditor.refresh();
@@ -613,6 +618,8 @@ export async function startApp(): Promise<void> {
       hint(t('midi.click'));
     }
     if (message.type === 'on' && launcher?.hit(message.note)) return;
+    if (message.type === 'on' && jamView?.note(message.note, true, time, message.velocity / 127)) return;
+    if (message.type === 'off' && jamView?.note(message.note, false, time)) return;
     if (!links.receive(message)) player.receive(message, time);
   };
   midi.onLost = () => player.reset();
@@ -904,6 +911,7 @@ export async function startApp(): Promise<void> {
   function start(delay = 0, from = startIndex(), live?: Launcher): void {
     recording?.stop();
     launcher?.tick();
+    jamView?.tick();
     if (transport.playing) transport.stop();
     song.live = live;
     song.rewind(from);
@@ -919,6 +927,7 @@ export async function startApp(): Promise<void> {
   function halt(at?: number): void {
     recording?.stop();
     launcher?.tick();
+    jamView?.tick();
     if (transport.playing) transport.stop();
     song.live = undefined;
     paused = at;
@@ -962,6 +971,7 @@ export async function startApp(): Promise<void> {
     // Con un bucle, parado, se ve dónde empezará: dentro de él.
     playlist?.setPosition(song.mode === 'song' && !song.live ? exact ?? startIndex() : song.start);
     launcher?.tick();
+    jamView?.tick();
     // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
     roll?.setPosition(song.mode === 'pattern' && !song.live ? exact ?? stoppedRoll() : undefined);
     events?.setPosition(song.live ? undefined : exact);
@@ -1188,7 +1198,7 @@ export async function startApp(): Promise<void> {
   /** Las que se abren con un botón, por su nombre. */
   const PLAIN: Record<string, { title: Key; open(): void }> = {
     mixer: { title: 'mixer', open: toggleMixer }, playlist: { title: 'playlist', open: () => $('open-playlist').click() },
-    video: { title: 'video', open: openVideo }, events: { title: 'events', open: () => toggleEvents(true) }, launcher: { title: 'launcher', open: openLauncher },
+    video: { title: 'video', open: openVideo }, events: { title: 'events', open: () => toggleEvents(true) }, launcher: { title: 'launcher', open: () => openLauncher('jam') },
   };
   /** El título de una ventana guardada, o nada si ya no existe lo que abría. */
   function titleOf(id: string): string | undefined {
@@ -1220,7 +1230,7 @@ export async function startApp(): Promise<void> {
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
           playlist = createPlaylist(song, {
-            hint, patternMenu, editCurve, follow, launch: openLauncher,
+            hint, patternMenu, editCurve, follow, launch: () => openLauncher('tracks'),
             newCurve: () => (knobs.last ? { name: describe(knobs.last), make: () => addCurve(knobs.last!) } : undefined),
             audio: lookOf,
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
@@ -1243,29 +1253,60 @@ export async function startApp(): Promise<void> {
       ...(channel.visual?.media && { thumb: media.thumb(channel.visual.media) }) };
   }
   let launcher: LauncherView | undefined;
-  function openLauncher(): void {
+  let jamView: JamView | undefined;
+  /** Los botones del JAM. Van con el proyecto. */
+  let jam = newJam();
+  const launching: LauncherHost = {
+    song, hint, report, halt: () => halt(), audio: lookOf,
+    now: () => transport.positionAt(ctx.currentTime), heard: () => heardPosition(), stepSeconds: () => 15 / transport.bpm,
+    async play(live) {
+      await ctx.resume();
+      start(0, 0, live);
+    },
+  };
+  /** Tocar los patrones en directo: con los botones del JAM, o por las pistas del playlist. */
+  function openLauncher(first: 'jam' | 'tracks'): void {
     openWindow({
-      id: 'launcher', keep: () => 'launcher', title: () => t('launcher'),
+      id: 'launcher', keep: () => 'launcher', title: () => t('launcher'), first,
       tabs: [{
-        id: 'launcher', label: () => t('launcher'), icon: '',
+        id: 'jam', label: () => t('jam'), icon: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="currentColor"/></svg>',
         createGui() {
-          launcher = createLauncher({
-            song, hint, report, halt, audio: lookOf,
-            now: () => transport.positionAt(ctx.currentTime), heard: heardPosition, stepSeconds: () => 15 / transport.bpm,
-            async play(live) {
-              await ctx.resume();
-              start(0, 0, live);
+          jamView = createJam({
+            ...launching,
+            channels: () => entries.map((e) => e.channel), colorOf: (channel) => colorOf(entries.find((e) => e.channel === channel)!),
+            heardAt: (time) => transport.positionAt(heardClock.at(time)), hold: project.hold,
+            click: (on) => { metronome.on = on || env.record.metronome; },
+            get: () => jam,
+            set(next) {
+              jam = next;
+              project.touch();
             },
           });
+          return jamView.el;
+        },
+        destroyGui() {
+          jamView?.destroy();
+          jamView = undefined;
+        },
+      }, {
+        id: 'tracks', label: () => t('jam.tracks'), icon: '<svg viewBox="0 0 24 24"><path d="M4 6h5M12 6h8M4 12h8M15 12h5M4 18h3M10 18h10"/></svg>',
+        createGui() {
+          launcher = createLauncher(launching);
           return launcher.el;
         },
         destroyGui: () => { launcher = undefined; },
       }],
     });
   }
+  function toggleJam(): void {
+    const opened = findWindow('launcher');
+    if (!opened) return openLauncher('jam');
+    if (!opened.rescue()) opened.close();
+  }
+  $('open-jam').onclick = toggleJam;
 
   // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
-  const tabs = { browser: $('tab-browser'), 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
+  const tabs = { browser: $('tab-browser'), 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), launcher: $('tab-jam'), settings: $('tab-settings') };
   const markTab = () => {
     const top = frontWindow();
     // Los efectos se abren encima del mezclador.
@@ -1282,7 +1323,7 @@ export async function startApp(): Promise<void> {
   $('tab-rack').onclick = parkWindows;
   createDock();
   for (const [id, b] of Object.entries(tabs)) {
-    const open = { browser: $('open-browser'), 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), settings: $('settings') }[id]!;
+    const open = { browser: $('open-browser'), 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), launcher: $('open-jam'), settings: $('settings') }[id]!;
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
@@ -1312,6 +1353,7 @@ export async function startApp(): Promise<void> {
     metronome.syncTo(song);
     refreshCurves();
     launcher?.refresh();
+    jamView?.refresh();
     // Parado, un bucle nuevo mueve dónde se empezará.
     if (!transport.playing && song.mode === 'song') playlist?.setPosition(paused ?? startIndex());
     swing.refresh();
@@ -1429,6 +1471,10 @@ export async function startApp(): Promise<void> {
     if (e.code === 'F9') {
       e.preventDefault();
       return toggleMixer();
+    }
+    if (e.code === 'F10') {
+      e.preventDefault();
+      return toggleJam();
     }
     const typing = isTyping(e);
     if (typing && e.target !== bpm) return;

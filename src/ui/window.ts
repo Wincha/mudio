@@ -29,6 +29,8 @@ export interface WindowSpec {
   /** En la barra del título, si lo que aloja tiene presets. Ver `presets.ts`. */
   presets?: { el: HTMLElement; refresh(): void; destroy(): void };
   tabs: WindowTab[];
+  /** La pestaña con la que se abre. Sin ella, la primera. */
+  first?: string;
   /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
   over?: string;
   onClose?(): void;
@@ -96,7 +98,7 @@ export function setWindowPlaces(saved: Record<string, Place>): void {
 export interface Parked extends OpenWindow { title(): string }
 const parked = new Map<string, Parked>();
 /** Las que tienen su botón en las pestañas no se apartan: se abren desde él. */
-const TABBED = new Set(['piano-roll', 'playlist', 'mixer']);
+const TABBED = new Set(['piano-roll', 'playlist', 'mixer', 'launcher']);
 const hasTab = (key: string) => TABBED.has(key.split(':')[0]);
 /** Más no caben en la tira. */
 const MOST = 6;
@@ -377,7 +379,8 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const refit = () => { if (before) fill(); };
   addEventListener('resize', refit);
 
-  let showing = spec.tabs[0]?.id;
+  const first = tabs.find((x) => x.tab.id === spec.first) ?? tabs[0];
+  let showing = first?.tab.id;
   let content: Promise<void> | undefined;
   const handle: Opened = {
     el, refresh, of: spec.of, title: spec.title, key: () => spec.keep?.(),
@@ -472,7 +475,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   positions.add(position);
   open.set(spec.id, handle);
   changed();
-  content = tabs[0]?.show();
+  content = first?.show();
   if (!unplaced && (!last || !reachable(last.width))) {
     placeDefault();
     const { left, top } = position;

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CLIP_STRIDE, type ClipSequence } from '../../src/core/audio-clip.ts';
-import { boundary, Launcher, launchTracks, sceneAt } from '../../src/core/launcher.ts';
+import { boundary, entry, Launcher, launchTracks, sceneAt } from '../../src/core/launcher.ts';
 import { stepNote, type PatternNote } from '../../src/core/notes.ts';
 import { Song, type Clip, type Pattern, type Player } from '../../src/core/song.ts';
 import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
@@ -131,4 +131,69 @@ test('un clip de audio también se lanza: da la vuelta en tiempos enteros y call
   s.live.stopAll(36);
   s.edited();
   expect([...clips!.events.slice(-CLIP_STRIDE)].slice(0, 3)).toEqual([36, -1, 0]);
+});
+
+test('mantener entra al pulsar y sale al soltar; si se suelta antes de entrar, no suena', () => {
+  const l = new Launcher();
+  l.press(0, a, 0, 16, { mode: 'hold' });
+  l.release(0, a, 20, 22);
+  expect(brief(l.clips([a, b, c], 0, 64, sixteen))).toEqual([[1, 0, 16, 6]]);
+  // Lo cortado a medias calla también las notas largas.
+  expect(l.cuts(0, 64)).toEqual([{ at: 22, key: 'p1', track: 0 }]);
+  l.press(1, b, 30, 32, { mode: 'hold' });
+  l.release(1, b, 30.5, 31);
+  expect([l.stateOf(1, b, 31), l.busy(32)]).toEqual([undefined, false]);
+  // Pero un toque corto que ya está entrando suena un paso.
+  l.press(1, b, 30, 31, { mode: 'hold' });
+  l.release(1, b, 30.2, 31);
+  expect(brief(l.clips([b], 0, 64, sixteen))).toEqual([[2, 1, 31, 1]]);
+});
+
+test('una vez dura una vuelta, y pulsada otra vez vuelve a empezar', () => {
+  const l = new Launcher();
+  l.press(0, a, 0, 0, { mode: 'once', lap: 16 });
+  // Aunque tenga final, no está saliendo.
+  expect([l.stateOf(0, a, 4), l.stateOf(0, a, 16)]).toEqual(['playing', undefined]);
+  l.press(0, a, 6, 8, { mode: 'once', lap: 16 });
+  expect(brief(l.clips([a], 0, 64, sixteen))).toEqual([[1, 0, 0, 8], [1, 0, 8, undefined]]);
+  expect(l.busy(24)).toBe(false);
+});
+
+test('volver a empezar corta la vuelta y sigue en bucle', () => {
+  const l = new Launcher();
+  l.press(0, a, 0, 0, { mode: 'again' });
+  l.press(0, a, 5, 8, { mode: 'again' });
+  expect(brief(l.clips([a], 0, 40, sixteen))).toEqual([[1, 0, 0, 8], [1, 0, 8, undefined], [1, 0, 24, undefined]]);
+  // Pulsado de nuevo antes de que entre, se arrepiente.
+  l.press(0, a, 20, 32, { mode: 'again' });
+  l.press(0, a, 21, 32, { mode: 'again' });
+  expect(l.stateOf(0, a, 21)).toBe('playing');
+});
+
+test('lo pulsado un poco tarde entra ya, por donde iría si hubiera llegado a tiempo', () => {
+  expect(entry(16.5, 16, 0.5, 1)).toEqual({ at: 17, phase: 16 });
+  expect(entry(18, 16, 0.5, 1)).toEqual({ at: 32, phase: 32 });
+  // Al momento: en el paso siguiente al que le dé tiempo, y desde su principio.
+  expect(entry(18.2, 0, 0.5, 1)).toEqual({ at: 19, phase: 19 });
+  const l = new Launcher();
+  l.press(0, a, 16.5, 17, { phase: 16 });
+  expect(l.clips([a], 0, 48, sixteen).map((x) => [x.start, x.offset, x.length])).toEqual([[17, 1, 15], [32, undefined, undefined]]);
+  expect(l.placeOf(0, a, 20, 16)).toBeCloseTo(0.25);
+});
+
+test('al soltar, el canal de lo que callaba recibe un corte, salvo que otro lo esté usando', () => {
+  const { s, first, second } = song();
+  let clips: ClipSequence | undefined;
+  const [player] = [...first.notes.keys()];
+  player.setClips = (x) => { clips = x; };
+  s.position = () => 0;
+  s.live = new Launcher();
+  s.rewind();
+  s.live.press(0, { pattern: first }, 0, 0, { mode: 'hold' });
+  s.live.release(0, { pattern: first }, 6, 7);
+  s.launched();
+  expect([...clips!.events.slice(0, 2)]).toEqual([7, -1]);
+  s.live.press(1, { pattern: second }, 0, 0);
+  s.launched();
+  expect(clips?.events.length ?? 0).toBe(0);
 });
