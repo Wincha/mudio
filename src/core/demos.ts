@@ -93,9 +93,7 @@ function ode(kit: readonly string[]): ProjectState {
  */
 function elise(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 180);
-  const kick = d.channel('Kick', 'kick', 'hardcore', { volume: 0.5 });
-  // La caída del tono, corta: larga, a este tempo, se oye como un «piu» en cada tiempo por encima de la melodía.
-  d.sound(kick, { sweep: 22, drop: 0.07, curve: 0.2 });
+  const kick = d.channel('Kick', 'kick', 'hardcore', { volume: 0.55 });
   const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.55 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.45 });
   const pad = d.channel('Pad', 'wave', 'anthem', { volume: 0.78 });

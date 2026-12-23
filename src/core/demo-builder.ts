@@ -161,9 +161,9 @@ export class Demo {
   }
 
   /** Lo que canta una voz: la melodía, y sus sílabas en orden. Con guion delante, la que sigue una palabra; `~`, la que alarga. */
-  sing(channel: number, melody: string, syllables: string): void {
+  sing(channel: number, melody: string, syllables: string, shift = 0): void {
     const words = syllables.split(/[\s|]+/).filter(Boolean);
-    const notes = line(melody);
+    const notes = line(melody, 0, shift);
     if (words.length !== notes.length) throw new Error(`${notes.length} notas y ${words.length} sílabas`);
     this.notes(channel, notes.map((n, i) => ({ ...n, text: words[i] })));
   }

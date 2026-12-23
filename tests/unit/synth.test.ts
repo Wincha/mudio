@@ -5,9 +5,10 @@ import { sameValues } from '../../src/core/presets.ts';
 import { createSynth, readSynth, readSynthParams, SYNTHS, synthSeconds, synthToDsp, type SynthId } from '../../src/core/synth.ts';
 import { ALGORITHM_ROUTES, fmRelease } from '../../src/core/fm.ts';
 import { ALGORITHMS, BEATS, TABLES } from '../../src/core/synth-spec.ts';
-import { lfoHeight, lfoShape, POINTS, readLfo, readMods, setMod, matrix, ROWS, TARGETS } from '../../src/core/wave.ts';
+import { lfoHeight, lfoShape, POINTS, readLfo, readMods, setMod, matrix, ROWS, TARGETS, MOD_SOURCES } from '../../src/core/wave.ts';
 import { factoryTable, FRAME } from '../../src/core/wave-tables.ts';
 import { synthPresets } from '../../src/core/synth-presets.ts';
+import { WAVE_PRESETS } from '../../src/core/wave-presets.ts';
 
 const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> = {
   trio: {
@@ -215,4 +216,18 @@ test('cuánto suena una nota de cada uno', () => {
   const plain = synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5 }), 1);
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5, reverbOn: 1, reverbSize: 1 }), 1)).toBeGreaterThan(plain + 3);
   expect(synthSeconds(createSynth('guitar', { decay: 2, tracking: 0, release: 0.5, delayOn: 1, delayFeedback: 0.5 }), 1)).toBeGreaterThan(plain + 1);
+});
+
+test('en lo que lleva acordes o melodía, ninguna envolvente barre el tono: se oiría un «piu» al empezar cada nota', () => {
+  for (const [group, presets] of Object.entries(WAVE_PRESETS)) {
+    // En los bajos y los efectos es el sonido; el hoover lo es por eso mismo.
+    if (group === 'basses' || group === 'effects') continue;
+    for (const [name, own] of Object.entries(presets as Record<string, Record<string, number>>)) {
+      if (name === 'hoover') continue;
+      for (let i = 0; `modSource${i}` in own; i++) {
+        if (TARGETS[own[`modTarget${i}`]] !== 'pitch' || !MOD_SOURCES[own[`modSource${i}`]].startsWith('env')) continue;
+        expect(Math.abs(own[`modAmount${i}`]), name).toBeLessThanOrEqual(0.12);
+      }
+    }
+  }
 });

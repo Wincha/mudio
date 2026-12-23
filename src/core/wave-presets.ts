@@ -86,8 +86,8 @@ export const WAVE_PRESETS = {
     },
     anthem: {
       output: 0.62, position1: SAW, level1: 0.6, voices1: 7, detune1: 32, spread1: 0.8, level2: 0.5, position2: SQUARE, coarse2: 12, voices2: 3, detune2: 12,
-      cutoff1: 8000, drive1: 0.45, ampSustain: 0.9, ampRelease: 0.25, env2Attack: 0.001, env2Decay: 0.09, lfoRate1: 5.5, lfoFade1: 0.4,
-      ...matrix(['env2', 'pitch', 0.4], ['lfo1', 'pitch', 0.015, true], ['macro1', 'cutoff1', -0.5]),
+      cutoff1: 8000, drive1: 0.45, ampSustain: 0.9, ampRelease: 0.25, lfoRate1: 5.5, lfoFade1: 0.4,
+      ...matrix(['lfo1', 'pitch', 0.015, true], ['macro1', 'cutoff1', -0.5]),
     },
     digital: {
       output: 0.76, table1: table('bits'), position1: 0.6, level1: 0.7, level2: 0.4, table2: table('pwm'), coarse2: 12, position2: 0.5,

@@ -7,6 +7,8 @@ import type { OpenWindow, ProjectState } from './project-state.ts';
 // visor abierto. Las lista `demos.ts`.
 
 const EIGHTHS = [0, 2, 4, 6, 8, 10, 12, 14];
+/** La voz, una octava más abajo de lo que se escribe: en agudo, las palabras se entienden mucho peor. */
+const DOWN = -12;
 const twice = <T,>(all: T[]) => [...all, ...all];
 
 /** Todo de FM: piano de láminas, bajo con el pulgar, metales y vibráfono. */
@@ -192,7 +194,7 @@ function parlour(kit: readonly string[]): ProjectState {
 /** La Voz, cantando en inglés, con guitarra y coro. */
 function lighthouse(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 88);
-  const voice = d.channel('Voice', 'voice', 'pop', { volume: 0.85 });
+  const voice = d.channel('Voice', 'voice', 'radio', { volume: 0.85 });
   const choir = d.channel('Choir', 'voice', 'angels', { volume: 0.4 });
   const guitar = d.channel('Guitar', 'guitar', 'twelve', { volume: 0.7 });
   const bass = d.channel('Bass', 'guitar', 'fingerBass', { volume: 0.7 });
@@ -228,10 +230,10 @@ function lighthouse(kit: readonly string[]): ProjectState {
   const first = d.pattern('Verse', 128);
   band();
   d.sing(voice, melody, 'when the night comes in from the sea | leave a light on the shore for me'
-    + ' | I will row till the stars are gone | keep it burn -ing un -til the dawn');
+    + ' | I will row till the stars are gone | keep it burn -ing un -til the dawn', DOWN);
   const last = d.pattern('Last', 128);
   band();
-  d.sing(voice, melody, 'when the wind is a wall of rain | say my name and I turn a -gain | I will fol -low your lit -tle sun | turn it on till the night is done');
+  d.sing(voice, melody, 'when the wind is a wall of rain | say my name and I turn a -gain | I will fol -low your lit -tle sun | turn it on till the night is done', DOWN);
   d.sing(choir, 'E5.G5:32 | C5.F5:32 | E5.G5:16 D5.G5:16 | C5.F5:16 C5.E5:16', 'ah ah ah ah ah ah ah ah ah ah ah ah');
   d.lyrics([
     'When the night comes in from the sea,', 'leave a light on the shore for me.', 'I will row till the stars are gone:', 'keep it burning until the dawn.',
@@ -350,7 +352,7 @@ function karaoke(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 112);
   const scope = d.video('Background', 'scope', { hue: 0.5, trail: 0.8, gain: 0.35 });
   const words = d.video('Karaoke', 'karaoke', { size: 0.6 });
-  const voice = d.channel('Voice', 'voice', 'pop', { volume: 0.85 });
+  const voice = d.channel('Voice', 'voice', 'radio', { volume: 0.85 });
   const kick = d.channel('Kick', 'kick', 'house', { volume: 0.7 });
   const snare = d.channel('Snare', 'drum', 'snare909', { volume: 0.5 });
   const hat = d.channel('Hat', 'drum', 'closed909', { volume: 0.65 });
@@ -378,11 +380,11 @@ function karaoke(kit: readonly string[]): ProjectState {
   d.acts(scope, 'wave:64');
   const verse = d.pattern('Verse');
   band(8);
-  d.sing(voice, melody, 'su -be la lu -na ba -ja el mar | can -ta con -mi -go sin pa -rar | to -da la ca -lle quie -re bai -lar | que la can -ción va a co -men -zar');
+  d.sing(voice, melody, 'su -be la lu -na ba -ja el mar | can -ta con -mi -go sin pa -rar | to -da la ca -lle quie -re bai -lar | que la can -ción va a co -men -zar', DOWN);
   d.acts(scope, 'ring:64 stars:64');
   const chorus = d.pattern('Chorus');
   band(8);
-  d.sing(voice, melody, 'su -be la voz has -ta el bal -cón | can -ta con to -da la ra -zón | que no se a -pa -gue tu can -ción | por -que la can -tas con co -ra -zón');
+  d.sing(voice, melody, 'su -be la voz has -ta el bal -cón | can -ta con to -da la ra -zón | que no se a -pa -gue tu can -ción | por -que la can -tas con co -ra -zón', DOWN);
   d.acts(scope, 'tunnel.flash:4 tunnel:60 mirror.flash:4 mirror:60');
   d.lyrics([
     'Sube la luna, baja el mar,', 'canta conmigo sin parar.', 'Toda la calle quiere bailar,', 'que la canción va a comenzar.',
