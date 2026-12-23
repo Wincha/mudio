@@ -38,6 +38,8 @@ export interface PlaylistEvents {
   /** Lleva la reproducción de la canción a ese paso. */
   seek(step: number): void;
   patternMenu(pattern: Pattern, x: number, y: number): void;
+  /** Abre el lanzador. */
+  launch(): void;
   /** Abre el dibujo de un clip de automatización. */
   editCurve(pattern: Pattern): void;
   /** Un clip de automatización para el último mando tocado, con su nombre. Sin ninguno, nada. */
@@ -119,7 +121,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
@@ -280,7 +282,15 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     else newCurve()?.make();
     curveButton.blur();
   };
-  toolGroup.after(curveButton);
+  const launchButton = make('button', 'tool');
+  launchButton.type = 'button';
+  launchButton.innerHTML = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h4.5v4.5H2.5zM9 9h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM10 2.5l4 2.3-4 2.3z"/></svg>';
+  tag(tag(launchButton, 'label', 'launcher'), 'title', 'launcher.open');
+  launchButton.onclick = () => {
+    launch();
+    launchButton.blur();
+  };
+  toolGroup.after(curveButton, launchButton);
   function choose(next: Tool): void {
     tool = next;
     TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));

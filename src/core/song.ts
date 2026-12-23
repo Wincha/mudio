@@ -7,6 +7,7 @@ import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } 
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
 import type { Laps, TakeLoop } from './audio-take.ts';
+import type { Launcher } from './launcher.ts';
 import { curveAt, sampleCurve, tidy, type Curve } from './curve.ts';
 import type { LfoPoint } from './wave.ts';
 import { secondsUntil, stepAfter, type TempoMap } from './tempo.ts';
@@ -171,6 +172,9 @@ function inLoop(lanes: Lanes, from: number, length: number): Lanes {
   return out;
 }
 
+/** Lo que se calcula por delante de lo lanzado en directo, y cuándo toca calcular más, en pasos. */
+const [LIVE_AHEAD, LIVE_MORE] = [256, 64];
+
 /** Vuelta que nunca llega a repetirse, en pasos. */
 const ENDLESS = 1e9;
 
@@ -247,6 +251,9 @@ export class Song {
   /** Los mandos que se están tocando: mientras, no los mueve nadie más. */
   private readonly suspended = new Set<string>();
   private readonly channels = new Set<Player>();
+  private launcher?: Launcher;
+  /** Hasta qué paso está calculado lo de `live`. */
+  private reached = 0;
 
   constructor() {
     this.current = this.newPattern();
@@ -260,6 +267,18 @@ export class Song {
   set mode(v: 'pattern' | 'song') {
     this.playing = v;
     this.update();
+  }
+
+  /** Si está, suena lo que se lanza en él y no el patrón ni el playlist. Se cambia con el transporte parado. */
+  get live(): Launcher | undefined { return this.launcher; }
+  set live(launcher: Launcher | undefined) {
+    if (launcher === this.launcher) return;
+    this.launcher = launcher;
+    this.update();
+  }
+  /** Hay que llamarlo a menudo mientras suena: lo lanzado no tiene final, y se calcula por partes. */
+  ahead(): void {
+    if (this.launcher && (this.position() ?? 0) > this.reached - LIVE_MORE) this.compile();
   }
 
   /** Pasos que dura como poco la vuelta, mientras se graba. */
@@ -285,7 +304,7 @@ export class Song {
   get end(): number { return this.whole; }
 
   /** Paso de la canción en el que empieza la vuelta: el del bucle, o el principio. */
-  get loopStart(): number { return this.from; }
+  get loopStart(): number { return this.base; }
 
   /** Los cambios del tempo (`main.tempo`) de lo que suena, en pasos de la canción, sin bucle. */
   get tempoPoints(): readonly Point[] { return this.tempo; }
@@ -301,7 +320,7 @@ export class Song {
    * cambios, o en el patrón, nada: van de 4 en 4.
    */
   clicks(): { start: number; accent: boolean }[] | undefined {
-    if (this.mode !== 'song' || !hasMeter(this.marks)) return undefined;
+    if (this.live || this.mode !== 'song' || !hasMeter(this.marks)) return undefined;
     const [from, end] = [this.from, this.from + this.length];
     return barsUntil(this.marks, end).flatMap((b) => Array.from({ length: b.beats }, (_, k) => ({ start: b.step + k * beatSteps(b), accent: k === 0 })))
       .filter(({ start }) => start >= from && start < end)
@@ -638,7 +657,7 @@ export class Song {
   private seconds(from: number, to: number): number { return secondsUntil(this.tempoMap, to) - secondsUntil(this.tempoMap, from); }
 
   /** Lugar dentro de la vuelta de un paso contado desde que se pulsó play. */
-  indexAt(step: number): number { return this.from + mod(step - this.offset - this.from, this.length); }
+  indexAt(step: number): number { return this.live ? step : this.from + mod(step - this.offset - this.from, this.length); }
 
   /** Vuelve a contar desde el principio. Hay que llamarlo antes de arrancar el transporte, con el paso en el que va a hacerlo. */
   rewind(at = 0): void {
@@ -675,7 +694,7 @@ export class Song {
     if (this.mode === 'pattern') this.whole = length;
     const at = this.position();
     this.from = from;
-    if (at === null || resume === 'start') {
+    if (at === null || resume === 'start' || this.live) {
       this.offset = 0;
     } else if (length !== this.length) {
       // La vuelta cambia de tamaño, pero lo que suena sigue en su sitio.
@@ -688,7 +707,7 @@ export class Song {
   }
 
   /** Los movimientos de lo que suena, ya colocados en la vuelta. */
-  private movesOf(clips: readonly PatternClip[], end = this.length): Lanes {
+  private movesOf(clips: readonly PatternClip[], end = this.live ? Infinity : this.length): Lanes {
     const moves: Lanes = new Map();
     const add = (id: string, points: readonly Point[], start: number, length: number, offset = 0) => {
       if (this.suspended.has(id)) return;
@@ -696,13 +715,14 @@ export class Song {
         .map(([step, value]): Point => [step - offset + start, value]);
       if (inside.length > 0) moves.set(id, [...moves.get(id) ?? [], ...inside].sort((a, b) => a[0] - b[0]));
     };
-    if (this.mode === 'pattern') {
+    if (this.inPattern) {
       for (const [id, points] of this.current.lanes) add(id, points, 0, Infinity);
     } else {
-      for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!this.lanes.has(id)) add(id, points, c.start, this.clipLength(c), c.offset);
-      for (const [id, points] of this.lanes) add(id, points, 0, Infinity);
+      const lanes = this.live ? new Map() as Lanes : this.lanes;
+      for (const c of clips) for (const [id, points] of c.pattern.lanes) if (!lanes.has(id)) add(id, points, c.start, this.clipLength(c), c.offset);
+      for (const [id, points] of lanes) add(id, points, 0, Infinity);
     }
-    const curves = this.mode === 'pattern'
+    const curves = this.inPattern
       ? [{ pattern: this.current, start: 0, length: this.patternLength(this.current), offset: 0 }]
       : clips.map((c) => ({ pattern: c.pattern, start: c.start, length: this.clipLength(c), offset: c.offset ?? 0 })).sort((a, b) => a.start - b.start);
     // Lo que había sin las curvas: es lo que vuelve cuando acaba una.
@@ -725,6 +745,12 @@ export class Song {
 
   /** Los clips de patrón que suenan. */
   private heardClips(): PatternClip[] {
+    if (this.live) {
+      const now = this.position() ?? 0;
+      this.reached = now + LIVE_AHEAD;
+      // Algo de lo de antes, por los mandos que se quedaron donde estaban y las notas que empiezan tarde.
+      return this.live.clips(this.patterns, now - LIVE_MORE, this.reached, (p) => this.patternLength(p));
+    }
     return this.clips.filter((c): c is PatternClip => !c.audio && !c.muted && !this.mutedTracks.has(c.track));
   }
 
@@ -748,7 +774,7 @@ export class Song {
       this.placed.add(channel);
       const events: [number, number, number][] = [];
       const started = [...cut];
-      const silent = this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
+      const silent = this.live || this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
       for (const c of silent ? [] : clips) {
         if (c.muted || this.mutedTracks.has(c.track)) continue;
         const end = c.start + this.clipLength(c);
@@ -769,23 +795,29 @@ export class Song {
     return stepAfter(this.tempoMap, secondsUntil(this.tempoMap, from) + seconds) - from;
   }
 
+  /** Si lo que suena es el patrón elegido. */
+  private get inPattern(): boolean { return this.mode === 'pattern' && !this.live; }
+  /** Lo que dura la vuelta que se manda, y dónde empieza. */
+  private get lap(): number { return this.loops && !this.live ? this.length : ENDLESS; }
+  private get base(): number { return this.live ? 0 : this.from; }
+
   /** `notes`, si también hay que volver a calcular las notas y los clips de audio, o solo los mandos. */
   private compile(resume: Resume = 'keep', notes = true): void {
     const { offset } = this;
     const clips = this.heardClips().map((c) => ({ ...c, length: this.clipLength(c) }));
     const whole = this.movesOf(clips);
     this.tempo = whole.get(mainTarget('tempo')) ?? [];
-    const { from } = this;
-    const moves = this.mode === 'pattern' ? whole : inLoop(whole, from, this.length);
+    const moves = this.mode === 'pattern' || this.live ? whole : inLoop(whole, this.from, this.length);
     if (notes) {
       this.compileNotes(clips, moves);
       this.compileClips(resume);
     }
-    this.onAutomation(moves, this.loops ? this.length : ENDLESS, offset + from);
+    this.onAutomation(moves, this.lap, offset + this.base);
   }
 
   private compileNotes(clips: (PatternClip & { length: number })[], moves: Lanes): void {
-    const { offset, from } = this;
+    const { offset, base: from, lap: loop } = this;
+    const span = this.live ? ENDLESS : this.length;
     const patternSteps = this.patternLength(this.current);
     const { channels: own } = splitLanes(moves);
     const swings = moves.get(mainTarget('swing'));
@@ -794,7 +826,7 @@ export class Song {
       const events: NoteEvent[] = [];
       if (this.only && channel !== this.only) {
         // Callado mientras se graba otro.
-      } else if (this.mode === 'pattern') {
+      } else if (this.inPattern) {
         // Con la duración fijada, lo que se sale no suena.
         const fixed = this.current.length !== undefined;
         for (const n of channel.notes) {
@@ -811,15 +843,14 @@ export class Song {
             if (at < 0 || at >= c.length) continue;
             // Con un bucle, solo lo de dentro, contado desde su principio.
             const start = c.start + at - from;
-            if (start < 0 || start >= this.length) continue;
+            if (start < 0 || start >= span) continue;
             const e = noteEvent(n);
             e.start = start;
-            e.length = Math.min(n.length, c.length - at, this.length - start);
+            e.length = Math.min(n.length, c.length - at, span - start);
             events.push(e);
           }
         }
       }
-      const loop = this.loops ? this.length : ENDLESS;
       const mine = channel.id === undefined ? undefined : own.get(channel.id);
       const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
       const words = [''];

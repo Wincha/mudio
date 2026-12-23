@@ -110,6 +110,7 @@ export function createRecording(host: RecordingHost) {
   }
 
   async function start(inRoll: boolean): Promise<void> {
+    if (song.live) return host.hint(t('launcher.noRecord'));
     const channel = host.selected();
     const withAudio = !inRoll && options.what === 'audio';
     const withNotes = !withAudio && (inRoll || options.what !== 'knobs');

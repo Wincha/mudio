@@ -82,6 +82,8 @@ import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
 import { openSession } from './session.ts';
+import { createLauncher, type LauncherView } from './launcher.ts';
+import type { Launcher } from '../core/launcher.ts';
 import { openTranscribe } from './transcribe.ts';
 import { soundOf as sessionSound, volumeOf, type ChannelSound, type Role, type StyleId } from '../core/session.ts';
 import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
@@ -523,6 +525,7 @@ export async function startApp(): Promise<void> {
   // En segundo plano el navegador solo despierta la página una vez por segundo: se manda con más adelanto.
   const sendAhead = () => {
     // Los cambios de tempo, antes de que les toque.
+    song.ahead();
     transport.extend(document.hidden ? 2 : 0.5);
     sender.tick(document.hidden ? 1.5 : 0.15);
   };
@@ -989,9 +992,12 @@ export async function startApp(): Promise<void> {
     sender.follow(segment);
     sendAhead();
   };
-  function start(delay = 0, from = startIndex()): void {
+  /** Con `live`, lo que se lance en él, en vez del patrón o la canción. */
+  function start(delay = 0, from = startIndex(), live?: Launcher): void {
     recording?.stop();
+    launcher?.tick();
     if (transport.playing) transport.stop();
+    song.live = live;
     song.rewind(from);
     transport.play(from, delay);
     paused = undefined;
@@ -1003,7 +1009,9 @@ export async function startApp(): Promise<void> {
   /** Para. Con `at`, en pausa ahí; si no, vuelve al principio. */
   function halt(at?: number): void {
     recording?.stop();
+    launcher?.tick();
     if (transport.playing) transport.stop();
+    song.live = undefined;
     paused = at;
     play.setAttribute('aria-pressed', 'false');
     cancelAnimationFrame(frame);
@@ -1015,6 +1023,8 @@ export async function startApp(): Promise<void> {
     start(0, paused ?? startIndex());
   }
   function pause(): void {
+    // Lo lanzado no se puede retomar a medias.
+    if (song.live) return halt();
     halt(song.indexAt(Math.max(transport.segment?.step ?? 0, heardPosition())));
   }
   /** La barra espaciadora: reproduce o para del todo. */
@@ -1032,7 +1042,7 @@ export async function startApp(): Promise<void> {
     const index = last >= 0 && position >= shown ? song.indexAt(last) : -1;
     for (const { channel, row } of entries) {
       // En modo canción, los pasos a la vista pueden no ser los que suenan.
-      row.setNow(song.mode === 'pattern' ? index : -1);
+      row.setNow(song.mode === 'pattern' && !song.live ? index : -1);
       if (channel.soundsIn(shown, heard) && (knobs.movingTo(channel.target('muted')) ?? 0) < 0.5) row.flash();
     }
     // El cabezal avanza sin saltar de paso en paso. En pausa, se queda donde se paró.
@@ -1040,10 +1050,11 @@ export async function startApp(): Promise<void> {
     knobs.show(exact);
     applyTempo(transport.playing ? transport.bpmAt(position) : transport.bpm);
     // Con un bucle, parado, se ve dónde empezará: dentro de él.
-    playlist?.setPosition(song.mode === 'song' ? exact ?? startIndex() : song.start);
+    playlist?.setPosition(song.mode === 'song' && !song.live ? exact ?? startIndex() : song.start);
+    launcher?.tick();
     // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
-    roll?.setPosition(song.mode === 'pattern' ? exact ?? stoppedRoll() : undefined);
-    events?.setPosition(exact);
+    roll?.setPosition(song.mode === 'pattern' && !song.live ? exact ?? stoppedRoll() : undefined);
+    events?.setPosition(song.live ? undefined : exact);
     // Hasta que suena el primer paso, el reloj se queda donde empieza.
     showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
     shown = heard;
@@ -1342,7 +1353,7 @@ export async function startApp(): Promise<void> {
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
           playlist = createPlaylist(song, {
-            hint, patternMenu, editCurve, follow,
+            hint, patternMenu, editCurve, follow, launch: openLauncher,
             newCurve: () => (knobs.last ? { name: describe(knobs.last), make: () => addCurve(knobs.last!) } : undefined),
             audio(player) {
               const channel = player as Channel;
@@ -1360,6 +1371,28 @@ export async function startApp(): Promise<void> {
       }],
     });
   };
+
+  let launcher: LauncherView | undefined;
+  function openLauncher(): void {
+    openWindow({
+      id: 'launcher', title: () => t('launcher'),
+      tabs: [{
+        id: 'launcher', label: () => t('launcher'), icon: '',
+        createGui() {
+          launcher = createLauncher({
+            song, hint, report, halt,
+            now: () => transport.positionAt(ctx.currentTime), heard: heardPosition, stepSeconds: () => 15 / transport.bpm,
+            async play(live) {
+              await ctx.resume();
+              start(0, 0, live);
+            },
+          });
+          return launcher.el;
+        },
+        destroyGui: () => { launcher = undefined; },
+      }],
+    });
+  }
 
   // Pestañas de las pantallas pequeñas: cada una trae su ventana y la del rack las cierra.
   const tabs = { browser: $('tab-browser'), 'piano-roll': $('tab-roll'), playlist: $('tab-playlist'), mixer: $('tab-mixer'), settings: $('tab-settings') };
@@ -1405,6 +1438,7 @@ export async function startApp(): Promise<void> {
     }
     metronome.syncTo(song);
     refreshCurves();
+    launcher?.refresh();
     // Parado, un bucle nuevo mueve dónde se empezará.
     if (!transport.playing && song.mode === 'song') playlist?.setPosition(paused ?? startIndex());
     swing.refresh();
