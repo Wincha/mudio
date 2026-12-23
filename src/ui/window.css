@@ -600,6 +600,8 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .melody-foot .primary { background: var(--accent); color: var(--on-accent); }
 /* Relleno avanzado: los pasos de la secuencia, como los del rack. */
 .tab-fill { width: min(640px, 100vw - 34px); }
+.session-band { padding-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 14px; }
+.session-band .select-box { width: 100%; }
 .fill-steps { display: flex; flex-wrap: wrap; row-gap: 4px; margin-top: 6px; }
 .tab-misc { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
 .tab-misc .dim { margin: 12px 0 0; contain: inline-size; }

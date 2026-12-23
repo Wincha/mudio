@@ -2,7 +2,7 @@ import { VOICE_PRESETS } from './voice-presets.ts';
 import { GUITAR_PRESETS } from './guitar-presets.ts';
 import { KICK_PRESETS } from './kick-presets.ts';
 import { WAVE_PRESETS } from './wave-presets.ts';
-import type { SynthId } from './synth.ts';
+import { createSynth, type SynthId, type SynthState } from './synth.ts';
 
 /** Formas de onda y filtros, por el número que tienen en `synth.ts`. */
 const [SINE, TRIANGLE, , PULSE, NOISE] = [0, 1, 2, 3, 4];
@@ -63,3 +63,9 @@ export const synthPresets = (id: SynthId) =>
     .map(([category, all]) => ({
       category, presets: Object.entries(all).map(([name, params]) => ({ name: `${id}.${name}` as SynthPresetName, params })),
     }));
+
+/** Uno por su nombre completo, listo para un canal. */
+export function synthPreset(name: SynthPresetName): SynthState {
+  const id = name.split('.')[0] as SynthId;
+  return createSynth(id, synthPresets(id).flatMap((g) => g.presets).find((p) => p.name === name)?.params);
+}

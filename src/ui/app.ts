@@ -81,6 +81,9 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
+import { openSession } from './session.ts';
+import { SESSION_STYLES, volumeOf, type Role, type StyleId } from '../core/session.ts';
+import { synthPreset } from '../core/synth-presets.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
@@ -1096,10 +1099,10 @@ export async function startApp(): Promise<void> {
   modes.song.onclick = () => setMode('song');
 
   /** Los acordes de la canción en el patrón elegido: los de donde se toca por primera vez. */
-  function patternChords(): ChordSpan[] {
+  function patternChords(steps = song.patternLength(song.current)): ChordSpan[] {
     const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
     const from = first?.pattern ? first.start - (first.offset ?? 0) : 0;
-    return chordsIn(song.markers, from, from + song.patternLength(song.current));
+    return chordsIn(song.markers, from, from + steps);
   }
   const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
   /** Un clip de automatización para ese mando, en el compás donde empieza la canción, listo para dibujar. */
@@ -1109,6 +1112,38 @@ export async function startApp(): Promise<void> {
     if (!playlist) $('open-playlist').click();
     song.select(pattern);
     editCurve(pattern);
+  }
+  /** Los sonidos de los músicos que no son un sintetizador. */
+  const DRUM_SOUNDS = { snare: 'Snare', clap: 'Clap', hat: 'Hat', open: 'Open Hat', perc: 'Shaker' } as const;
+  /** Los músicos de sesión tocan en ese patrón. */
+  function playSession(pattern: Pattern): void {
+    song.select(pattern);
+    const entryOf = (channel: Channel) => entries.find((e) => e.channel === channel);
+    const sound = (channel: Channel, role: Role, style: StyleId) => {
+      if (role in DRUM_SOUNDS) return;
+      const { id, params } = synthPreset(SESSION_STYLES[style].sounds[role as 'kick' | 'bass' | 'chords']);
+      channel.setSynth(params, id);
+      channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
+    };
+    openSession({
+      hint, hold: project.hold, sound,
+      channels: () => entries.map((e) => e.channel).filter((c) => !c.visual),
+      length: () => song.current.length,
+      chords: patternChords,
+      async create(role, style) {
+        const drum = role in DRUM_SOUNDS ? DRUM_SOUNDS[role as keyof typeof DRUM_SOUNDS] : undefined;
+        await insert(t(`session.${role}`), await library.get(drum ? `kit:${drum}` : EMPTY));
+        const { channel } = entries[entries.length - 1];
+        sound(channel, role, style);
+        markSilent();
+        return channel;
+      },
+      remove(channel) {
+        const entry = entryOf(channel);
+        if (entry) remove(entry);
+      },
+      report,
+    });
   }
   function patternMenu(pattern: Pattern, x: number, y: number): void {
     openMenu(x, y, patternName(pattern), [[
@@ -1121,7 +1156,7 @@ export async function startApp(): Promise<void> {
             song.describe(pattern, name === now ? pattern.name : name, color));
         },
       }],
-      ...(pattern.curve ? [[{ label: t('curve.edit'), run: () => editCurve(pattern) }]] : []),
+      ...(pattern.curve ? [[{ label: t('curve.edit'), run: () => editCurve(pattern) }]] : [[{ label: t('session.menu'), run: () => playSession(pattern) }]]),
       [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
       [
         { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },

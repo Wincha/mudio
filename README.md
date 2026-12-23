@@ -57,6 +57,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
     > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
 - **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
+- **Músicos de sesión** (clic derecho en el patrón): batería, bajo y acordes en once estilos, de house a balada, sobre los canales que ya tienes o con canales nuevos con su sonido. Siguen los acordes de la canción o una progresión, con complejidad, swing, redoble y semilla.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
 - **Playlist** con modo canción: dibujar (P), silenciar (T) y cortar (C) clips, y pistas con nombre y color.
   > **Playlist** with song mode: draw (P), mute (T) and cut (C) clips, and name and color the tracks.

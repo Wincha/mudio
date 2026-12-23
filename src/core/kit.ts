@@ -16,7 +16,7 @@ function render(seconds: number, f: (t: number, noise: number) => number): Sampl
   };
 }
 
-/** Los cuatro canales con los que arranca el programa, sintetizados aquí. */
+/** Los sonidos de fábrica, sintetizados aquí. Los cuatro primeros son los canales con los que arranca el programa. Se guardan por nombre. */
 export function createKit(): { name: string; sample: SampleData }[] {
   let last = 0;
   // Diferencia entre muestras de ruido: deja solo los agudos.
@@ -35,5 +35,9 @@ export function createKit(): { name: string; sample: SampleData }[] {
     { name: 'Hat', sample: render(0.12, (t, n) => 0.6 * bright(n) * Math.exp(-45 * t)) },
     { name: 'Snare', sample: render(0.3, (t, n) =>
       0.4 * Math.sin(tau * 185 * t) * Math.exp(-22 * t) + 0.4 * n * Math.exp(-18 * t)) },
+    // Al final: el ruido de los de arriba no cambia.
+    { name: 'Open Hat', sample: render(0.45, (t, n) => 0.5 * bright(n) * Math.exp(-9 * t)) },
+    // Entra poco a poco, como los granos al moverse.
+    { name: 'Shaker', sample: render(0.14, (t, n) => 0.45 * bright(n) * Math.min(1, t / 0.025) * Math.exp(-32 * Math.max(0, t - 0.025))) },
   ];
 }
