@@ -3,6 +3,7 @@ import { LFOS, MACROS, MOD_SOURCES, OSCILLATORS, ROWS, TARGETS } from '../core/w
 import { SYNTHS, tablesOf } from '../core/synth.ts';
 import { FRAME } from '../core/wave-tables.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import type { Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { createLfoEditor } from './lfo-editor.ts';
@@ -32,13 +33,6 @@ const ICONS = {
   tables: '<svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>',
   matrix: '<svg viewBox="0 0 24 24"><path d="M3 6h7M14 6h7M3 12h7M14 12h7M3 18h7M14 18h7"/><path d="M10 6l4 6M10 12l4 6M10 18l4-12"/></svg>',
 };
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 
 /** Las ondas de una tabla, una detrás de otra, con la que suena resaltada. */
 function createTableView(channel: Channel, n: number): Control {

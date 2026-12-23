@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { changesSound, defaultSampleFx, specOf, type SampleFxId } from '../core/sample-fx.ts';
 import { guessTempo, NO_STRETCH, STRETCH_MODES, STRETCH_SPECS, type Stretch } from '../core/stretch.ts';
 import { tag } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { createSelect } from './select.ts';
@@ -14,13 +15,6 @@ const TABS: Record<TabId, readonly SampleFxId[]> = {
 };
 /** La última pestaña vista, para la próxima ventana. */
 let last: TabId = 'tools';
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 
 function button(className: string): HTMLButtonElement {
   const el = document.createElement('button');

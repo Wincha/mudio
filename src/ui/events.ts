@@ -3,6 +3,7 @@ import type { Knobs } from '../core/knobs.ts';
 import { STEPS } from '../core/notes.ts';
 import type { Song } from '../core/song.ts';
 import { t, tag } from '../i18n/index.ts';
+import { div } from './dom.ts';
 
 export interface EventsHost {
   song: Song;
@@ -22,13 +23,6 @@ export interface EventsView {
 
 /** Lo menos que ocupa en pantalla cada trozo que se dibuja, en píxeles. */
 const FINEST = 5;
-
-function div(className: string, ...children: Node[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
-}
 
 /** Los mandos que se mueven solos en el patrón o en la canción, cada uno con su dibujo, que se puede retocar. */
 export function createEvents({ song, knobs, describe, hint, clip }: EventsHost): EventsView {

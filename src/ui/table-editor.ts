@@ -7,6 +7,7 @@ import { cutTable, readWav } from '../core/table-import.ts';
 import { OSCILLATORS } from '../core/wave.ts';
 import { FRAME, level, MAX_FRAMES } from '../core/wave-tables.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import type { Control } from './drag-value.ts';
 import { pickAny } from './files.ts';
 import { openMenu } from './popup.ts';
@@ -40,13 +41,6 @@ function key(label: Key, className: string, run: (b: HTMLButtonElement) => void,
   b.onclick = () => run(b);
   return b;
 }
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
-
 /**
  * El editor de tablas de ondas: se dibuja la onda que suena, se añaden y se quitan ondas, o se saca la tabla de un
  * audio. Cambiar una de fábrica hace una copia propia. `shown` es el oscilador que se está viendo.

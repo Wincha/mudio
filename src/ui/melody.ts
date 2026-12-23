@@ -3,6 +3,7 @@ import type { Channel } from '../core/channel.ts';
 import { CONTOURS, generateMelody, GRIDS, MELODY_DEFAULTS, SCALES, type MelodyOptions, type ScaleId } from '../core/melody.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -23,21 +24,6 @@ export interface MelodyHost {
   hold(on: boolean): void;
   /** Los acordes de la canción en este patrón. */
   chords(): readonly ChordSpan[];
-}
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
-
-function keyButton(label: Key, onclick: () => void, className = 'key'): HTMLButtonElement {
-  const b = tag(document.createElement('button'), 'text', label);
-  b.type = 'button';
-  b.className = className;
-  b.onclick = onclick;
-  return b;
 }
 
 /**
@@ -77,31 +63,17 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
     get: () => options[id], change: (v) => set({ [id]: v }),
   }, 'lcd')));
   /** Casilla de una opción que se enciende y se apaga. */
-  const check = (id: 'notes' | 'levels' | 'glue' | 'startOnRoot' | 'endOnRoot' | 'bipolar' | 'reset', label: Key) => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'check';
-    const led = document.createElement('i');
-    led.className = 'option';
-    el.append(led, tag(document.createElement('span'), 'text', label));
-    el.onclick = () => set({ [id]: !options[id] });
-    return use({ el, refresh: () => { for (const x of [el, led]) x.setAttribute('aria-pressed', String(options[id])); } });
-  };
+  const check = (id: 'notes' | 'levels' | 'glue' | 'startOnRoot' | 'endOnRoot' | 'bipolar' | 'reset', label: Key) =>
+    use(checkButton(label, () => options[id], (on) => set({ [id]: on })));
   /** Solo si la canción tiene acordes en este patrón. */
   const follow = () => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'check';
-    const led = document.createElement('i');
-    led.className = 'option';
-    el.append(led, tag(document.createElement('span'), 'text', 'chords.follow'));
-    el.onclick = () => {
-      following = !following;
+    const { el, refresh } = checkButton('chords.follow', () => following, (on) => {
+      following = on;
       set({});
-    };
+    });
     return use({ el, refresh() {
       el.hidden = host.chords().length === 0;
-      for (const x of [el, led]) x.setAttribute('aria-pressed', String(following));
+      refresh();
     } });
   };
   const select = <T>(label: Key, choices: { value: T; label: Key; args?: Record<string, string> }[], get: () => T, change: (value: T) => void) =>

@@ -4,6 +4,13 @@ export interface SampleData {
   channels: Float32Array<ArrayBuffer>[];
 }
 
+/** Los dos lados juntos, para escuchar qué hay o dibujarlo. */
+export function monoOf({ channels, sampleRate }: SampleData): { x: Float32Array; rate: number } {
+  const x = new Float32Array(channels[0]?.length ?? 0);
+  for (const side of channels) for (let i = 0; i < x.length; i++) x[i] += side[i] / channels.length;
+  return { x, rate: sampleRate };
+}
+
 /** Tiempos en segundos, sustain 0..1. Todos los tramos son lineales. */
 export interface Adsr {
   attack: number;

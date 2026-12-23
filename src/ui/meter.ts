@@ -1,17 +1,12 @@
 import { t, tag } from '../i18n/index.ts';
 import type { Levels, Mixer } from '../core/mixer.ts';
 import { FLOOR, MeterChannel, toDb } from '../core/meter.ts';
+import { div } from './dom.ts';
 
 // Por encima de 0 dB queda sitio para ver cuánto se pasa.
 const TOP = 6;
 /** Altura en el medidor, de 0 a 1. */
 export const place = (db: number) => (Math.min(TOP, db) - FLOOR) / (TOP - FLOOR);
-
-function div(className: string): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  return el;
-}
 
 export const formatDb = (db: number) => (db <= FLOOR ? '−∞' : `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)}`);
 

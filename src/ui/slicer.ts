@@ -1,7 +1,9 @@
 import type { Channel } from '../core/channel.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { SLICE_MODES, sliceSample, sliceSteps, type SliceOptions } from '../core/slicer.ts';
+import { monoOf } from '../core/types.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -22,29 +24,6 @@ export interface SlicerHost {
   tempo(): number;
 }
 
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
-
-function keyButton(label: Key, onclick: () => void, className = 'key'): HTMLButtonElement {
-  const b = tag(document.createElement('button'), 'text', label);
-  b.type = 'button';
-  b.className = className;
-  b.onclick = onclick;
-  return b;
-}
-
-/** El sample en mono, para buscar los golpes y dibujarlo. */
-function mono(channel: Channel): { x: Float32Array; rate: number } {
-  const { channels, sampleRate } = channel.sample;
-  const x = new Float32Array(channels[0]?.length ?? 0);
-  for (const side of channels) for (let i = 0; i < x.length; i++) x[i] += side[i] / channels.length;
-  return { x, rate: sampleRate };
-}
-
 /**
  * Trocea el sample del canal: cada nota desde C5 toca un trozo y, si se quiere, escribe todos en el patrón, cada uno
  * donde suena en el sample, para quedarse con los que se quieran. Se oye y se ve al momento; «Aceptar» o cerrar lo
@@ -53,7 +32,7 @@ function mono(channel: Channel): { x: Float32Array; rate: number } {
 export function openSlicer(channel: Channel, host: SlicerHost): void {
   findWindow('slicer')?.close();
   const before = { slices: [...channel.params.slices], notes: channel.notes.map((n): PatternNote => ({ ...n })) };
-  const { x, rate } = mono(channel);
+  const { x, rate } = monoOf(channel.sample);
   const { hint } = host;
   const controls: Control[] = [];
   const use = (c: Control) => {
@@ -133,14 +112,7 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
     label: 'slicer.parts', min: 2, max: 64, reset: DEFAULTS.parts, hint,
     get: () => options.parts, change: (v) => set({ parts: v }), format: String,
   }, 'lcd')));
-  const write = document.createElement('button');
-  write.type = 'button';
-  write.className = 'check';
-  const led = document.createElement('i');
-  led.className = 'option';
-  write.append(led, tag(document.createElement('span'), 'text', 'slicer.write'));
-  write.onclick = () => set({ write: !options.write });
-  use({ el: write, refresh: () => { for (const el of [write, led]) el.setAttribute('aria-pressed', String(options.write)); } });
+  const write = use(checkButton('slicer.write', () => options.write, (on) => set({ write: on })));
   /** Solo los mandos del modo elegido. */
   function shown(): void {
     sensitivity.hidden = minimum.hidden = options.mode !== 'transients';

@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import type { MidiOut } from '../core/midi/sender.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
+import { div } from './dom.ts';
 import { labelled, lcd, type Control } from './drag-value.ts';
 import { timeGroup } from './misc-tab.ts';
 import { noteFxGroups } from './note-fx.ts';
@@ -18,12 +19,6 @@ export interface Devices {
 
 const ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h0M9 8.5h0M12 7h0M15 8.5h0M16.5 12h0" stroke-width="2.4"/><path d="M10 20.5v-3h4v3"/></svg>';
 
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 const text = (key: Key, className = '') => {
   const el = tag(document.createElement('span'), 'text', key);
   el.className = className;

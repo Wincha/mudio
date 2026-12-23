@@ -88,6 +88,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   - Bucle hacia delante o de ida y vuelta, con fundido. Los puntos de bucle del wav se respetan.
     > Forward or ping-pong loop, with crossfade. Loop points in the wav are kept.
   - **Troceador** (menú del canal, «Trocear…»): parte el sample por sus golpes, al tempo o en partes iguales. Cada nota desde C5 toca un trozo, y el patrón se llena con todos en su sitio para quedarte con los que quieras.
+  - **Pasar a notas** (menú del canal): lo que suena en el sample se escribe como notas en canales nuevos que lo tocan. Una melodía de una sola voz, unos acordes, o una batería con el bombo, la caja y el charles por separado.
     > **Slicer** (channel menu, "Slice…"): chops the sample at its hits, to the tempo or in equal parts. Each note from C5 up plays one slice, and the pattern gets all of them in place so you keep the ones you want.
   - **Antichasquido**: solo el final, un golpe apenas suavizado, o rampas de 20, 100 o 200 ms para pads.
     > **Declicking**: end only, a barely softened attack, or 20, 100 or 200 ms ramps for pads.
@@ -162,6 +163,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 - **Teclados MIDI** por cable y por Bluetooth, con fuerza, pedal y rueda de tono. Se conectan en marcha.
   > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
 - **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
+- **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
 - **Pasar un canal a audio**: en el menú del canal. Lo que toca queda como clip de audio en el playlist, con sus notas, su arpegio y sus mandos ya dentro, y el canal original se silencia. Gasta menos y se puede cortar. También una pista entera del mixer, en su menú: con sus efectos dentro.
   > **Render a channel to audio**: in the channel's menu. What it plays becomes an audio clip in the playlist, with its notes, arpeggio and knob moves baked in, and the original channel is muted. It uses less CPU and can be cut. A whole mixer track too, from its menu: with its effects baked in.
@@ -246,6 +248,7 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 | Deshacer · rehacer | `Ctrl` + `Z` · `Ctrl` + `Y` |
 | Abrir · guardar · guardar como | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Mayús` + `S` |
 | Grabar · metrónomo | `Alt` + `R` · `Ctrl` + `M` |
+| Recuperar lo tocado sin grabar | `Alt` + `Mayús` + `R` |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
 
 > | To | Keys |

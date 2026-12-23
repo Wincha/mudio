@@ -182,3 +182,50 @@ test('mientras suena la canción se toca una melodía, y queda en el playlist', 
   await expect(page.locator('#pattern')).toHaveText('Patrón 2');
   expect(await notes(page)).toHaveLength(2);
 });
+
+test('lo que se toca sin grabar se recupera: en el patrón si está libre, y si no, en uno nuevo', async ({ page }) => {
+  await open(page);
+  const recover = panel(page).getByRole('button', { name: 'Recuperar lo tocado' });
+  await record(page).click();
+  await expect(recover).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  // Parado: la primera nota va al principio.
+  await play(page, [[60, 100, 1, 2], [64, 60, 4, 1]]);
+  await record(page).click();
+  await recover.click();
+  const first = await notes(page);
+  expect(first.map((n) => n.note)).toEqual([60, 64]);
+  expect(first[0].start).toBe(0);
+  expect(first[1].start).toBeCloseTo(3, 1);
+  expect(first[0].length).toBeCloseTo(2, 1);
+  await expect(page.locator('#pattern')).toHaveText('Patrón 1');
+
+  // Es un solo paso de deshacer.
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.roll .note')).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(page.locator('.roll .note')).toHaveCount(2);
+
+  // Otra vez, con el atajo: el canal ya tiene notas, así que va a un patrón nuevo.
+  await page.keyboard.press('Alt+Shift+R');
+  await expect(page.locator('#pattern')).toHaveText('Patrón 2');
+  await expect(page.locator('.roll .note')).toHaveCount(2);
+});
+
+test('lo tocado mientras sonaba el patrón se recupera en su sitio, y con varias tomas se elige', async ({ page }) => {
+  await open(page);
+  await play(page, [[72, 100, 0, 1]]);
+  await play(page, [[60, 100, 4, 1], [62, 100, 6, 1]], page.locator('#play'));
+  await page.locator('#stop').click();
+  await page.keyboard.press('Alt+Shift+R');
+  await expect(page.getByRole('menuitem', { name: /^\d notas · hace/ })).toHaveCount(2);
+  await page.getByRole('menuitem', { name: /^2 notas/ }).click();
+  // Con lo que tarda en oírse, cae un poco antes de donde se tocó.
+  const taken = await notes(page);
+  expect(taken.map((n) => n.note)).toEqual([60, 62]);
+  expect(taken[1].start - taken[0].start).toBeCloseTo(2, 1);
+  expect(taken[0].start).toBeGreaterThanOrEqual(2);
+  expect(taken[0].start).toBeLessThanOrEqual(4);
+});

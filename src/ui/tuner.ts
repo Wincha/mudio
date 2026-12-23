@@ -2,6 +2,7 @@ import { SCOPE } from '../core/analyzer.ts';
 import { readParams, type Effect } from '../core/effects.ts';
 import { a4Of, centsOf, detectPitch, TunerReading } from '../core/pitch.ts';
 import { tag } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import type { Control, ValueOptions } from './drag-value.ts';
 import { listenPitch, MIC_ICON } from './mic.ts';
 import { noteName } from './piano.ts';
@@ -32,13 +33,6 @@ export function tuningKnob(hint: (text: string) => void): ValueOptions {
 export function followTuning(refresh: () => void): () => void {
   shown.add(refresh);
   return () => shown.delete(refresh);
-}
-
-function div(className: string, ...children: Node[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
 }
 
 const signed = (cents: number) => `${cents >= 0.5 ? '+' : cents <= -0.5 ? '−' : '±'}${Math.abs(Math.round(cents))} ct`;

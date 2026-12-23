@@ -1,6 +1,7 @@
 import { trackTarget } from '../core/automation.ts';
 import { isPlainOutput, MASTER, TRACKS, type Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { openMenu } from './popup.ts';
 
@@ -16,13 +17,6 @@ export interface Routing extends Control {
   show(track: number): void;
   /** Si la pista elegida tiene la salida cambiada. */
   changed(): boolean;
-}
-
-function div(className: string, ...children: Node[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
 }
 
 function button(className: string): HTMLButtonElement {

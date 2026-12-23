@@ -6,10 +6,12 @@ import { audibleTime } from '../core/live-clock.ts';
 import type { Metronome } from '../core/metronome.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS } from '../core/notes.ts';
 import { NoteRecorder } from '../core/recorder.ts';
+import { ScoreLog, type PlayedTake } from '../core/score-log.ts';
 import type { Song } from '../core/song.ts';
 import type { Transport } from '../core/transport.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
-import { openPopup } from './popup.ts';
+import { patternName } from './names.ts';
+import { openMenu, openPopup } from './popup.ts';
 import { createSelect } from './select.ts';
 
 export interface RecordingHost {
@@ -22,6 +24,8 @@ export interface RecordingHost {
   options: RecordOptions;
   saved(): void;
   selected(): Channel | undefined;
+  /** Si ese canal sigue en el rack. */
+  has(channel: Channel): boolean;
   /** Empieza a reproducir, tras esos segundos. */
   play(delay: number): void;
   patternMode(): void;
@@ -86,6 +90,8 @@ export function createRecording(host: RecordingHost) {
   let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop } | undefined;
   /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
   let solo = false;
+  /** Lo que se toca sin estar grabando. */
+  const log = new ScoreLog<Channel>();
   const rollButtons = new Set<HTMLButtonElement>();
 
   const now = (wall = performance.now()) => transport.positionAt(audibleTime(ctx, wall));
@@ -171,6 +177,35 @@ export function createRecording(host: RecordingHost) {
     audio = undefined;
   }
 
+  const takes = () => log.takes(performance.now(), host.has);
+  /**
+   * Pone como notas lo que se tocó sin grabar. En el patrón elegido, si ahí no pisa nada ni lo alarga; si no, en uno nuevo.
+   */
+  function recover(take: PlayedTake<Channel>): void {
+    const played = take.notes(15000 / transport.bpm, options.snap);
+    const { current } = song;
+    const own = [...current.notes.values()];
+    const empty = !current.curve && current.lanes.size === 0 && own.every((n) => n.length === 0);
+    // Encima de lo demás del patrón, en el compás en que se tocó.
+    const lap = !empty && song.mode === 'pattern' ? take.lap : 0;
+    const end = lap + Math.max(...[...played.values()].flat().map((n) => n.start + n.length));
+    const room = current.length ?? (empty ? MAX_STEPS : song.patternLength(current));
+    const fits = !current.curve && end <= room && [...played.keys()].every((c) => c.notes.length === 0);
+    host.hold(true);
+    if (!fits) song.select(song.addPattern());
+    for (const [channel, notes] of played) channel.setNotes(notes.map((n) => ({ ...n, start: n.start + (fits ? lap : 0) })));
+    host.hold(false);
+    host.hint(t('record.recovered', { n: [...played.values()].flat().length, pattern: patternName(song.current) }));
+  }
+  /** Con más de una toma, pregunta cuál. */
+  function openTakes(x: number, y: number): void {
+    const all = takes();
+    if (all.length === 0) return host.hint(t('record.nothingPlayed'));
+    if (all.length === 1) return recover(all[0]);
+    const ago = (s: number) => (s < 60 ? t('record.agoSeconds', { n: Math.round(s) }) : t('record.agoMinutes', { n: Math.round(s / 60) }));
+    openMenu(x, y, t('record.recover'), [[all.map((take) => ({ label: t('record.played', { n: take.count, ago: ago(take.ago) }), run: () => recover(take) }))]]);
+  }
+
   const toggle = (inRoll = false) => (active ? stop() : void start(inRoll));
 
   function check(label: Key, key: 'metronome' | 'countIn'): HTMLElement {
@@ -193,6 +228,11 @@ export function createRecording(host: RecordingHost) {
     const events = make('button', 'key');
     events.type = 'button';
     tag(events, 'text', 'events.open');
+    const back = make('button', 'key');
+    back.type = 'button';
+    back.dataset.keys = 'Alt+Shift+R';
+    back.disabled = takes().length === 0;
+    tag(tag(back, 'text', 'record.recover'), 'title', 'record.recover.tip');
     const set = <K extends 'what' | 'snap' | 'bars'>(key: K) => (value: RecordOptions[K]) => {
       options[key] = value;
       host.saved();
@@ -202,7 +242,7 @@ export function createRecording(host: RecordingHost) {
       choices('record.what', RECORD_WHAT, (v) => t(`record.what.${v}`), () => options.what, set('what')), begin,
       check('metronome', 'metronome'), check('record.countIn', 'countIn'),
       choices('record.snap', RECORD_SNAPS, fraction, () => options.snap, set('snap')),
-      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')), events);
+      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')), back, events);
     panel.setAttribute('role', 'dialog');
     tag(panel, 'label', 'record');
     const { left, bottom } = button.getBoundingClientRect();
@@ -210,6 +250,10 @@ export function createRecording(host: RecordingHost) {
     events.onclick = () => {
       close();
       host.openEvents();
+    };
+    back.onclick = () => {
+      close();
+      openTakes(left, bottom + 4);
     };
     begin.onclick = () => {
       close();
@@ -239,8 +283,20 @@ export function createRecording(host: RecordingHost) {
     get on() { return active; },
     toggle, stop, refresh, toggleMetronome,
     /** Lo que se toca en un canal. La fuerza, como en `Channel.noteOn`. */
-    play: (channel: Channel, note: number, velocity: number, at: number) => notes?.on(channel, note, velocity * DEFAULT_VELOCITY, now(at)),
-    release: (channel: Channel, note: number, at: number) => notes?.off(channel, note, now(at)),
+    play(channel: Channel, note: number, velocity: number, at: number) {
+      if (notes) return notes.on(channel, note, velocity * DEFAULT_VELOCITY, now(at));
+      const step = transport.playing ? now(at) : undefined;
+      log.on(channel, note, velocity * DEFAULT_VELOCITY, at, step === undefined ? undefined : { step, index: song.indexAt(step) });
+    },
+    release(channel: Channel, note: number, at: number) {
+      notes?.off(channel, note, now(at));
+      log.off(channel, note, at);
+    },
+    /** Recupera lo tocado sin grabar. */
+    recover() {
+      const { left, bottom } = button.getBoundingClientRect();
+      openTakes(left, bottom + 4);
+    },
     /** Una vez por fotograma mientras suena. */
     tick() {
       notes?.tick(transport.positionAt(ctx.currentTime));

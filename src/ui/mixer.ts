@@ -6,6 +6,7 @@ import { FLOOR, MeterChannel } from '../core/meter.ts';
 import { gainOf, INPUTS, MASTER, MAX_VOLUME, TRACKS, type Mixer, type TrackInput } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
+import { div } from './dom.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
 import { createEffectList } from './effects.ts';
 import { createRouting } from './routing.ts';
@@ -39,13 +40,6 @@ export interface MixerView {
 
 /** Lo que ocupa el mando del fader, en píxeles. */
 const THUMB = 24;
-
-function div(className: string, ...children: Node[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
-}
 
 type PageId = 'effects' | 'output';
 /** La última pestaña vista, para la próxima vez. */

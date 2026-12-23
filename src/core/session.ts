@@ -194,6 +194,13 @@ export const SESSION_STYLES = {
 } as const satisfies Record<string, Style>;
 export type StyleId = keyof typeof SESSION_STYLES;
 
+/** Lo que hace sonar un canal nuevo: un sonido de fábrica o un preset. */
+export type ChannelSound = `kit:${string}` | SynthPresetName;
+
+const DRUM_SOUNDS: Partial<Record<Role, ChannelSound>> = { snare: 'kit:Snare', clap: 'kit:Clap', hat: 'kit:Hat', open: 'kit:Open Hat', perc: 'kit:Shaker' };
+/** Con qué suena un canal nuevo para ese músico. */
+export const soundOf = (role: Role, id: StyleId): ChannelSound => DRUM_SOUNDS[role] ?? SESSION_STYLES[id].sounds[role as 'kick' | 'bass' | 'chords'];
+
 /** El volumen de un canal nuevo para ese músico. Sin él, el de siempre. */
 export function volumeOf(role: Role, id: StyleId): number | undefined {
   const style: Style = SESSION_STYLES[id];

@@ -1,5 +1,6 @@
 import { STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { onLongPress, SLACK } from './long-press.ts';
 import { createFling } from './fling.ts';
 import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
@@ -93,12 +94,6 @@ const ICONS = {
   duplicate: '<rect x="1.5" y="1.5" width="9" height="9" rx="1"/><path d="M13 5.5h1.5v9h-9V13"/>',
   remove: '<path d="M2 4h12M6 4V2h4v2M3.5 4l1 10.5h7l1-10.5M6.5 7v5M9.5 7v5"/>',
 };
-
-function div(className: string): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  return el;
-}
 
 function button(label: Key, content: string, onclick: () => void): HTMLButtonElement {
   const b = document.createElement('button');

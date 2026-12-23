@@ -6,6 +6,7 @@ import { BEATS } from '../core/synth-spec.ts';
 import type { Envelope } from '../core/types.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
+import { div } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, timeText, toKnob, toTime, type EnvelopeSource } from './envelope-graph.ts';
 import { createPiano, followsMain, noteName } from './piano.ts';
@@ -27,12 +28,6 @@ export function shapeParamName(id: string): string {
   return `${t(NAMES[target])} · ${t(id.startsWith(`${target}Lfo`) ? 'synth.lfo' : 'envelope')} · ${own}`;
 }
 
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 const button = (className: string) => {
   const el = document.createElement('button');
   el.type = 'button';

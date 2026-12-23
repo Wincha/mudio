@@ -1,5 +1,6 @@
 import { STEPS } from '../core/notes.ts';
 import { tag } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { addScrollBars } from './scroll-bars.ts';
 import { createSelect, type Choice } from './select.ts';
 
@@ -36,12 +37,6 @@ export interface Timeline {
   at(e: MouseEvent): { step: number; row: number };
   /** Ajusta a la rejilla, redondeando como se diga. */
   grid(step: number, how: (x: number) => number): number;
-}
-
-function div(className: string): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  return el;
 }
 
 export interface TimelineOptions {

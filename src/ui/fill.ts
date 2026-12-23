@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { FILL_DEFAULTS, FILL_MODES, fillSequence, fillSteps, MAX_FILL, type FillOptions } from '../core/fill.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -15,21 +16,6 @@ export interface FillHost {
   hold(on: boolean): void;
   /** El color con que se ve el canal. */
   color: string;
-}
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
-
-function keyButton(label: Key, onclick: () => void, className = 'key'): HTMLButtonElement {
-  const b = tag(document.createElement('button'), 'text', label);
-  b.type = 'button';
-  b.className = className;
-  b.onclick = onclick;
-  return b;
 }
 
 /**

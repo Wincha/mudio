@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { MAX_GROUP, MAX_POLYPHONY, type SamplerParams } from '../core/instrument.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
+import { div } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { gateOf, TIME_KNOBS } from '../core/song.ts';
 import type { WindowTab } from './window.ts';
@@ -9,12 +10,6 @@ import { NOTE_KNOB_LABELS, noteFxGroups } from './note-fx.ts';
 
 const ICON = '<svg viewBox="0 0 24 24"><path d="M20 7a5 5 0 0 1-7 5l-7 8-3-3 8-7a5 5 0 0 1 6-7l-3 3 1 2 2 1z"/></svg>';
 
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 function group(title: Key, tip: Key, ...content: Node[]): HTMLElement {
   const el = document.createElement('section');
   el.className = 'box';

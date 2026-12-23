@@ -3,6 +3,7 @@ import { readSynthParams, SYNTHS, type SynthId } from '../core/synth.ts';
 import type { SynthChoice, SynthLabel, SynthSpec } from '../core/synth-spec.ts';
 import { synthPresets } from '../core/synth-presets.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
@@ -72,13 +73,6 @@ export function synthParamName(synth: SynthId, id: string): string {
             : numbered && synth === 'wave' && /^(filter|cutoff|resonance|drive|mix|tracking)\d$/.test(id) ? t('synth.filterN', { n })
               : numbered ? t('synth.oscillator', { n }) : '';
   return group ? `${group} · ${own}` : own;
-}
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
 }
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */

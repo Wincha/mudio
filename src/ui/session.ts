@@ -2,7 +2,8 @@ import type { Channel } from '../core/channel.ts';
 import { NOTE_NAMES, PROGRESSIONS, type ChordSpan, type ProgressionId } from '../core/chords.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { guessRole, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, styleChords, STYLE_IDS, styleOptions, type Role, type SessionOptions, type StyleId } from '../core/session.ts';
-import { t, tag, type Key } from '../i18n/index.ts';
+import { t, type Key } from '../i18n/index.ts';
+import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -31,21 +32,6 @@ export interface SessionHost {
   sound(channel: Channel, role: Role, style: StyleId): void;
   remove(channel: Channel): void;
   report(work: Promise<void>): void;
-}
-
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
-
-function keyButton(label: Key, onclick: () => void, className = 'key'): HTMLButtonElement {
-  const b = tag(document.createElement('button'), 'text', label);
-  b.type = 'button';
-  b.className = className;
-  b.onclick = onclick;
-  return b;
 }
 
 /**
@@ -143,15 +129,6 @@ export function openSession(host: SessionHost): void {
   }
 
   function createGui(): HTMLElement {
-    const fills = document.createElement('button');
-    fills.type = 'button';
-    fills.className = 'check';
-    const led = document.createElement('i');
-    led.className = 'option';
-    fills.append(led, tag(document.createElement('span'), 'text', 'session.fills'));
-    fills.onclick = () => set({ fills: !options.fills });
-    use({ el: fills, refresh: () => { for (const x of [fills, led]) x.setAttribute('aria-pressed', String(options.fills)); } });
-
     const own = () => songChords().length === 0;
     const about = document.createElement('p');
     about.className = 'dim';
@@ -167,7 +144,7 @@ export function openSession(host: SessionHost): void {
         use(labelled('session.style', createSelect('session.style', STYLE_IDS.map((value) => ({ value, label: 'session.ballad' as const, name: STYLE_NAMES[value] })),
           () => options.style, (style) => set(styleOptions(style))))),
         amount('complexity', 'session.complexity'), amount('human', 'session.human'), amount('swing', 'misc.swing'),
-        use(only(count('bars', 'melody.bars', 16), () => host.length() === undefined)), use(count('seed', 'melody.seed', 9999)), fills),
+        use(only(count('bars', 'melody.bars', 16), () => host.length() === undefined)), use(count('seed', 'melody.seed', 9999)), use(checkButton('session.fills', () => options.fills, (on) => set({ fills: on })))),
       div('line melody-line',
         use(only(labelled('session.progression', createSelect('session.progression',
           (Object.keys(PROGRESSIONS) as ProgressionId[]).map((value) => ({ value, label: `chords.${value}` as const })),

@@ -2,6 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { ARP_MODES, ARP_TIMES, ECHO_TIMES, NO_NOTE_FX, NOTE_FX_KNOBS, type Arpeggio, type Echo } from '../core/note-fx.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { formatPan, type Hint } from './channel-controls.ts';
+import { div } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { noteName } from './piano.ts';
 import { createSelect } from './select.ts';
@@ -35,12 +36,6 @@ function fraction(n: number): string {
   return String(Math.round(n * 100) / 100);
 }
 
-function div(className: string, ...content: Node[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...content);
-  return el;
-}
 function group(className: string, title: Key, tip: Key, ...content: Node[]): HTMLElement {
   const el = document.createElement('section');
   el.className = `box ${className}`;

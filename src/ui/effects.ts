@@ -3,6 +3,7 @@ import {
   type Effect, type EffectId, type ParamSpec, type Spec, type Unit,
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
+import { div } from './dom.ts';
 import { followTuning, tunerScope, tuningKnob } from './tuner.ts';
 import { formatPan } from './channel-controls.ts';
 import { noteName } from './piano.ts';
@@ -57,13 +58,6 @@ function button(className: string): HTMLButtonElement {
   b.type = 'button';
   b.className = className;
   return b;
-}
-
-function div(className: string, ...children: Node[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
 }
 
 /** Encender, apagar y mezcla: lo común a todos, en la lista y en la ventana. `find` da el efecto o nada. */

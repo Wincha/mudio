@@ -82,8 +82,9 @@ import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
 import { openSession } from './session.ts';
-import { SESSION_STYLES, volumeOf, type Role, type StyleId } from '../core/session.ts';
-import { synthPreset } from '../core/synth-presets.ts';
+import { openTranscribe } from './transcribe.ts';
+import { soundOf as sessionSound, volumeOf, type ChannelSound, type Role, type StyleId } from '../core/session.ts';
+import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
 import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
@@ -288,6 +289,8 @@ export async function startApp(): Promise<void> {
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
+            transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
+              ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
             openRoll: () => toggleRoll(true),
             video: channel.visual ? openVideo : undefined,
             toggleGraph,
@@ -1113,16 +1116,25 @@ export async function startApp(): Promise<void> {
     song.select(pattern);
     editCurve(pattern);
   }
-  /** Los sonidos de los músicos que no son un sintetizador. */
-  const DRUM_SOUNDS = { snare: 'Snare', clap: 'Clap', hat: 'Hat', open: 'Open Hat', perc: 'Shaker' } as const;
+  /** Un canal nuevo que ya suena a eso, al final del rack. */
+  async function newChannel(name: string, sound: ChannelSound): Promise<Channel> {
+    const kit = sound.startsWith('kit:');
+    await insert(name, await library.get(kit ? sound : EMPTY));
+    const { channel } = entries[entries.length - 1];
+    if (!kit) setPreset(channel, sound as SynthPresetName);
+    return channel;
+  }
+  function setPreset(channel: Channel, preset: SynthPresetName): void {
+    const { id, params } = synthPreset(preset);
+    channel.setSynth(params, id);
+    markSilent();
+  }
   /** Los músicos de sesión tocan en ese patrón. */
   function playSession(pattern: Pattern): void {
     song.select(pattern);
-    const entryOf = (channel: Channel) => entries.find((e) => e.channel === channel);
     const sound = (channel: Channel, role: Role, style: StyleId) => {
-      if (role in DRUM_SOUNDS) return;
-      const { id, params } = synthPreset(SESSION_STYLES[style].sounds[role as 'kick' | 'bass' | 'chords']);
-      channel.setSynth(params, id);
+      const preset = sessionSound(role, style);
+      if (!preset.startsWith('kit:')) setPreset(channel, preset as SynthPresetName);
       channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
     };
     openSession({
@@ -1131,15 +1143,12 @@ export async function startApp(): Promise<void> {
       length: () => song.current.length,
       chords: patternChords,
       async create(role, style) {
-        const drum = role in DRUM_SOUNDS ? DRUM_SOUNDS[role as keyof typeof DRUM_SOUNDS] : undefined;
-        await insert(t(`session.${role}`), await library.get(drum ? `kit:${drum}` : EMPTY));
-        const { channel } = entries[entries.length - 1];
-        sound(channel, role, style);
-        markSilent();
+        const channel = await newChannel(t(`session.${role}`), sessionSound(role, style));
+        channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
         return channel;
       },
       remove(channel) {
-        const entry = entryOf(channel);
+        const entry = entries.find((e) => e.channel === channel);
         if (entry) remove(entry);
       },
       report,
@@ -1377,6 +1386,7 @@ export async function startApp(): Promise<void> {
     ctx, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
+    has: (channel) => entries.some((e) => e.channel === channel),
     play(delay) {
       start(delay);
     },
@@ -1466,7 +1476,9 @@ export async function startApp(): Promise<void> {
     }
     if (e.altKey && e.code === 'KeyR' && !e.ctrlKey && !isTyping(e)) {
       e.preventDefault();
-      if (!e.repeat) recording?.toggle();
+      if (e.repeat) return;
+      if (e.shiftKey) recording?.recover();
+      else recording?.toggle();
       return;
     }
     if (e.ctrlKey && e.code === 'KeyM' && !e.shiftKey && !isTyping(e)) {

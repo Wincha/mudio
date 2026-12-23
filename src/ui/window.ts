@@ -1,4 +1,5 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
+import { div } from './dom.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
 import type { Place } from '../core/project-state.ts';
@@ -105,13 +106,6 @@ function button(className: string, label?: Key, content = ''): HTMLButtonElement
   if (label) tag(tag(b, 'label', label), 'title', label);
   b.innerHTML = content;
   return b;
-}
-
-function div(className: string, ...children: (Node | string)[]): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
 }
 
 /** Abre una ventana. Si ya hay una con ese `id`, la cierra antes. */

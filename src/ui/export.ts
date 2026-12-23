@@ -1,6 +1,7 @@
 import { ENDINGS, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
+import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
@@ -40,13 +41,6 @@ type Format = (typeof FORMATS)[number];
 /** Los bits de un FLAC; nada si es WAV. */
 const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
 type Source = 'song' | 'pattern';
-
-function div(className: string, ...children: (Node | string)[]): HTMLElement {
-  const el = document.createElement('div');
-  el.className = className;
-  el.append(...children);
-  return el;
-}
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 
