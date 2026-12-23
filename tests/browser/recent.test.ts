@@ -39,7 +39,7 @@ test('los proyectos guardados o abiertos se vuelven a abrir desde «Recientes»,
   await expect(page.locator('.channel')).toHaveCount(4);
   // El panel sigue abierto: se recuerda.
   await expect(page.locator('.file-bar')).toBeVisible();
-  await page.locator('.file-bar').getByRole('button', { name: 'Nuevo' }).click();
+  await page.locator('.file-bar').getByRole('button', { name: 'Nuevo', exact: true }).click();
   await expect(page).toHaveTitle('mudio');
   await expect(step(page, 1)).toHaveAttribute('aria-pressed', 'false');
   await recent(page).click();

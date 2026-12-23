@@ -49,7 +49,7 @@ test('la información del proyecto se edita desde los archivos, se deshace y se 
   await expect(win(page).getByLabel('Género')).toHaveValue('Techno');
 
   // Un proyecto nuevo empieza sin nada.
-  await page.locator('.file-bar').getByRole('button', { name: 'Nuevo' }).click();
+  await page.locator('.file-bar').getByRole('button', { name: 'Nuevo', exact: true }).click();
   await page.getByRole('button', { name: 'Descartar' }).click().catch(() => {});
   await expect(win(page).getByLabel('Título')).toHaveValue('');
 });
