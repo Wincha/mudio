@@ -24,7 +24,8 @@ export function dragSound(el: HTMLElement, sound: Sound): void {
 }
 
 /** Deja soltar aquí un sonido del navegador de archivos o un archivo de fuera. Lo de dentro tiene preferencia. */
-export function dropSound(el: HTMLElement, drop: (sound: Sound, e: DragEvent) => void): void {
+/** `more`, los demás archivos si se sueltan varios a la vez y ahí caben. */
+export function dropSound(el: HTMLElement, drop: (sound: Sound, e: DragEvent) => void, more?: (sounds: Sound[], e: DragEvent) => void): void {
   const welcome = (e: DragEvent) => dragged !== undefined || e.dataTransfer?.types.includes('Files');
   el.addEventListener('dragover', (e) => {
     if (e.defaultPrevented || !welcome(e)) return el.classList.remove('drop');
@@ -43,6 +44,8 @@ export function dropSound(el: HTMLElement, drop: (sound: Sound, e: DragEvent) =>
     // Una canción, una mezcla, un tema o un entorno no van a un canal: los recoge quien los abra.
     if (!sound || opensAnywhere(sound.name)) return;
     e.preventDefault();
-    drop(sound, e);
+    const all = dragged ? [] : [...e.dataTransfer!.files].map(soundOf).filter((s) => !opensAnywhere(s.name));
+    if (more && all.length > 1) more(all, e);
+    else drop(sound, e);
   });
 }

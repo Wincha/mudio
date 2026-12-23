@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { NOTE_NAMES } from '../core/chords.ts';
 import { SCALES, type ScaleId } from '../core/melody.ts';
+import type { SongKey } from '../core/song-key.ts';
 import { changesTune, correctAll, joinNotes, listenNotes, moveNotes, splitNote, type TunedNote } from '../core/retune.ts';
 import { changesSound, defaultSampleFx } from '../core/sample-fx.ts';
 import { renderSample } from '../core/sample-renderer.ts';
@@ -30,6 +31,8 @@ export interface PitchEditorHost {
   report(work: Promise<void>): void;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
+  /** La tonalidad de la canción: es la que se propone. */
+  key?: SongKey;
 }
 
 /** Escuchar una voz larga lleva su tiempo: en un hilo aparte, que se cierra al acabar. */
@@ -49,6 +52,7 @@ function listen(x: Float32Array<ArrayBuffer>, rate: number): Promise<ReturnType<
  */
 export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   findWindow('retune')?.close();
+  if (host.key) Object.assign(options, { key: host.key.root, scale: host.key.scale });
   const { ctx, hint } = host;
   const { source, tuned: before } = channel;
   const { x, rate } = monoOf(source);

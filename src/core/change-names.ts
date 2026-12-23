@@ -2,7 +2,7 @@ import type { ProjectState } from './project-state.ts';
 
 /** Lo que dice la lista del historial de cada paso. Solo datos: la interfaz lo traduce. */
 export interface ChangeName {
-  kind: 'start' | 'change' | 'tempo' | 'volume' | 'swing' | 'pitch' | 'added' | 'removed' | 'order' | 'channel' | 'notes'
+  kind: 'start' | 'change' | 'tempo' | 'volume' | 'swing' | 'pitch' | 'key' | 'added' | 'removed' | 'order' | 'channel' | 'notes'
     | 'patternAdded' | 'patternRemoved' | 'pattern' | 'automation' | 'playlist' | 'mixer' | 'links' | 'info' | 'lyrics';
   /** Nombre del canal. */
   channel?: string;
@@ -18,6 +18,7 @@ export function describeChange(before: ProjectState, after: ProjectState): Chang
   if (before.volume !== after.volume) return { kind: 'volume' };
   if (before.swing !== after.swing) return { kind: 'swing' };
   if (before.pitch !== after.pitch) return { kind: 'pitch' };
+  if (!same(before.key, after.key)) return { kind: 'key' };
 
   const channel = (id: string | number) => after.channels.find((c) => c.id === Number(id))?.name ?? '';
   const added = after.channels.find((c) => !before.channels.some((b) => b.id === c.id));

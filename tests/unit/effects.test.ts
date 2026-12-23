@@ -41,11 +41,11 @@ test('el delay va en pasos y sigue al tempo, sin pasar de lo que cabe', () => {
   expect(sent).toEqual([]);
   mixer.setEffect(1, 0, 'delay');
   mixer.setEffect(1, 1, 'distortion');
-  expect(sent[0]).toMatchObject({ params: [0.375, 0.4, 6000, 0] });
+  expect(sent[0]).toMatchObject({ params: [0.375, 0.4, 6000, 0, 20, 0, 0.25] });
   sent.length = 0;
   mixer.bpm = 60;
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ slot: 0, params: [0.75, 0.4, 6000, 0] });
+  expect(sent[0]).toMatchObject({ slot: 0, params: [0.75, 0.4, 6000, 0, 20, 0, 0.25] });
   mixer.changeEffect(1, 0, { params: { time: 16 } });
   mixer.bpm = 10;
   expect(toDsp(mixer.tracks[1].effects[0]!, 10)[0]).toBe(4);

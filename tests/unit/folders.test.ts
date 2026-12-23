@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { browse, type FolderNode } from '../../src/core/folders.ts';
+import { browse, matcher, walk, type FolderNode } from '../../src/core/folders.ts';
 
 /** Un archivo como los da el selector de carpetas, con su ruta desde la elegida. */
 const file = (path: string) =>
@@ -34,4 +34,17 @@ test('una carpeta con permiso se lee de su sitio', async () => {
   expect(await names(root)).toEqual([['Viejas'], ['una.mudio']]);
   // Con su permiso, para poder guardar encima.
   expect((await root.list()).files[0].handle).toBeDefined();
+});
+
+test('se busca en todos los niveles, por palabras sueltas y sin mirar acentos', async () => {
+  const root = browse({ name: 'Sonidos', files: ['Sonidos/Batería/Bombo grave.wav', 'Sonidos/Batería/Caja.wav', 'Sonidos/bombo.wav'].map(file) });
+  const all: string[] = [];
+  for await (const { path } of walk(root)) all.push(path);
+  expect(all).toEqual(['Sonidos/bombo.wav', 'Sonidos/Batería/Bombo grave.wav', 'Sonidos/Batería/Caja.wav']);
+  expect(all.filter(matcher('BOMBO'))).toHaveLength(2);
+  // También por la carpeta, en cualquier orden.
+  expect(all.filter(matcher('grave bateria'))).toEqual(['Sonidos/Batería/Bombo grave.wav']);
+  expect(all.filter(matcher('  '))).toHaveLength(3);
+  const broken: FolderNode = { name: 'x', list: () => Promise.reject(new Error('sin permiso')) };
+  for await (const _ of walk(broken)) throw new Error('no debería haber nada');
 });

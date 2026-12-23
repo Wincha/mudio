@@ -11,6 +11,7 @@ import { migrate, type Step } from './container.ts';
 import { readTrack, TRACKS, type TrackState } from './mixer.ts';
 import { color, text } from './read.ts';
 import { readMarkers, type Marker } from './markers.ts';
+import { readKey, type SongKey } from './song-key.ts';
 import { readLyrics, type LyricLine } from './lyrics.ts';
 import { readCurve, type Curve } from './curve.ts';
 import { readTuned } from './retune.ts';
@@ -153,6 +154,10 @@ const STEPS: Step[] = [
   (p) => p,
   // 60: modelador de golpes, reductor de bits, imagen estéreo y ecualizador paramétrico. Las versiones anteriores se los saltan.
   (p) => p,
+  // 61: la tonalidad de la canción (`key`). No suena: las versiones anteriores solo la olvidan.
+  (p) => p,
+  // 62: más ajustes en el delay, el compresor, la puerta y el filtro con LFO. Sin ellos, como sonaban.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -248,6 +253,8 @@ export interface ProjectState extends ArrangementState {
   mixer: TrackState[];
   /** Los mandos de los equipos MIDI que mueven alguno de aquí. */
   links: Link[];
+  /** La tonalidad, si se ha elegido una. */
+  key?: SongKey;
   /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */
   windows?: Record<string, Place>;
 }
@@ -317,6 +324,7 @@ export function restoreSong(song: Song, state: ProjectState, channels: readonly 
     current: find(pattern) ?? find(song.current.id) ?? patterns.at(-1)!,
   });
   song.swing = state.swing;
+  song.key = state.key;
 }
 
 export { GATE_MAX, GATE_MIN };
@@ -415,6 +423,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     info: readInfo(p.info),
     mixer: list(p.mixer).map(object).map(readTrack),
     links: readLinks(p.links),
+    ...(readKey(p.key) && { key: readKey(p.key) }),
     ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
   };
 }

@@ -87,11 +87,42 @@ struct Side {
     key: [Vec<f32>; 2],
     /// Las muestras que llegaron de ella en este bloque.
     heard: usize,
+    /// Por debajo de aquí no escucha: un grave no tiene por qué mandar. Sin él, lo oye todo.
+    cut: Option<filters::Biquad>,
+    filtered: [Vec<f32>; 2],
 }
 
 impl Side {
     fn new() -> Self {
-        Side { track: 0, key: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]], heard: 0 }
+        Side { track: 0, key: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]], heard: 0, cut: None, filtered: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]] }
+    }
+
+    /// Al mínimo, no quita nada.
+    fn cut_below(&mut self, freq: f64, rate: f64) {
+        if freq <= 20.5 {
+            self.cut = None;
+        } else {
+            self.cut.get_or_insert_with(filters::Biquad::new).high_pass(freq, std::f64::consts::FRAC_1_SQRT_2, rate);
+        }
+    }
+
+    /// Antes de preguntar niveles: lo que entra en este bloque.
+    fn begin(&mut self, l: &[f32], r: &[f32]) {
+        let Some(cut) = &mut self.cut else { return };
+        let n = l.len().min(MAX_BLOCK);
+        let [a, b] = &mut self.filtered;
+        let (a, b) = (&mut a[..n], &mut b[..n]);
+        if self.track == 0 {
+            a.copy_from_slice(&l[..n]);
+            b.copy_from_slice(&r[..n]);
+        } else {
+            let heard = self.heard.min(n);
+            for (to, from) in [(&mut *a, &self.key[0]), (&mut *b, &self.key[1])] {
+                to[..heard].copy_from_slice(&from[..heard]);
+                to[heard..].fill(0.0);
+            }
+        }
+        cut.process(a, b);
     }
 
     fn listen(&mut self, l: &[f32], r: &[f32]) {
@@ -104,7 +135,9 @@ impl Side {
     /// El nivel que manda en esa muestra: el de la otra pista si escucha una (si no ha sonado en el bloque, es
     /// silencio), y si no, el de lo que entra.
     fn level(&self, i: usize, l: f32, r: f32) -> f32 {
-        if self.track == 0 {
+        if self.cut.is_some() {
+            self.filtered[0][i].abs().max(self.filtered[1][i].abs())
+        } else if self.track == 0 {
             l.abs().max(r.abs())
         } else if i < self.heard {
             self.key[0][i].abs().max(self.key[1][i].abs())
@@ -612,5 +645,36 @@ mod tests {
         near(gain([7.0, 1000.0, 0.0, 0.7071], 2000.0), -24.5, 1.0);
         assert!(gain([8.0, 1000.0, 0.0, 4.0], 1000.0) < -50.0);
         near(gain([8.0, 1000.0, 0.0, 4.0], 3000.0), 0.0, 0.3);
+    }
+
+    // Lo que añaden al final de su lista el compresor, la puerta, el delay y el filtro con LFO.
+    #[test]
+    fn dynamics_can_ignore_the_lows() {
+        let low = |cut: f64| rms(&run(6, &[-30.0, 20.0, 0.001, 0.05, 0.0, 0.0, 0.0, cut], sine(50.0, 0.5), 48000)[0][24000..]);
+        assert!(db(low(20.0)) < -20.0 && db(low(1000.0)) > -9.5, "{} {}", db(low(20.0)), db(low(1000.0)));
+        // Lo agudo manda igual.
+        let high = rms(&run(6, &[-30.0, 20.0, 0.001, 0.05, 0.0, 0.0, 0.0, 1000.0], sine(5000.0, 0.5), 48000)[0][24000..]);
+        assert!(db(high) < -20.0);
+        let gate = |cut: f64| rms(&run(11, &[-20.0, 0.0005, 0.0, 0.01, -80.0, 0.0, cut], sine(50.0, 0.5), 48000)[0][24000..]);
+        assert!(gate(20.0) > 0.3 && gate(1000.0) < 1e-3);
+    }
+
+    #[test]
+    fn delay_can_go_in_milliseconds_and_lose_its_lows() {
+        let first = |params: &[f64]| run(3, params, impulse, 24000)[0].iter().position(|x| x.abs() > 0.1).unwrap();
+        assert_eq!(first(&[0.25, 0.0, 20000.0, 0.0]), 12000);
+        assert_eq!(first(&[0.25, 0.0, 20000.0, 0.0, 20.0, 1.0, 0.1]), 4800);
+        assert_eq!(first(&[0.25, 0.0, 20000.0, 0.0, 20.0, 0.0, 0.1]), 12000);
+        let level = |freq: f64, cut: f64| rms(&run(3, &[0.01, 0.0, 20000.0, 0.0, cut], sine(freq, 0.5), 48000)[0][24000..]);
+        assert!(level(50.0, 1000.0) < level(50.0, 20.0) * 0.1 && level(8000.0, 1000.0) > level(8000.0, 20.0) * 0.9);
+    }
+
+    #[test]
+    fn auto_filter_opens_with_what_comes_in() {
+        // Paso bajo en 200 Hz, sin LFO: con el seguidor, un sonido fuerte lo abre y uno flojo no.
+        let through = |level: f64, follow: f64| tone(&run(10, &[0.0, 200.0, 0.0, 0.0, 5.0, 0.0, 0.0, 0.0, follow, 0.1], sine(2000.0, level), 48000)[0][24000..], 2000.0) / level;
+        assert!(through(0.8, 0.0) < 0.05);
+        assert!(through(0.8, 5.0) > 0.7, "{}", through(0.8, 5.0));
+        assert!(through(0.004, 5.0) < 0.1);
     }
 }

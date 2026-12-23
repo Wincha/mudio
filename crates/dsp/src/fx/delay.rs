@@ -20,6 +20,12 @@ pub struct Delay {
     feedback: Smooth,
     high_cut: f32,
     low: [f32; 2],
+    /// Lo grave que se le quita a cada repetición. A cero, nada.
+    low_cut: f32,
+    rumble: [f32; 2],
+    /// En pasos (ya en segundos) y en tiempo suelto, y cuál manda.
+    times: [f64; 2],
+    free: usize,
     ping_pong: bool,
     started: bool,
 }
@@ -29,7 +35,14 @@ impl Delay {
         let size = ((MAX_SECONDS * rate) as usize + 2).next_power_of_two();
         Delay {
             rate, data: [vec![0.0; size], vec![0.0; size]], mask: size - 1, pos: 0, frames: 1, next: 1, wanted: 1, fade: 0.0,
-            feedback: Smooth::new(0.0), high_cut: 1.0, low: [0.0; 2], ping_pong: false, started: false,
+            feedback: Smooth::new(0.0), high_cut: 1.0, low: [0.0; 2], low_cut: 0.0, rumble: [0.0; 2], times: [0.0, 0.25], free: 0, ping_pong: false, started: false,
+        }
+    }
+
+    fn retime(&mut self) {
+        self.wanted = ((self.times[self.free].clamp(0.0, MAX_SECONDS) * self.rate).round() as usize).max(1);
+        if !self.started {
+            (self.frames, self.next) = (self.wanted, self.wanted);
         }
     }
 }
@@ -38,15 +51,22 @@ impl Effect for Delay {
     fn set(&mut self, param: usize, value: f64) {
         match param {
             0 => {
-                self.wanted = ((value.clamp(0.0, MAX_SECONDS) * self.rate).round() as usize).max(1);
-                if !self.started {
-                    (self.frames, self.next) = (self.wanted, self.wanted);
-                }
+                self.times[0] = value;
+                self.retime();
             }
             // Por debajo de 1: si no, nunca se apagaría.
             1 => self.feedback.set(value.clamp(0.0, 0.98), !self.started),
             2 => self.high_cut = one_pole(value, self.rate),
-            _ => self.ping_pong = value >= 0.5,
+            3 => self.ping_pong = value >= 0.5,
+            4 => self.low_cut = if value <= 20.5 { 0.0 } else { one_pole(value, self.rate) },
+            5 => {
+                self.free = (value >= 0.5) as usize;
+                self.retime();
+            }
+            _ => {
+                self.times[1] = value;
+                self.retime();
+            }
         }
     }
 
@@ -69,7 +89,8 @@ impl Effect for Delay {
                     x += (data[pos.wrapping_sub(self.next) & mask] - x) * self.fade;
                 }
                 self.low[side] += (x - self.low[side]) * self.high_cut;
-                out[side] = self.low[side];
+                self.rumble[side] += (self.low[side] - self.rumble[side]) * self.low_cut;
+                out[side] = self.low[side] - self.rumble[side];
             }
             if self.next != self.frames {
                 self.fade += step;
@@ -95,6 +116,7 @@ impl Effect for Delay {
             data.fill(0.0);
         }
         self.low = [0.0; 2];
+        self.rumble = [0.0; 2];
         self.started = false;
         (self.frames, self.next) = (self.wanted, self.wanted);
         self.feedback.now = self.feedback.target;

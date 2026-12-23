@@ -1,6 +1,7 @@
 import { fitToChords, type ChordSpan } from '../core/chords.ts';
 import type { Channel } from '../core/channel.ts';
 import { CONTOURS, generateMelody, GRIDS, MELODY_DEFAULTS, SCALES, type MelodyOptions, type ScaleId } from '../core/melody.ts';
+import type { SongKey } from '../core/song-key.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
@@ -22,6 +23,8 @@ export interface MelodyHost {
   hint(text: string): void;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
+  /** La tonalidad de la canción: es la que se propone. */
+  key?: SongKey;
   /** Los acordes de la canción en este patrón. */
   chords(): readonly ChordSpan[];
 }
@@ -32,6 +35,7 @@ export interface MelodyHost {
  */
 export function openMelody(channel: Channel, host: MelodyHost): void {
   findWindow('melody')?.close();
+  if (host.key) options = { ...options, root: host.key.root, scale: host.key.scale };
   const original: PatternNote[] = channel.notes.map((n) => ({ ...n }));
   const controls: Control[] = [];
   const use = (c: Control) => {

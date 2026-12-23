@@ -56,6 +56,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > quantize (Ctrl+Q), legato (Ctrl+L), glue notes (Ctrl+G), duplicate after (Ctrl+B) and remove overlaps;
   - flam, trocear y arpegiar a la rejilla, voltear, rasgueo y diez acordes.
     > flam, chop and arpeggiate to the grid, flip, strum and ten chords.
+  - **Tonalidad de la canción** (en las herramientas): el piano roll oscurece lo que se sale de la escala, puede dibujar solo dentro de ella, y lleva a ella lo que elijas. El generador de melodías y el editor de tono la proponen.
+    > **Song key** (in the tools): the piano roll dims whatever is outside the scale, can draw only inside it, and snaps your selection to it. The melody generator and the pitch editor suggest it.
 - **Generador de melodías**: 17 escalas y modos, rango, rejilla, contorno, acordes, motivos, acentos y semilla. Aceptar es un solo paso de deshacer.
   > **Melody generator**: 17 scales and modes, range, grid, contour, chords, motifs, accents and a seed. Accepting it is a single undo step.
 - **Notas que deslizan** (botón del piano roll): no suenan ellas, llevan a su altura lo que esté sonando, a lo largo de lo que duran. En el sampler y en todos los instrumentos.
@@ -162,6 +164,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Vocoder** with 4 to 32 bands: the track's voice shapes another track (a pad playing the chords) or its own saw, with formant shift, noise for consonants, attack and release.
 - **Ecualizador paramétrico** de siete bandas (campana, estantes, cortes de 12 y 24 dB por octava y rechazo), que se arrastran sobre la curva con lo que suena detrás. La rueda cambia la anchura; el botón derecho, el tipo.
   > **Parametric EQ** with seven bands (bell, shelves, 12 and 24 dB per octave cuts, and notch), dragged over the curve with the sound behind it. The wheel changes the width; right-click changes the type.
+- El **compresor** y la **puerta** pueden escuchar solo desde una frecuencia, para que no mande el bombo; el **delay** va en pasos o en milisegundos y pierde graves en cada vuelta; y el **filtro con LFO** puede abrirse también con lo que suena, como un wah automático.
+  > The **compressor** and **gate** can listen only above a frequency, so the kick does not rule; the **delay** runs in steps or milliseconds and loses lows on each repeat; and the **LFO filter** can also open with the sound itself, like an auto-wah.
 - **Modelador de golpes** (más o menos ataque y cola, sin umbral), **reductor de bits** (bits, muestreo y desorden) e **imagen estéreo** (graves en el centro, anchura, y otra para los agudos).
   > **Transient shaper** (more or less attack and sustain, no threshold), **bitcrusher** (bits, sample rate and jitter) and **stereo image** (lows in the centre, width, and a separate one for the highs).
 - **Repetidor** al compás: en el tramo que elijas de cada compás, repite el trozo que entra, con caída, tono, sentido y probabilidad. Redobles, tartamudeo y cinta que se para, también al exportar.
@@ -232,6 +236,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`.
 - **Navegador de archivos**: tus carpetas de sonidos y canciones. Pulsa para escuchar, arrastra para cargar.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
+  - **Buscar** en todas las carpetas a la vez, por palabras sueltas, y marcar **preferidos** con una estrella. Se pueden soltar varios sonidos de golpe.
+    > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go.
 - **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth.
   > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth.
 

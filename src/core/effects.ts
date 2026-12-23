@@ -67,6 +67,10 @@ export const EFFECTS = {
       { id: 'feedback', ...percent, reset: 0.4 },
       { id: 'highCut', min: 200, max: 20000, reset: 6000, ...hertz },
       { id: 'repeats', min: 0, max: 1, reset: 0, step: 1, choices: ['straight', 'pingpong'] },
+      { id: 'lowCut', min: 20, max: 2000, reset: 20, ...hertz },
+      // En pasos, o con el tiempo suelto de detrás.
+      { id: 'free', min: 0, max: 1, reset: 0, step: 1, choices: ['inSteps', 'inTime'] },
+      { id: 'ms', min: 0.001, max: 2, reset: 0.25, unit: 'seconds', exp: true },
     ],
   },
   eq: {
@@ -104,6 +108,8 @@ export const EFFECTS = {
       { id: 'makeup', min: 0, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
       // Hasta la última pista: `TRACKS` - 1.
       { id: 'sidechain', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
+      // Lo más grave que escucha para decidir. Al mínimo, todo.
+      { id: 'listenFrom', min: 20, max: 2000, reset: 20, ...hertz },
     ],
   },
   // Copias que se adelantan y se atrasan, cada una a su ritmo. Lo que sale es solo el efecto: la mezcla pone el resto.
@@ -148,6 +154,9 @@ export const EFFECTS = {
       { id: 'shape', min: 0, max: 4, reset: 0, step: 1, choices: ['sine', 'triangle', 'saw', 'square', 'noise'] },
       { id: 'phase', ...percent, reset: 0 },
       { id: 'spread', ...percent, reset: 0 },
+      // Cuánto lo mueve lo que entra, como un wah automático.
+      { id: 'follow', min: -6, max: 6, reset: 0, unit: 'octaves', step: 0.1 },
+      { id: 'release', min: 0.01, max: 2, reset: 0.15, unit: 'seconds', exp: true },
     ],
   },
   // Con «Cadena lateral», se abre cuando suena esa otra pista. A -80 dB de rango, cerrada no deja pasar nada.
@@ -159,6 +168,7 @@ export const EFFECTS = {
       { id: 'release', min: 0.005, max: 2, reset: 0.1, unit: 'seconds', exp: true },
       { id: 'range', min: -80, max: 0, reset: -80, unit: 'decibels', step: 0.1 },
       { id: 'sidechain', min: 0, max: 125, reset: 0, step: 1, unit: 'track' },
+      { id: 'listenFrom', min: 20, max: 2000, reset: 20, ...hertz },
     ],
   },
   deEsser: {

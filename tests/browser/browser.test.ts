@@ -176,3 +176,37 @@ test('en el teléfono tiene su pestaña, y se carga con el botón', async ({ pag
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.locator('.window')).toHaveCount(0);
 });
+
+test('buscar encuentra en todas las carpetas, y los preferidos se guardan', async ({ page }) => {
+  await openFolder(page);
+  const query = panel(page).getByRole('searchbox', { name: 'Buscar en todas las carpetas' });
+  await query.fill('SENO ondas');
+  const visible = panel(page).locator('.tree:not([hidden]) .browser-file');
+  await expect(visible).toHaveCount(1);
+  await visible.hover();
+  await visible.getByRole('button', { name: 'Preferido' }).click();
+  await environmentHas(page, 'Mis sonidos/Ondas/seno.wav');
+  await query.fill('kick');
+  await expect(visible).toHaveText(['Kick']);
+  await query.fill('zzz');
+  await expect(panel(page)).toContainText('Nada con ese nombre');
+  await query.press('Escape');
+  // Vacío, vuelve el árbol como estaba.
+  await expect(entry(page, 'Sonidos de fábrica')).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Solo los preferidos' }).click();
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toContainText('seno.wav');
+});
+
+test('soltar varios sonidos a la vez los pone todos, en un solo paso', async ({ page }) => {
+  const sound = [...await readFile('tests/fixtures/sine.wav')];
+  await page.evaluate((sound) => {
+    const data = new DataTransfer();
+    for (const name of ['uno.wav', 'dos.wav', 'tres.wav']) data.items.add(new File([new Uint8Array(sound)], name));
+    document.getElementById('workspace')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, sound);
+  await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare', 'uno', 'dos', 'tres']);
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => names(page)).toHaveLength(4);
+});

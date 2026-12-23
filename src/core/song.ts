@@ -3,6 +3,7 @@ import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
 import { NO_NOTE_FX, NOTE_FX_KNOBS, noteFxEvents, type NoteFx } from './note-fx.ts';
+import type { SongKey } from './song-key.ts';
 import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } from './markers.ts';
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
@@ -221,6 +222,13 @@ export class Song {
     this.begin = step;
     // Con varios bucles, suena el de donde se empieza.
     if (this.marks.some((m) => m.kind === 'loop')) this.update();
+  }
+  private tonality?: SongKey;
+  /** La tonalidad. Es una guía: no cambia lo que suena. */
+  get key(): SongKey | undefined { return this.tonality; }
+  set key(key: SongKey | undefined) {
+    this.tonality = key;
+    this.onChange();
   }
   /** Si un marcador de bucle hace que se repita solo su parte. Al exportar, no. */
   useLoop = true;

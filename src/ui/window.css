@@ -175,6 +175,8 @@ button.preset-name { cursor: pointer; }
 .marker { position: absolute; top: 24px; left: calc(var(--step) * var(--px) * 1px); max-width: 160px; height: 15px; overflow: hidden; padding: 0 5px; border: none; border-left: 2px solid var(--hot); border-radius: 0 4px 4px 0; background: var(--title); color: var(--ink); font: inherit; font-size: 10px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; pointer-events: auto; }
 /* Los acordes, en otra fila: suelen caer donde ya hay un marcador. */
 .marker[data-kind=chord] { top: 40px; border-left-color: var(--hot); font-weight: 600; }
+.key-layer { position: absolute; inset: 0; pointer-events: none; --key-out: color-mix(in srgb, var(--edge) 45%, #0000); --key-root: color-mix(in srgb, var(--hot) 12%, #0000); }
+.roll .heads .out { opacity: 0.45; }
 .chord-layer { position: absolute; inset: 0; pointer-events: none; --chord-note: color-mix(in srgb, var(--accent) 16%, #0000); --chord-root: color-mix(in srgb, var(--accent) 30%, #0000); }
 .chord-span { position: absolute; top: 0; bottom: 0; left: calc(var(--start) * var(--px) * 1px); width: calc(var(--length) * var(--px) * 1px); box-sizing: border-box; border-left: 1px solid var(--accent); }
 .chord-span span { position: sticky; top: 2px; padding: 0 4px; color: var(--dim); font-size: 10px; font-weight: 600; }
@@ -304,6 +306,15 @@ button.preset-name { cursor: pointer; }
 .browser-file .entry { flex: 1; width: auto; }
 .browser-file .entry:hover { background: none; }
 .browser-file .entry[draggable=true] { cursor: grab; }
+.browser-find { display: flex; align-items: center; gap: 6px; margin: 2px 8px 4px; padding: 0 2px 0 8px; border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well); color: var(--dim); }
+.browser-query { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; }
+.browser-find:focus-within { outline: 2px solid var(--accent); }
+.tree[hidden] { display: none; }
+.star { color: var(--dim); opacity: 0; }
+.star[aria-pressed=true] { color: var(--hot); opacity: 1; }
+.star[aria-pressed=true] svg { fill: currentColor; }
+:is(.browser-file:hover, .browser-file:focus-within, .browser-find) .star, .star:focus-visible { opacity: 1; }
+@media (hover: none) { .star { opacity: 1; } }
 .use { flex: none; width: 28px; height: 26px; padding: 5px 6px; border: 0; border-radius: var(--control-radius); background: none; color: var(--accent); cursor: pointer; }
 .use:hover { background: var(--accent); color: var(--on-accent); }
 .tab-sample.drop { outline: 2px solid var(--accent); outline-offset: -2px; }

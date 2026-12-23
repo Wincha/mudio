@@ -285,7 +285,7 @@ export async function startApp(): Promise<void> {
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             others: entries.filter((e) => e !== entry).map((e) => ({ id: e.id, name: e.channel.name })),
             retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
-              : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold }),
+              : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold, key: song.key }),
             separate: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openSeparate(channel, { song, mixer, hint, report, hold: project.hold, insert: audioClips.insert, toPlaylist: audioClips.toPlaylist, alive: (c) => entries.some((e) => e.channel === c) }, x, y),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
@@ -426,6 +426,7 @@ export async function startApp(): Promise<void> {
       } }),
       mixer: mixer.state,
       links: links.list,
+      ...(song.key && { key: song.key }),
     };
   }
 
@@ -669,7 +670,17 @@ export async function startApp(): Promise<void> {
     openAddMenu(left, bottom, (kind) => report(insertNew(kind)));
   };
 
-  dropSound($('workspace'), (sound) => report(insertSound(sound)));
+  dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report((async () => {
+    project.hold(true);
+    // Los que no se puedan leer no dejan fuera a los demás.
+    const failed: Error[] = [];
+    try {
+      for (const sound of sounds) await insertSound(sound).catch((e: Error) => failed.push(e));
+    } finally {
+      project.hold(false);
+    }
+    if (failed.length > 0) throw new Error(failed.map((e) => e.message).join(' '));
+  })()));
   // Una canción, una mezcla, un tema o un entorno se pueden soltar en cualquier parte.
   // Nada de lo que se suelte debe sacar al navegador de la página.
   const mixerFiles = createMixerFiles(mixer, () => env.compression, hint);
@@ -1088,10 +1099,10 @@ export async function startApp(): Promise<void> {
           tag(tag(generator, 'label', 'melody.open'), 'title', 'melody.open');
           generator.onclick = () => {
             generator.blur();
-            if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords });
+            if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords, key: song.key });
           };
           roll = createPianoRoll(selected!.channel, {
-            hint, chords: patternChords,
+            hint, chords: patternChords, song,
             channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
             ghosts: {
               get: () => env.ghosts,
@@ -1289,7 +1300,7 @@ export async function startApp(): Promise<void> {
     events?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
-    roll?.drawChords();
+    roll?.drawGuides();
     exporter.refresh();
     if (!transport.playing) showClock(paused);
     project.touch();

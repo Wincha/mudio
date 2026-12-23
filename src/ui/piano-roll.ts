@@ -1,6 +1,8 @@
 import type { Channel } from '../core/channel.ts';
 import { chordNotes, fitToChords, inChord, type ChordSpan } from '../core/chords.ts';
 import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
+import { SCALES, type ScaleId } from '../core/melody.ts';
+import { fitToKey, inKey, isRoot, ROOTS, toKey, type SongKey } from '../core/song-key.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { createGridEditor } from './grid-editor.ts';
@@ -34,6 +36,8 @@ export interface RollHost {
   seek(step: number): void;
   /** Los acordes de la canción en el patrón que se edita. */
   chords(): readonly ChordSpan[];
+  /** De donde sale su tonalidad, que se elige aquí. */
+  song: { key: SongKey | undefined };
 }
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
@@ -46,8 +50,8 @@ const TOOLS = '<path d="M10.5 1.5a3.5 3.5 0 0 0-3.3 4.6L1.8 11.5a1.4 1.4 0 0 0 2
 export interface PianoRoll {
   el: HTMLElement;
   show(channel: Channel): void;
-  /** Los acordes pueden haber cambiado. */
-  drawChords(): void;
+  /** Los acordes o la tonalidad pueden haber cambiado. */
+  drawGuides(): void;
   /** Sin valor, no hay nada sonando que seguir. */
   setPosition(step: number | undefined): void;
   destroy(): void;
@@ -103,7 +107,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
       remove(gone) { channel.notes.splice(0, Infinity, ...channel.notes.filter((n) => !gone.has(n))); },
       create(start, row) {
         if (start >= MAX_STEPS) return undefined;
-        const note = { start, note: ROWS - 1 - row, fine: 0, ...last };
+        const { key } = host.song;
+        const at = ROWS - 1 - row;
+        const note = { start, note: key?.lock && !channel.visual ? toKey(key, at) : at, fine: 0, ...last };
         channel.notes.push(note);
         return note;
       },
@@ -201,7 +207,19 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
       { label: t('chords.fit'), disabled: spans.length === 0, run: () => { const all = targets(); replace(all, fitToChords(all, spans).map((n) => ({ ...n }))); } },
     ];
     const chords = (Object.keys(CHORDS) as ChordName[]).map((name) => ({ label: t(`chord.${name}`), run: () => more(chord(targets(), CHORDS[name])) }));
-    openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('chords'), items: song }, { title: t('roll.chord'), items: chords }]]);
+    const { key } = host.song;
+    const pick = (title: string, items: MenuGroup) => openMenu(left, bottom, title, [[items]], true);
+    const scales = [
+      { label: key ? `${t('melody.root')}: ${ROOTS[key.root]}` : t('key.none'), run: () => pick(t('melody.root'), [
+        { label: t('key.none'), checked: !key, run: () => { host.song.key = undefined; } },
+        ...ROOTS.map((name, root) => ({ label: t('melody.name', { name }), checked: key?.root === root, run: () => { host.song.key = { scale: 'major', ...key, root }; } })),
+      ]) },
+      { label: key ? `${t('melody.scale')}: ${t(`scale.${key.scale}`)}` : t('melody.scale'), disabled: !key, run: () => pick(t('melody.scale'), (Object.keys(SCALES) as ScaleId[]).map((scale) => (
+        { label: t(`scale.${scale}`), checked: key?.scale === scale, run: () => { host.song.key = { ...key!, scale }; } }))) },
+      { label: t('key.lock'), checked: key?.lock === true, disabled: !key, run: () => { host.song.key = { root: key!.root, scale: key!.scale, ...(!key!.lock && { lock: true }) }; } },
+      { label: t('key.fit'), disabled: !key, run: () => change((notes) => fitToKey(notes, key!)) },
+    ];
+    openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('key'), items: scales }, { title: t('chords'), items: song }, { title: t('roll.chord'), items: chords }]]);
   }
   const toolsButton = document.createElement('button');
   toolsButton.type = 'button';
@@ -337,12 +355,35 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     }));
   }
 
+  /** Las filas que no son de la tonalidad, oscurecidas, y su tónica, marcada. */
+  const outside = document.createElement('div');
+  outside.className = 'key-layer';
+  lanes.prepend(outside);
+  let keyed: SongKey | undefined;
+  function drawKey(): void {
+    const { key } = host.song;
+    if (key === keyed) return;
+    keyed = key;
+    const stops = Array.from({ length: 12 }, (_, i) => {
+      const note = ROWS - 1 - i;
+      const paint = !key || (inKey(key, note) && !isRoot(key, note)) ? '#0000' : isRoot(key, note) ? 'var(--key-root)' : 'var(--key-out)';
+      return `${paint} calc(var(--row) * ${i}px) calc(var(--row) * ${i + 1}px)`;
+    });
+    outside.style.backgroundImage = key ? `repeating-linear-gradient(${stops.join(',')})` : '';
+    for (const el of heads.children as HTMLCollectionOf<HTMLElement>) el.classList.toggle('out', key !== undefined && !inKey(key, Number(el.dataset.note)));
+  }
+
+  function drawGuides(): void {
+    drawKey();
+    drawChords();
+  }
+
   function refresh(): void {
     slideButton.setAttribute('aria-pressed', String(sliding()));
     // Las notas de un canal de vídeo son acciones, y las de un equipo no deslizan.
     slideButton.hidden = channel.visual !== undefined || channel.midi !== undefined;
     labelKeys();
-    drawChords();
+    drawGuides();
     setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     draw();
     drawGhosts();
@@ -419,7 +460,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     requestAnimationFrame(() => { scroll.scrollTop = (ROWS - 0.5 - middle) * (lanes.offsetHeight / ROWS) - scroll.clientHeight / 2; });
   }
   return {
-    drawChords,
+    drawGuides,
     el, show,
     setPosition(step) {
       playhead.hidden = step === undefined;

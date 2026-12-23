@@ -78,6 +78,8 @@ export interface Environment {
   /** De sonidos. */
   folders: UserFolder[];
   songFolders: UserFolder[];
+  /** Los sonidos preferidos, por su camino desde la carpeta del usuario, o su clave si son de fábrica. */
+  favorites: string[];
   /** Si el navegador de archivos está a la vista. */
   browser: boolean;
   /** Si el piano roll enseña detrás las notas de los otros canales. */
@@ -152,6 +154,8 @@ const STEPS: Step[] = [
   // 15: grabar la entrada de audio (`audio` en lo que se graba). Las versiones anteriores graban notas y mandos.
   (p) => p,
   // 16: los pasos que enseña el rack. Sin ello, dieciséis.
+  (p) => p,
+  // 17: los sonidos preferidos del navegador de archivos.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -252,6 +256,7 @@ function readEnvironment(from: object, version: number): Environment {
     songFolders: readFolders(raw.songFolders),
     browser: raw.browser !== false,
     ghosts: raw.ghosts !== false,
+    favorites: Array.isArray(raw.favorites) ? raw.favorites.filter((x): x is string => typeof x === 'string' && x.length < 1000).slice(0, 5000) : [],
     follow: raw.follow !== false,
     rackSteps: readRackSteps(raw.rackSteps),
     audio: readAudio(raw.audio),
@@ -286,7 +291,20 @@ async function setEnvironmentAside(): Promise<void> {
   }
 }
 
+/** Cómo estaba cada cosa la última vez que se leyó o se guardó aquí: lo que siga igual no lo ha cambiado esta pestaña. */
+let known: Partial<Record<string, string>> = {};
+const written = (value: unknown, key: string) => JSON.stringify(key === 'folders' || key === 'songFolders' ? (value as UserFolder[]).map((f) => f.name) : value) ?? '';
+const remember = (env: Environment) => { known = Object.fromEntries(Object.entries(env).map(([key, value]) => [key, written(value, key)])); };
+// Las carpetas abiertas sin permiso duradero solo las tiene esta pestaña.
+const withMine = (mine: UserFolder[], theirs: UserFolder[]) =>
+  [...theirs.map((f) => mine.find((m) => m.files && m.name === f.name) ?? f), ...mine.filter((m) => m.files && !theirs.some((f) => f.name === m.name))];
+
 export async function loadEnvironment(): Promise<Environment> {
+  const env = await stored();
+  remember(env);
+  return env;
+}
+async function stored(): Promise<Environment> {
   try {
     const db = await connect();
     try {
@@ -312,11 +330,10 @@ export function followEnvironment(env: Environment, changed: () => void): void {
   others.onmessage = () => {
     // Detrás de lo que esta tenga a medias.
     saving = saving.then(async () => {
-      const fresh = await loadEnvironment();
+      const fresh = await stored();
       if (!fresh.agreement) return;
-      // Las carpetas abiertas sin permiso duradero solo las tiene esta.
-      const keep = (mine: UserFolder[], theirs: UserFolder[]) => [...theirs.map((f) => mine.find((m) => m.files && m.name === f.name) ?? f), ...mine.filter((m) => m.files && !theirs.some((f) => f.name === m.name))];
-      Object.assign(env, fresh, { folders: keep(env.folders, fresh.folders), songFolders: keep(env.songFolders, fresh.songFolders) });
+      Object.assign(env, fresh, { folders: withMine(env.folders, fresh.folders), songFolders: withMine(env.songFolders, fresh.songFolders) });
+      remember(env);
       changed();
     }).catch(console.error);
   };
@@ -326,20 +343,34 @@ let saving: Promise<unknown> = Promise.resolve();
 /** De uno en uno: si no, un guardado podría acabar después que otro posterior y dejar lo viejo. */
 export function saveEnvironment(env: Environment): Promise<void> {
   const now = { ...env };
-  const work = saving.then(() => store(now));
+  const work = saving.then(async () => void Object.assign(env, await store(now)));
   saving = work.catch(() => {});
   return work;
 }
 
-async function store({ folders, songFolders, ...rest }: Environment): Promise<void> {
+/** Guarda lo que ha cambiado aquí, y deja como esté lo que haya cambiado otra pestaña desde entonces: es lo que devuelve. */
+async function store(env: Environment): Promise<Partial<Environment>> {
   const db = await connect();
   try {
     const transaction = db.transaction('environment', 'readwrite');
+    const there = await done(transaction.objectStore('environment').get('current') as IDBRequest<StoredEnvironment | undefined>);
+    const theirs: Record<string, unknown> = {};
+    if (there?.version === FORMAT.version) {
+      for (const [key, value] of Object.entries(env)) {
+        const other = (there as unknown as Record<string, unknown>)[key];
+        if (other === undefined || written(value, key) !== known[key] || written(other, key) === known[key]) continue;
+        theirs[key] = key === 'folders' || key === 'songFolders' ? withMine(value as UserFolder[], other as UserFolder[]) : other;
+      }
+    }
+    env = { ...env, ...theirs };
+    const { folders, songFolders, ...rest } = env;
     // Los archivos de una carpeta sin permiso duradero no se guardan: podrían ser gigas.
     const keep = (all: UserFolder[]) => all.map(({ name, handle }) => ({ name, handle }));
     const stored: StoredEnvironment = { ...rest, tables: tablesIn(rest.presets), version: FORMAT.version, folders: keep(folders), songFolders: keep(songFolders) };
     await done(transaction.objectStore('environment').put(stored, 'current'));
+    remember(env);
     others?.postMessage(null);
+    return theirs;
   } finally {
     db.close();
   }

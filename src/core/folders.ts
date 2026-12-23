@@ -76,3 +76,22 @@ function fromFiles(name: string, all: { file: File; path: string[] }[]): FolderN
     },
   };
 }
+
+export interface Placed { file: FileNode; path: string }
+
+/** Todo lo que hay en una carpeta, también dentro de las de dentro. Las que no se puedan leer se saltan. */
+export async function* walk(folder: FolderNode, path = folder.name): AsyncGenerator<Placed> {
+  const { folders, files } = await folder.list().catch(() => ({ folders: [], files: [] }));
+  for (const file of files) yield { file, path: `${path}/${file.name}` };
+  for (const f of folders) yield* walk(f, `${path}/${f.name}`);
+}
+
+const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Si están todas las palabras de lo que se busca, en cualquier orden y sin mirar acentos ni mayúsculas. Vale también la carpeta. */
+export function matcher(query: string): (path: string) => boolean {
+  const words = bare(query).split(/\s+/).filter(Boolean);
+  return (path) => {
+    const text = bare(path);
+    return words.every((w) => text.includes(w));
+  };
+}

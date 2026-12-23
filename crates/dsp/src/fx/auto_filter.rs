@@ -32,13 +32,22 @@ pub struct AutoFilter {
     /// Por dónde va, en vueltas, si la canción está parada.
     free: f64,
     filters: [Svf; 2],
+    /// Octavas que se mueve con lo que entra, y su nivel, que sube enseguida y baja a su paso.
+    follow: f64,
+    falls: f32,
+    level: f32,
+}
+
+/// Lo que queda del nivel en cada trozo, si tarda eso en bajar.
+fn fall(seconds: f64, rate: f64) -> f32 {
+    (-(CHUNK as f64) / (seconds.max(0.005) * rate)).exp() as f32
 }
 
 impl AutoFilter {
     pub fn new(rate: f64) -> Self {
         AutoFilter {
             rate, clock: Clock::STOPPED, kind: 0, cutoff: 1000.0, k: 1.4, depth: 2.0, cycle: 16.0, shape: SINE, offset: 0.0, spread: 0.0,
-            step_frames: rate / 8.0, free: 0.0, filters: [Svf::default(); 2],
+            step_frames: rate / 8.0, free: 0.0, filters: [Svf::default(); 2], follow: 0.0, falls: fall(0.15, rate), level: 0.0,
         }
     }
 
@@ -83,7 +92,9 @@ impl Effect for AutoFilter {
             4 => self.cycle = CYCLES[index(CYCLES.len())],
             5 => self.shape = index(5),
             6 => self.offset = value,
-            _ => self.spread = value.clamp(0.0, 1.0),
+            7 => self.spread = value.clamp(0.0, 1.0),
+            8 => self.follow = value,
+            _ => self.falls = fall(value, self.rate),
         }
     }
 
@@ -105,9 +116,17 @@ impl Effect for AutoFilter {
             _ => Output::Low,
         };
         for (l, r) in l.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK)) {
+            let moved = if self.follow == 0.0 {
+                0.0
+            } else {
+                let peak = l.iter().chain(r.iter()).fold(0.0f32, |a, x| a.max(x.abs()));
+                self.level = peak.max(self.level * self.falls);
+                // De -48 dB a cero, de 0 a 1: como se oye.
+                self.follow * (1.0 + 20.0 * (self.level.max(1e-6) as f64).log10() / 48.0).clamp(0.0, 1.0)
+            };
             for (side, x) in [l, r].into_iter().enumerate() {
                 let lfo = self.lfo(at + side as f64 * self.spread * 0.5);
-                let freq = (self.cutoff * 2f64.powf(self.depth * lfo)).clamp(20.0, 0.45 * self.rate);
+                let freq = (self.cutoff * 2f64.powf(self.depth * lfo + moved)).clamp(20.0, 0.45 * self.rate);
                 let g = (PI * freq / self.rate).tan() as f32;
                 self.filters[side].process([x, &mut []], g, self.k, output);
             }
@@ -117,6 +136,7 @@ impl Effect for AutoFilter {
     }
 
     fn reset(&mut self) {
+        self.level = 0.0;
         self.filters = [Svf::default(); 2];
     }
 }

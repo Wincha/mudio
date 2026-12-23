@@ -80,7 +80,7 @@ function tailOf(e: Effect, bpm: number): number {
     return predelay + back + (gate > 0 ? Math.min(seconds * 1.7, gate + 0.1) : seconds * 1.7);
   }
   if (e.id === 'convolver') return impulseTime(e) + (e.params.predelay ?? 0);
-  if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return p[0] * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
+  if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return (p[5] >= 0.5 ? p[6] : p[0]) * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
   return 0;
 }
 

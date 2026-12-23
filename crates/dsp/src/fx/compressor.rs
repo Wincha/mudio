@@ -59,7 +59,8 @@ impl Effect for Compressor {
             3 => self.release = coef(value),
             4 => self.knee = value.max(0.0),
             5 => self.makeup = 10f64.powf(value / 20.0) as f32,
-            _ => self.side.track = value.round().max(0.0) as usize,
+            6 => self.side.track = value.round().max(0.0) as usize,
+            _ => self.side.cut_below(value, self.rate),
         }
     }
 
@@ -76,6 +77,7 @@ impl Effect for Compressor {
     }
 
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.side.begin(l, r);
         for i in 0..l.len() {
             let level = self.side.level(i, l[i], r[i]);
             let wanted = self.wanted(level);

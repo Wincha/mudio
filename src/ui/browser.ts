@@ -1,6 +1,6 @@
 import { isReadable, saveEnvironment, type Environment, type FolderKind, type UserFolder } from '../core/environment.ts';
 import { isPreset } from '../core/preset-file.ts';
-import { browse, isSong, type FileNode, type FolderNode } from '../core/folders.ts';
+import { browse, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
 import { songInfo } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
@@ -41,6 +41,8 @@ const ICONS = {
   sound: '<svg viewBox="0 0 16 16"><path d="M2 7v2M5 4.5v7M8 2.5v11M11 5v6M14 7v2"/></svg>',
   song: '<svg viewBox="0 0 16 16"><path d="M1.5 4h6M1.5 8h4M1.5 12h7M10 4h4.5M8 8h6.5M11 12h3.5"/></svg>',
   use: '<svg viewBox="0 0 16 16"><path d="M2 8h8M7 4.5 10.5 8 7 11.5M13.5 2.5v11"/></svg>',
+  find: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
+  star: '<svg viewBox="0 0 16 16"><path d="M8 1.8l1.9 4 4.4.5-3.3 3 .9 4.4L8 11.5l-3.9 2.2.9-4.4-3.3-3 4.4-.5z"/></svg>',
   add: '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
 };
 
@@ -84,8 +86,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     genre.textContent = text;
     return genre;
   };
-  function fileRow(file: FileNode): HTMLElement {
-    if (!isSong(file.name)) return soundRow({ name: file.name, source: file.open });
+  function fileRow(file: FileNode, path: string): HTMLElement {
+    if (!isSong(file.name)) return soundRow({ name: file.name, source: file.open }, path);
     const name = label(make('div', 'entry'), 'song', plain(file.name));
     tag(name, 'title', 'browser.song.tip', { name: file.name });
     name.onclick = () => host.openSong(file);
@@ -104,7 +106,22 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     name.onclick = () => demo.open();
     return row(name);
   }
-  function soundRow(sound: Sound): HTMLElement {
+  /** Pone o quita de los preferidos. */
+  function starOf(path: string): HTMLElement {
+    const star = make('button', 'use star');
+    star.type = 'button';
+    star.innerHTML = ICONS.star;
+    const show = () => star.setAttribute('aria-pressed', String(env.favorites.includes(path)));
+    tag(tag(star, 'label', 'browser.favorite'), 'title', 'browser.favorite');
+    star.onclick = () => {
+      env.favorites = env.favorites.includes(path) ? env.favorites.filter((x) => x !== path) : [...env.favorites, path];
+      show();
+      report(saveEnvironment(env));
+    };
+    show();
+    return star;
+  }
+  function soundRow(sound: Sound, path: string): HTMLElement {
     const name = label(make('div', 'entry'), 'sound', plain(sound.name));
     // Un preset no se puede oír sin ponerlo.
     if (isPreset(sound.name)) {
@@ -123,7 +140,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       const { left, bottom } = use.getBoundingClientRect();
       host.use(sound, left, bottom);
     };
-    return row(name, use);
+    return row(name, starOf(path), use);
   }
   /** El nombre no es un `button` porque Firefox no deja arrastrarlos. */
   function row(name: HTMLElement, ...more: Node[]): HTMLElement {
@@ -159,9 +176,9 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     head.title = name;
     return head;
   }
-  async function contents(folder: FolderNode): Promise<Node[]> {
+  async function contents(folder: FolderNode, path = folder.name): Promise<Node[]> {
     const { folders, files } = await folder.list();
-    return [...folders.map((f) => branch(folderHead(f.name), () => contents(f)).el), ...files.map(fileRow)];
+    return [...folders.map((f) => branch(folderHead(f.name), () => contents(f, `${path}/${f.name}`)).el), ...files.map((f) => fileRow(f, `${path}/${f.name}`))];
   }
 
   /** Se reaprovechan, para que no se cierre lo abierto cada vez que cambia algo. */
@@ -185,7 +202,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   }
 
   const factory = branch(label(make('button', 'entry'), 'folder', known('browser.factory')),
-    async () => host.factory.map(soundRow));
+    async () => host.factory.map((s) => soundRow(s, String(s.source))));
   const demos = branch(label(make('button', 'entry'), 'folder', known('browser.demos')),
     async () => host.demos.map(demoRow));
 
@@ -198,7 +215,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     return { kind, own, el };
   });
   const tree = make('div', 'tree', ...sections.map(({ el }) => el));
-  tree.onkeydown = (e) => {
+  function move(e: KeyboardEvent, tree: HTMLElement): void {
     const now = (e.target as Element).closest<HTMLElement>('.entry');
     if (!now || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Enter' && !(now instanceof HTMLButtonElement)) {
@@ -215,8 +232,76 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     next?.focus();
     // Para ir oyendo una carpeta entera sin soltar las flechas.
     if (next?.draggable) next.click();
+  }
+
+  // --- buscar ---
+  /** Lo más que se enseña: más no ayuda a encontrar nada. */
+  const MOST = 200;
+  const query = make('input', 'browser-query');
+  query.type = 'search';
+  tag(query, 'label', 'browser.search');
+  const starred = make('button', 'use star');
+  starred.type = 'button';
+  starred.innerHTML = ICONS.star;
+  tag(tag(starred, 'label', 'browser.favorites'), 'title', 'browser.favorites');
+  starred.setAttribute('aria-pressed', 'false');
+  const found = make('div', 'tree');
+  found.hidden = true;
+  found.onkeydown = tree.onkeydown = (e) => move(e, found.hidden ? tree : found);
+  /** Todo lo de las carpetas, que se lee una vez por búsqueda: al volver al campo, otra vez, por si ha cambiado. */
+  let index: Promise<{ file: FileNode; path: string }[]>[] | undefined;
+  let searching = 0;
+  async function search(): Promise<void> {
+    const mine = ++searching;
+    const only = starred.getAttribute('aria-pressed') === 'true';
+    const text = query.value.trim();
+    found.hidden = text === '' && !only;
+    tree.hidden = !found.hidden;
+    if (found.hidden) return;
+    const fits = matcher(text);
+    const favorites = new Set(env.favorites);
+    const take = (path: string, name = path) => fits(name) && (!only || favorites.has(path));
+    const nodes: Node[] = host.factory.filter((s) => take(String(s.source), s.name)).map((s) => soundRow(s, String(s.source)));
+    if (!only) nodes.push(...host.demos.filter((d) => fits(`${t(d.name)} ${d.genre}`)).map(demoRow));
+    found.replaceChildren(...nodes);
+    index ??= [...env.folders, ...env.songFolders].map(async (folder) => {
+      const all: { file: FileNode; path: string }[] = [];
+      if (await isReadable(folder)) for await (const placed of walk(browse(folder))) all.push(placed);
+      return all;
+    });
+    // Cada carpeta sale en cuanto está leída.
+    await Promise.all(index.map(async (reading) => {
+      const all = await reading;
+      if (mine !== searching) return;
+      const room = MOST - found.childElementCount;
+      found.append(...all.filter(({ path }) => take(path)).slice(0, Math.max(0, room)).map(({ file, path }) => {
+        const el = fileRow(file, path);
+        el.querySelector<HTMLElement>('.entry')!.title = path;
+        return el;
+      }));
+    }));
+    if (mine === searching && found.childElementCount === 0) found.append(tag(make('p', 'dim'), 'text', only ? 'browser.noFavorites' : 'browser.notFound'));
+  }
+  query.onfocus = () => { index = undefined; };
+  query.oninput = () => void search();
+  query.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      (found.hidden ? tree : found).querySelector<HTMLElement>('.entry')?.focus();
+    } else if (e.key === 'Escape' && query.value) {
+      e.stopPropagation();
+      query.value = '';
+      void search();
+    }
   };
-  const el = make('div', 'browser', bar, tree);
+  starred.onclick = () => {
+    index = undefined;
+    starred.setAttribute('aria-pressed', String(starred.getAttribute('aria-pressed') !== 'true'));
+    void search();
+  };
+  const finder = label(make('div', 'browser-find'), 'find', make('span', ''));
+  finder.lastElementChild!.replaceWith(query, starred);
+  const el = make('div', 'browser', bar, finder, tree, found);
 
   let turn = 0;
   function refresh(): void {

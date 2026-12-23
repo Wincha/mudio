@@ -55,6 +55,6 @@ test('uno que no es MIDI lo dice y no toca lo que había', async ({ page }) => {
     data.items.add(new File(['nada'], 'roto.mid'));
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   });
-  await expect(page.getByText('«roto.mid» no es un archivo MIDI con notas')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('«roto.mid» no es un archivo MIDI con notas');
   await expect(page.locator('.channel')).toHaveCount(4);
 });

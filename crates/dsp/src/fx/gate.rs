@@ -57,7 +57,8 @@ impl Effect for Gate {
             3 => self.release = step(value),
             // Del todo cerrada desde -80 dB.
             4 => self.floor = if value <= -80.0 { 0.0 } else { linear(value.min(0.0)) },
-            _ => self.side.track = value.round().max(0.0) as usize,
+            5 => self.side.track = value.round().max(0.0) as usize,
+            _ => self.side.cut_below(value, self.rate),
         }
     }
 
@@ -76,6 +77,7 @@ impl Effect for Gate {
     }
 
     fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.side.begin(l, r);
         for i in 0..l.len() {
             self.level = self.side.level(i, l[i], r[i]).max(self.level * self.decay);
             if self.level >= self.open_at || (self.open && self.level >= self.close_at) {
