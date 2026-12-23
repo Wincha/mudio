@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 // Los selectores de archivos de verdad no se pueden manejar desde un test: estos dan archivos del
 // almacenamiento privado del navegador, que se guardan y se recuerdan como los de verdad.
@@ -35,6 +36,7 @@ test('los proyectos guardados o abiertos se vuelven a abrir desde «Recientes»,
   await step(page, 1).click();
   await saveAs(page, 'Dos.mudio');
 
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   // El panel sigue abierto: se recuerda.
