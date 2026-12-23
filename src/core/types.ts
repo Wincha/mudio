@@ -1,7 +1,11 @@
+import type { Bank } from './bank.ts';
+
 /** PCM ya decodificado, un Float32Array por canal. */
 export interface SampleData {
   sampleRate: number;
   channels: Float32Array<ArrayBuffer>[];
+  /** Si está, no es un sonido sino un instrumento entero, y lo toca `multi.rs`. */
+  bank?: Bank;
 }
 
 /** Los dos lados juntos, para escuchar qué hay o dibujarlo. */

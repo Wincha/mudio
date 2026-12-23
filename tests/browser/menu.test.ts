@@ -70,7 +70,7 @@ test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su
   await page.getByRole('button', { name: 'Añadir canal' }).click();
   // Con su cabecera, para que se sepa de qué es.
   await expect(page.getByRole('menu').locator('strong')).toHaveText('Añadir canal');
-  await page.getByRole('menuitem', { name: 'Sample' }).click();
+  await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect.poll(() => names(page)).toEqual(['Sample']);
   // Vacío no es lo mismo que le falte algo.
   await expect(row(page, 0)).toHaveClass(/empty/);
@@ -86,7 +86,7 @@ test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su
 
   await row(page, 0).locator('.name').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Insertar canal…' }).click();
-  await page.getByRole('menuitem', { name: 'Sample' }).click();
+  await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect.poll(() => names(page)).toEqual(['Sample', 'sine']);
   // Al recargar sigue vacío, sin contar como un sample que falta.
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');

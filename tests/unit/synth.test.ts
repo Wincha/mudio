@@ -49,6 +49,12 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       DELAY_MIX: 'delayMix', REVERB_ON: 'reverbOn', REVERB_SIZE: 'reverbSize', REVERB_MIX: 'reverbMix',
     },
   },
+  multi: {
+    file: 'multi', places: {
+      VELOCITY: 'velocity', ATTACK: 'attack', RELEASE: 'release', CUTOFF: 'cutoff', RESONANCE: 'resonance', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade',
+      LFO_PITCH: 'lfoPitch', MONO: 'mono', GLIDE: 'glide', WIDTH: 'width', OUTPUT: 'output',
+    },
+  },
   voice: {
     file: 'voice', places: {
       MONO: 'mono', SIZE: 'size', TONE: 'tone', BREATH: 'breath', VOICING: 'voicing', GROWL: 'growl', CONSONANTS: 'consonants', SLOW: 'slow',
@@ -125,7 +131,8 @@ for (const id of Object.keys(SYNTHS) as SynthId[]) {
 
   test(`${id}: los presets de fábrica caben en los mandos y no hay dos iguales`, () => {
     const all = synthPresets(id).flatMap((g) => g.presets);
-    expect(all.length).toBeGreaterThan(15);
+    // Los sonidos de este salen de los archivos del usuario.
+    expect(all.length).toBeGreaterThan(id === 'multi' ? -1 : 15);
     for (const { name, params } of all) {
       for (const [param, value] of Object.entries(params)) {
         expect(SYNTHS[id].params.some((p) => p.id === param), `${name} ${param}`).toBe(true);

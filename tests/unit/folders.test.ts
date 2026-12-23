@@ -48,3 +48,20 @@ test('se busca en todos los niveles, por palabras sueltas y sin mirar acentos', 
   const broken: FolderNode = { name: 'x', list: () => Promise.reject(new Error('sin permiso')) };
   for await (const _ of walk(broken)) throw new Error('no debería haber nada');
 });
+
+test('un SFZ encuentra los archivos que nombra, subiendo y bajando, sin salir de lo elegido', async () => {
+  const f = (name: string) => ({ kind: 'file', name, getFile: async () => new File(['x'], name) });
+  const d = (name: string, ...inside: { kind: string; name: string }[]) => {
+    const get = (kind: string) => async (wanted: string) => inside.find((x) => x.kind === kind && x.name === wanted) ?? Promise.reject(new Error('no está'));
+    return { kind: 'directory', name, async* values() { yield* inside; }, getDirectoryHandle: get('directory'), getFileHandle: get('file') };
+  };
+  const handle = d('Piano', d('sfz', f('uno.sfz')), d('Samples', d('do', f('c4.wav')))) as unknown as FileSystemDirectoryHandle;
+  const files = ['Piano/sfz/uno.sfz', 'Piano/Samples/do/c4.wav'].map(file);
+  for (const folder of [{ name: 'Piano', handle }, { name: 'Piano', files }]) {
+    const found = [];
+    for await (const x of walk(browse(folder))) if (x.path.endsWith('.sfz')) found.push(x.file);
+    expect(found).toHaveLength(1);
+    expect((await found[0].near!('../Samples/./do/c4.wav'))?.name).toBe('c4.wav');
+    for (const path of ['../../fuera.wav', '../Samples/no.wav', '../../../x/y.wav']) expect(await found[0].near!(path).catch(() => undefined), path).toBeUndefined();
+  }
+});

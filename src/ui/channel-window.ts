@@ -14,7 +14,7 @@ import { createSelect } from './select.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
 import { createPresetBar } from './presets.ts';
-import { createSynthUi } from './synth.ts';
+import { createSynthUi, type BankHost } from './synth.ts';
 import { createDeviceTab, type Devices } from './device-tab.ts';
 import { createMiscTab } from './misc-tab.ts';
 import type { LyricsHost } from './lyrics.ts';
@@ -48,6 +48,8 @@ export interface ChannelWindowEvents {
   openPreset(preset: PresetFile): Promise<void>;
   /** El sample del canal, para guardarlo en un preset. Nada si está vacío. */
   presetSample(): PresetSample | undefined;
+  /** De dónde sale lo que toca, si es un instrumento de samples. */
+  bank: BankHost;
   devices: Devices;
   /** Lo que dura ahora un paso. */
   stepSeconds(): number;
@@ -188,7 +190,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
 
   const kindOf = () => (channel.midi ? 'device' : channel.visual ? 'visual' : channel.synth?.id);
   const kind = kindOf();
-  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset) : undefined;
+  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset, events.bank, events.presetSample) : undefined;
   const presets = kind === 'device' || kind === 'visual' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],

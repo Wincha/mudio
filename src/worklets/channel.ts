@@ -8,6 +8,7 @@ import { StepSequencer, type Hit } from '../core/step-sequencer.ts';
 import { MAX_VOICES, type LiveNote, type LiveParams, type Note, type SampleData } from '../core/types.ts';
 import type { Engine } from './dsp.ts';
 import { FRAME } from '../core/wave-tables.ts';
+import { ZONE_SIZE } from '../core/bank.ts';
 import type { ToProcessor } from './protocol.ts';
 
 /** Nota en la que un instrumento suena sin transponer. */
@@ -16,6 +17,8 @@ const SYNTH_ROOT = 60;
 const ENDLESS = 1e9;
 /** Segundos que se espera al fundido antes de cerrar un canal. */
 const CLOSING = 0.05;
+/** Muestras de un instrumento que se copian en cada bloque, para no notarse en lo que suena. */
+const BANK_CHUNK = 262144;
 
 /** Un canal en el hilo de audio: sus notas y sus pasos. Recibe los mensajes por su propio puerto. */
 export class ChannelProcessor {
@@ -33,6 +36,8 @@ export class ChannelProcessor {
   private stepNote?: LiveNote;
   /** Número del instrumento, si el canal toca uno en vez de su sample. */
   private synth?: number;
+  /** Las zonas y los samples de su instrumento, a medio copiar, y dónde van. */
+  private bank?: { zones: Float64Array; pcm: Int16Array; to: number; done: number };
   private gains: [number, number] = [1, 1];
   /** La nota base, con el afinado ya restado. */
   private root = SYNTH_ROOT;
@@ -203,6 +208,20 @@ export class ChannelProcessor {
     this.incoming = undefined;
   }
 
+  /** Copia un trozo de los samples del instrumento. Antes de que empiece a sonar nada, como al exportar, todo. */
+  private feedBank(): void {
+    const { dsp, bank } = this;
+    if (!bank) return;
+    const { zones, pcm, to } = bank;
+    const part = pcm.subarray(bank.done, currentFrame === 0 ? pcm.length : bank.done + BANK_CHUNK);
+    new Int16Array(dsp.memory.buffer, to + bank.done * 2, part.length).set(part);
+    bank.done += part.length;
+    if (bank.done < pcm.length) return;
+    new Float64Array(dsp.memory.buffer, dsp.synth_bank_zones(), zones.length).set(zones);
+    dsp.synth_bank_ready();
+    this.bank = undefined;
+  }
+
   private receive(msg: ToProcessor): void {
     if (msg.type === 'note') {
       this.play(msg.note, msg.pressedAt === undefined ? msg.note.when : this.liveTime(msg.pressedAt));
@@ -247,7 +266,10 @@ export class ChannelProcessor {
       this.automation.again();
     } else if (msg.type === 'synth') {
       const kind = msg.synth?.kind;
-      if (kind !== this.synth) this.dsp.stop_all();
+      if (kind !== this.synth) {
+        this.dsp.stop_all();
+        this.bank = undefined;
+      }
       if (kind !== undefined && kind !== this.synth) {
         this.dsp.synth_init(kind);
         this.dsp.set_polyphony(this.params?.polyphony ?? 0);
@@ -262,6 +284,11 @@ export class ChannelProcessor {
       const { oscillator, table } = msg;
       const ptr = this.dsp.synth_table(oscillator, table.length / FRAME);
       if (ptr) new Float32Array(this.dsp.memory.buffer, ptr, table.length).set(table);
+    } else if (msg.type === 'bank') {
+      const { zones, pcm } = msg;
+      const to = this.dsp.synth_bank(zones.length / ZONE_SIZE, pcm.length);
+      this.bank = to ? { zones, pcm, to, done: 0 } : undefined;
+      this.feedBank();
     } else if (msg.type === 'route') {
       this.track = msg.track;
     } else if (msg.type === 'off') {
@@ -290,6 +317,7 @@ export class ChannelProcessor {
   schedule(frames: number): void {
     this.dsp.select_channel(this.index);
     this.feed();
+    this.feedBank();
     this.automation.process(currentFrame, frames);
     // Antes que las notas: al retomar los clips se calla lo que sonaba, y lo que empieza a la vez no.
     this.resumed.process(currentFrame, frames, this.hitClip);

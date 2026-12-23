@@ -13,15 +13,31 @@ import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
 import { joinText, splitText, spread } from '../core/speech.ts';
+import { browse, isSfz, walk } from '../core/folders.ts';
+import type { PresetSample } from '../core/preset-file.ts';
+import { fontSource, sfzSource, type BankSource } from './banks.ts';
+import { pickAny, pickFolder } from './files.ts';
+import { dropSound, type Sound } from './sound-drag.ts';
 import type { WindowTab } from './window.ts';
 
 type Hint = (text: string) => void;
+
+/** Lo que toca un canal de muchos samples, para verlo y cambiarlo. */
+export interface BankHost {
+  name(): string | undefined;
+  /** El archivo o la carpeta de donde salió y cuál es de los que trae, si se ha cargado en esta sesión. */
+  source(): { source: BankSource; index: number } | undefined;
+  put(source: BankSource, index?: number): Promise<void>;
+  /** Lo que se suelta encima. */
+  load(sound: Sound): Promise<void>;
+}
 
 const ICONS = {
   body: '<svg viewBox="0 0 24 24"><path d="M2 12h2c1-12 3-12 4 0s3 9 4 0 3-6 4 0 2 3 3 0h3"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><path d="M2 17h4l3-10h6l3 10h4"/><path d="M2 4h20M2 21h20" stroke-dasharray="2 3"/></svg>',
   pedals: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M9 16h6"/></svg>',
   voice: '<svg viewBox="0 0 24 24"><path d="M3 12c3-5 6-6 9-4 3-2 6-1 9 4-3 5-6 6-9 6s-6-1-9-6z"/><path d="M3 12h18"/></svg>',
+  keys: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M9 5v14M15 5v14M7 5v8h4V5M13 5v8h4V5"/></svg>',
   oscillators: '<svg viewBox="0 0 24 24"><path d="M2 12c2-8 5-8 7 0s5 8 7 0M16 12l3-6v12l3-6"/></svg>',
   shape: '<svg viewBox="0 0 24 24"><path d="M2 8h8c4 0 4 12 8 12h4"/><path d="M2 20l5-5"/><circle cx="11" cy="8" r="2"/></svg>',
 };
@@ -84,7 +100,7 @@ export const keepLanguage = (channel: Channel, params: SynthParams): SynthParams
   ('language' in params ? { ...params, language: channel.synth?.params.language ?? 0 } : params);
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open']): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);
@@ -218,15 +234,86 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       div('synth-row', group('envelope.volume', ['attack', 'release']), group('synth.choir', ['choir', 'detune', 'spread']), group('param.output', ['output']))),
   }];
 
+  /** De dónde salen sus samples: un SoundFont, con sus presets, o una carpeta con SFZ. */
+  function source(): HTMLElement {
+    const name = document.createElement('b');
+    const status = div('status');
+    status.setAttribute('role', 'status');
+    const preset = document.createElement('select');
+    tag(preset, 'label', 'multi.preset');
+    let shown: BankSource | undefined;
+    const show = () => {
+      name.textContent = name.title = bank.name() ?? t('multi.none');
+      name.classList.toggle('none', !bank.name());
+      const now = bank.source();
+      preset.hidden = !now || now.source.names.length < 2;
+      if (now && now.source !== shown) preset.replaceChildren(...now.source.names.map((n, i) => new Option(n, String(i))));
+      shown = now?.source;
+      if (now) preset.value = String(now.index);
+    };
+    const run = async (work: () => Promise<void>) => {
+      status.textContent = t('multi.loading');
+      try {
+        await work();
+        status.textContent = '';
+      } catch (e) {
+        status.textContent = (e as Error).message;
+      }
+      show();
+    };
+    const key = (text: Key, tip: Key, pick: () => Promise<BankSource | undefined>) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'key';
+      b.onclick = () => {
+        // El selector, ya: después de esperar a algo, el navegador no lo abre.
+        const picked = pick();
+        void run(async () => {
+          const from = await picked;
+          if (from) await bank.put(from);
+        });
+      };
+      return tag(tag(b, 'text', text), 'title', tip);
+    };
+    preset.onchange = () => {
+      const now = bank.source();
+      if (now) void run(() => bank.put(now.source, Number(preset.value)));
+    };
+    controls.add({ el: name, refresh: show });
+    show();
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const el = div('box bank', div('line', name, preset), div('line',
+      key('multi.font', 'multi.font.tip', async () => {
+        const file = await pickAny(touch ? '' : '.sf2');
+        return file && fontSource(file);
+      }),
+      key('multi.sfz', 'multi.sfz.tip', async () => {
+        const folder = await pickFolder('folders');
+        if (!folder) return undefined;
+        const found = [];
+        for await (const { file } of walk(browse(folder))) if (isSfz(file.name)) found.push(file);
+        return sfzSource(found);
+      })), status);
+    dropSound(el, (sound) => void run(() => bank.load(sound)));
+    return el;
+  }
+  const multi = (): WindowTab[] => [{
+    id: 'bank', label: () => t('synth.multi'), icon: ICONS.keys,
+    createGui: () => page(
+      source(),
+      div('synth-row', group('synth.notes', ['velocity', 'mono', 'glide']), group('envelope.volume', ['attack', 'release']), group('synth.filter', ['cutoff', 'resonance'])),
+      div('synth-row', group('synth.vibrato', ['lfoRate', 'lfoFade', 'lfoPitch']), group('param.output', ['width', 'output']))),
+  }];
+
   const wave = () => createWaveTabs({
     channel, hint, use, page, control: make, nameOf: (id) => paramLabel(SYNTHS.wave.params.find((x) => x.id === id)!.label),
   });
 
   return {
-    tabs: { trio, kick, wave, guitar, voice }[synth](),
+    tabs: { trio, kick, wave, guitar, voice, multi }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
-      title: () => channel.name, open,
+      title: () => channel.name, open, ...(synth === 'multi' && { sample }),
       // El idioma es de la letra, no del sonido.
       get: () => ({ ...readSynthParams(synth, channel.synth?.params), ...(synth === 'voice' && { language: 0 }) }), set: (values) => channel.setSynth(keepLanguage(channel, readSynthParams(synth, values))),
     }),

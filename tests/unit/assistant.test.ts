@@ -6,7 +6,7 @@ import { ARP_MODES } from '../../src/core/note-fx.ts';
 
 const context = (state: ProjectState = defaultProject(), more: Partial<AssistantContext> = {}): AssistantContext => ({
   state, pattern: state.patterns[0].id, mode: 'pattern', playing: false,
-  kit: ['Kick', 'Clap', 'Hat', 'Snare'], instrumentName: (id) => ({ trio: '3 Osc', wave: 'Wave Synth', kick: 'Kick Synth', guitar: 'Guitar Synth', voice: 'Voice' })[id],
+  kit: ['Kick', 'Clap', 'Hat', 'Snare'], instrumentName: (id) => ({ trio: '3 Osc', wave: 'Wave Synth', kick: 'Kick Synth', guitar: 'Guitar Synth', voice: 'Voice', multi: 'Multisample' })[id],
   ...more,
 });
 

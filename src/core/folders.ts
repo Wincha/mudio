@@ -11,6 +11,8 @@ const endsWith = (name: string, ...extensions: string[]) => extensions.some((x) 
 export const isSound = (name: string) => endsWith(name, ...AUDIO_EXTENSIONS);
 export const MIDI_EXTENSIONS = ['.mid', '.midi'];
 export const isMidi = (name: string) => endsWith(name, ...MIDI_EXTENSIONS);
+export const isFont = (name: string) => endsWith(name, '.sf2');
+export const isSfz = (name: string) => endsWith(name, '.sfz');
 /** Un archivo MIDI se abre como una canción más. */
 export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION) || isMidi(name);
 export const isMixer = (name: string) => endsWith(name, MIXER_EXTENSION);
@@ -24,6 +26,8 @@ export interface FileNode {
   open(): Promise<File>;
   /** Si lo hay, se puede guardar encima. */
   handle?: FileSystemFileHandle;
+  /** Otro archivo por su camino desde este, si está en la misma carpeta que se eligió. Lo usan los SFZ, que solo nombran sus samples. */
+  near?(path: string): Promise<File | undefined>;
 }
 
 export interface FolderNode {
@@ -35,7 +39,7 @@ export interface FolderNode {
 // «Loop 2» va antes que «Loop 10».
 const { compare } = new Intl.Collator(undefined, { numeric: true });
 const sort = <T extends { name: string }>(all: T[]) => all.sort((a, b) => compare(a.name, b.name));
-const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name) || isPreset(name));
+const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name) || isPreset(name) || isFont(name) || isSfz(name));
 
 /** Una carpeta del usuario, para recorrerla por niveles. Solo salen sonidos, canciones, presets y las carpetas de dentro. */
 export function browse({ name, handle, files }: UserFolder): FolderNode {
@@ -44,7 +48,22 @@ export function browse({ name, handle, files }: UserFolder): FolderNode {
   return fromFiles(name, (files ?? []).map((file) => ({ file, path: (file.webkitRelativePath || `/${file.name}`).split('/').slice(1) })));
 }
 
-function fromHandle(handle: FileSystemDirectoryHandle): FolderNode {
+/** Las carpetas por las que se ha llegado, y ese camino desde la última. */
+async function reach(chain: readonly FileSystemDirectoryHandle[], path: string): Promise<File | undefined> {
+  const at = [...chain];
+  const parts = path.split('/').filter((p) => p !== '' && p !== '.');
+  const name = parts.pop();
+  for (const part of parts) {
+    if (part === '..') at.pop();
+    else at.push(await at[at.length - 1].getDirectoryHandle(part));
+    // Más arriba de lo que se eligió no hay permiso.
+    if (at.length === 0) return undefined;
+  }
+  return name === undefined ? undefined : (await at[at.length - 1].getFileHandle(name)).getFile();
+}
+
+function fromHandle(handle: FileSystemDirectoryHandle, above: readonly FileSystemDirectoryHandle[] = []): FolderNode {
+  const chain = [...above, handle];
   return {
     name: handle.name,
     async list() {
@@ -52,10 +71,10 @@ function fromHandle(handle: FileSystemDirectoryHandle): FolderNode {
       const files: FileNode[] = [];
       for await (const entry of handle.values()) {
         if (entry.kind === 'directory') {
-          if (!entry.name.startsWith('.')) folders.push(fromHandle(entry as FileSystemDirectoryHandle));
+          if (!entry.name.startsWith('.')) folders.push(fromHandle(entry as FileSystemDirectoryHandle, chain));
         } else if (wanted(entry.name)) {
           const file = entry as FileSystemFileHandle;
-          files.push({ name: file.name, open: () => file.getFile(), handle: file });
+          files.push({ name: file.name, open: () => file.getFile(), handle: file, near: (path) => reach(chain, path) });
         }
       }
       return { folders: sort(folders), files: sort(files) };
@@ -63,15 +82,26 @@ function fromHandle(handle: FileSystemDirectoryHandle): FolderNode {
   };
 }
 
-function fromFiles(name: string, all: { file: File; path: string[] }[]): FolderNode {
+interface Loose { file: File; path: string[] }
+
+function fromFiles(name: string, all: Loose[], whole = all, here: readonly string[] = []): FolderNode {
+  const near = async (path: string) => {
+    const at = [...here];
+    for (const part of path.split('/')) {
+      if (part === '..') at.pop();
+      else if (part !== '' && part !== '.') at.push(part);
+    }
+    const wanted = at.join('/').toLowerCase();
+    return whole.find((x) => x.path.join('/').toLowerCase() === wanted)?.file;
+  };
   return {
     name,
     async list() {
-      const here = all.filter(({ path }) => path.length === 1 && wanted(path[0]));
+      const own = all.filter(({ path }) => path.length === 1 && wanted(path[0]));
       const inside = Map.groupBy(all.filter(({ path }) => path.length > 1 && !path[0].startsWith('.')), ({ path }) => path[0]);
       return {
-        folders: sort([...inside].map(([name, below]) => fromFiles(name, below.map(({ file, path }) => ({ file, path: path.slice(1) }))))),
-        files: sort(here.map(({ file }) => ({ name: file.name, open: async () => file }))),
+        folders: sort([...inside].map(([name, below]) => fromFiles(name, below.map(({ file, path }) => ({ file, path: path.slice(1) })), whole, [...here, name]))),
+        files: sort(own.map(({ file }) => ({ name: file.name, open: async () => file, near }))),
       };
     },
   };

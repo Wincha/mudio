@@ -180,6 +180,9 @@ function findPreset(id: SynthId, name: string) {
     ?? fail(`preset ${JSON.stringify(name)} does not exist for ${id}: there are ${all.map((p) => p.short).join(', ')}`);
 }
 
+/** El de muchos samples no suena a nada sin un archivo del usuario, y desde aquí no se le puede dar. */
+const INSTRUMENTS = (Object.keys(SYNTHS) as SynthId[]).filter((id) => id !== 'multi');
+
 function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
   const state = copy(ctx.state);
   const instrument = string(args, 'instrument');
@@ -193,7 +196,7 @@ function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
     const kit = sample === undefined ? undefined : ctx.kit.find((k) => k.toLowerCase() === sample.toLowerCase())
       ?? fail(`sample ${JSON.stringify(sample)} is not in the kit: there are ${ctx.kit.join(', ')}`);
     channel = { ...template, id, name: string(args, 'name') ?? kit ?? 'Sample', sample: kit ? `kit:${kit}` : EMPTY, mixerTrack: freeTrack(state) };
-  } else if (instrument !== undefined && instrument in SYNTHS) {
+  } else if (INSTRUMENTS.some((id) => id === instrument)) {
     if (sample) fail('a synth has no sample: give preset instead');
     const synthId = instrument as SynthId;
     const chosen = preset === undefined ? undefined : findPreset(synthId, preset);
@@ -202,7 +205,7 @@ function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
       name: string(args, 'name') ?? ctx.instrumentName(synthId), synth: createSynth(synthId, chosen?.params),
     };
   } else {
-    return fail(`instrument must be one of sample, ${Object.keys(SYNTHS).join(', ')}`);
+    return fail(`instrument must be one of sample, ${INSTRUMENTS.join(', ')}`);
   }
   state.channels.push(channel);
   return { state: checked(state), result: { channel: state.channels.length, name: channel.name, mixer_track: channel.mixerTrack } };
@@ -286,7 +289,7 @@ const TOOLS: Record<string, Tool> = {
       samples: [...ctx.kit],
       instruments: [
         { id: 'sample', name: 'Sample', samples: 'from the built-in kit' },
-        ...(Object.keys(SYNTHS) as SynthId[]).map((id) => ({
+        ...INSTRUMENTS.map((id) => ({
           id, name: ctx.instrumentName(id), presets: synthPresets(id).flatMap((g) => g.presets.map((p) => p.name.slice(id.length + 1))),
         })),
       ],

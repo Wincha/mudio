@@ -1,6 +1,7 @@
 import { createMaster } from '../engines/worklet.ts';
 import { atFraction, mainTarget, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
+import { bankSeconds } from './multi.ts';
 import { EFFECTS, impulseTime, paramsOf, toDsp, type Effect } from './effects.ts';
 import { gainOf, MASTER, Mixer } from './mixer.ts';
 import { STEPS, type PatternNote } from './notes.ts';
@@ -152,9 +153,10 @@ function longestMixer(state: Pick<ProjectState, 'mixer' | 'bpm'>, lanes: Lanes):
 function longestVoice({ events }: Sequence, { params, synth, stretch }: ChannelSettings, sample: SampleData, step: number, bpm: number): number {
   let longest = 0;
   for (let i = 0; i < events.length; i += STRIDE) longest = Math.max(longest, events[i + 1] || 1);
-  if (synth) return synthSeconds(synth, longest * step);
   let lowest = Infinity;
   for (let i = 0; i < events.length; i += STRIDE) lowest = Math.min(lowest, events[i + 2]);
+  if (synth?.id === 'multi' && sample.bank) return bankSeconds(sample.bank, synth.params, longest * step, lowest, params.tune + 60 - params.root);
+  if (synth) return synthSeconds(synth, longest * step);
   // Solo clips de audio, que caben en la canción: queda, si acaso, lo que tarda en soltarse la envolvente.
   if (lowest === Infinity) return params.envelopeOn ? inSeconds(params.envelope, step).release : 0;
   const whole = (sample.channels[0].length / sample.sampleRate) * ratioOf(stretch, bpm) * 2 ** ((params.root - params.tune - lowest) / 12);

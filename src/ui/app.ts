@@ -267,7 +267,7 @@ export async function startApp(): Promise<void> {
         open() {
           select(entry);
           toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost, others: () => entries.map((e) => e.channel).filter((c) => c !== channel) });
+            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), bank: bankOf(entry), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost, others: () => entries.map((e) => e.channel).filter((c) => c !== channel) });
         },
         menu(x, y) {
           select(entry);
@@ -642,7 +642,7 @@ export async function startApp(): Promise<void> {
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
   });
-  const isEmpty = (channel: Channel) => !channel.visual?.media && !channel.synth && !channel.midi && library.idOf(channel.source) === EMPTY;
+  const isEmpty = (channel: Channel) => !channel.visual?.media && (!channel.synth || channel.synth.id === 'multi') && !channel.midi && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
   function markSilent(): void {
     for (const { channel, row } of entries) {
@@ -654,7 +654,7 @@ export async function startApp(): Promise<void> {
 
   const report = (work: Promise<void>) => void work.catch((e: Error) => showError(e.message));
   const {
-    load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
+    load, openPreset, replace, presetSample, bankOf, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
   } = createChannelSounds({
     ctx, master, library, mixer, devices, entries, add, select, selected: () => selected, isEmpty, markSilent, hint, report,
     addMedia: (sound) => audioClips.addMedia(sound),

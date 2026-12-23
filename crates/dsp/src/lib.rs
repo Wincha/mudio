@@ -11,6 +11,7 @@ pub mod sampler;
 pub mod shape;
 pub mod slide;
 pub mod synth;
+pub mod multi;
 pub mod voice;
 pub mod wave;
 pub mod wavetable;
@@ -294,6 +295,25 @@ pub extern "C" fn synth_table(oscillator: usize, frames: usize) -> *mut f32 {
     match &mut channel().synth {
         Some((_, s)) => s.table(oscillator, frames).map_or(std::ptr::null_mut(), |t| t.as_mut_ptr()),
         None => std::ptr::null_mut(),
+    }
+}
+
+/// Hace sitio en un instrumento de samples para tantas zonas y tantas muestras. Devuelve dónde escribir las muestras, y
+/// `synth_bank_zones`, dónde las zonas; o nada si no usa o no caben. Con todo escrito, `synth_bank_ready`.
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_bank(zones: usize, frames: usize) -> *mut i16 {
+    channel().synth.as_mut().map_or(std::ptr::null_mut(), |(_, s)| s.bank(zones, frames))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_bank_zones() -> *mut f64 {
+    channel().synth.as_mut().map_or(std::ptr::null_mut(), |(_, s)| s.bank_zones())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn synth_bank_ready() {
+    if let Some((_, s)) = &mut channel().synth {
+        s.bank_ready();
     }
 }
 

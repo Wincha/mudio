@@ -26,13 +26,14 @@ function start(): Worker {
 
 /** El sample con sus notas afinadas y sus efectos ya aplicados, calculado fuera de la página y del audio. Sin nada de eso, el mismo. */
 export function renderSample(sample: SampleData, fx: SampleFx, tuned?: readonly TunedNote[]): Promise<SampleData> {
+  if (sample.bank) return Promise.resolve(sample);
   const job = { ...(changesTune(tuned) && { notes: tuned }), ...(changesSound(fx) && { params: toRender(fx) }) };
   return job.notes || job.params ? render(sample, job) : Promise.resolve(sample);
 }
 
 /** El sample estirado hasta durar `ratio` veces lo suyo, y con su cambio de tono. Sin ninguno de los dos, el mismo. */
 export function stretchSample(sample: SampleData, { mode, shift }: Stretch, ratio: number): Promise<SampleData> {
-  if (Math.abs(ratio - 1) < 1e-6 && shift === 0) return Promise.resolve(sample);
+  if (sample.bank || (Math.abs(ratio - 1) < 1e-6 && shift === 0)) return Promise.resolve(sample);
   return render(sample, { params: { mode: STRETCH_MODES.indexOf(mode), ratio, shift } });
 }
 

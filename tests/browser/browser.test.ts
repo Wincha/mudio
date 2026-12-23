@@ -94,7 +94,7 @@ test('el botón carga en el canal elegido y, si ya tiene sample, pregunta', asyn
   await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'seno', 'Snare', 'seno']);
   // Vacío, no hay nada que perder.
   await page.locator('#add').click();
-  await page.getByRole('menuitem', { name: 'Sample' }).click();
+  await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect(page.locator('.channel')).toHaveCount(6);
   await use.click();
   await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'seno', 'Snare', 'seno', 'seno']);

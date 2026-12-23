@@ -2,6 +2,7 @@
 
 use crate::guitar::Guitar;
 use crate::kick::Kick;
+use crate::multi::Multi;
 use crate::synth::Synth;
 use crate::slide::Slide;
 use crate::voice::Voice;
@@ -33,6 +34,15 @@ pub trait Instrument {
     fn table(&mut self, _oscillator: usize, _frames: usize) -> Option<&mut [f32]> {
         None
     }
+    /// Hace sitio para otras zonas y su audio, y devuelve dónde escribirlo. Nada si no usa samples o no cabe. Hasta
+    /// `bank_ready`, que hay que llamar con todo escrito, no suena.
+    fn bank(&mut self, _zones: usize, _frames: usize) -> *mut i16 {
+        std::ptr::null_mut()
+    }
+    fn bank_zones(&mut self) -> *mut f64 {
+        std::ptr::null_mut()
+    }
+    fn bank_ready(&mut self) {}
     /// Voces que pueden sonar a la vez. Cero, las que admita. Los de una sola voz no lo miran.
     fn set_polyphony(&mut self, _voices: usize) {}
     fn set_gains(&mut self, left: f32, right: f32);
@@ -55,6 +65,7 @@ pub fn create(kind: usize, rate: f64) -> Box<dyn Instrument> {
         2 => Box::new(WaveSynth::new(rate)),
         3 => Box::new(Guitar::new(rate)),
         4 => Box::new(Voice::new(rate)),
+        5 => Box::new(Multi::new(rate)),
         _ => Box::new(Kick::new(rate)),
     }
 }

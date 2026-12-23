@@ -185,8 +185,11 @@ export class Channel {
     return channel;
   }
 
-  /** Cambia el sample, o el sintetizador por un sample, y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample entero, sin bucle. */
-  async load(name: string, source: SampleData, other?: SampleFx): Promise<void> {
+  /**
+   * Cambia el sample, o el sintetizador por un sample, y conserva pasos, mandos, efectos y envolvente; el recorte vuelve al sample
+   * entero, sin bucle. Con `synth`, lo que trae es un instrumento y se toca con él.
+   */
+  async load(name: string, source: SampleData, other?: SampleFx, synth?: SynthState): Promise<void> {
     const fx = other ?? this.fx;
     const sample = await renderSample(source, fx);
     const next = await createInstrument(this.ctx, sample, {}, this.output);
@@ -198,7 +201,7 @@ export class Channel {
     if (this.stepSeconds !== undefined) next.setTempo(this.stepSeconds);
     this.name = name;
     this.source = source;
-    this.synth = undefined;
+    this.synth = synth;
     this.midi = undefined;
     this.visual = undefined;
     this.stretching = undefined;
@@ -209,6 +212,7 @@ export class Channel {
     if (other) this.fx = other;
     this.params = { ...this.params, ...WHOLE };
     next.setParams(this.params);
+    if (synth) next.setSynth(synth);
     if (this.turned) next.setWheel(this.turned * this.range);
     this.sendGains();
     this.sendSteps();

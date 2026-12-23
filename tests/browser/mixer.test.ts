@@ -207,6 +207,6 @@ test('desde el menú de una pista se le manda la elegida, también para hacer un
 
 test('un canal nuevo va a la primera pista libre', async ({ page }) => {
   await page.locator('#add').click();
-  await page.getByRole('menuitem', { name: 'Sample' }).click();
+  await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect(page.locator('.channel .track').nth(4)).toHaveText('5');
 });

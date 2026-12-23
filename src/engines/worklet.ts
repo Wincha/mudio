@@ -1,4 +1,5 @@
 import type { ClipSequence } from '../core/audio-clip.ts';
+import { packZones, type Bank } from '../core/bank.ts';
 import type { ToMixer } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
@@ -21,6 +22,8 @@ export interface WasmEngine extends Engine {
   setSynth(synth: SynthMessage | null): void;
   /** Las ondas de un oscilador de ese instrumento. Se preparan mientras suena. */
   setTable(oscillator: number, table: Float32Array): void;
+  /** Lo que toca un instrumento de samples. Va llegando mientras suena lo demás. */
+  setBank(bank: Bank): void;
   /** Volumen de cada lado. El motor lo suaviza. */
   setGains(left: number, right: number): void;
   /** Notas en bucle y lo que tienen en común. Con `cut`, cada paso apaga lo anterior. */
@@ -88,6 +91,10 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     setShape: (values) => send({ type: 'shape', values }),
     setSynth: (synth) => send({ type: 'synth', synth }),
     setTable: (oscillator, table) => send({ type: 'table', oscillator, table }),
+    setBank(bank) {
+      const packed = packZones(bank);
+      port.postMessage({ type: 'bank', ...packed } satisfies ToProcessor, [packed.zones.buffer, packed.pcm.buffer]);
+    },
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setClips: (clips) => send({ type: 'clips', clips }),
@@ -147,7 +154,7 @@ async function fromPort(port: MessagePort, failed: Promise<never>, sample: Sampl
     },
     dispose: () => send({ type: 'stop' }),
   };
-  send({ type: 'sample', sample });
+  send({ type: 'sample', sample: { sampleRate: sample.sampleRate, channels: sample.channels } });
   await engine.flush();
   return engine;
 }

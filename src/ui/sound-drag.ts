@@ -1,10 +1,12 @@
-import { opensAnywhere } from '../core/folders.ts';
+import { opensAnywhere, type FileNode } from '../core/folders.ts';
 
 /** Un sonido que todavía no está en el proyecto. */
 export interface Sound {
   name: string;
   /** Cómo leerlo o, si es de fábrica, su clave en la biblioteca. */
   source: string | (() => Promise<File>);
+  /** Ver `FileNode.near`. */
+  near?: FileNode['near'];
 }
 
 export const soundOf = (file: File): Sound => ({ name: file.name, source: async () => file });

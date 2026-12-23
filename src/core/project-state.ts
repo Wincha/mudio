@@ -163,6 +163,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 64: volumen y fundidos de cada clip de audio. Las versiones anteriores lo tocan sin ellos.
   (p) => p,
+  // 65: instrumento de muchos samples (`multi`), con su `.mdbank` como sample del canal.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

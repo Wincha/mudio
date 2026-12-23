@@ -1,6 +1,6 @@
 import { isReadable, saveEnvironment, type Environment, type FolderKind, type UserFolder } from '../core/environment.ts';
 import { isPreset } from '../core/preset-file.ts';
-import { browse, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
+import { browse, isFont, isSfz, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
 import { songInfo } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
@@ -125,8 +125,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   }
   function soundRow(sound: Sound, path: string): HTMLElement {
     const name = label(make('div', 'entry'), 'sound', plain(sound.name));
-    // Un preset no se puede oír sin ponerlo.
-    if (isPreset(sound.name)) {
+    // Un preset o un instrumento no se pueden oír sin ponerlos.
+    if (isPreset(sound.name) || isFont(sound.name) || isSfz(sound.name)) {
       tag(name, 'title', 'browser.use', { name: sound.name });
       name.onclick = () => use.click();
     } else {

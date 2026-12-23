@@ -206,6 +206,7 @@ export async function createInstrument(
       const again = language !== reads;
       reads = language;
       if (other) tables = [];
+      if (other && next?.id === 'multi' && sample.bank) engine.setBank(sample.bank);
       kind = next?.id;
       if (other || again) sendWords();
       const now = next ? tablesOf(next) : [];

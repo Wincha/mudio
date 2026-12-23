@@ -2,6 +2,7 @@ import { ownTable } from './own-tables.ts';
 import { VOICE_PARAMS } from './voice.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
+import { MULTI_PARAMS } from './multi.ts';
 import { adsr, FILTERS, inEngine, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
@@ -54,6 +55,7 @@ export const SYNTHS = {
   wave: { kind: 2, params: WAVE_PARAMS },
   guitar: { kind: 3, params: GUITAR_PARAMS },
   voice: { kind: 4, params: VOICE_PARAMS },
+  multi: { kind: 5, params: MULTI_PARAMS },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
 
@@ -88,6 +90,8 @@ export function synthSeconds({ id, params: p }: SynthState, key: number): number
   if (id === 'guitar') return Math.min(key, p.decay * 2 ** (3 * p.tracking)) + p.release + pedalTail(p);
   // Con lo que tarda en cerrar la sílaba.
   if (id === 'voice') return key + p.release + 0.4;
+  // Sin mirar lo que diga cada zona: eso, `bankSeconds`.
+  if (id === 'multi') return key + p.release;
   if (id !== 'kick') return key + p.ampRelease;
   return (p.mode === 1 ? Math.min(key, p.length) : p.length) + p.release;
 }

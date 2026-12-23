@@ -692,3 +692,15 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .root-line input { flex: 1; width: 0; min-width: 50px; }
 .impulse .key { padding: 6px 12px; }
 .impulse-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* De dónde salen los samples de un instrumento. */
+.bank { padding-top: 10px; }
+.bank .line { flex-wrap: wrap; gap: 8px 12px; }
+.bank .line + .line { margin-top: 8px; }
+.bank b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank b.none { white-space: normal; font-weight: 400; color: var(--dim); }
+.bank select { flex: 1; min-width: 0; max-width: 320px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well); color: var(--ink); font: inherit; font-size: 12px; }
+.bank option { background: var(--box); color: var(--ink); }
+[data-compact] .bank select { height: 38px; }
+.bank .status { min-height: 0; margin: 6px 0 0; }
+.bank .status:empty { display: none; }

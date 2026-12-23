@@ -1,5 +1,6 @@
 import { describeChange, type ChangeName } from '../core/change-names.ts';
 import { History } from '../core/history.ts';
+import { isBankFile } from '../core/bank.ts';
 import { forgetRecent, loadRecent, rememberRecent, type Recent } from '../core/recent.ts';
 import { keepTables } from '../core/own-tables.ts';
 import { isMidi, MIDI_EXTENSIONS } from '../core/folders.ts';
@@ -331,8 +332,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     const samples = samplesOf(state);
     const missing = missingOf(state);
     if (env.embedSamples) return encodeProject(project, samples, missing, env);
-    const refs = samples.map(({ id, name, bytes }) => ({ id, name, size: bytes.byteLength }));
-    return encodeProject(project, [], [...refs, ...missing], env);
+    // Los de un instrumento no son un archivo que tenga el usuario: van siempre dentro.
+    const inside = samples.filter(({ name }) => isBankFile(name));
+    const refs = samples.filter((s) => !inside.includes(s)).map(({ id, name, bytes }) => ({ id, name, size: bytes.byteLength }));
+    return encodeProject(project, inside, [...refs, ...missing], env);
   }
 
   /** Guarda. Con `as`, siempre pregunta dónde. `then`, lo que se hace si se ha guardado. */

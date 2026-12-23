@@ -1,5 +1,7 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
+import { BANK_EXTENSION, encodeBank } from '../core/bank.ts';
 import { decodeSample, toAudioBuffer } from '../core/decode.ts';
+import { isFont, isSfz } from '../core/folders.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
 import type { Mixer } from '../core/mixer.ts';
@@ -21,7 +23,8 @@ import { pickAny } from './files.ts';
 import { openChoice } from './forms.ts';
 import { MediaFiles } from './media.ts';
 import { freeTrack } from './mixer.ts';
-import { keepLanguage } from './synth.ts';
+import { keepLanguage, type BankHost } from './synth.ts';
+import { fontSource, sfzSource, type BankSource } from './banks.ts';
 import { markOpened, readPresetFile } from './presets.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
@@ -57,6 +60,8 @@ export interface ChannelSoundsHost {
 /** Lo que pone sonido en los canales: cargar un sample, un preset o un instrumento, crear canales y oírlos antes. */
 export function createChannelSounds(host: ChannelSoundsHost) {
   const { ctx, master, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, hint, report } = host;
+  /** No tiene ningún sample del usuario. */
+  const silent = (channel: Channel) => library.idOf(channel.source) === EMPTY;
   const title = ({ name }: Sound) => name.replace(/\.[^.]+$/, '');
 
   /** Espera a que se lea ese archivo y, si no se puede, lo cuenta en cristiano. */
@@ -82,8 +87,44 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     return (file && readWavLoop(file.bytes)) ?? {};
   }
 
+  /** De dónde salió el instrumento de cada canal, mientras no se recargue: deja elegir otro de los que trae. */
+  const sources = new WeakMap<SampleData, { source: BankSource; index: number }>();
+  const isBank = ({ name }: Sound) => isFont(name) || isSfz(name);
+  async function sourceOf(sound: Sound): Promise<BankSource> {
+    const open = sound.source as () => Promise<File>;
+    return isSfz(sound.name) ? sfzSource([{ name: sound.name, open, near: sound.near }]) : fontSource(await open());
+  }
+
+  /** Pone en el canal uno de los instrumentos que hay en `source`. Solo se guarda ese. */
+  async function setBank(entry: Entry, source: BankSource, index = 0): Promise<void> {
+    const { channel } = entry;
+    const { bank, missing } = await source.read(index);
+    const sample = await library.add(new File([encodeBank(bank)], `${bank.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}${BANK_EXTENSION}`));
+    if (!entries.includes(entry)) return;
+    const was = channel.synth?.id === 'multi' ? channel.synth : undefined;
+    // El nombre que haya puesto el usuario se queda.
+    const own = was && channel.source.bank && channel.source.bank.name !== channel.name;
+    await channel.load(own ? channel.name : bank.name, sample, defaultSampleFx(), was ?? createSynth('multi'));
+    if (!was) {
+      channel.fineTune = 0;
+      channel.setParams({ root: DEFAULTS.root });
+    }
+    sources.set(sample, { source, index });
+    markSilent();
+    if (entries.includes(entry)) select(entry);
+    if (missing > 0) hint(t('multi.missing', { n: missing, file: bank.name }));
+  }
+  /** Lo que necesita la pestaña de un canal de estos. */
+  const bankOf = (entry: Entry): BankHost => ({
+    name: () => entry.channel.source.bank?.name,
+    source: () => sources.get(entry.channel.source),
+    put: (source, index) => setBank(entry, source, index),
+    load: (sound) => load(entry, sound),
+  });
+
   async function load(entry: Entry, sound: Sound): Promise<void> {
     if (mediaKind(sound.name)) return addMedia(sound);
+    if (isBank(sound)) return setBank(entry, await sourceOf(sound));
     const preset = await presetIn(sound);
     if (preset) return openPreset(entry, preset);
     const sample = await read(sound);
@@ -95,31 +136,37 @@ export function createChannelSounds(host: ChannelSoundsHost) {
 
   /** Pone un preset en un canal. Si es de otro instrumento, el canal pasa a ser ese, con su nombre. */
   async function openPreset(entry: Entry, { kind, name, values, sample }: PresetFile): Promise<void> {
+    /** Guarda el que trae, y da su clave. */
+    const keep = ({ id, size, ...file }: PresetSample) => {
+      const stored = storedOf({ id, size, ...file });
+      // Con la misma clave es el mismo sonido: no se guarda dos veces.
+      if (stored && library.filesOf([id]).length === 0) library.store([stored]);
+      else if (!stored && !id.startsWith('kit:')) library.store([], [{ id, name: file.name, size }]);
+      return id;
+    };
     const { channel } = entry;
     const target = presetTarget(kind)!;
-    const other = { root: DEFAULTS.root, ...WHOLE };
+    const whole = { root: DEFAULTS.root, ...WHOLE };
     if (target.type === 'effect') throw new Error(t('presets.forSlot', { name }));
     if (target.type === 'synth') {
       const params = readSynthParams(target.id, values);
-      if (channel.synth?.id !== target.id) {
-        // El sample que hubiera no se queda en el proyecto, y su nota base tampoco.
-        if (!channel.synth && !channel.midi) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
+      const other = channel.synth?.id !== target.id;
+      if (target.id === 'multi' && sample) await channel.load(name, await library.get(keep(sample)), defaultSampleFx(), createSynth('multi', params));
+      // El sample que hubiera no se queda en el proyecto, y su nota base tampoco.
+      else if (other && !silent(channel)) await channel.load(name, await library.get(EMPTY), defaultSampleFx());
+      if (other) {
         if (!entries.includes(entry)) return;
         channel.describe(name, channel.color);
         channel.fineTune = 0;
-        channel.setParams(other);
+        channel.setParams(whole);
       }
       channel.setSynth(keepLanguage(channel, params), target.id);
       markOpened(channel, kind, name, params);
     } else {
       const { fx, params } = readSamplerValues(values);
       if (sample) {
-        const { id, size, root, fineTune } = sample;
-        const stored = storedOf(sample);
-        // Con la misma clave es el mismo sonido: no se guarda dos veces.
-        if (stored && library.filesOf([id]).length === 0) library.store([stored]);
-        else if (!stored && !id.startsWith('kit:')) library.store([], [{ id, name: sample.name, size }]);
-        await channel.load(name, await library.get(id), fx);
+        const { root, fineTune } = sample;
+        await channel.load(name, await library.get(keep(sample)), fx);
         if (!entries.includes(entry)) return;
         channel.fineTune = fineTune;
         channel.setParams({ ...params, root, ...readCut({ ...sample }) });
@@ -144,7 +191,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     const { channel } = entry;
     const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
     // El sample que hubiera no se queda en el proyecto.
-    if (kind === 'sample' || !channel.synth) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
+    if (kind === 'sample' || !silent(channel)) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
     if (!entries.includes(entry)) return;
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
@@ -203,6 +250,11 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   }
   async function insertSound(sound: Sound): Promise<void> {
     if (mediaKind(sound.name)) return addMedia(sound);
+    if (isBank(sound)) {
+      const source = await sourceOf(sound);
+      await insertNew('multi');
+      return setBank(entries[entries.length - 1], source);
+    }
     const preset = await presetIn(sound);
     if (!preset) return insert(title(sound), await read(sound));
     // Antes de crear el canal, para no dejar uno vacío.
@@ -267,5 +319,5 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     markSilent();
   }
 
-  return { load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use };
+  return { load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, bankOf, decoding, preview, stopPreview, use };
 }

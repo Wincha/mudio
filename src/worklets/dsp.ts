@@ -32,6 +32,10 @@ export interface Dsp {
   synth_tempo(stepSeconds: number): void;
   /** Dónde escribir la tabla, o 0 si el instrumento no usa. */
   synth_table(oscillator: number, frames: number): number;
+  /** Dónde escribir los samples (de 16 bits), o 0 si no usa o no caben. No suena hasta `synth_bank_ready`. */
+  synth_bank(zones: number, frames: number): number;
+  synth_bank_zones(): number;
+  synth_bank_ready(): void;
   synth_tune(semitones: number): void;
   synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number, say: number): void;
   /** Lleva a esa nota lo que suene en el canal en ese instante, a lo largo de esos segundos. */
