@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
 const notes = (page: Page) => page.locator('.roll .note').evaluateAll((all) => all.map((e) => {
@@ -44,7 +44,7 @@ test('los acordes de la canción se ponen en la regla, se ven en el piano roll y
   expect(written.map(([, n]) => n % 12).sort((a, b) => a - b)).toEqual([1, 4, 9]);
 
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.getByRole('button', { name: 'Playlist' }).click();
   await expect(chords).toHaveCount(4);

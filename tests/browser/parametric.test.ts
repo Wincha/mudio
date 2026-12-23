@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const win = (page: Page) => page.getByRole('dialog', { name: 'Ecualizador paramétrico' });
 const point = (page: Page, n: number) => win(page).locator('.parametric-point').nth(n - 1);
@@ -35,7 +35,7 @@ test('las bandas se arrastran, cambian de tipo con el botón derecho y se guarda
   await point(page, 4).dblclick();
   await expect(point(page, 4)).toHaveAccessibleName(/· 0\.0 dB/);
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.strip').nth(1).click();

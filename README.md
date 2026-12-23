@@ -7,31 +7,83 @@
 mudio (**mu**sic + stu**dio**) es un **DAW** para hacer beats, ritmos y canciones desde el ordenador, la tablet o el móvil. Programas ritmos, escribes melodías o las tocas con un teclado MIDI, y ordenas los patrones hasta tener el tema entero. Tus proyectos se guardan en tu ordenador: nada se sube a ningún servidor.
 > mudio (**mu**sic + stu**dio**) is an online **DAW** (digital audio workstation) and **beat maker** for computers, tablets and phones. Program beats, write melodies or play them on a MIDI keyboard, and arrange your patterns into a full song. Your projects stay on your computer: nothing is uploaded anywhere.
 
-En el ordenador: navegador de archivos, rack, piano roll, playlist y Wave Synth, con una canción de fábrica sonando.
-> On a computer: file browser, channel rack, piano roll, playlist and Wave Synth, with a demo song playing.
+En el ordenador: navegador de archivos, rack, playlist y el visor de vídeo, con una canción de fábrica sonando.
+> On a computer: file browser, channel rack, playlist and the video viewer, with a demo song playing.
 
-![mudio en el escritorio: navegador de archivos, rack de canales, piano roll, playlist y Wave Synth](docs/img/escritorio.png)
+![mudio en el escritorio: navegador de archivos, rack de canales, playlist y visor de vídeo](docs/img/escritorio.png)
 
-En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
-> On a phone, one window at a time, with tabs at the bottom: rack, notes and playlist.
+En movimiento: la canción sonando y el lanzador de patrones en directo.
+> In motion: a song playing and the live pattern launcher.
+
+| Canción · Song | Lanzador · Launcher |
+|---|---|
+| ![Una canción sonando en el playlist](docs/img/sonando.gif) | ![Patrones que entran a compás en el lanzador](docs/img/lanzador.gif) |
+
+Los canales de vídeo, que se mueven con la música: bailarines, visualizador y karaoke.
+> Video channels, moving with the music: dancers, visualizer and karaoke.
+
+| Bailarines · Dancers | Visualizador · Visualizer | Karaoke |
+|---|---|---|
+| ![Tres bailarines con distintos aspectos](docs/img/baile.gif) | ![Visualizador con varias escenas](docs/img/luces.gif) | ![Karaoke con la letra a compás](docs/img/karaoke.gif) |
+
+En el móvil, una ventana cada vez, con pestañas abajo: rack, notas, playlist y vídeo. Las que dejas a medias esperan en una tira.
+> On a phone, one window at a time, with tabs at the bottom: rack, notes, playlist and video. The ones you leave wait in a strip.
 
 <p>
-  <img src="docs/img/movil-rack.png" width="32%" alt="mudio en el móvil: rack de canales">
-  <img src="docs/img/movil-notas.png" width="32%" alt="mudio en el móvil: piano roll">
-  <img src="docs/img/movil-playlist.png" width="32%" alt="mudio en el móvil: playlist">
+  <img src="docs/img/movil-rack.png" width="24%" alt="mudio en el móvil: rack de canales">
+  <img src="docs/img/movil-notas.png" width="24%" alt="mudio en el móvil: piano roll">
+  <img src="docs/img/movil-playlist.png" width="24%" alt="mudio en el móvil: playlist">
+  <img src="docs/img/movil-video.png" width="24%" alt="mudio en el móvil: karaoke">
 </p>
+
+<details>
+<summary><b>Todas las ventanas · Every window</b></summary>
+
+Escribir y ordenar.
+> Writing and arranging.
 
 | Piano roll | Playlist |
 |---|---|
-| ![Piano roll con un bajo acid](docs/img/piano-roll.png) | ![Playlist de una canción](docs/img/playlist.png) |
+| ![Piano roll con un solo](docs/img/piano-roll.png) | ![Playlist de una canción](docs/img/playlist.png) |
 
-| Wave Synth | Kick Synth | Sampler |
+Instrumentos.
+> Instruments.
+
+| 3 Osc | Wave Synth | FM Synth |
 |---|---|---|
-| ![Wave Synth, sintetizador de tablas de ondas](docs/img/wave-synth.png) | ![Kick Synth, sintetizador de bombos](docs/img/kick-synth.png) | ![Ventana de un sample](docs/img/sampler.png) |
+| ![3 Osc, sintetizador sustractivo](docs/img/tres-osc.png) | ![Wave Synth, sintetizador de tablas de ondas](docs/img/wave-synth.png) | ![FM Synth, cuatro operadores](docs/img/fm-synth.png) |
 
-| Mixer |
-|---|
-| ![Mixer, con los efectos de una pista](docs/img/mixer.png) |
+| Kick Synth | Drum Synth | Granular |
+|---|---|---|
+| ![Kick Synth, sintetizador de bombos](docs/img/kick-synth.png) | ![Drum Synth, sintetizador de percusión](docs/img/drum-synth.png) | ![Granular, con el sample de su canal](docs/img/granular.png) |
+
+| Guitar Synth | Pedales · Pedals | Voz · Voice | Multisample |
+|---|---|---|---|
+| ![Guitar Synth, cuerda pulsada](docs/img/guitarra.png) | ![Caja, pastilla y amplificador del Guitar Synth](docs/img/pedales.png) | ![Voz, que canta la letra](docs/img/voz.png) | ![Multisample con un piano](docs/img/multisample.png) |
+
+Samples y voces grabadas.
+> Samples and recorded vocals.
+
+| Sampler | Troceador · Slicer | Editor de tono · Pitch editor |
+|---|---|---|
+| ![Ventana de un sample](docs/img/sampler.png) | ![Troceador de un bucle de batería](docs/img/trocear.png) | ![Editor de tono de una voz](docs/img/editor-tono.png) |
+
+Mezclar y masterizar.
+> Mixing and mastering.
+
+| Mixer | Modulador · Modulator |
+|---|---|
+| ![Mixer, con una cadena de masterizar en el Master](docs/img/mixer.png) | ![Modulador que mueve el volumen de un canal](docs/img/modulador.png) |
+
+| Ecualizador paramétrico · Parametric EQ | Ecualizador dinámico · Dynamic EQ | Multibanda · Multiband |
+|---|---|---|
+| ![Ecualizador paramétrico de siete bandas](docs/img/parametrico.png) | ![Ecualizador dinámico de cuatro bandas](docs/img/ecualizador-dinamico.png) | ![Compresor multibanda](docs/img/multibanda.png) |
+
+| Limitador · Limiter | Sonoridad · Loudness | Exportar · Export |
+|---|---|---|
+| ![Limitador con su medidor](docs/img/limitador.png) | ![Analizador en LUFS](docs/img/sonoridad.png) | ![Exportar la canción](docs/img/exportar.png) |
+
+</details>
 
 **En desarrollo.** Ya se puede componer, tocar y grabar con un teclado MIDI, y guardar y exportar canciones con samples, sintetizadores y efectos.
 > **Work in progress.** You can already compose, play and record with a MIDI keyboard, and save and export songs with samples, synths and effects.
@@ -274,8 +326,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
   - **Buscar** en todas las carpetas a la vez, por palabras sueltas, y marcar **preferidos** con una estrella. Se pueden soltar varios sonidos de golpe.
     > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go.
-- **Diez canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth.
-  > **Ten demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth.
+- **Dieciocho canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth. Y ocho cortas para oír lo demás: FM, percusión con moduladores, granular, un piano de muchas muestras, una voz en inglés y tres con vídeo (luces, bailarines y karaoke), que abren solas el visor.
+  > **Eighteen demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth. Plus eight short ones to hear the rest: FM, drum synthesis with modulators, granular, a multisampled piano, a voice in English and three with video (lights, dancers and karaoke) that open the viewer on their own.
 - **Plantillas** para empezar: house, trap, lo-fi, y acústico con voz, con sus canales, su mezcla y un ritmo. Salen en la bienvenida la primera vez, y en «Nuevo desde una plantilla…».
   > **Templates** to start from: house, trap, lo-fi, and acoustic with vocals, each with its channels, mix and a beat. They show up on the first-run welcome, and under "New from a template…".
 
@@ -286,6 +338,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load, with a graph of the last minute when you click it.
 - **Ventanas**: se mueven y se minimizan; el playlist, el piano roll y el mixer, además, cambian de tamaño y se maximizan al espacio de trabajo (botón del título o doble clic).
   > **Windows**: they move and minimize; the playlist, piano roll and mixer also resize and maximize to the workspace (title button or double-click).
+- El proyecto **recuerda las ventanas abiertas**, con su sitio, su tamaño y su pestaña, y si estabas en modo canción: al abrirlo, o al recargar la página, todo vuelve donde estaba. En el móvil sale la de delante, y las demás esperan en una tira encima de las pestañas.
+  > The project **remembers the open windows**, with their place, size and tab, and whether you were in song mode: when you open it, or reload the page, everything is back in place. On a phone the front one shows, and the others wait in a strip above the tabs.
 - **Canales de vídeo**: «Añadir canal → Vídeo → Visualizador» crea un canal que no suena: cada nota es una acción (desde C5: onda, barras y círculo, que se quedan hasta la siguiente escena; destello, título del proyecto, fundido y sacudida, que duran lo que la nota). En el piano roll, las teclas y las notas dicen su acción. «Ver el vídeo» (en su ventana o su menú) abre el visor, que pinta con lo que suena y se puede maximizar; varios canales de vídeo se pintan uno encima de otro, en el orden del rack.
   > **Video channels**: "Add channel → Video → Visualizer" creates a silent channel where each note is an action (from C5: wave, bars and ring, which stay until the next scene; flash, project title, fade and shake, which last as long as the note). In the piano roll, keys and notes show their action. "Show the video" (in its window or menu) opens the viewer, which draws along with the sound and can be maximized; several video channels are layered in rack order.
 - **Visualizador y rótulos**: el visualizador tiene seis escenas (onda, barras, círculo, espejo, estrellas y túnel). «Rótulos» pone en el vídeo los campos de la información del proyecto, cada uno con su nota; junto a una nota de desplazar, rebotar, acercar u ondular, se mueve mientras se ve.

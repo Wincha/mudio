@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 import type { DeclickMode } from '../../src/core/instrument.ts';
 
 /** Una nota de un sample constante a 0,5 recortado a los 50 ms. El nivel a esos milisegundos de la nota. */
@@ -49,7 +50,7 @@ test('se elige en el panel del archivo y se guarda', async ({ page }) => {
   await page.getByRole('menu').getByText('Suave', { exact: true }).click();
   await expect(select).toHaveText('Suave');
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect((await open(page, 1)).getByRole('button', { name: 'Antichasquido' })).toHaveText('Suave');
 });

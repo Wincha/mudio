@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 test('el swing del rack se cambia, se deshace y va con el proyecto', async ({ page }) => {
   await page.goto('/');
@@ -16,7 +17,7 @@ test('el swing del rack se cambia, se deshace y va con el proyecto', async ({ pa
   await page.keyboard.press('Control+y');
   await expect(swing).toHaveAttribute('aria-valuenow', '3');
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(swing).toHaveAttribute('aria-valuenow', '3');
 });
 
@@ -50,7 +51,7 @@ test('en «Varios» cada canal tiene su swing, su retraso y su duración máxima
   const length = await gate.getAttribute('aria-valuenow');
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   const again = await open(page, 1);
   await expect(again.getByRole('slider', { name: 'Swing del canal' })).toHaveAttribute('aria-valuenow', '99');

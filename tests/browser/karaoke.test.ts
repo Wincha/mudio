@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const viewer = (page: Page) => page.getByRole('dialog', { name: 'Vídeo', exact: true });
 const editor = (page: Page) => page.locator('.lyrics');
@@ -62,7 +62,7 @@ test('la letra se abre de un .lrc, se ve iluminándose, se corrige, se deshace y
   await page.keyboard.press('Control+z');
   await expect.poll(() => times(page)).toEqual(['0:00.0', '0:01.7']);
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel .name').nth(4).click();
   await expect.poll(() => times(page)).toEqual(['0:00.0', '0:01.7']);

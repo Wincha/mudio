@@ -1,8 +1,7 @@
-import { parseNote, runTool, type AssistantContext } from './assistant.ts';
-import { createEffect, type EffectId } from './effects.ts';
-import { readTrack } from './mixer.ts';
-import { defaultProject, readInfo, readProject, type ProjectState } from './project-state.ts';
-import type { SynthId } from './synth.ts';
+import { parseNote } from './assistant.ts';
+import { Demo, FOUR, hits, line, OFFBEATS, perBar, type Note } from './demo-builder.ts';
+import { TOUR } from './demo-tour.ts';
+import { readInfo, type ProjectState } from './project-state.ts';
 
 // Canciones de fábrica, para oír lo que hace el motor nada más abrirlo. Se montan con las mismas
 // herramientas que el asistente de IA, así que valen igual que lo que haría un usuario.
@@ -11,7 +10,9 @@ import type { SynthId } from './synth.ts';
 // Las notas se escriben con C5 = 60, en pasos de semicorchea: 16 por compás.
 
 /** Se guardan por nombre en la lista del navegador: solo se añade. */
-export const DEMOS = ['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid', 'gymnopedie', 'lofi', 'sunset', 'neon'] as const;
+export const DEMOS = [
+  'ode', 'elise', 'mountain', 'canon', 'toccata', 'acid', 'gymnopedie', 'lofi', 'sunset', 'neon', 'metro', 'circuit', 'mist', 'parlour', 'lighthouse', 'lights', 'dancefloor', 'karaoke',
+] as const;
 export type DemoId = (typeof DEMOS)[number];
 
 /** Quién la escribió y cómo va arreglada. Va en la información del proyecto. */
@@ -26,133 +27,15 @@ export const DEMO_INFO: Record<DemoId, { author: string; genre: string }> = {
   lofi: { author: 'mudio', genre: 'Lo-fi' },
   sunset: { author: 'mudio', genre: 'Downtempo' },
   neon: { author: 'mudio', genre: 'Synthwave' },
+  metro: { author: 'mudio', genre: 'City pop' },
+  circuit: { author: 'mudio', genre: 'Electro' },
+  mist: { author: 'mudio', genre: 'Ambient' },
+  parlour: { author: 'mudio', genre: 'Piano' },
+  lighthouse: { author: 'mudio', genre: 'Folk' },
+  lights: { author: 'mudio', genre: 'Techno' },
+  dancefloor: { author: 'mudio', genre: 'Disco' },
+  karaoke: { author: 'mudio', genre: 'Pop' },
 };
-
-interface Note { start: number; length: number; note: number; velocity?: number }
-
-/**
- * Una melodía escrita como texto: `nota:pasos`, separadas por espacios; `-` es silencio, varias notas
- * unidas con `.` suenan a la vez y `|` solo separa compases para leerla.
- */
-function line(text: string, from = 0, shift = 0, velocity?: number): Note[] {
-  const notes: Note[] = [];
-  let at = from;
-  for (const token of text.split(/[\s|]+/).filter(Boolean)) {
-    const [what, steps] = token.split(':');
-    const length = Number(steps);
-    if (what !== '-') for (const name of what.split('.')) notes.push({ start: at, length, note: parseNote(name) + shift, velocity });
-    at += length;
-  }
-  return notes;
-}
-
-/** Golpes de batería, que suenan enteros: en esos pasos de cada compás, durante `bars` compases. */
-const hits = (steps: number[], bars: number, velocity?: number, every = 16): Note[] =>
-  Array.from({ length: bars }, (_, bar) => steps.map((s) => ({ start: bar * every + s, length: 0, note: 60, velocity }))).flat();
-
-/** Lo mismo, compás a compás, con las notas que tocan en cada uno. */
-const perBar = (bars: string[], notes: (bar: string, at: number) => Note[]): Note[] => bars.flatMap((bar, i) => notes(bar, i * 16));
-
-class Demo {
-  private readonly ctx: AssistantContext;
-  private patterns = 0;
-
-  constructor(kit: readonly string[], bpm: number) {
-    const state = defaultProject();
-    // Cada canción pone sus canales.
-    state.channels = [];
-    state.bpm = bpm;
-    this.ctx = { state, pattern: 1, mode: 'song', playing: false, kit, instrumentName: (id) => id };
-  }
-
-  private run(name: string, args: object): Record<string, unknown> {
-    const out = runTool(name, args, this.ctx);
-    if (out.state) this.ctx.state = out.state;
-    if (out.pattern) this.ctx.pattern = out.pattern;
-    return out.result as Record<string, unknown>;
-  }
-
-  /** Un canal al final del rack, con su propia pista del mixer. Da su número, desde 1. */
-  channel(name: string, instrument: 'sample' | SynthId, from: string, more: object = {}): number {
-    const { channel } = this.run('add_channel', { instrument, name, [instrument === 'sample' ? 'sample' : 'preset']: from });
-    if (Object.keys(more).length > 0) this.run('update_channel', { channel, ...more });
-    return channel as number;
-  }
-
-  /** Retoca el sonido del instrumento del canal, encima de su preset. */
-  sound(channel: number, params: Record<string, number>): void {
-    const own = this.ctx.state.channels[channel - 1];
-    if (own.synth) own.synth = { ...own.synth, params: { ...own.synth.params, ...params } };
-  }
-
-  /** La nota a la que suena tal cual: más alta, más grave. */
-  root(channel: number, root: number): void {
-    this.ctx.state.channels[channel - 1].params.root = root;
-  }
-
-  /** El volumen de la pista del mixer del canal. */
-  trackVolume(channel: number, volume: number): void {
-    const { state } = this.ctx;
-    const track = state.channels[channel - 1].mixerTrack;
-    let own = state.mixer.find((t) => t.track === track);
-    if (!own) state.mixer.push(own = readTrack({ track }));
-    own.volume = volume;
-  }
-
-  /** Tempo, swing o volumen de la canción. */
-  song(changes: { swing?: number; volume?: number }): void {
-    this.run('set_song', changes);
-  }
-
-  /** Un patrón nuevo, que queda elegido. Da su número. */
-  pattern(name: string, steps?: number): number {
-    if (this.patterns++ === 0) this.ctx.state.patterns[0].name = name;
-    else this.run('add_pattern', { name });
-    const pattern = this.ctx.state.patterns.at(-1)!;
-    if (steps) pattern.length = steps;
-    return pattern.id;
-  }
-
-  notes(channel: number, notes: Note[]): void {
-    if (notes.length > 0) this.run('write_notes', { channel, pattern: this.ctx.pattern, notes, replace: false });
-  }
-
-  /** La pista del mixer del canal. */
-  trackOf(channel: number): number {
-    return this.ctx.state.channels[channel - 1].mixerTrack;
-  }
-
-  /** Un efecto en la pista del canal, en la primera ranura libre. */
-  effect(channel: number, id: EffectId, params: Record<string, number> = {}, mix?: number): void {
-    const { state } = this.ctx;
-    const track = state.channels[channel - 1].mixerTrack;
-    let own = state.mixer.find((t) => t.track === track);
-    if (!own) state.mixer.push(own = readTrack({ track }));
-    const effect = createEffect(id);
-    own.effects.push({ ...effect, slot: own.effects.length, mix: mix ?? effect.mix, params: { ...effect.params, ...params } });
-  }
-
-  /** Los patrones, uno detrás de otro, cada uno en su pista del playlist. */
-  arrange(...order: { pattern: number; steps: number }[]): void {
-    const tracks = [...new Set(order.map((o) => o.pattern))];
-    let start = 0;
-    this.run('set_playlist', {
-      clips: order.map(({ pattern, steps }) => {
-        const clip = { pattern, track: tracks.indexOf(pattern) + 1, start };
-        start += steps;
-        return clip;
-      }),
-    });
-  }
-
-  done(): ProjectState {
-    this.ctx.state.patterns.sort((a, b) => a.id - b.id);
-    return readProject(JSON.parse(JSON.stringify(this.ctx.state)));
-  }
-}
-
-const FOUR = [0, 4, 8, 12];
-const OFFBEATS = [2, 6, 10, 14];
 
 /** Oda a la alegría, de la Novena de Beethoven (1824), como house. */
 function ode(kit: readonly string[]): ProjectState {
@@ -624,7 +507,7 @@ function neon(kit: readonly string[]): ProjectState {
 }
 
 const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
-  ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon,
+  ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon, ...TOUR,
 };
 
 /** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */

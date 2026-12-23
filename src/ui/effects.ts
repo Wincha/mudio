@@ -128,7 +128,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
   let watched = -1;
   let unwatch = () => {};
   openWindow({
-    id, over: 'mixer', title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
+    id, over: 'mixer', keep: () => (slot() < 0 ? undefined : `effect:${track}:${slot()}`), title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
     presets: createPresetBar({
       kind: `effect.${effect.id}`, owner: effect, factory: factoryOf(effect.id), listed: true,
       title: () => t(`effect.${effect.id}`),

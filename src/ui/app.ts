@@ -30,7 +30,7 @@ import { refreshCurves } from './curve-window.ts';
 import { Transport } from '../core/transport.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
-import { onLanguage, setLanguage, t, tag } from '../i18n/index.ts';
+import { onLanguage, setLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
@@ -57,12 +57,14 @@ import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showError, showHint as hint } from './hint.ts';
 import { goOffline, keepAwake } from './install.ts';
 import { openWelcome, toggleShortcuts } from './welcome.ts';
+import { createDock } from './dock.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { pickPreset, refreshPresets, usePresets } from './presets.ts';
 import { createMixerFiles } from './mixer-files.ts';
-import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
+import { openEffect } from './effects.ts';
+import { createMixerView, freeTrack, mixerNames, type MixerView } from './mixer.ts';
 import { makeMovable, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import { createPlaylist, type AudioLook, type Playlist } from './playlist.ts';
@@ -88,7 +90,7 @@ import { openTranscribe } from './transcribe.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
-import { closeWindows, closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
+import { closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, onReopen, openWindow, openWindows, parkWindows, setOpenWindows, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 import { isMod, letterOf } from './keys.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -272,6 +274,16 @@ export async function startApp(): Promise<void> {
     if (el) $('open-graph').before(mainPitch.el, el);
   }
 
+  /** Abre la ventana de un canal, o la cierra si ya lo está. */
+  function openChannel(entry: Entry): void {
+    const { channel } = entry;
+    toggleChannelWindow(windowOf(entry), channel, {
+      hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound), openPreset: (preset) => openPreset(entry, preset),
+      presetSample: () => presetSample(channel), bank: bankOf(entry), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
+      others: () => entries.map((e) => e.channel).filter((c) => c !== channel),
+    });
+  }
+
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
     channel.setTempo(applied);
@@ -284,8 +296,7 @@ export async function startApp(): Promise<void> {
         select: () => { if (selected !== entry) select(entry); },
         open() {
           select(entry);
-          toggleChannelWindow(windowOf(entry), channel, { hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound),
-            openPreset: (preset) => openPreset(entry, preset), presetSample: () => presetSample(channel), bank: bankOf(entry), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost, others: () => entries.map((e) => e.channel).filter((c) => c !== channel) });
+          openChannel(entry);
         },
         menu(x, y) {
           select(entry);
@@ -511,6 +522,8 @@ export async function startApp(): Promise<void> {
       // En pantallas pequeñas, lo abierto se enseña.
       if (isCompact()) findWindow('browser')?.close();
       if (state.windows) placeWindows(state.windows);
+      if (state.mode) setMode(state.mode);
+      if (state.open) setOpenWindows(state.open, titleOf);
     }
     markSilent();
   }
@@ -541,10 +554,14 @@ export async function startApp(): Promise<void> {
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
     editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
-    layout: () => ({ ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) }),
+    layout: () => ({
+      windows: { ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) },
+      open: openWindows(), mode: song.mode,
+    }),
   }, library, env);
   const useTemplate = (id: TemplateId) => project.openState(buildTemplate(id, kitNames), '', () => setMode('pattern'));
   onPlaced(project.keepLayout);
+  onFront(project.keepLayout);
   mixer.onChange(project.touch);
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
@@ -790,7 +807,11 @@ export async function startApp(): Promise<void> {
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
       genre: DEMO_INFO[id].genre,
-      open: () => project.openState(buildDemo(id, kitNames, t(`demo.${id}`)), t(`demo.${id}`), arranged),
+      open() {
+        const state = buildDemo(id, kitNames, t(`demo.${id}`));
+        // Las que dicen qué ventanas llevan ya las abren solas.
+        project.openState(state, t(`demo.${id}`), state.open ? () => {} : arranged);
+      },
     })),
     addFolder: settings.addFolder, allow: settings.allow,
     moved() {
@@ -1055,7 +1076,7 @@ export async function startApp(): Promise<void> {
     }
     if (!selected) return;
     openWindow({
-      id: 'piano-roll', title: () => t('roll'), subtitle: () => `${selected?.channel.name}, ${patternName(song.current)}`,
+      id: 'piano-roll', keep: () => (selected ? `piano-roll:${selected.id}` : undefined), title: () => t('roll'), subtitle: () => `${selected?.channel.name}, ${patternName(song.current)}`,
       tabs: [{
         id: 'piano-roll', label: () => t('roll'), icon: '',
         createGui() {
@@ -1108,7 +1129,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     openWindow({
-      id: 'mixer', title: () => t('mixer'),
+      id: 'mixer', keep: () => 'mixer', title: () => t('mixer'),
       tabs: [{
         id: 'mixer', label: () => t('mixer'), icon: '',
         createGui() {
@@ -1133,7 +1154,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     openWindow({
-      id: 'events', title: () => t('events'), subtitle: () => (song.mode === 'song' ? t('song') : patternName(song.current)),
+      id: 'events', keep: () => 'events', title: () => t('events'), subtitle: () => (song.mode === 'song' ? t('song') : patternName(song.current)),
       tabs: [{
         id: 'events', label: () => t('events'), icon: '',
         createGui() {
@@ -1156,6 +1177,37 @@ export async function startApp(): Promise<void> {
     else if (song.mode === 'song' && paused !== undefined) halt(step);
     else playlist?.setPosition(step);
   }
+  /** El canal de una ventana guardada: `channel-3`, `piano-roll:3`. */
+  const entryOf = (id: string) => entries.find((e) => id === windowOf(e) || id === `piano-roll:${e.id}`);
+  /** El efecto de una ventana guardada: `effect:pista:ranura`. */
+  function effectOf(id: string) {
+    const [, track, slot] = (/^effect:(\d+):(\d+)$/.exec(id) ?? []).map(Number);
+    const effect = mixer.tracks[track]?.effects[slot];
+    return effect && { track, effect };
+  }
+  /** Las que se abren con un botón, por su nombre. */
+  const PLAIN: Record<string, { title: Key; open(): void }> = {
+    mixer: { title: 'mixer', open: toggleMixer }, playlist: { title: 'playlist', open: () => $('open-playlist').click() },
+    video: { title: 'video', open: openVideo }, events: { title: 'events', open: () => toggleEvents(true) }, launcher: { title: 'launcher', open: openLauncher },
+  };
+  /** El título de una ventana guardada, o nada si ya no existe lo que abría. */
+  function titleOf(id: string): string | undefined {
+    if (Object.hasOwn(PLAIN, id)) return t(PLAIN[id].title);
+    if (id.startsWith('piano-roll:')) return entryOf(id) && t('roll');
+    const found = effectOf(id);
+    return entryOf(id)?.channel.name ?? (found && t(`effect.${found.effect.id}`));
+  }
+  onReopen((id) => {
+    if (Object.hasOwn(PLAIN, id)) return PLAIN[id].open();
+    const entry = entryOf(id);
+    if (entry && id.startsWith('piano-roll:')) {
+      select(entry);
+      toggleRoll(true);
+    } else if (entry) openChannel(entry);
+    const found = effectOf(id);
+    if (found) openEffect(mixer, found.track, found.effect, hint, mixerNames(mixer, () => entries.map((e) => e.channel)));
+  });
+
   $('open-playlist').onclick = () => {
     const opened = findWindow('playlist');
     if (opened) {
@@ -1163,7 +1215,7 @@ export async function startApp(): Promise<void> {
       return;
     }
     openWindow({
-      id: 'playlist', title: () => t('playlist'), subtitle: () => patternName(song.current),
+      id: 'playlist', keep: () => 'playlist', title: () => t('playlist'), subtitle: () => patternName(song.current),
       tabs: [{
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
@@ -1193,7 +1245,7 @@ export async function startApp(): Promise<void> {
   let launcher: LauncherView | undefined;
   function openLauncher(): void {
     openWindow({
-      id: 'launcher', title: () => t('launcher'),
+      id: 'launcher', keep: () => 'launcher', title: () => t('launcher'),
       tabs: [{
         id: 'launcher', label: () => t('launcher'), icon: '',
         createGui() {
@@ -1227,7 +1279,8 @@ export async function startApp(): Promise<void> {
   };
   onFront(markTab);
   markTab();
-  $('tab-rack').onclick = closeWindows;
+  $('tab-rack').onclick = parkWindows;
+  createDock();
   for (const [id, b] of Object.entries(tabs)) {
     const open = { browser: $('open-browser'), 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), settings: $('settings') }[id]!;
     b.onclick = () => { if (frontWindow() !== id) open.click(); };

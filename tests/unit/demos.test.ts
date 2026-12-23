@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { createKit } from '../../src/core/kit.ts';
 import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
 import { patternLength } from '../../src/core/notes.ts';
 import { createSynth } from '../../src/core/synth.ts';
 import { GUITAR_PRESETS } from '../../src/core/guitar-presets.ts';
 import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
 
-const KIT = ['Kick', 'Clap', 'Hat', 'Snare'];
+const KIT = createKit().map((k) => k.name);
 const build = (id: (typeof DEMOS)[number]) => buildDemo(id, KIT);
 const notesOf = (state: ProjectState, channel: string, pattern: number) => {
   const id = state.channels.find((c) => c.name === channel)!.id;
@@ -23,7 +24,7 @@ describe('canciones de fábrica', () => {
     expect(state.channels.length).toBeGreaterThanOrEqual(5);
     expect(state.patterns.length).toBeGreaterThanOrEqual(2);
     // Cada canal suena en algún patrón, y por una pista del mixer (dos capas de un bombo pueden compartirla).
-    for (const c of state.channels) expect(state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
+    for (const c of state.channels) expect(c.visual?.id === 'karaoke' || state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
     for (const c of state.channels) expect(c.mixerTrack).toBeGreaterThan(0);
     expect(new Set(state.channels.map((c) => c.mixerTrack)).size).toBeGreaterThanOrEqual(state.channels.length - 1);
     // El playlist, sin huecos ni solapes: cada clip empieza donde acaba el anterior.
@@ -39,6 +40,20 @@ describe('canciones de fábrica', () => {
     expect(buildDemo(id, KIT, 'Título').info.title).toBe('Título');
   });
 
+  it('las de probar lo nuevo lo llevan: granular y piano con su sample, cadena en el Master y, en las de vídeo, el visor delante', () => {
+    const has = (id: (typeof DEMOS)[number], synth: string) => build(id).channels.some((c) => c.synth?.id === synth && (synth !== 'grain' || c.sample === 'kit:Glass'));
+    expect(has('metro', 'fm') && has('circuit', 'drum') && has('mist', 'grain') && has('parlour', 'multi') && has('lighthouse', 'voice')).toBe(true);
+    expect(build('circuit').follows).toHaveLength(2);
+    for (const id of DEMOS.slice(10)) expect(build(id).mixer.find((t) => t.track === 0)?.effects.at(-1)?.id).toBe('analyzer');
+    for (const id of ['lights', 'dancefloor', 'karaoke'] as const) {
+      const state = build(id);
+      expect(state.open?.at(-1)?.id).toBe('video');
+      expect(state.mode).toBe('song');
+      expect(state.channels.some((c) => c.visual)).toBe(true);
+    }
+    expect(build('karaoke').lyrics).toHaveLength(8);
+  });
+
   it('las clásicas van arregladas como electrónica, cada una de un estilo', () => {
     const loud = DEMOS.slice(0, 6);
     expect(loud).toEqual(['ode', 'elise', 'mountain', 'canon', 'toccata', 'acid']);
@@ -47,7 +62,7 @@ describe('canciones de fábrica', () => {
   });
 
   it('las tranquilas van despacio, con guitarras de cuerda pulsada y sintetizadores', () => {
-    const calm = DEMOS.slice(6) as ('gymnopedie' | 'lofi' | 'sunset' | 'neon')[];
+    const calm = DEMOS.slice(6, 10) as ('gymnopedie' | 'lofi' | 'sunset' | 'neon')[];
     expect(calm).toEqual(['gymnopedie', 'lofi', 'sunset', 'neon']);
     expect(calm.map((id) => DEMO_INFO[id].genre)).toEqual(['Chillout', 'Lo-fi', 'Downtempo', 'Synthwave']);
     const guitars = { gymnopedie: ['acoustic.nylon'], lofi: ['electric.clean'], sunset: ['acoustic.strummer'], neon: ['electric.crunch', 'electric.lead'] } as const;

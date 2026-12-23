@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 test('un modulador mueve el corte de un sinte, con lo que suena en otra pista, también al exportar', async ({ page }) => {
   await page.goto('/bench.html');
@@ -59,7 +59,7 @@ test('se elige el mando tocándolo, se quita, y se guarda con el proyecto', asyn
   await expect(volume).toHaveAttribute('data-follows', '');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(volume).toHaveAttribute('data-follows', '');
   await page.locator('#open-mixer').click();

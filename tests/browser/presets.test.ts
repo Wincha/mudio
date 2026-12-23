@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { environmentHas } from './stored.ts';
+import { environmentHas, reload } from './stored.ts';
 
 const win = (page: Page, name = 'Reverb') => page.getByRole('dialog', { name, exact: true });
 const bar = (page: Page, name?: string) => win(page, name).getByRole('group', { name: 'Presets' });
@@ -62,7 +62,7 @@ test('los del usuario se guardan, sirven en otro efecto igual, van con el entorn
   await expect(shown(page)).toHaveText('La mía');
   await environmentHas(page, 'La mía');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.strip-name').nth(2).click();

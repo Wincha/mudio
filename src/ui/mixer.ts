@@ -8,7 +8,7 @@ import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
 import { div } from './dom.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
-import { createEffectList } from './effects.ts';
+import { createEffectList, type TrackNames } from './effects.ts';
 import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
 import { movingLed } from './knobs.ts';
@@ -49,14 +49,7 @@ let lastPage: PageId = 'effects';
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
 export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression }: MixerHost): MixerView {
   const area = div('strips');
-  /** Canales que entran en una pista. */
-  const contents = (i: number) => channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', ');
-  const describe = (i: number) => {
-    const own = trackName(i, mixer.tracks[i].name);
-    const inside = mixer.tracks[i].name ? '' : contents(i);
-    return i !== MASTER && inside ? `${own} · ${inside}` : own;
-  };
-  const used = () => usedTracks(mixer, channels());
+  const { describe, used, contents } = mixerNames(mixer, channels);
   const effects = createEffectList(mixer, hint, { describe, used });
   const routing = createRouting(mixer, { hint, describe, used });
   const files = createMixerFiles(mixer, compression, hint);
@@ -311,6 +304,21 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
 function usedTracks(mixer: Mixer, channels: readonly Channel[]): Set<number> {
   return new Set([
     ...channels.map((c) => c.mixerTrack), ...mixer.state.flatMap((s) => [s.track, ...s.sends.map((x) => x.track)])]);
+}
+
+/** Las pistas del mixer por su nombre, para las ventanas de los efectos. */
+export function mixerNames(mixer: Mixer, channels: () => readonly Channel[]): TrackNames & { contents(track: number): string } {
+  /** Canales que entran en una pista. */
+  const contents = (i: number) => channels().filter((c) => c.mixerTrack === i).map((c) => c.name).join(', ');
+  return {
+    contents,
+    describe(i) {
+      const own = trackName(i, mixer.tracks[i].name);
+      const inside = mixer.tracks[i].name ? '' : contents(i);
+      return i !== MASTER && inside ? `${own} · ${inside}` : own;
+    },
+    used: () => usedTracks(mixer, channels()),
+  };
 }
 
 /** La primera pista por la que no va nadie y que sigue de fábrica; si no hay, la general. */

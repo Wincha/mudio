@@ -205,7 +205,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     : kind === 'visual' ? [createVisualTab(channel, hint, put, events.video, events.lyrics, events.others), createMiscTab(channel, hint, put)]
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
-    id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
+    id, keep: () => id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
     header, tabs, presets,
     onClose: () => stopListening(),
   });

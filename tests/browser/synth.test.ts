@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 const NAME = '3 Osc';
 const win = (page: Page, name = NAME) => page.getByRole('dialog', { name, exact: true });
@@ -135,7 +136,7 @@ test('se añade, se ajusta, se deshace y vuelve al recargar', async ({ page }) =
   await page.getByRole('menu').getByText('Cuadrada', { exact: true }).click();
   await expect(preset(page)).toHaveText('Ácido *');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel .name').nth(4).click();
   await win(page).getByRole('tab').nth(1).click();
@@ -158,7 +159,7 @@ test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', a
   await kick.getByRole('tab').nth(1).click();
   await expect(kick.getByRole('group', { name: 'Saturación 1' }).getByRole('button', { name: 'Forma' })).toHaveText('Dura');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await page.locator('.channel .name').nth(4).click();
   await expect(kick.locator('.preset-name')).toHaveText('Makina dura');
 });

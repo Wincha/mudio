@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 import type { Channel } from '../../src/core/channel.ts';
 import type { Mixer } from '../../src/core/mixer.ts';
 
@@ -114,7 +114,7 @@ test('el fader sigue al puntero, se deshace y se guarda con el proyecto', async 
   await page.keyboard.press('Control+y');
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', value);
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await expect(volume(page, 1)).toHaveAttribute('aria-valuenow', value);
@@ -179,7 +179,7 @@ test('en la pestaña Salida se manda una pista a otra, se deshace y se guarda', 
   await output(page).getByRole('slider', { name: 'Separación' }).press('ArrowDown');
   await output(page).getByRole('button', { name: 'Invertir la fase' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.getByRole('tab', { name: 'Salida' }).click();

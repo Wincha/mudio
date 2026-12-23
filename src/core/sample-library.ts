@@ -1,4 +1,5 @@
 import { decodeSample } from './decode.ts';
+import { extraSound } from './extra-sounds.ts';
 import { createKit } from './kit.ts';
 import { mediaKind } from './media.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
@@ -74,8 +75,9 @@ export class SampleLibrary {
     if (id === EMPTY) return SILENCE;
     const ready = this.decoded.get(id)?.deref();
     if (ready) return ready;
-    const kit = id.startsWith('kit:') && createKit().find(({ name }) => `kit:${name}` === id);
-    if (kit) return this.remember(id, kit.sample);
+    const name = id.startsWith('kit:') ? id.slice(4) : undefined;
+    const kit = name !== undefined && (createKit().find((k) => k.name === name)?.sample ?? extraSound(name));
+    if (kit) return this.remember(id, kit);
     const file = this.files.get(id);
     if (file) {
       try {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 test('el corrector lleva una voz desafinada a su nota, también al exportar, y sin poner nada la deja', async ({ page }) => {
   await page.goto('/bench.html');
@@ -52,7 +52,7 @@ test('se pone en una pista con su tónica y su escala, y se guarda', async ({ pa
   await win.getByRole('button', { name: 'Escala' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Menor natural' }).click();
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.slot-name', { hasText: 'Corrector de tono' }).click();

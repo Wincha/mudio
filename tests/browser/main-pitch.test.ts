@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 /** Una rampa que sube 1 por segundo, tocada en un paso con el tono general a `cents`: lo que vale a los 50 ms. */
 const reached = (page: Page, cents: number, follows: boolean) =>
@@ -47,7 +48,7 @@ test('el mando de la consola y el interruptor del canal se guardan', async ({ pa
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(page.getByRole('slider', { name: 'Tono general' })).toHaveAttribute('aria-valuenow', value!);
   await page.locator('.channel').nth(1).locator('.name').click();

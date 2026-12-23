@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 const win = (page: Page) => page.getByRole('dialog', { name: 'Wave Synth', exact: true });
 const tab = (page: Page, n: number) => win(page).getByRole('tab').nth(n).click();
@@ -107,7 +108,7 @@ test('el LFO se dibuja: se ponen puntos, se mueven, se quitan, y vuelve al recar
   await page.mouse.dblclick(...await middle(points.first()));
   await expect(points).toHaveCount(3);
   await saved(page);
-  await page.reload();
+  await reload(page);
   await page.locator('.channel .name').nth(4).click();
   await tab(page, 2);
   await expect(points).toHaveCount(3);
@@ -217,7 +218,7 @@ test('la tabla se dibuja, se le añaden ondas, se deshace y vuelve al recargar',
   await expect(name).toHaveText('Dibujada · 4/16');
   const drawn = await look();
   await saved(page);
-  await page.reload();
+  await reload(page);
   await page.locator('.channel .name').nth(4).click();
   await win(page).getByRole('button', { name: 'Dibujar la tabla' }).nth(1).click();
   await expect(name).toHaveText('Dibujada · 4/16');
@@ -245,7 +246,7 @@ test('una tabla se saca de un wav, va en el preset y suena', async ({ page }) =>
   await page.getByRole('menu').getByText('Gruñido', { exact: true }).click();
   await expect(editor.locator('.table-name')).not.toContainText('Cuatro');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await page.locator('.channel .name').nth(4).click();
   await win(page).locator('.preset-name').click();
   await page.getByRole('menu').getByText('Con tabla', { exact: true }).click();

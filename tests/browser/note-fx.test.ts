@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 const open = async (page: Page, channel: number) => {
   const name = page.locator('.channel').nth(channel).locator('.name');
@@ -44,7 +45,7 @@ test('en «Varios» el arpegiador, el eco y el seguimiento se cambian, se deshac
   await expect(ping).toHaveAttribute('aria-pressed', 'true');
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   const again = await open(page, 0);
   await expect(again.getByRole('button', { name: 'Modo', exact: true })).toHaveText('Sube y baja');

@@ -22,6 +22,8 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
     'Canon en re (Pachelbel)Trance', 'Tocata y fuga en re menor (Bach)Hardstyle', 'Ácido (original de mudio)Acid techno',
     'Gymnopédie nº 1 (Satie)Chillout', 'Tarde de lluvia (original de mudio)Lo-fi', 'Atardecer (original de mudio)Downtempo',
     'Neón (original de mudio)Synthwave',
+    'Última paradaCity pop', 'CircuitoElectro', 'NieblaAmbient', 'Domingo en casaPiano', 'El faro (en inglés)Folk', 'Luces · vídeoTechno',
+    'Pista de baile · vídeoDisco', 'Canta conmigo · vídeoPop',
   ]);
 
   // Con cambios sin guardar, pregunta antes, como al abrir un archivo.
@@ -45,4 +47,30 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
   await page.keyboard.press('Space');
   await expect(clock).not.toHaveText(before!);
   await page.keyboard.press('Space');
+});
+
+test('las de vídeo abren el visor con la canción, y en un móvil queda delante', async ({ page }) => {
+  if (process.env.SHOT) test.setTimeout(60000);
+  const branch = () => songs(page).getByRole('button', { name: 'Canciones de fábrica' });
+  await branch().click();
+  await songs(page).getByRole('button', { name: /^Pista de baile/ }).click();
+  const video = page.getByRole('dialog', { name: 'Vídeo', exact: true });
+  await expect(video).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Playlist', exact: true })).toBeVisible();
+  await expect(page.locator('#mode-song')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  const canvas = video.locator('canvas');
+  const paint = () => canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const first = await paint();
+  await expect.poll(paint).not.toBe(first);
+  if (process.env.SHOT) { await page.waitForTimeout(9000); await page.screenshot({ path: process.env.SHOT }); }
+  await page.keyboard.press('Space');
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator('#tab-browser').click();
+  if (!(await songs(page).getByRole('button', { name: /^Canta conmigo/ }).isVisible())) await branch().click();
+  await songs(page).getByRole('button', { name: /^Canta conmigo/ }).click();
+  await expect(page).toHaveTitle(/Canta conmigo/);
+  await expect(video).toBeVisible();
+  if (process.env.SHOT) { await page.locator('#play').click(); await page.waitForTimeout(12000); await page.screenshot({ path: process.env.SHOT.replace('.png', '-movil.png') }); }
 });

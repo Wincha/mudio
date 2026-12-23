@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { reload } from './stored.ts';
 
 test('el compresor baja una pista cuando suena la que escucha, aunque esa no vaya a la general', async ({ page }) => {
   await page.goto('/bench.html');
@@ -56,7 +57,7 @@ test('la pista que escucha se elige entre las que tienen algo, y se guarda', asy
   await page.keyboard.press('Control+y');
   await expect(source).toHaveText('Pista 1 · Kick');
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.locator('.strip').nth(2).locator('.strip-name').click();

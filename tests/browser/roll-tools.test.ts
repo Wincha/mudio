@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { environmentHas } from './stored.ts';
+import { environmentHas, reload } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -50,7 +50,7 @@ test('las notas de los otros canales se ven detrás, sin cogerse, y se pueden qu
   await expect(ghosts).toHaveCount(0);
   // Se recuerda: es del programa. Se guarda sin esperar: recargar antes lo perdería.
   await environmentHas(page, '"ghosts":false');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   const again = await openRoll(page, 0);
   await expect(again.win.locator('.ghost')).toHaveCount(0);

@@ -5,8 +5,8 @@
 html { touch-action: manipulation; }
 
 [data-compact] { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-[data-compact] body { display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); height: 100vh; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; }
-[data-compact=short] body { grid-template: "bar bar" auto "tabs main" minmax(0, 1fr) / auto minmax(0, 1fr); }
+[data-compact] body { display: grid; grid-template: "bar" auto "main" minmax(0, 1fr) "dock" auto "tabs" auto / minmax(0, 1fr); height: 100vh; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; }
+[data-compact=short] body { grid-template: "bar bar" auto "tabs main" minmax(0, 1fr) "tabs dock" auto / auto minmax(0, 1fr); }
 [data-compact] .console { grid-area: bar; }
 [data-compact] #workspace { grid-area: main; min-height: 0; overflow: hidden auto; }
 /* Contra las coordenadas que tenga como ventana suelta. */
@@ -21,6 +21,19 @@ html { touch-action: manipulation; }
 #tabs .fill { fill: currentColor; stroke: none; }
 [data-compact=short] #tabs { flex-direction: column; width: 62px; border-top: 0; border-right: 1px solid var(--edge); }
 [data-compact=short] #tabs button { align-content: center; padding: 2px; }
+
+/* --- ventanas apartadas: una tira que se desplaza de lado --- */
+[data-compact] #dock:not([hidden]) { display: flex; grid-area: dock; gap: 6px; padding: 5px 6px; overflow: auto hidden; scrollbar-width: none; background: var(--img-bar), var(--bar); border-top: 1px solid var(--edge); user-select: none; -webkit-touch-callout: none; }
+@media (max-height: 620px) {
+  [data-compact] #dock:not([hidden]) { padding: 3px 6px; }
+  [data-compact] #dock button { height: 28px; }
+}
+#dock div { display: flex; flex: none; max-width: 170px; border-radius: 18px; background: var(--key); }
+#dock div.front { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+#dock button { height: 36px; border: 0; background: none; color: var(--ink); font-size: 12px; cursor: pointer; }
+#dock .dock-name { min-width: 0; padding: 0 2px 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dock .dock-close { flex: none; width: 32px; padding: 0 10px 0 6px; color: var(--dim); }
+#dock svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 /* --- consola --- */
 [data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }

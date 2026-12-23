@@ -131,7 +131,7 @@ export function toggleVideo(host: VideoHost): void {
   }
   let stop = () => {};
   openWindow({
-    id: 'video', title: () => t('video'),
+    id: 'video', keep: () => 'video', title: () => t('video'),
     tabs: [{
       id: 'video', label: () => t('video'), icon: ICON,
       createGui() {

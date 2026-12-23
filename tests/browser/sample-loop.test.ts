@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 test('el bucle dura lo que la nota, y después suena el resto; en lo exportado también', async ({ page }) => {
   await page.goto('/bench.html');
@@ -108,7 +109,7 @@ test('se elige en la ventana, sus asas se arrastran en la onda y se guarda', asy
   const kept = [await value('Inicio del bucle'), await value('Fin del bucle'), await value('Fundido')];
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await open(page, 1);
   await expect(loopOf(page).getByRole('button', { name: 'Bucle' })).toHaveText('Hacia delante');

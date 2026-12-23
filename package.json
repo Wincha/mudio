@@ -26,6 +26,7 @@
     "test:rust": "cargo test",
     "test:browser": "pnpm build && playwright test --project=\"tiempo real\" && playwright test --project=\"firefox tiempo real\"",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
+    "shots": "node scripts/shots.mjs",
     "bench": "pnpm build && playwright test --project=banco"
   }
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { wav } from '../sound/wav.ts';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const loudness = async (page: Page) => Number(await page.getByRole('meter').getAttribute('aria-valuenow'));
 
@@ -32,7 +32,7 @@ test('un sample pasa a granular sin perderse, se le elige el sitio, suena, se ca
   const position = await page.getByRole('dialog', { name: 'otro', exact: true }).getByRole('slider', { name: 'Posición' }).getAttribute('aria-valuetext');
   expect(position).not.toBe('0 %');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(row.locator('.name')).toHaveText('otro');
   await row.locator('.name').click();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 test('el filtro, las envolventes y los LFO de un sample se oyen en lo exportado, y sus eventos también', async ({ page }) => {
   await page.goto('/bench.html');
@@ -95,7 +96,7 @@ test('cada cosa tiene su pestaña, con un punto si se mueve, y se guarda', async
   expect(kept[0]).not.toBe('20 kHz');
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await open(page, 2);
   for (const name of ['Volumen', 'Tono', 'Corte']) await expect(tab(name)).toHaveClass(/used/);

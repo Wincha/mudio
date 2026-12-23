@@ -182,6 +182,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 73: excitador, recortador, cinta y ecualizador dinámico, y el centro y los lados del paramétrico.
   (p) => p,
+  // 74: las ventanas abiertas (`open`) y el modo canción o patrón (`mode`).
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -288,6 +290,10 @@ export interface ProjectState extends ArrangementState {
   key?: SongKey;
   /** Dónde estaban las ventanas sueltas, en la página, y el rack (`rack`), desde el borde del espacio de trabajo. No va en el historial. */
   windows?: Record<string, Place>;
+  /** Las ventanas que estaban abiertas, la de delante la última. Tampoco va en el historial. */
+  open?: OpenWindow[];
+  /** Si se estaba en modo canción. Tampoco va en el historial. */
+  mode?: 'song' | 'pattern';
 }
 
 /** Lo que se sabe de una canción, aparte de cómo suena. Todo opcional. */
@@ -310,16 +316,40 @@ export interface Place {
   width: number;
 }
 
+/** Una ventana abierta. `id`, su nombre fijo: `mixer`, `channel-3`, `effect:1:0`… Lo que no se conozca, no se abre. */
+export interface OpenWindow extends Place {
+  id: string;
+  /** Lo que se ha estirado lo que lleva dentro. */
+  size?: [width: number, height: number];
+  state?: 'maximised' | 'minimised';
+  tab?: string;
+}
+
 /** Lo más lejos que puede estar una ventana, y cuántas se recuerdan. */
 const [FARTHEST, MAX_PLACES] = [1e5, 500];
+const MAX_OPEN = 40;
+const isPlace = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= FARTHEST;
+
+function readOpen(raw: unknown): OpenWindow[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.slice(0, MAX_OPEN).flatMap((x): OpenWindow[] => {
+    const { id, left, top, width, size, state, tab } = (x ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || id.length > 100 || ![left, top, width].every(isPlace)) return [];
+    return [{
+      id, left: left as number, top: top as number, width: width as number,
+      ...(Array.isArray(size) && size.length === 2 && size.every((n) => isPlace(n) && n > 0) && { size: size as [number, number] }),
+      ...((state === 'maximised' || state === 'minimised') && { state }),
+      ...(typeof tab === 'string' && tab.length <= 100 && { tab }),
+    }];
+  });
+}
 
 function readPlaces(raw: unknown): Record<string, Place> | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
-  const fine = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= FARTHEST;
   const places = Object.entries(raw).slice(0, MAX_PLACES).flatMap(([id, p]): [string, Place][] => {
     if (typeof p !== 'object' || p === null || id.length > 100) return [];
     const { left, top, width } = p as Record<string, unknown>;
-    return fine(left) && fine(top) && fine(width) ? [[id, { left: left as number, top: top as number, width: width as number }]] : [];
+    return isPlace(left) && isPlace(top) && isPlace(width) ? [[id, { left: left as number, top: top as number, width: width as number }]] : [];
   });
   return Object.fromEntries(places);
 }
@@ -459,6 +489,8 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     ...(readFollows(p.follows).length > 0 && { follows: readFollows(p.follows) }),
     ...(readKey(p.key) && { key: readKey(p.key) }),
     ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
+    ...(readOpen(p.open) && { open: readOpen(p.open) }),
+    ...((p.mode === 'song' || p.mode === 'pattern') && { mode: p.mode }),
   };
 }
 

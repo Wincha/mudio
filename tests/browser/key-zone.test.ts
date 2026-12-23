@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 import type { ParamChanges } from '../../src/core/instrument.ts';
 
 /** Tres notas de nivel constante (0,25 la 60, 0,5 la 65 y 0,125 la 59), con un sample o con un sintetizador. Lo que suena. */
@@ -53,7 +54,7 @@ test('la zona se elige arrastrando en la regla del teclado, se guarda y el clic 
   expect(await out(piano)).toEqual(outside);
 
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   const again = await keyboard(page);
   expect(await out(again)).toEqual(outside);

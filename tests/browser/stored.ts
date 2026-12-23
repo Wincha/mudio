@@ -19,3 +19,10 @@ export async function environmentHas(page: Page, text: string): Promise<void> {
 
 /** Espera a que lo último que ha cambiado del proyecto esté guardado en la sesión: recargar antes lo perdería. */
 export const saved = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+
+/** Recarga y cierra las ventanas que vuelven con la sesión, para seguir como al principio. */
+export async function reload(page: Page): Promise<void> {
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('.channel'));
+  await page.evaluate(() => { for (const b of document.querySelectorAll<HTMLElement>('.window .window-title > .window-button:last-child')) b.click(); });
+}

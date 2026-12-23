@@ -2,7 +2,7 @@ import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
-import type { Place } from '../core/project-state.ts';
+import type { OpenWindow, Place } from '../core/project-state.ts';
 
 /**
  * Ventana flotante genérica. No sabe qué aloja: cada pestaña entrega su interfaz como un
@@ -34,6 +34,8 @@ export interface WindowSpec {
   onClose?(): void;
   /** Lo que edita mientras está abierta: si se va del proyecto, se cierra. */
   of?: object;
+  /** Con qué nombre se guarda en el proyecto que está abierta, para volver a abrirla. Sin él, no se guarda. */
+  keep?(): string | undefined;
 }
 
 export interface WindowHandle {
@@ -48,7 +50,20 @@ export interface WindowHandle {
 
 /** Dónde estaba cada ventana al cerrarla. Va con el proyecto. */
 const places = new Map<string, Place>();
-const open = new Map<string, WindowHandle & { el: HTMLElement; of?: object; relocate(): void; uncover(): void; place(): Place | undefined; moveTo(p: Place): void }>();
+interface Opened extends WindowHandle {
+  el: HTMLElement;
+  of?: object;
+  title(): string;
+  key(): string | undefined;
+  relocate(): void;
+  uncover(): void;
+  place(): Place | undefined;
+  moveTo(p: Place): void;
+  /** Cómo está, para dejarla igual otro día. */
+  describe(): OpenWindow | undefined;
+  restore(w: OpenWindow): void;
+}
+const open = new Map<string, Opened>();
 const placedListeners = new Set<() => void>();
 /** Avisa al acabar de mover una ventana. */
 export const onPlaced = (listener: () => void) => void placedListeners.add(listener);
@@ -73,6 +88,95 @@ export function setWindowPlaces(saved: Record<string, Place>): void {
     if (p) w.moveTo(p);
   }
 }
+
+/**
+ * En pantallas pequeñas se ve una cada vez: las que se quitan de en medio quedan apartadas, sin gastar nada, y se vuelven
+ * a abrir desde la tira de abajo (`dock.ts`) o al ensanchar la pantalla.
+ */
+export interface Parked extends OpenWindow { title(): string }
+const parked = new Map<string, Parked>();
+/** Las que tienen su botón en las pestañas no se apartan: se abren desde él. */
+const TABBED = new Set(['piano-roll', 'playlist', 'mixer']);
+const hasTab = (key: string) => TABBED.has(key.split(':')[0]);
+/** Más no caben en la tira. */
+const MOST = 6;
+let reopener: (id: string) => void = () => {};
+/** Quien sabe abrir cada ventana por su nombre fijo. */
+export const onReopen = (opener: (id: string) => void) => { reopener = opener; };
+
+function park(w: Opened): void {
+  const now = w.describe();
+  if (now && !hasTab(now.id)) {
+    parked.delete(now.id);
+    parked.set(now.id, { ...now, title: w.title });
+    const extra = [...parked.keys()].filter((id) => !hasTab(id));
+    if (extra.length > MOST) parked.delete(extra[0]);
+  }
+  w.close();
+}
+/** Quita de en medio lo que haya abierto: en pantallas pequeñas, para volver al rack. */
+export function parkWindows(): void {
+  for (const w of [...open.values()]) park(w);
+}
+/** Olvida una apartada. */
+export function unpark(id: string): void {
+  parked.delete(id);
+  changed();
+}
+
+/** Las de la tira: apartadas o abiertas, la de delante marcada. */
+export function extraWindows(): { id: string; title(): string; front: boolean }[] {
+  const front = frontWindow();
+  const shown = [...open].flatMap(([id, w]) => {
+    const key = w.key();
+    return key && !hasTab(key) ? [{ id: key, title: w.title, front: id === front }] : [];
+  });
+  return [...[...parked.values()].filter((p) => !hasTab(p.id) && !shown.some((s) => s.id === p.id)).map(({ id, title }) => ({ id, title, front: false })), ...shown];
+}
+
+/** Lo que hay abierto, la de delante la última. */
+export function openWindows(): OpenWindow[] {
+  const z = (w: Opened) => Number(w.el.style.zIndex);
+  return [
+    ...[...parked.values()].map(({ title: _, ...p }) => p),
+    ...[...open.values()].sort((a, b) => z(a) - z(b)).flatMap((w) => w.describe() ?? []),
+  ];
+}
+
+/** Abre una por su nombre fijo, como estaba. */
+export function reopenWindow(w: OpenWindow): void {
+  const known = () => [...open.values()].find((o) => o.key() === w.id);
+  parked.delete(w.id);
+  const was = known();
+  if (was) was.raise();
+  else reopener(w.id);
+  known()?.restore(w);
+  changed();
+}
+/** Una apartada, delante. */
+export function showParked(id: string): void {
+  const w = parked.get(id);
+  if (w) reopenWindow(w);
+  else [...open.values()].find((o) => o.key() === id)?.raise();
+}
+
+/** Las de otro proyecto, en lugar de las que haya. `title`, para las que se queden apartadas. */
+export function setOpenWindows(list: readonly OpenWindow[], title: (id: string) => string | undefined): void {
+  for (const w of [...open.values()]) if (w.key()) w.close();
+  parked.clear();
+  const known = list.filter((w) => title(w.id) !== undefined);
+  if (!isCompact()) known.forEach(reopenWindow);
+  else {
+    for (const w of known.slice(0, -1)) parked.set(w.id, { ...w, title: () => title(w.id) ?? w.id });
+    if (known.length > 0) reopenWindow(known.at(-1)!);
+  }
+  changed();
+}
+/** Con sitio de sobra ya no hay nada que apartar. */
+onLayout(() => {
+  if (!isCompact()) for (const { title: _, ...w } of [...parked.values()]) reopenWindow(w);
+  changed();
+});
 const positions = new Set<Movable>();
 const frontListeners = new Set<() => void>();
 const changed = () => { for (const listener of frontListeners) listener(); };
@@ -83,8 +187,9 @@ export function frontWindow(): string | undefined {
   const z = (w: { el: HTMLElement }) => Number(w.el.style.zIndex);
   return [...open].reduce<string | undefined>((top, [id, w]) => (top && z(open.get(top)!) > z(w) ? top : id), undefined);
 }
-export function closeWindows(): void {
-  for (const w of [...open.values()]) w.close();
+export function closeFront(): void {
+  const front = frontWindow();
+  if (front) open.get(front)!.close();
 }
 
 /** Cierra las que estén editando eso. */
@@ -119,7 +224,7 @@ function button(className: string, label?: Key, content = ''): HTMLButtonElement
 export function openWindow(spec: WindowSpec): WindowHandle {
   open.get(spec.id)?.close();
   // Solo se ve una: cerrar las demás evita que aparezcan al cerrar esta.
-  if (isCompact()) for (const [id, w] of [...open]) if (id !== spec.over) w.close();
+  if (isCompact()) for (const [id, w] of [...open]) if (id !== spec.over) park(w);
   const name = document.createElement('strong');
   const sub = document.createElement('span');
   const minimise = button('window-button minimise', 'minimise', '<svg viewBox="0 0 12 12"><path d="M2 8h8"/></svg>');
@@ -189,8 +294,15 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       mounted = true;
       return mount(tab, page);
     };
-    b.onclick = show;
-    return { tab, b, page, show };
+    const chosen = () => {
+      showing = tab.id;
+      return show();
+    };
+    b.onclick = () => {
+      void chosen();
+      placed();
+    };
+    return { tab, b, page, show: chosen };
   });
   tabList.append(...tabs.map((t) => t.b));
   pages.append(...tabs.map((t) => t.page));
@@ -216,7 +328,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     }
     position.place(left, top);
   };
-  minimise.onclick = () => { body.hidden = !body.hidden; };
+  minimise.onclick = () => {
+    body.hidden = !body.hidden;
+    placed();
+  };
 
   /** Lo que se puede estirar, y cómo estaba antes de maximizarla. */
   let sizable: HTMLElement | undefined;
@@ -262,8 +377,42 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const refit = () => { if (before) fill(); };
   addEventListener('resize', refit);
 
-  const handle = {
-    el, refresh, of: spec.of,
+  let showing = spec.tabs[0]?.id;
+  let content: Promise<void> | undefined;
+  const handle: Opened = {
+    el, refresh, of: spec.of, title: spec.title, key: () => spec.keep?.(),
+    describe() {
+      const id = spec.keep?.();
+      if (!id) return undefined;
+      // Sin sitio como ventana suelta, el último que tuvo; el 0, sin tamaño, es que no ha tenido ninguno.
+      const at = before ? { left: before.left, top: before.top, width: el.offsetWidth } : handle.place() ?? places.get(spec.id) ?? { left: 0, top: 0, width: 0 };
+      const { width, height } = before ?? sizable?.style ?? { width: '', height: '' };
+      const size = [parseFloat(width), parseFloat(height)];
+      return {
+        id, ...at, ...(size.every((n) => n > 0) && { size: size as [number, number] }),
+        ...(before ? { state: 'maximised' } : body.hidden && { state: 'minimised' }), ...(spec.tabs.length > 1 && { tab: showing }),
+      };
+    },
+    restore(w) {
+      tabs.find((x) => x.tab.id === w.tab)?.show();
+      if (w.width > 0) places.set(spec.id, { left: w.left, top: w.top, width: w.width });
+      if (unplaced) return;
+      const put = () => {
+        position.put(w.left, w.top);
+        if (!reachable(el.offsetWidth)) placeDefault();
+        // Solo si hay algo que la tape: puede asomar por el borde de la pantalla.
+        if (workspace().left > 0) handle.uncover();
+      };
+      const { left, top } = position;
+      if (w.width > 0) put();
+      if (w.state === 'minimised') body.hidden = true;
+      void content?.then(() => {
+        if (closed) return;
+        if (sizable && w.size) Object.assign(sizable.style, { width: `${w.size[0]}px`, height: `${w.size[1]}px` });
+        if (w.width > 0 && position.left === left && position.top === top) put();
+        if (w.state === 'maximised') setMaximised(true);
+      });
+    },
     place: () => (unplaced ? undefined : { left: position.left, top: position.top, width: el.offsetWidth }),
     moveTo(p: Place) {
       if (unplaced) return;
@@ -323,7 +472,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   positions.add(position);
   open.set(spec.id, handle);
   changed();
-  const content = tabs[0]?.show();
+  content = tabs[0]?.show();
   if (!unplaced && (!last || !reachable(last.width))) {
     placeDefault();
     const { left, top } = position;

@@ -8,7 +8,7 @@ import { readMidiFile } from '../core/midi/file.ts';
 import { midiToProject } from '../core/midi/song.ts';
 import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn, type ProjectFile } from '../core/project-file.ts';
-import { defaultProject, readProject, type Place, type ProjectState } from '../core/project-state.ts';
+import { defaultProject, readProject, type ProjectState } from '../core/project-state.ts';
 import { impulsesOf } from '../core/mixer.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
 import { adoptTabs, claimSession, keepCopy, listCopies, loadSession, saveSession, setAside, type Copy, type Session } from '../core/session-store.ts';
@@ -78,7 +78,7 @@ export interface ProjectHost {
   /** Ha cambiado algo de lo que dice si se ve una acción de archivo. */
   filesChanged(): void;
   /** Dónde están las ventanas y el rack. Va en el archivo y en la sesión, pero no en el historial. */
-  layout(): Record<string, Place>;
+  layout(): Pick<ProjectState, 'windows' | 'open' | 'mode'>;
   isTyping(e: KeyboardEvent): boolean;
   hint(text: string): void;
 }
@@ -166,7 +166,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     host.filesChanged();
   }
 
-  const withLayout = (state: string) => JSON.stringify({ ...(JSON.parse(state) as ProjectState), windows: host.layout() });
+  const withLayout = (state: string) => JSON.stringify({ ...(JSON.parse(state) as ProjectState), ...host.layout() });
   let layoutTimer = 0;
   /** Se ha movido una ventana: la sesión lo guarda, sin que sea un cambio que deshacer. */
   function keepLayout(): void {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { makeSf2 } from '../sound/sf2.ts';
 import { wav } from '../sound/wav.ts';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const drop = (page: Page, files: { name: string; buffer: Buffer }[], target = '#workspace') => page.locator(target).first().evaluate((el, files) => {
   const dataTransfer = new DataTransfer();
@@ -37,7 +37,7 @@ test('un SoundFont soltado en el rack: su canal, sus presets, cómo suena, y vue
   await expect(row.locator('.name')).toHaveText('Piano');
 
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(5);
   await expect(page.locator('.channel.missing')).toHaveCount(0);
   await expect(row.locator('.name')).toHaveText('Piano');

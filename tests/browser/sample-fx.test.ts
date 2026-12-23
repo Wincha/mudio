@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload } from './stored.ts';
 
 async function openKick(page: Page) {
   await page.goto('/');
@@ -34,7 +35,7 @@ test('cada efecto cambia la onda, se deshace, y se guarda con la sesión', async
   await expect(pogo).toHaveAttribute('aria-valuetext', '40 %');
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
 
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('.channel .name').first().click();
   await expect(info).toHaveText(longer);

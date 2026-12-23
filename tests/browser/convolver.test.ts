@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 test('la convolución suena como su sitio, con cola al exportar, y con un archivo, como él', async ({ page }) => {
   await page.goto('/bench.html');
@@ -71,7 +71,7 @@ test('se elige el sitio, se carga un archivo y va con el proyecto', async ({ pag
   await expect(win(page).locator('.impulse-name')).toHaveText('cueva.wav');
   await expect(win(page).getByRole('button', { name: 'Sitio' })).toHaveText('Tu archivo');
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-mixer').click();
   await page.getByRole('button', { name: 'Reverb por convolución' }).first().click();

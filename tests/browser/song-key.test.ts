@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 const tools = (page: Page) => page.locator('.roll').getByRole('button', { name: 'Herramientas' });
 const item = (page: Page, name: string) => page.getByRole('menu').getByText(name, { exact: true });
@@ -36,7 +36,7 @@ test('con una tonalidad, el piano roll la enseña, dibuja dentro y lleva a ella 
   expect(await notes(page)).toEqual([60, 65]);
 
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-roll').click();
   await tools(page).click();

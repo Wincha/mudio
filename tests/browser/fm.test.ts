@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 test('el FM: se elige el algoritmo por su dibujo, sus presets suenan distintos, y se guarda', async ({ page }) => {
   await page.goto('/');
@@ -24,7 +24,7 @@ test('el FM: se elige el algoritmo por su dibujo, sus presets suenan distintos, 
   await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-40);
   await page.locator('#stop').click();
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(5);
   await row.locator('.name').click();
   await expect(algorithms.getByRole('radio', { checked: true })).toHaveAccessibleName('4 › 3 · 4 › 2 · 4 › 1');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { reload, saved } from './stored.ts';
 
 test('una nota que desliza lleva a su altura lo que suena, en el sampler y en cada instrumento', async ({ page }) => {
   test.setTimeout(60_000);
@@ -71,7 +71,7 @@ test('con el botón, las notas que se dibujan deslizan, y las elegidas cambian; 
   await slide(page).click();
   await expect(roll(page).locator('.note.slide')).toHaveCount(2);
   await saved(page);
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-roll').click();
   await expect(roll(page).locator('.note.slide')).toHaveCount(2);
