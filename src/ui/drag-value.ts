@@ -1,5 +1,6 @@
 import { t, tag, type Key } from '../i18n/index.ts';
 import { extend, moving, show, type Moving } from './knobs.ts';
+import { isMod } from './keys.ts';
 
 /** Un control en pantalla que sabe volver a leer su valor. */
 export interface Control {
@@ -95,7 +96,7 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   el.onpointermove = (e) => {
     if (!el.hasPointerCapture(e.pointerId)) return;
     // Con Ctrl, ajuste fino.
-    set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (e.ctrlKey ? 0.2 : 1));
+    set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (isMod(e) ? 0.2 : 1));
     last = e.clientY;
   };
   el.onlostpointercapture = release;
@@ -113,7 +114,7 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   el.onkeydown = (e) => {
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     // Con Ctrl, las flechas son de los atajos.
-    if (!move || e.ctrlKey) return;
+    if (!move || isMod(e)) return;
     e.preventDefault();
     set(o.get() + move * (o.step ?? 1));
     later();

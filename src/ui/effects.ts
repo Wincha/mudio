@@ -21,6 +21,7 @@ import { trackName } from './names.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
 import { findWindow, openWindow } from './window.ts';
+import { isMod } from './keys.ts';
 
 type Hint = (text: string) => void;
 
@@ -360,7 +361,7 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
     sortable(name, slot, (e) => e.pointerType === 'mouse');
     grip.onkeydown = (e) => {
       const to = slot + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0);
-      if (to === slot || e.ctrlKey) return;
+      if (to === slot || isMod(e)) return;
       e.preventDefault();
       if (to < 0 || to >= SLOTS) return;
       mixer.moveEffect(track, slot, to);

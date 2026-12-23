@@ -40,8 +40,12 @@ export const pickLanguage = (wanted: readonly string[]): Language =>
 
 export const loadMessages = (code: Language): Promise<Messages> => LOADERS[code]();
 
+/** En un Mac, los atajos van con Cmd. El del espacio no: con Cmd es del sistema. */
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
+const forKeys = (text: string) => (MAC ? text.replace(/Ctrl(?!\+Space)/g, '⌘') : text);
+
 export function t(key: Key, args: Args = {}): string {
-  return messages[key].replace(/\{(\w+)\}/g, (hole, name: string) => String(args[name] ?? hole));
+  return forKeys(messages[key]).replace(/\{(\w+)\}/g, (hole, name: string) => String(args[name] ?? hole));
 }
 
 // Los textos fijos se etiquetan en la propia página. Así, al cambiar de idioma basta con recorrerla,
@@ -55,7 +59,7 @@ type Part = keyof typeof PARTS;
 
 /** Nombre de un atajo, como `Ctrl+Shift+S` o `Space`. */
 export const shortcut = (keys: string) =>
-  keys.replace('Shift', t('key.shift')).replace('Space', t('key.space'));
+  forKeys(keys).replace('Shift', t('key.shift')).replace('Space', t('key.space'));
 
 function write(el: Element, part: Part): void {
   const { attribute, write: put } = PARTS[part];

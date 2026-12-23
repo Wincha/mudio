@@ -21,6 +21,8 @@ import { createSelect, type Choice } from './select.ts';
 import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from '../core/console.ts';
 import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
+import { showError } from './hint.ts';
+import { openConfirm } from './forms.ts';
 
 const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, also: [OLD_ENVIRONMENT_EXTENSION], type: ENVIRONMENT_TYPE };
 const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, also: [OLD_THEME_EXTENSION], type: THEME_TYPE };
@@ -84,7 +86,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
     console.error(e);
-    hint(e.message);
+    showError(e.message);
   });
   const changed = () => {
     refresh();
@@ -238,9 +240,13 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       changed();
     });
     const removeTheme = button('remove', () => {
-      env.themes = env.themes.filter((x) => idOf(x) !== env.theme);
-      env.theme = 'plum';
-      themeChanged();
+      const { left, bottom } = removeTheme.getBoundingClientRect();
+      const gone = env.themes.find((x) => idOf(x) === env.theme);
+      if (gone) openConfirm(t('presets.sure', { name: gone.name }), t('remove'), left, bottom, () => {
+        env.themes = env.themes.filter((x) => x !== gone);
+        env.theme = 'plum';
+        themeChanged();
+      });
     });
     const language = languageSelect(env, (code) => {
       changed();

@@ -5,6 +5,7 @@ import { AUDIO_FILES } from './channel-menu.ts';
 import { pickAny } from './files.ts';
 import { button } from './settings.ts';
 import { findWindow, openWindow } from './window.ts';
+import { showError } from './hint.ts';
 
 export interface MissingHost {
   /** Samples que faltan en el proyecto abierto, con los canales que los usan. */
@@ -73,7 +74,7 @@ export function createMissing(env: Environment, host: MissingHost) {
       tag(status, 'text', 'missing.searching');
       work().catch((e: Error) => {
         console.error(e);
-        host.hint(e.message);
+        showError(e.message);
       }).finally(() => {
         busy = false;
         refresh();

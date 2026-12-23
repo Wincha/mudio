@@ -4,6 +4,7 @@ import { div } from './dom.ts';
 import { onLongPress, SLACK } from './long-press.ts';
 import { createFling } from './fling.ts';
 import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
+import { isMod, letterOf } from './keys.ts';
 
 /** Dónde está y cuánto ocupa algo en la rejilla, en pasos y filas. */
 export interface Place {
@@ -462,7 +463,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
       drag = { kind: 'resize', item: anchor, from: places(), grab: step - p.start - p.length };
       return;
     }
-    const hit = e.ctrlKey ? undefined : itemAt(step, row);
+    const hit = isMod(e) ? undefined : itemAt(step, row);
     if (!touching && o.press?.(hit, step, row)) return;
     if (!touching) {
       if (hit && many) drag = { kind: 'wait', down: e, hit };
@@ -517,15 +518,15 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (e.key === 'Delete' || e.key === 'Backspace') {
       remove(selection);
-    } else if (down && (e.shiftKey || (e.ctrlKey && o.jump)) && selection.size > 0) {
-      shift(places(), 0, e.ctrlKey ? down * o.jump! : down);
-    } else if (e.ctrlKey && e.code === 'KeyA') {
+    } else if (down && (e.shiftKey || (isMod(e) && o.jump)) && selection.size > 0) {
+      shift(places(), 0, isMod(e) ? down * o.jump! : down);
+    } else if (isMod(e) && letterOf(e) === 'a') {
       choose(model.items());
       o.refresh();
-    } else if (e.ctrlKey && (e.code === 'KeyC' || e.code === 'KeyX')) {
+    } else if (isMod(e) && 'cx'.includes(letterOf(e) || ' ')) {
       if (selection.size > 0) o.clipboard.items = [...selection].map((item) => model.clone(item));
-      if (e.code === 'KeyX') remove(selection);
-    } else if (e.ctrlKey && e.code === 'KeyV') {
+      if (letterOf(e) === 'x') remove(selection);
+    } else if (isMod(e) && letterOf(e) === 'v') {
       paste();
     } else {
       return;

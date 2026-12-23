@@ -172,3 +172,20 @@ test('tocar: el pedal aguanta lo que se suelta, y la rueda mueve el tono', () =>
   live.receive({ type: 'control', channel: 0, control: 123, value: 0 }, 0);
   expect(log.slice(5)).toEqual([['a', 'off', 62]]);
 });
+
+test('tocar: cada canal MIDI va por su cuenta, a quien le toque, con su pedal y su rueda', () => {
+  const { log, a, b } = player();
+  const live = new LivePlayer((channel) => (channel === 9 ? b : a));
+  live.receive({ type: 'on', channel: 0, note: 60, velocity: 99 }, 0);
+  live.receive({ type: 'on', channel: 9, note: 60, velocity: 99 }, 0);
+  live.receive({ type: 'control', channel: 0, control: 64, value: 127 }, 0);
+  live.receive({ type: 'bend', channel: 9, value: 0.5 }, 0);
+  expect([a.wheel, b.wheel]).toEqual([0, 0.5]);
+  // El pedal del otro no lo aguanta.
+  live.receive({ type: 'off', channel: 9, note: 60 }, 0);
+  live.receive({ type: 'off', channel: 0, note: 60 }, 0);
+  expect(log).toEqual([['a', 'on', 60, 1], ['b', 'on', 60, 1], ['b', 'off', 60]]);
+  live.reset();
+  expect(log.at(-1)).toEqual(['a', 'off', 60]);
+  expect(b.wheel).toBe(0);
+});

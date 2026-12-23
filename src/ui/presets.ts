@@ -4,8 +4,8 @@ import { sameValues, withoutPreset, withPreset, type UserPresets, type Values } 
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { explain, pickFile, saveAs, type FileKind } from './files.ts';
-import { openName } from './forms.ts';
-import { showHint as hint } from './hint.ts';
+import { openConfirm, openName } from './forms.ts';
+import { showError, showHint as hint } from './hint.ts';
 import { openMenu, type MenuItem } from './popup.ts';
 
 export interface PresetGroup {
@@ -80,7 +80,7 @@ export async function readPresetFile(file: File): Promise<PresetFile> {
   return content.preset;
 }
 
-const report = (work: Promise<unknown>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') hint(e.message); });
+const report = (work: Promise<unknown>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') showError(e.message); });
 
 /** Para un menú: elegir un archivo de preset y ponerlo. Hay que llamarlo desde un gesto del usuario. */
 export function pickPreset(put: (preset: PresetFile) => Promise<void>): void {
@@ -156,8 +156,12 @@ export function createPresetBar(host: PresetHost): PresetBar {
       const item = (p: Preset): MenuItem => ({ label: p.label(), checked: !moved && preset?.id === p.id, run: () => put(p) });
       const saveAs = () => openName(preset?.label() ?? '', t('file.save'), left, bottom, (as) => {
         if (!as) return;
-        chosen.set(owner, `own:${as}`);
-        keep(withPreset(store.presets, kind, { name: as, values: host.get() }));
+        const save = () => {
+          chosen.set(owner, `own:${as}`);
+          keep(withPreset(store.presets, kind, { name: as, values: host.get() }));
+        };
+        if (own().some((p) => p.label() === as)) openConfirm(t('presets.replace', { name: as }), t('browser.overwrite'), left, bottom, save);
+        else save();
       });
       openMenu(left, bottom, t('presets'), [[
         ...factory.map((g) => ({ title: g.category && t(g.category), items: g.presets.map(item) })),
@@ -165,7 +169,7 @@ export function createPresetBar(host: PresetHost): PresetBar {
         [
           { label: t('presets.save'), run: saveAs },
           ...(preset?.own ? [{
-            label: t('presets.remove', { name: preset.label() }), run: () => keep(withoutPreset(store.presets, kind, preset.label())),
+            label: t('presets.remove', { name: preset.label() }), run: () => openConfirm(t('presets.sure', { name: preset.label() }), t('remove'), left, bottom, () => keep(withoutPreset(store.presets, kind, preset.label()))),
           }] : []),
         ],
         [

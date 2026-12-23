@@ -4,6 +4,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 import { openMenu } from './popup.ts';
+import { isMod } from './keys.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const HEIGHT = 120;
@@ -117,7 +118,7 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
     const box = svg.getBoundingClientRect();
     const near = (value: number, parts: number, size: number) => {
       const on = Math.round(value * parts) / parts;
-      return Math.abs(on - value) * size < MAGNET && !e.ctrlKey ? on : value;
+      return Math.abs(on - value) * size < MAGNET && !isMod(e) ? on : value;
     };
     const [w, h] = [box.width - 2 * PAD, HEIGHT - 2 * PAD];
     return [

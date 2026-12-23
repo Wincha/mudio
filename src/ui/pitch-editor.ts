@@ -15,6 +15,7 @@ import { noteName } from './piano.ts';
 import { openMenu } from './popup.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow } from './window.ts';
+import { isMod, letterOf } from './keys.ts';
 
 /** Lo último que se eligió, hasta que se recarga la página. */
 const options = { key: 0, scale: 'chromatic' as ScaleId, amount: 100 };
@@ -256,7 +257,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
     if (!drag) return;
     const by = (drag.y - e.clientY) / rowHeight();
     // Un clic que tiembla no la mueve. Con Alt o Ctrl, sin ir a notas enteras.
-    const fine = e.altKey || e.ctrlKey;
+    const fine = e.altKey || isMod(e);
     const to = Math.abs(by) < (fine ? 0.02 : 0.5) ? drag.from : moveNotes(drag.from, chosen, by, fine);
     if (to !== notes) put(to);
   };
@@ -269,15 +270,15 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
     const [first] = chosen;
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-    if (step && !e.ctrlKey && notes.length > 0) {
+    if (step && !isMod(e) && notes.length > 0) {
       const next = Math.min(notes.length - 1, Math.max(0, first === undefined ? 0 : first + step));
       pick(new Set([next]));
       reveal(next);
-    } else if (by && !e.ctrlKey && chosen.size > 0) {
+    } else if (by && !isMod(e) && chosen.size > 0) {
       put(moveNotes(notes, chosen, e.altKey ? by * 0.1 : by * (e.shiftKey ? 12 : 1), e.altKey));
       fit();
-    } else if (e.key === 'Delete' && chosen.size > 0) back(chosen);
-    else if (e.key === 'a' && e.ctrlKey) pick(all());
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && chosen.size > 0) back(chosen);
+    else if (letterOf(e) === 'a' && isMod(e)) pick(all());
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -310,7 +311,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   }
   scroll.onscroll = redraw;
   scroll.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) {
+    if (!isMod(e)) {
       // Aquí no hay nada que desplazar en vertical.
       if (e.deltaX === 0 && !e.shiftKey) scroll.scrollLeft += e.deltaY;
       else return;
@@ -407,7 +408,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   const left = channel.onChange(() => { if (channel.source !== source) close(); });
   host.hold(true);
   openWindow({
-    id: 'retune', title: () => t('retune'), subtitle: () => channel.name,
+    id: 'retune', of: channel, title: () => t('retune'), subtitle: () => channel.name,
     tabs: [{ id: 'retune', label: () => t('retune'), icon: '', createGui }],
     onClose: () => {
       closed = true;

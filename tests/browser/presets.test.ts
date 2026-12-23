@@ -87,6 +87,9 @@ test('los del usuario se guardan, sirven en otro efecto igual, van con el entorn
   await win(page, 'Delay').getByRole('button', { name: 'Cerrar' }).click();
   await page.locator('.slot-name', { hasText: 'Reverb' }).click(); // La trae al frente.
   await choose(page, 'Eliminar «La mía»');
+  // Pregunta: no se puede deshacer.
+  await expect(shown(page)).toHaveText('La mía');
+  await page.locator('.popup').getByRole('button', { name: 'Eliminar', exact: true }).click();
   await expect(shown(page)).toHaveText('Sin preset');
   await page.locator('#settings').click();
   const chooser = page.waitForEvent('filechooser');

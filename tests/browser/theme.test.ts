@@ -97,6 +97,7 @@ test('un tema se exporta, se edita añadiendo una imagen y se importa', async ({
   await page.locator('#settings').click();
   await expect(settings(page).getByRole('button', { name: 'Tema', exact: true })).toHaveText('Mi tema');
   await settings(page).getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await page.locator('.popup').getByRole('button', { name: 'Eliminar', exact: true }).click();
   await expect.poll(() => color(page, '--accent')).toBe('#ff8f70');
 });
 

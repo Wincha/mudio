@@ -141,7 +141,7 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
 
   host.hold(true);
   openWindow({
-    id: 'slicer', title: () => t('slicer'), subtitle: () => channel.name, over: 'piano-roll',
+    id: 'slicer', of: channel, title: () => t('slicer'), subtitle: () => channel.name, over: 'piano-roll',
     tabs: [{ id: 'slicer', label: () => t('slicer'), icon: '', createGui }],
     onClose: () => host.hold(false),
   });

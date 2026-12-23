@@ -32,6 +32,8 @@ export interface WindowSpec {
   /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
   over?: string;
   onClose?(): void;
+  /** Lo que edita mientras está abierta: si se va del proyecto, se cierra. */
+  of?: object;
 }
 
 export interface WindowHandle {
@@ -46,7 +48,7 @@ export interface WindowHandle {
 
 /** Dónde estaba cada ventana al cerrarla. Va con el proyecto. */
 const places = new Map<string, Place>();
-const open = new Map<string, WindowHandle & { el: HTMLElement; relocate(): void; uncover(): void; place(): Place | undefined; moveTo(p: Place): void }>();
+const open = new Map<string, WindowHandle & { el: HTMLElement; of?: object; relocate(): void; uncover(): void; place(): Place | undefined; moveTo(p: Place): void }>();
 const placedListeners = new Set<() => void>();
 /** Avisa al acabar de mover una ventana. */
 export const onPlaced = (listener: () => void) => void placedListeners.add(listener);
@@ -83,6 +85,11 @@ export function frontWindow(): string | undefined {
 }
 export function closeWindows(): void {
   for (const w of [...open.values()]) w.close();
+}
+
+/** Cierra las que estén editando eso. */
+export function closeWindowsOf(what: object): void {
+  for (const w of [...open.values()]) if (w.of === what) w.close();
 }
 
 /** Aparta las ventanas que hayan quedado debajo de lo que hay a la izquierda del espacio de trabajo. */
@@ -256,7 +263,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   addEventListener('resize', refit);
 
   const handle = {
-    el, refresh,
+    el, refresh, of: spec.of,
     place: () => (unplaced ? undefined : { left: position.left, top: position.top, width: el.offsetWidth }),
     moveTo(p: Place) {
       if (unplaced) return;

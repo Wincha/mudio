@@ -80,3 +80,19 @@ describe('describeChange', () => {
     expect(change(() => {})).toEqual({ kind: 'change' });
   });
 });
+
+describe('un paso que se va rehaciendo', () => {
+  it('se pone al día, y si queda como antes desaparece', () => {
+    const h = new History('a');
+    h.push('b', 1);
+    h.push('c', 1);
+    h.amend('d', 2, name('notes'));
+    expect([h.state, h.before, h.steps.length]).toEqual(['d', 'b', 3]);
+    h.amend('b', 2);
+    expect([h.state, h.steps.length, h.canUndo]).toEqual(['b', 2, true]);
+    // Sin paso que rehacer, o con algo deshecho delante, es uno nuevo.
+    h.undo();
+    h.amend('x', 1);
+    expect([h.state, h.steps.length, h.canRedo]).toEqual(['x', 2, false]);
+  });
+});

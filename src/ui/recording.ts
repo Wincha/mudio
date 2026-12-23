@@ -282,6 +282,8 @@ export function createRecording(host: RecordingHost) {
 
   return {
     get on() { return active; },
+    /** Si se está grabando audio: hasta parar, solo está en memoria. */
+    get capturing() { return audio !== undefined; },
     toggle, stop, refresh, toggleMetronome,
     /** Lo que se toca en un canal. La fuerza, como en `Channel.noteOn`. */
     play(channel: Channel, note: number, velocity: number, at: number) {

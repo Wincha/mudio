@@ -8,6 +8,7 @@ import type { FileAction } from './project.ts';
 import { make } from './settings.ts';
 import { dragSound, type Sound } from './sound-drag.ts';
 import { findWindow, openWindow } from './window.ts';
+import { showError } from './hint.ts';
 
 export interface BrowserHost {
   /** Nuevo, abrir, guardar… */
@@ -63,7 +64,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   const dock = document.getElementById('browser')!;
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     console.error(e);
-    host.hint(e.message);
+    showError(e.message);
   });
 
   const bar = make('div', 'file-bar', ...host.files.map((action) => {

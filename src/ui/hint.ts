@@ -1,3 +1,5 @@
+import { tag } from '../i18n/index.ts';
+
 const PIXELS_PER_SECOND = 45;
 /** Milisegundos quieto en cada extremo, para poder leerlo. */
 const REST = 1200;
@@ -30,6 +32,9 @@ export function showHint(text: string): void {
     const { paddingLeft, paddingRight } = getComputedStyle(el);
     const extra = line.offsetWidth - (el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
     if (extra <= 0) return;
+    // Con el movimiento reducido se queda quieto: entero está en el título.
+    el.title = matchMedia('(prefers-reduced-motion: reduce)').matches ? text : '';
+    if (el.title) return;
     const duration = 2 * REST + (extra / PIXELS_PER_SECOND) * 1000;
     const end = `translateX(${-extra}px)`;
     animation = line.animate([
@@ -38,4 +43,36 @@ export function showHint(text: string): void {
     ], { duration, iterations: Infinity, direction: 'alternate' });
     if (going) animation.currentTime = going;
   });
+}
+
+/** Lo que se queda a la vista un error, en milisegundos. */
+const ERROR_STAYS = 12000;
+let notice: HTMLElement | undefined;
+let leaving = 0;
+/** Dice que algo ha salido mal. Va aparte de la ayuda, que cambia con solo mover el ratón, y se queda hasta que se cierra o pasa un rato. */
+export function showError(text: string): void {
+  showHint(text);
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.className = 'notice';
+    // Ya puesto en la página: así los lectores de pantalla dicen lo que entre después.
+    notice.setAttribute('role', 'alert');
+    document.body.append(notice);
+  }
+  const box = notice;
+  const line = document.createElement('span');
+  line.textContent = text;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'window-button';
+  close.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+  tag(close, 'label', 'close');
+  const gone = () => {
+    clearTimeout(leaving);
+    box.replaceChildren();
+  };
+  close.onclick = gone;
+  box.replaceChildren(line, close);
+  clearTimeout(leaving);
+  leaving = window.setTimeout(gone, ERROR_STAYS);
 }

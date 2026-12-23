@@ -47,6 +47,9 @@ button, input { font: inherit; color: inherit; }
 .hint { contain: inline-size; flex: 0 1 380px; min-width: 120px; height: 32px; box-sizing: border-box; padding: 0 10px; overflow: hidden; white-space: nowrap;
   border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well); color: var(--ink); font-size: 12px; line-height: 32px; }
 .hint span { display: inline-block; }
+.notice { position: fixed; z-index: 1000001; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: max-content; max-width: min(560px, calc(100vw - 16px)); padding: 10px 10px 10px 16px;
+  border: 1px solid var(--hot); border-radius: 8px; background: var(--panel); box-shadow: 0 12px 24px var(--shade); color: var(--ink); transform: translateX(-50%); }
+.notice:empty { display: none; }
 .author { margin-right: -6px; color: var(--dim); font-size: 10px; white-space: nowrap; }
 /* El graph editor se coloca respecto a las filas y puede salirse por abajo. */
 .channels { position: relative; }

@@ -95,7 +95,7 @@ export function openFill(channel: Channel, host: FillHost): void {
 
   host.hold(true);
   openWindow({
-    id: 'fill', title: () => t('fill'), subtitle: () => channel.name,
+    id: 'fill', of: channel, title: () => t('fill'), subtitle: () => channel.name,
     tabs: [{ id: 'fill', label: () => t('fill'), icon: '', createGui }],
     onClose: () => host.hold(false),
   });

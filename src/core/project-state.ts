@@ -149,6 +149,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 58: el idioma en que se lee la letra de una Voz (`language`). Las versiones anteriores la leen como castellano.
   (p) => p,
+  // 59: el canal MIDI que toca a uno aunque no esté elegido (`midiIn`). En las versiones anteriores, solo el elegido.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -360,6 +362,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       mixerTrack: Math.round(number(c.mixerTrack, 0, TRACKS - 1, 0)),
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
       fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), ...(readTuned(c.tuned) && { tuned: readTuned(c.tuned) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
+      ...(Number.isInteger(c.midiIn) && (c.midiIn as number) >= 0 && (c.midiIn as number) < 16 && { midiIn: c.midiIn as number }),
       ...(typeof c.receives === 'number' && Number.isSafeInteger(c.receives) && { receives: c.receives }),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),

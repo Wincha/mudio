@@ -3,6 +3,7 @@ import { stepOf, STEPS } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isCompact } from './layout.ts';
 import { paintBar, VALUES, valueAt, VELOCITY, type NoteValue } from './note-values.ts';
+import { isMod } from './keys.ts';
 
 export interface GraphEditor {
   el: HTMLElement;
@@ -43,7 +44,7 @@ export function createGraphEditor(hint: (text: string) => void, start: number, c
     column.onkeydown = (e) => {
       const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
       const [note] = notesAt(i);
-      if (!by || !note || e.ctrlKey || e.shiftKey) return;
+      if (!by || !note || isMod(e) || e.shiftKey) return;
       e.preventDefault();
       set(i, value.get(note) + by);
       channel!.edited();

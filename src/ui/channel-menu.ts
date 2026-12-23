@@ -108,6 +108,12 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
         ]], true),
       },
       {
+        label: t('menu.midiIn'), checked: channel.midiIn !== undefined, disabled: channel.visual !== undefined,
+        run: () => openMenu(x, y, t('menu.midiIn'), [[[{ label: t('menu.midiIn.none'), checked: channel.midiIn === undefined, run: () => { channel.midiIn = undefined; } }]],
+          ...[0, 8].map((from) => [Array.from({ length: 8 }, (_, i) => from + i).map((n) => (
+            { label: String(n + 1), checked: channel.midiIn === n, run: () => { channel.midiIn = n; } }))])], true),
+      },
+      {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),
       },

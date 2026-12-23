@@ -274,6 +274,18 @@ interface StoredEnvironment extends Environment {
   tables?: ReturnType<typeof tablesIn>;
 }
 
+/** Lo que no se ha podido leer se aparta, para no escribir encima: quizá otra versión del programa sepa. */
+async function setEnvironmentAside(): Promise<void> {
+  const db = await connect();
+  try {
+    const store = db.transaction('environment', 'readwrite').objectStore('environment');
+    const stored = await done(store.get('current'));
+    if (stored) await done(store.put(stored, `broken:${Date.now()}`));
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadEnvironment(): Promise<Environment> {
   try {
     const db = await connect();
@@ -287,8 +299,27 @@ export async function loadEnvironment(): Promise<Environment> {
     }
   } catch (e) {
     console.error(e);
+    await setEnvironmentAside().catch(console.error);
   }
   return readEnvironment({}, FORMAT.version);
+}
+
+/** Las demás pestañas: lo que cambie en una lo tienen que saber, o lo pisarían al guardar. */
+const others = 'BroadcastChannel' in globalThis && 'document' in globalThis ? new BroadcastChannel('mudio:environment') : undefined;
+/** Pone al día `env` cuando otra pestaña lo cambia. */
+export function followEnvironment(env: Environment, changed: () => void): void {
+  if (!others) return;
+  others.onmessage = () => {
+    // Detrás de lo que esta tenga a medias.
+    saving = saving.then(async () => {
+      const fresh = await loadEnvironment();
+      if (!fresh.agreement) return;
+      // Las carpetas abiertas sin permiso duradero solo las tiene esta.
+      const keep = (mine: UserFolder[], theirs: UserFolder[]) => [...theirs.map((f) => mine.find((m) => m.files && m.name === f.name) ?? f), ...mine.filter((m) => m.files && !theirs.some((f) => f.name === m.name))];
+      Object.assign(env, fresh, { folders: keep(env.folders, fresh.folders), songFolders: keep(env.songFolders, fresh.songFolders) });
+      changed();
+    }).catch(console.error);
+  };
 }
 
 let saving: Promise<unknown> = Promise.resolve();
@@ -308,6 +339,7 @@ async function store({ folders, songFolders, ...rest }: Environment): Promise<vo
     const keep = (all: UserFolder[]) => all.map(({ name, handle }) => ({ name, handle }));
     const stored: StoredEnvironment = { ...rest, tables: tablesIn(rest.presets), version: FORMAT.version, folders: keep(folders), songFolders: keep(songFolders) };
     await done(transaction.objectStore('environment').put(stored, 'current'));
+    others?.postMessage(null);
   } finally {
     db.close();
   }

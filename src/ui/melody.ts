@@ -131,7 +131,7 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
 
   host.hold(true);
   openWindow({
-    id: 'melody', title: () => t('melody'), subtitle: () => channel.name, over: 'piano-roll',
+    id: 'melody', of: channel, title: () => t('melody'), subtitle: () => channel.name, over: 'piano-roll',
     tabs: [{ id: 'melody', label: () => t('melody'), icon: '', createGui }],
     onClose: () => host.hold(false),
   });

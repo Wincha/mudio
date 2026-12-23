@@ -17,6 +17,8 @@ const STYLE_NAMES: Partial<Record<StyleId, string>> = {
 };
 
 export interface SessionHost {
+  /** De quién es lo que se edita: al irse, la ventana se cierra. */
+  of: object;
   hint(text: string): void;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
@@ -166,7 +168,7 @@ export function openSession(host: SessionHost): void {
 
   host.hold(true);
   openWindow({
-    id: 'session', title: () => t('session'),
+    id: 'session', of: host.of, title: () => t('session'),
     tabs: [{ id: 'session', label: () => t('session'), icon: '', createGui }],
     onClose() {
       open = false;

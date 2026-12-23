@@ -80,8 +80,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Chance per note**: in the graph editor or the piano roll lane. A note at 50% plays on some passes of the loop and not on others, always the same ones, so the export sounds like what you hear. In the piano roll it looks fainter.
 - **Swing** del rack, y en cada canal cuánto le llega, un retraso y una duración máxima de sus notas.
   > **Swing** for the rack, plus per-channel swing amount, note delay and maximum note length.
-- **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. El arpegio también suena al tocar en vivo. Se pueden escribir en las notas.
-  > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. The arpeggio also plays when you play live. You can burn them into notes.
+- **Arpegiador** (sube, baja, sube y baja o al azar, hasta cuatro octavas) y **eco de notas** (hasta diez, con caída, balance, tono y ping-pong) en cada canal. Los dos suenan también al tocar en vivo. Se pueden escribir en las notas.
+  > **Arpeggiator** (up, down, up and down or random, up to four octaves) and **note echo** (up to ten, with decay, pan, pitch and ping-pong) on every channel. Both also work while playing live. You can burn them into notes.
 
 ### Instrumentos
 > Instruments
@@ -108,6 +108,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
     > Cut groups (closed hi-hat chokes the open one) and voice limit.
   - **Capas** (menú del canal, «Recibir notas de…»): un canal toca, además de las suyas, las notas de otro, con su propio sonido, tiempo y arpegio.
     > **Layers** (channel menu, "Receive notes from…"): a channel plays another one's notes on top of its own, with its own sound, timing and arpeggio.
+  - **Canal MIDI propio** (menú del canal, «Tocar con el canal MIDI…»): lo que llegue por él toca siempre ese canal, aunque no esté elegido. Así, dos teclados o un teclado partido tocan cosas distintas a la vez.
+    > **Its own MIDI channel** (channel menu, "Play from MIDI channel…"): whatever arrives on it always plays that channel, even when it is not selected. So two keyboards, or a split one, can play different things at once.
 - **Efectos del sample**: pogo, al revés, normalizar, recortar, fundidos, saturación, filtro, modulación en anillo, reverb y retardo. Se calculan una vez y no gastan al tocar.
   > **Sample effects**: pogo, reverse, normalize, trim, fades, saturation, filter, ring modulation, reverb and delay. They are rendered once and cost nothing while playing.
 - **3 Osc**: tres osciladores, unísono de 8 voces, filtro, envolventes, LFO, deslizamiento y 24 presets (bajos tipo 303 incluidos).
@@ -202,6 +204,8 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
 
 - **Proyectos** en un solo archivo `.mudio`, con sus sonidos dentro. Lo último se guarda solo en el navegador.
   > **Projects** in a single `.mudio` file, sounds included. Your latest work is saved in the browser automatically.
+  - **Copias en el navegador**: lo que descartas, lo que dejó otra pestaña y, cada diez minutos de cambios, lo que haya. Las doce últimas están en «Recientes». Se pueden tener varias pestañas abiertas, cada una con su proyecto.
+    > **Copies in the browser**: what you discard, what another tab left behind and, every ten minutes of changes, the current state. The last twelve are under "Recent". You can have several tabs open, each with its own project.
 - **Deshacer y rehacer**, con la lista de pasos para volver a cualquiera.
   > **Undo and redo**, with a step history to jump back to any point.
 - **Información del proyecto**: título, autor, género, comentarios y enlace. Va también en el audio exportado.

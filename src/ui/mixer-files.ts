@@ -5,12 +5,13 @@ import { t } from '../i18n/index.ts';
 import { explain, pickFile, saveAs, type FileKind } from './files.ts';
 import { trackName } from './names.ts';
 import type { MenuItem } from './popup.ts';
+import { showError } from './hint.ts';
 
 const KIND: FileKind = { name: () => t('mixer.kind'), extension: MIXER_EXTENSION, type: MIXER_TYPE };
 
 /** Las opciones de menú para llevar una pista, o todas, de una canción a otra. */
 export function createMixerFiles(mixer: Mixer, compression: () => Compression, hint: (text: string) => void) {
-  const report = (work: Promise<unknown>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') hint(e.message); });
+  const report = (work: Promise<unknown>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') showError(e.message); });
 
   const save = (name: string, content: MixerFile) =>
     report(saveAs(KIND, name, encodeMixer(content, compression())).then((file) => hint(t('file.saved', { file }))));

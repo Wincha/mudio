@@ -10,17 +10,20 @@ import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tabl
 import { defaultProject, readProject, type Place, type ProjectState } from '../core/project-state.ts';
 import { impulsesOf } from '../core/mixer.ts';
 import type { SampleLibrary } from '../core/sample-library.ts';
-import { loadSession, saveSession } from '../core/session-store.ts';
+import { adoptTabs, claimSession, keepCopy, listCopies, loadSession, saveSession, setAside, type Copy, type Session } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
-import { t, type Key } from '../i18n/index.ts';
+import { language, t, type Key } from '../i18n/index.ts';
 import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
-import { openConfirm, openName } from './forms.ts';
+import { openChoice, openName } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { patternName, trackName } from './names.ts';
 import { openMenu } from './popup.ts';
+import { showError } from './hint.ts';
 
 /** Sin cambios durante este tiempo, se anota el paso en el historial y se guarda la sesión. */
 const REST = 500;
+/** Cada cuánto se guarda sola una copia, si se está cambiando algo. */
+const COPY_EVERY = 10 * 60_000;
 
 /** Lo que dice la lista del historial de un paso. */
 const stepName = ({ kind, channel = '', pattern, track }: ChangeName) => t(`history.${kind}`, {
@@ -58,6 +61,8 @@ export interface ProjectHost {
   settle(): void;
   /** Se ha abierto un proyecto de un archivo. */
   opened(): void;
+  /** Si se está grabando algo que se perdería al cerrar la página. */
+  busy(): boolean;
   /** Cuántos samples faltan en lo que hay abierto. */
   missing(): number;
   /** Enseña los samples que faltan. */
@@ -94,14 +99,20 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   let pointerDown = false;
   /** Mientras se aplica un estado, sus avisos de cambio no son cambios del usuario. */
   let applying = false;
-  /** Mientras se graba, todo es el mismo paso. */
-  let held = false;
+  /** Cuántos han pedido que todo sea el mismo paso, y si ese paso ya está en el historial. */
+  let held = 0;
+  let started = false;
   let queue = Promise.resolve();
   /** Proyectos abiertos o guardados hace poco, el último primero. */
   let recent: Recent[] = [];
   let storing = Promise.resolve();
   let lastStore = 0;
-  let warned = false;
+  /** Si lo último no se pudo guardar en el navegador. */
+  let failing = false;
+  /** Dónde guarda esta pestaña. */
+  let slot: string | undefined;
+  let copies: Copy[] = [];
+  let copied = Date.now();
 
   const unsaved = () => history.state !== saved;
   const idsOf = (text: string) => {
@@ -121,16 +132,35 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     const { state } = history;
     const mine = ++lastStore;
     delete document.documentElement.dataset.session;
-    const session = { state: withLayout(state), tables: tablesIn(JSON.parse(state) as ProjectState), name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) };
-    storing = storing.then(() => saveSession(session, samplesOf(state))).then(() => {
+    const session = sessionOf(state);
+    const samples = samplesOf(state);
+    storing = storing.then(async () => {
+      const lost = await saveSession(slot!, session, samples);
+      if (session.unsaved && Date.now() - copied > COPY_EVERY) await copy(session, samples);
+      return lost;
+    }).then((lost) => {
+      failing = lost.length > 0;
+      if (failing) return showError(t('session.full', { files: lost.map((s) => s.name).join(', ') }));
       // Si hay otro guardado en cola, todavía falta lo último.
       if (!dirty && mine === lastStore) document.documentElement.dataset.session = 'guardada';
     }, (e: Error) => {
       console.error(e);
       // Una vez basta: sin sitio o sin permiso, fallaría con cada cambio.
-      if (!warned) host.hint(t('session.failed'));
-      warned = true;
+      if (!failing) showError(t('session.failed'));
+      failing = true;
     });
+  }
+
+  const sessionOf = (state: string): Session => (
+    { state: withLayout(state), tables: tablesIn(JSON.parse(state) as ProjectState), name, unsaved: unsaved(), pattern: host.pattern(), handle, missing: missingOf(state) });
+  async function copy(session: Session, samples: ReturnType<typeof samplesOf>): Promise<void> {
+    copied = Date.now();
+    await keepCopy(session, samples);
+    await listed();
+  }
+  async function listed(): Promise<void> {
+    copies = await listCopies();
+    host.filesChanged();
   }
 
   const withLayout = (state: string) => JSON.stringify({ ...(JSON.parse(state) as ProjectState), windows: host.layout() });
@@ -147,21 +177,35 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     dirty = true;
     delete document.documentElement.dataset.session;
     clearTimeout(timer);
-    timer = window.setTimeout(flush, REST);
+    timer = window.setTimeout(rest, REST);
+  }
+  /** Lleva un rato sin cambiar nada. */
+  function rest(): void {
+    // Un arrastre es un solo paso, aunque el ratón se pare a medias.
+    if (pointerDown) timer = window.setTimeout(rest, REST);
+    else commit();
   }
 
   /** Cierra el paso en curso: lo que cambie después se deshará aparte. */
   function flush(): void {
+    // Con todo en el mismo paso no hay ninguno que cerrar: basta con apuntarlo cuando se esté quieto.
+    if (dirty && !held) rest();
+  }
+
+  /** Apunta en el historial y en el navegador lo que haya cambiado. Si todo es el mismo paso, lo pone al día. */
+  function commit(): void {
     clearTimeout(timer);
-    if (!dirty || applying || held) return;
-    // Un arrastre es un solo paso, aunque el ratón se pare a medias.
-    if (pointerDown) {
-      timer = window.setTimeout(flush, REST);
-      return;
-    }
+    if (!dirty || applying) return;
     dirty = false;
     const next = JSON.stringify(host.capture());
-    if (next !== history.state) history.push(next, host.pattern(), describeChange(JSON.parse(history.state), JSON.parse(next)));
+    if (next !== history.state) {
+      const same = held > 0 && started && history.before !== undefined;
+      const from = same ? history.before! : history.state;
+      const name = next === from ? undefined : describeChange(JSON.parse(from), JSON.parse(next));
+      if (same) history.amend(next, host.pattern(), name);
+      else history.push(next, host.pattern(), name);
+      started = held > 0 && name !== undefined;
+    }
     show();
     store();
   }
@@ -171,7 +215,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     queue = queue.then(work).catch((e: Error) => {
       if (e.name === 'AbortError') return;
       console.error(e);
-      host.hint(e.message);
+      showError(e.message);
     });
   }
 
@@ -189,7 +233,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   const travel = (way: 'undo' | 'redo' | number) => enqueue(async () => {
     host.settle();
     if (pointerDown) return;
-    flush();
+    commit();
+    // Lo que se siga cambiando será otro paso.
+    started = false;
     const entry = typeof way === 'number' ? history.goTo(way) : history[way]();
     if (!entry) return;
     await apply(JSON.parse(entry.state) as ProjectState, entry.pattern, false);
@@ -203,6 +249,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     from: { name: string; pattern?: number; unsaved?: boolean; handle?: FileSystemFileHandle },
   ): Promise<void> {
     await apply(state, from.pattern ?? state.patterns[0].id, true);
+    started = false;
+    copied = Date.now();
     history = new History(JSON.stringify(host.capture()));
     saved = from.unsaved ? undefined : history.state;
     ({ name, handle } = from);
@@ -219,9 +267,18 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Hace `work`, preguntando antes si se perdería algo. */
   function discard(work: () => Promise<void>): void {
     host.settle();
-    flush();
+    commit();
     if (!unsaved()) return enqueue(work);
-    openConfirm(t('file.unsaved'), t('file.discard'), ...place(), () => enqueue(work));
+    openChoice(t('file.unsaved'), [
+      { label: t('file.saveFirst'), run: () => save(false, work) },
+      {
+        label: t('file.discard'), run: () => enqueue(async () => {
+          // Por si acaso: está en «Recientes».
+          await copy(sessionOf(history.state), samplesOf(history.state)).catch(console.error);
+          await work();
+        }),
+      },
+    ], ...place());
   }
 
   const create = () => discard(async () => {
@@ -255,7 +312,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     // Fuera de la cola: mientras el usuario elige, se tiene que poder seguir deshaciendo.
     pickFile(KIND).then((picked) => {
       if (picked) enqueue(() => read(picked.file, picked.handle));
-    }, (e: Error) => host.hint(e.message));
+    }, (e: Error) => showError(e.message));
   }
 
   function markSaved(state: string, file: string): void {
@@ -276,10 +333,10 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     return encodeProject(project, [], [...refs, ...missing], env);
   }
 
-  /** Guarda. Con `as`, siempre pregunta dónde. */
-  function save(as = false): void {
+  /** Guarda. Con `as`, siempre pregunta dónde. `then`, lo que se hace si se ha guardado. */
+  function save(as = false, then?: () => Promise<void>): void {
     host.settle();
-    flush();
+    commit();
     const { state } = history;
     const proposed = name || t('file.untitled');
     if (canSave()) {
@@ -296,11 +353,13 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
         handle = to;
         markSaved(state, to.name);
         remember(to);
+        await then?.();
       });
     }
     const done = (as: string) => enqueue(async () => {
       download(await encode(state), as + EXTENSION);
       markSaved(state, as + EXTENSION);
+      await then?.();
     });
     if (name && !as) done(name);
     else openName(proposed, t('file.save'), ...place(), done);
@@ -338,10 +397,32 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     // Recién abierto uno, tiene que salir el primero.
     await remembering;
     const { left, bottom } = from.getBoundingClientRect();
-    openMenu(left, bottom, t('file.recent'), [[recent.map((r) => ({
-      label: withoutExtension(r.name),
-      run: () => void reopen(r).catch((e: Error) => host.hint(e.message)),
-    }))]]);
+    openMenu(left, bottom, t('file.recent'), [[
+      ...(recent.length > 0 ? [recent.map((r) => ({
+        label: withoutExtension(r.name),
+        run: () => void reopen(r).catch((e: Error) => showError(e.message)),
+      }))] : []),
+      ...(copies.length > 0 ? [{
+        title: t('file.copies'), items: copies.map((c) => ({
+          label: c.name || t('file.untitled'), shortcut: new Date(c.time).toLocaleString(language(), { dateStyle: 'short', timeStyle: 'short' }), run: () => discard(async () => void await restore(c.key)),
+        })),
+      }] : []),
+    ]]);
+  }
+  /** Sigue con lo que hay guardado ahí. Contesta si había algo. */
+  async function restore(key: string): Promise<boolean> {
+    const last = await loadSession(key);
+    if (!last) return false;
+    const { state, tables, ...from } = last.session;
+    const project = readProject(JSON.parse(state));
+    keepTables(tables);
+    library.store(last.samples, last.session.missing);
+    await replace(project, from);
+    if (key !== slot) {
+      store();
+      host.opened();
+    }
+    return true;
   }
 
   undoButton.onclick = () => travel('undo');
@@ -349,7 +430,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Todos los pasos, el último arriba; el que se ve, marcado. */
   function openHistory(x: number, y: number): void {
     host.settle();
-    flush();
+    commit();
     const items = history.steps.map(({ name, time }, i) => ({
       label: stepName(name), shortcut: clockTime(time), checked: i === history.position, run: () => travel(i),
     }));
@@ -361,7 +442,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     { label: 'file.new', run: create, icon: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>' },
     { label: 'file.open', keys: 'Ctrl+O', run: open, icon: '<svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg>' },
     {
-      label: 'file.recent', run: (from) => void openRecent(from), disabled: () => recent.length === 0,
+      label: 'file.recent', run: (from) => void openRecent(from), disabled: () => recent.length + copies.length === 0,
       icon: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2"/></svg>',
     },
     { label: 'file.save', keys: 'Ctrl+S', run: () => save(), icon: '<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/></svg>' },
@@ -391,7 +472,12 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     wheel = { target: e.target, time: e.timeStamp };
   }, { capture: true, passive: true });
   addEventListener('keydown', (e) => { if (!e.repeat && !host.isTyping(e)) flush(); }, true);
-  addEventListener('visibilitychange', () => { if (document.hidden) flush(); }, true);
+  addEventListener('visibilitychange', () => { if (document.hidden) commit(); }, true);
+  addEventListener('beforeunload', (e) => {
+    commit();
+    // Solo si se perdería: lo demás está en el navegador.
+    if ((failing && unsaved()) || host.busy()) e.preventDefault();
+  });
 
   addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -413,9 +499,12 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     touch, files, keepLayout,
     /** Con `true`, lo que cambie desde ahora es un solo paso del historial, hasta que se llame con `false`. */
     hold(on: boolean): void {
-      if (on) flush();
-      held = on;
-      if (!on) flush();
+      // Lo de antes y lo de dentro, cada uno en su paso. Si otro ya lo ha pedido, va en el suyo.
+      if (on ? held === 0 : held === 1) {
+        commit();
+        started = false;
+      }
+      held = Math.max(0, held + (on ? 1 : -1));
     },
     /** Abre ese archivo. Con `from`, se podrá guardar encima. */
     openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
@@ -431,7 +520,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */
     async settle(): Promise<void> {
       host.settle();
-      flush();
+      commit();
       await storing;
     },
     /** Vuelve a escribir el título de la página. */
@@ -439,7 +528,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     /** Deja el proyecto así, como un paso del historial: lo que cambia desde fuera, como un asistente de IA. */
     change: (state: ProjectState, pattern: number) => new Promise<void>((resolve, reject) => enqueue(async () => {
       host.settle();
-      flush();
+      commit();
       try {
         await apply(state, pattern, false);
       } catch (e) {
@@ -447,7 +536,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
         return;
       }
       dirty = true;
-      flush();
+      commit();
       resolve();
     })),
     /** Como Ctrl+Z. Acaba cuando está deshecho. */
@@ -457,7 +546,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }),
     /** Pone en los canales los samples que hayan aparecido. No es un cambio del proyecto. */
     relink: () => enqueue(async () => {
-      flush();
+      commit();
       await apply(JSON.parse(history.state) as ProjectState, host.pattern(), false);
       store();
     }),
@@ -467,19 +556,21 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
         recent = list;
         host.filesChanged();
       }, (e: Error) => console.error(e));
+      slot = await claimSession();
+      // Que el navegador no lo tire si le falta sitio. Firefox preguntaría, sin que se haya pedido nada.
+      if (canSave()) void navigator.storage?.persist?.().catch(() => {});
+      const main = slot === 'current';
+      void (main ? adoptTabs() : Promise.resolve()).then(listed).catch(console.error);
       try {
-        const last = await loadSession();
-        if (last) {
-          const { state, tables, ...from } = last.session;
-          keepTables(tables);
-          library.store(last.samples, last.session.missing);
-          return await replace(readProject(JSON.parse(state)), from);
-        }
+        if (await restore(slot)) return;
       } catch (e) {
         console.error(e);
-        host.hint(t('session.lost'));
+        // Lo primero que se guarde se pondría encima.
+        await setAside(slot).then(listed).catch(console.error);
+        showError(t('session.lost'));
       }
       await replace(defaultProject(), { name: '' });
+      if (!main) host.hint(t('session.other'));
     },
   };
 }

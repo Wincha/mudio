@@ -13,8 +13,27 @@ const SUSTAIN = 64;
 /** Los dos que piden callar. */
 const [ALL_SOUND_OFF, ALL_NOTES_OFF] = [120, 123];
 
-/** Toca el canal elegido con lo que llega de un teclado MIDI. Cada nota se suelta en el canal donde se pulsó. */
+/** Toca con lo que llega de los equipos MIDI. Cada uno de sus canales va por su cuenta, con su pedal y su rueda. */
 export class LivePlayer {
+  private readonly parts = new Map<number, Part>();
+
+  /** `target`, a quién toca un canal MIDI, de 0 a 15. */
+  constructor(private readonly target: (channel: number) => Playable | undefined) {}
+
+  receive(message: MidiMessage, time: number): void {
+    const { channel } = message;
+    let part = this.parts.get(channel);
+    if (!part) this.parts.set(channel, part = new Part(() => this.target(channel)));
+    part.receive(message, time);
+  }
+  /** Suelta todo lo pulsado. */
+  release(time?: number): void { for (const p of this.parts.values()) p.release(time); }
+  /** Como recién enchufado: lo pulsado, el pedal y la rueda. */
+  reset(): void { for (const p of this.parts.values()) p.reset(); }
+}
+
+/** Uno de esos canales. Cada nota se suelta en el canal de mudio donde se pulsó. */
+class Part {
   private readonly held = new Map<number, { on: Playable; down: boolean }>();
   private pedal = false;
   private wheel = 0;
@@ -46,12 +65,10 @@ export class LivePlayer {
     }
   }
 
-  /** Suelta todo lo pulsado. */
   release(time?: number): void {
     for (const note of this.held.keys()) this.off(note, time);
   }
 
-  /** Como recién enchufado: lo pulsado, el pedal y la rueda. */
   reset(): void {
     this.release();
     this.pedal = false;

@@ -1,5 +1,6 @@
 import { MAX_STEPS, STEPS } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { isMod } from './keys.ts';
 
 // Se mueve por tiempos enteros, para que los grupos de color no se descoloquen.
 const BEAT = 4;
@@ -61,7 +62,7 @@ export function createStepScroll(moved: (first: number) => void, hint: (text: st
   bar.onpointermove = (e) => { if (bar.hasPointerCapture(e.pointerId)) drag(e); };
   bar.onkeydown = (e) => {
     const by = { ArrowLeft: -BEAT, ArrowRight: BEAT, PageUp: -visible, PageDown: visible, Home: -MAX_STEPS, End: MAX_STEPS }[e.key];
-    if (!by || e.ctrlKey) return;
+    if (!by || isMod(e)) return;
     e.preventDefault();
     show(first + by);
   };

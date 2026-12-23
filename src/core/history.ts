@@ -36,6 +36,18 @@ export class History {
     this.at = this.entries.length - 1;
   }
 
+  /** El paso de antes del que se ve. */
+  get before(): string | undefined { return this.entries[this.at - 1]?.state; }
+
+  /** Rehace el último paso, que todavía no se ha acabado. Si queda como estaba antes, desaparece. */
+  amend(state: string, pattern: number, name: ChangeName = { kind: 'change' }): void {
+    if (this.at === 0 || this.canRedo) return this.push(state, pattern, name);
+    if (state === this.before) {
+      this.entries.pop();
+      this.at--;
+    } else this.entries[this.at] = { state, pattern, name, time: this.now() };
+  }
+
   undo(): { state: string; pattern: number } | undefined {
     return this.canUndo ? this.goTo(this.at - 1) : undefined;
   }

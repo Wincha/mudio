@@ -1,6 +1,6 @@
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { buildDemo, DEMO_INFO, DEMOS } from '../core/demos.ts';
-import { loadEnvironment, saveEnvironment } from '../core/environment.ts';
+import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { audibleTime } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
@@ -49,7 +49,7 @@ import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
-import { showHint as hint } from './hint.ts';
+import { showError, showHint as hint } from './hint.ts';
 import { isCompact, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
@@ -84,7 +84,8 @@ import type { SynthPresetName } from '../core/synth-presets.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
-import { closeWindows, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
+import { closeWindows, closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, openWindow, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
+import { isMod, letterOf } from './keys.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -100,6 +101,9 @@ function isTyping(e: KeyboardEvent): boolean {
   if (el instanceof HTMLInputElement) return !['range', 'checkbox', 'radio', 'button', 'file'].includes(el.type);
   return el.isContentEditable || el.matches('textarea, select');
 }
+
+/** Si el foco está en una casilla: el espacio es suyo, que no tiene otra tecla. */
+const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['checkbox', 'radio'].includes(e.target.type);
 
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
@@ -324,6 +328,7 @@ export async function startApp(): Promise<void> {
     if (at < 0) return;
     if (selected === entry) select(entries[at + 1] ?? entries[at - 1]);
     findWindow(windowOf(entry))?.close();
+    closeWindowsOf(entry.channel);
     entries.splice(at, 1);
     entry.row.el.remove();
     song.removeChannel(entry.channel);
@@ -437,6 +442,7 @@ export async function startApp(): Promise<void> {
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 
     if (fresh) {
+      closeWindowsOf(song);
       halt();
       opened++;
     }
@@ -497,7 +503,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, settle: () => recording?.stop(), pattern: () => song.current.id, isTyping, hint,
+    capture, apply, settle: () => recording?.stop(), busy: () => recording?.capturing ?? false, pattern: () => song.current.id, isTyping, hint,
     opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
     editInfo: () => infoEditor.open(), arranged, filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
@@ -533,7 +539,7 @@ export async function startApp(): Promise<void> {
   document.addEventListener('visibilitychange', sendAhead);
   /** Para avisar a las ventanas de los canales cuando se conecta o se va un equipo. */
   let known = '';
-  const player = new LivePlayer(() => selected?.channel);
+  const player = new LivePlayer((heard) => (entries.find((e) => e.channel.midiIn === heard) ?? selected)?.channel);
   const resting = new Map<string, ReturnType<typeof setTimeout>>();
   links.onMove = (id, value) => {
     knobs.move(id, value);
@@ -578,6 +584,18 @@ export async function startApp(): Promise<void> {
     },
   };
   const assistant = createAssistant(env, useTool);
+  function environmentChanged(): void {
+    listen();
+    sender.clock = env.midi.clock;
+    clock.refresh();
+    visualizer.refresh();
+    browser?.refresh();
+    refreshPresets();
+  }
+  followEnvironment(env, () => {
+    environmentChanged();
+    settings.refresh();
+  });
   const settings = createSettings(env, {
     hint, midi, assistant,
     linking: {
@@ -588,14 +606,7 @@ export async function startApp(): Promise<void> {
         linking.start();
       },
     },
-    onChange() {
-      listen();
-      sender.clock = env.midi.clock;
-      clock.refresh();
-      visualizer.refresh();
-      browser?.refresh();
-      refreshPresets();
-    },
+    onChange: environmentChanged,
     audio: {
       ...audio,
       async restart() {
@@ -634,7 +645,7 @@ export async function startApp(): Promise<void> {
     browser?.refresh();
   }
 
-  const report = (work: Promise<void>) => void work.catch((e: Error) => hint(e.message));
+  const report = (work: Promise<void>) => void work.catch((e: Error) => showError(e.message));
   const {
     load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
   } = createChannelSounds({
@@ -967,7 +978,7 @@ export async function startApp(): Promise<void> {
       if (!preset.startsWith('kit:')) setPreset(channel, preset as SynthPresetName);
       channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
     };
-    openSession({
+    openSession({ of: song,
       hint, hold: project.hold, sound,
       channels: () => entries.map((e) => e.channel).filter((c) => !c.visual),
       length: () => song.current.length,
@@ -1320,12 +1331,12 @@ export async function startApp(): Promise<void> {
   }
   addEventListener('keydown', (e) => {
     const turn = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (turn && e.ctrlKey && e.shiftKey && !isTyping(e)) {
+    if (turn && isMod(e) && e.shiftKey && !isTyping(e)) {
       e.preventDefault();
       selected?.channel.rotate(turn);
       return;
     }
-    if (e.ctrlKey && e.code === 'KeyK' && !isTyping(e)) {
+    if (isMod(e) && letterOf(e) === 'k' && !isTyping(e)) {
       e.preventDefault();
       return toggleGraph();
     }
@@ -1336,7 +1347,7 @@ export async function startApp(): Promise<void> {
       else recording?.toggle();
       return;
     }
-    if (e.ctrlKey && e.code === 'KeyM' && !e.shiftKey && !isTyping(e)) {
+    if (isMod(e) && letterOf(e) === 'm' && !e.shiftKey && !isTyping(e)) {
       e.preventDefault();
       if (!e.repeat) recording?.toggleMetronome();
       return;
@@ -1372,6 +1383,7 @@ export async function startApp(): Promise<void> {
       entries.forEach(({ channel }) => channel.silence());
     }
     if (e.code === 'Space') {
+      if (isBox(e)) return;
       e.preventDefault();
       if (!e.repeat) void togglePlay();
       return;
@@ -1385,7 +1397,7 @@ export async function startApp(): Promise<void> {
   });
   addEventListener('keyup', (e) => {
     // Sin esto, soltar el espacio pulsaría además el botón que tenga el foco.
-    if (e.code === 'Space' && (!isTyping(e) || e.target === bpm)) e.preventDefault();
+    if (e.code === 'Space' && !isBox(e) && (!isTyping(e) || e.target === bpm)) e.preventDefault();
     const note = 60 + KEYS.indexOf(e.code);
     if (held.delete(note)) selected?.channel.noteOff(note, e.timeStamp);
   });
@@ -1397,7 +1409,7 @@ export async function startApp(): Promise<void> {
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
   if (env.midi.cable && await midi.allowed()) void midi.connectCable().catch(console.error);
-  if (audio.failed) hint(t('audio.output.failed', { name: audio.failed }));
+  if (audio.failed) showError(t('audio.output.failed', { name: audio.failed }));
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   started = true;

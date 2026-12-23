@@ -4,6 +4,7 @@ import { SYNTHS } from '../core/synth.ts';
 import { MOD_SOURCES, readMods, setMod, TARGETS, type ModSource } from '../core/wave.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import { isMod } from './keys.ts';
 
 type Hint = (text: string) => void;
 
@@ -157,7 +158,7 @@ export function createModulation(channel: Channel, hint: Hint): Modulation {
       take('pointermove', (e, source) => {
         if (!el.hasPointerCapture(e.pointerId)) return;
         stop(e);
-        nudge(source, ((last - e.clientY) / TRAVEL) * (e.ctrlKey ? 0.2 : 1));
+        nudge(source, ((last - e.clientY) / TRAVEL) * (isMod(e) ? 0.2 : 1));
         last = e.clientY;
       });
       take('dblclick', (e, source) => {

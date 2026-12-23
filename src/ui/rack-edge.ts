@@ -1,5 +1,6 @@
 import { RACK_BEAT, RACK_STEPS_MAX, RACK_STEPS_MIN, readRackSteps } from '../core/environment.ts';
 import { t, tag } from '../i18n/index.ts';
+import { isMod } from './keys.ts';
 
 export interface RackEdge {
   hint(text: string): void;
@@ -48,7 +49,7 @@ export function createRackEdge({ hint, get, set, done }: RackEdge): HTMLElement 
   };
   el.onkeydown = (e) => {
     const by = { ArrowLeft: -RACK_BEAT, ArrowRight: RACK_BEAT, PageDown: -RACK_STEPS_MIN, PageUp: RACK_STEPS_MIN, Home: -RACK_STEPS_MAX, End: RACK_STEPS_MAX }[e.key];
-    if (!by || e.ctrlKey) return;
+    if (!by || isMod(e)) return;
     e.preventDefault();
     change(get() + by);
     done();

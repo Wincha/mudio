@@ -10,6 +10,7 @@ import { noteAction } from './video.ts';
 import { openMenu, type MenuGroup } from './popup.ts';
 import { createSelect } from './select.ts';
 import type { View } from './timeline.ts';
+import { isMod, letterOf } from './keys.ts';
 
 const ROWS = 128;
 // Lo más corto que puede durar una nota, en pasos: un «tick».
@@ -235,7 +236,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   tools.append(toolsButton, slideButton, ...extra);
   el.append(tools, scroll, values, bar);
   el.onkeydown = (e) => {
-    const quick = e.ctrlKey && !e.shiftKey && !e.altKey && { KeyQ: quantizeNow, KeyL: legatoNow, KeyG: glueNow, KeyB: duplicateNow }[e.code];
+    const quick = isMod(e) && !e.shiftKey && !e.altKey && { q: quantizeNow, l: legatoNow, g: glueNow, b: duplicateNow }[letterOf(e)];
     if (!quick) return onkeydown(e);
     e.preventDefault();
     e.stopPropagation();

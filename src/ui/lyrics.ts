@@ -3,6 +3,7 @@ import type { ProjectInfo } from '../core/project-state.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Hint } from './channel-controls.ts';
 import { pickAny, saveAs, type FileKind } from './files.ts';
+import { showError } from './hint.ts';
 
 const LRC: FileKind = { name: () => 'LRC', extension: '.lrc', type: 'text/plain' };
 
@@ -85,7 +86,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
     const { title, author } = host.info();
     const lrc = formatLrc(host.get(), host.secondsOf, { title, author });
     saveAs(LRC, host.name(), Promise.resolve(new Blob([lrc], { type: LRC.type }))).catch((e: Error) => {
-      if (e.name !== 'AbortError') hint(e.message);
+      if (e.name !== 'AbortError') showError(e.message);
     });
   });
   const clear = key('lyrics.clear', () => {

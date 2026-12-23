@@ -3,6 +3,7 @@ import { tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import { addScrollBars } from './scroll-bars.ts';
 import { createSelect, type Choice } from './select.ts';
+import { isMod } from './keys.ts';
 
 /** Lo que se recuerda de una rejilla al cerrar su ventana y volver a abrirla. */
 export interface View {
@@ -110,7 +111,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
   const zoom = (by: 1 | -1, clientX?: number) =>
     zoomTo((by > 0 ? zooms.find((z) => z > view.px) : zooms.findLast((z) => z < view.px)) ?? view.px, clientX);
   scroll.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;
+    if (!isMod(e)) return;
     e.preventDefault();
     if (e.deltaY !== 0) zoom(e.deltaY < 0 ? 1 : -1, e.clientX);
   }, { passive: false });

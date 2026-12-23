@@ -60,6 +60,7 @@ html { touch-action: manipulation; }
 /* La ayuda, encima de la consola y solo mientras dice algo. Espera un poco: un toque no la enciende. */
 [data-compact] .hint { position: absolute; z-index: 1; left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; height: 38px; line-height: 38px; pointer-events: none;
   background: var(--ink); color: var(--panel); box-shadow: 0 2px 10px var(--shade); opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
+[data-compact] .notice { bottom: 72px; }
 [data-compact] .hint.shown { opacity: 1; visibility: visible; transition-delay: .25s; }
 [data-compact]:is([data-compact=wide], [data-compact=short]) .hint { left: 45%; }
 
