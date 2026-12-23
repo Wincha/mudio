@@ -3,6 +3,7 @@ import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
 import { STEP_NOTE, STEPS } from './notes.ts';
 import { loopToDsp, WHOLE, type SampleCut } from './sample-loop.ts';
 import { DEFAULT_SHAPE, shapeToDsp, type SamplerShape } from './sampler-shape.ts';
+import { LANGUAGES, type Language } from './languages.ts';
 import { wordTable } from './speech.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 import { synthToDsp, tablesOf, type SynthState } from './synth.ts';
@@ -166,7 +167,9 @@ export async function createInstrument(
   };
   /** Lo que canta una voz. Tiene que llegar antes que las notas que lo usan. */
   let words: readonly string[] = [''];
-  const sendWords = () => { if (kind === 'voice') engine.setTable(0, wordTable(words)); };
+  const sendWords = () => { if (kind === 'voice') engine.setTable(0, wordTable(words, reads)); };
+  /** En qué idioma. */
+  let reads: Language = 'es';
   const sendSteps = () => engine.setSteps(sequence, makeNote(SCHEDULED, STEP_NOTE, 1, 0, Infinity), params.cutSelf);
 
   return {
@@ -199,9 +202,12 @@ export async function createInstrument(
       engine.setSynth(next ? synthToDsp(next) : null);
       // Otro instrumento empieza sin tablas.
       const other = next?.id !== kind;
+      const language = LANGUAGES[next?.params.language ?? 0] ?? 'es';
+      const again = language !== reads;
+      reads = language;
       if (other) tables = [];
       kind = next?.id;
-      if (other) sendWords();
+      if (other || again) sendWords();
       const now = next ? tablesOf(next) : [];
       now.forEach((table, i) => { if (table !== tables[i]) engine.setTable(i, table); });
       tables = now;

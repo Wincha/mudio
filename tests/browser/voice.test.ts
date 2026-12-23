@@ -26,6 +26,15 @@ test('una voz canta la letra que se escribe, repartida en las notas, y se guarda
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel').nth(4).locator('.name').click();
   await expect(text).toHaveValue('hola guita');
+
+  // En otro idioma, la misma letra se parte de otra manera; y un preset no lo cambia.
+  await text.fill('rose time');
+  await expect(win.locator('.lyrics .dim')).toHaveText(/^4 sílabas/);
+  await win.getByRole('button', { name: 'Idioma' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'English' }).click();
+  await expect(win.locator('.lyrics .dim')).toHaveText(/^2 sílabas/);
+  await win.getByRole('button', { name: 'Preset siguiente' }).click();
+  await expect(win.getByRole('button', { name: 'Idioma' })).toHaveText('English');
 });
 
 test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({ page }) => {

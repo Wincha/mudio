@@ -55,6 +55,8 @@ export function mediaAt({ clips, notes, total, seconds, step }: MediaLayer): Med
   for (let i = clips.events.length - CLIP_STRIDE; i >= 0; i -= CLIP_STRIDE) {
     const [start, skip, lasts] = clips.events.subarray(i, i + CLIP_STRIDE);
     if (start > at) continue;
+    // Aquí se calló: lo de antes ya no está.
+    if (skip < 0) break;
     const done = now - seconds(start);
     const left = (lasts === Infinity ? total - skip : lasts) - done;
     if (left > 1e-6) return { time: skip + done, done, left };

@@ -33,6 +33,9 @@ const TOOLS: { tool: Tool; key: string; icon: string }[] = [
 const busiest = (pattern: Pattern) =>
   [...pattern.notes.values()].reduce((most, notes) => (notes.length > most.length ? notes : most), []);
 
+/** Cómo se ve lo que suena de un canal con sus clips. */
+export interface AudioLook { name: string; color: string; sample: SampleData; from: number; to: number; thumb?: string }
+
 export interface PlaylistEvents {
   hint(text: string): void;
   /** Lleva la reproducción de la canción a ese paso. */
@@ -45,7 +48,7 @@ export interface PlaylistEvents {
   /** Un clip de automatización para el último mando tocado, con su nombre. Sin ninguno, nada. */
   newCurve(): { name: string; make(): void } | undefined;
   /** Cómo se ve un clip de audio. `from` y `to`, el trozo que suena, en segundos del sample. */
-  audio(player: Player): { name: string; color: string; sample: SampleData; from: number; to: number; thumb?: string };
+  audio(player: Player): AudioLook;
   audioMenu(player: Player, x: number, y: number): void;
   /** Un sonido soltado en una pista: canal nuevo y su clip ahí. */
   drop(sound: Sound, track: number, start: number): void;
@@ -101,7 +104,7 @@ function curveView({ points }: Curve, from: number, to: number, width: number): 
 }
 
 /** La onda de un clip de audio, estirada a lo que ocupa. */
-function wave({ sample, from, to }: { sample: SampleData; from: number; to: number }, share: [number, number], width: number): SVGSVGElement {
+export function wave({ sample, from, to }: AudioLook, share: [number, number], width: number): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 1 1');
@@ -124,12 +127,6 @@ function numberOf(x: object): number {
 export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
-  /** Qué parte de lo que suena de su sample enseña un clip de audio, de 0 a 1. */
-  const shareOf = (c: AudioClip): [number, number] => {
-    const whole = c.audio.clipSeconds || 1;
-    const from = Math.min(1, (c.skip ?? 0) * (c.audio.clipStretch ?? 1) / whole);
-    return [from, from + (1 - from) * Math.min(1, song.clipLength(c) / song.naturalLength(c))];
-  };
   /** De las tomas de una grabación, cuál es: por su pista, de arriba abajo. */
   const takeName = (c: AudioClip) => {
     if (!c.take) return '';
@@ -193,7 +190,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           const film = make('div', 'film');
           film.style.backgroundImage = `url(${sound.thumb})`;
           clip.append(make('span', '', sound.name), film);
-        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, shareOf(c), length * view.px));
+        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px));
         else if (c.pattern.curve) {
           const whole = song.patternLength(c.pattern);
           clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px));

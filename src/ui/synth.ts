@@ -1,15 +1,17 @@
 import type { Channel } from '../core/channel.ts';
-import { readSynthParams, SYNTHS, type SynthId } from '../core/synth.ts';
+import { readSynthParams, SYNTHS, type SynthId, type SynthParams } from '../core/synth.ts';
 import type { SynthChoice, SynthLabel, SynthSpec } from '../core/synth-spec.ts';
 import { synthPresets } from '../core/synth-presets.ts';
-import { t, tag, type Args, type Key } from '../i18n/index.ts';
+import { LANGUAGES, t, tag, type Args, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
 import { createPiano, followsMain, noteName } from './piano.ts';
 import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
+import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
+import { LANGUAGES as READ } from '../core/languages.ts';
 import { joinText, splitText, spread } from '../core/speech.ts';
 import type { WindowTab } from './window.ts';
 
@@ -32,17 +34,19 @@ const factory = (id: SynthId): PresetGroup[] => [
   })),
 ];
 
-const NAMES = { level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
+const NAMES = { language: 'language', level: 'volume', fine: 'fine', pan: 'pan', cutoff: 'fx.cut', resonance: 'fx.res', attack: 'attack', decay: 'decay',
   sustain: 'sustain', release: 'release', pitch: 'pitch', shape: 'param.shape',
   time: 'param.time', hold: 'hold', delay: 'delay', length: 'param.seconds', drive: 'param.drive', lowCut: 'param.lowCut', tone: 'param.tone',
   mix: 'effect.mix',
   output: 'param.output', attackTension: 'tension.attack', decayTension: 'tension.decay', releaseTension: 'tension.release', tempo: 'envelope.tempo' } as const;
 /** Los compases se escriben igual en todos los idiomas. */
 const BEAT_NAMES: Partial<Record<SynthChoice, string>> = {
+  // Y cada idioma, con el suyo.
+  ...Object.fromEntries(READ.map((l) => [l, LANGUAGES[l]])),
   hertz: 'Hz', b4: '4/1', b2: '2/1', b1: '1/1', b1_2: '1/2', b1_4: '1/4', b1_8: '1/8', b1_16: '1/16', b1_32: '1/32',
   b1_4d: '1/4 ·', b1_8d: '1/8 ·', b1_4t: '1/4 T', b1_8t: '1/8 T', b1_16t: '1/16 T',
 };
-type Beat = Extract<SynthChoice, 'hertz' | `b${number}` | `b${number}_${string}`>;
+type Beat = Extract<SynthChoice, (typeof READ)[number] | 'hertz' | `b${number}` | `b${number}_${string}`>;
 
 export const paramLabel = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
@@ -74,6 +78,10 @@ export function synthParamName(synth: SynthId, id: string): string {
               : numbered ? t('synth.oscillator', { n }) : '';
   return group ? `${group} · ${own}` : own;
 }
+
+/** Los ajustes de un preset, en el idioma en que ya cantaba el canal. */
+export const keepLanguage = (channel: Channel, params: SynthParams): SynthParams =>
+  ('language' in params ? { ...params, language: channel.synth?.params.language ?? 0 } : params);
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
 export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open']): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
@@ -166,14 +174,15 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     text.rows = 4;
     tag(text, 'label', 'voice.text');
     const info = div('dim');
+    const read = () => READ[channel.synth?.params.language ?? 0];
     const show = () => {
       if (document.activeElement !== text) text.value = joinText(channel.notes);
       text.placeholder = t('voice.placeholder');
       const notes = new Set(channel.notes.map((n) => n.start)).size;
-      info.textContent = t(notes === 0 ? 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value).length });
+      info.textContent = t(notes === 0 ? 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value, read()).length });
     };
-    text.oninput = () => {
-      const said = spread(channel.notes.map((n) => n.start), text.value);
+    const sing = () => {
+      const said = spread(channel.notes.map((n) => n.start), text.value, read());
       channel.notes.forEach((n, i) => {
         if (said[i]) n.text = said[i];
         else delete n.text;
@@ -181,12 +190,20 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       channel.edited();
       show();
     };
+    text.oninput = sing;
+    // La letra se vuelve a partir como en ese idioma.
+    const pick = labelled('language', createSelect('language', READ.map((l, value) => ({ value, label: 'language' as const, name: LANGUAGES[l] })),
+      () => channel.synth?.params.language ?? 0, (value) => {
+        channel.setSynth({ language: value });
+        if (channel.notes.some((n) => n.text)) sing();
+      }));
+    use(pick);
     // Otro patrón, otras notas o deshacer.
     const leave = channel.onChange(() => (text.isConnected ? show() : shown && leave()));
     let shown = false;
     requestAnimationFrame(() => { shown = true; });
     show();
-    const el = div('lyrics', text, info);
+    const el = div('lyrics', pick.el, text, info);
     return el;
   }
   const voice = (): WindowTab[] => [{
@@ -210,7 +227,8 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
       title: () => channel.name, open,
-      get: () => readSynthParams(synth, channel.synth?.params), set: (values) => channel.setSynth(readSynthParams(synth, values)),
+      // El idioma es de la letra, no del sonido.
+      get: () => ({ ...readSynthParams(synth, channel.synth?.params), ...(synth === 'voice' && { language: 0 }) }), set: (values) => channel.setSynth(keepLanguage(channel, readSynthParams(synth, values))),
     }),
     refresh() { for (const c of controls) c.refresh(); },
   };

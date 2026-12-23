@@ -16,6 +16,7 @@ import { MAX_CURVE_POINTS } from './curve.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
 import type { LfoPoint } from './wave.ts';
 import { createSynth, SYNTHS, type SynthId } from './synth.ts';
+import { inEngine } from './synth-spec.ts';
 import { ARP_MODES, ARP_TIME_MAX, ARP_TIME_MIN, ECHO_TIME_MAX, ECHO_TIME_MIN, MAX_ECHOES, type ArpMode } from './note-fx.ts';
 import { synthPresets } from './synth-presets.ts';
 
@@ -367,7 +368,7 @@ const TOOLS: Record<string, Tool> = {
     const param = string(args, 'param') ?? fail('param is missing');
     const channel = args.channel === undefined ? undefined : findChannel(state, args);
     const known = !channel ? [...MAIN_PARAMS]
-      : ['volume', 'pan', 'pitch', 'muted', ...(channel.synth ? SYNTHS[channel.synth.id].params.filter((p) => p.label !== 'own').map((p) => `synth.${p.id}`) : SHAPE_PARAMS.map((p) => `sampler.${p.id}`))];
+      : ['volume', 'pan', 'pitch', 'muted', ...(channel.synth ? SYNTHS[channel.synth.id].params.filter(inEngine).map((p) => `synth.${p.id}`) : SHAPE_PARAMS.map((p) => `sampler.${p.id}`))];
     if (!known.includes(param as never)) fail(`param ${JSON.stringify(param)} does not exist: use ${known.join(', ')}`);
     const start = number(args, 'start', 0, Infinity) ?? 0;
     const length = Math.round(number(args, 'length', 1, MAX_STEPS) ?? 64);

@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
+import type { ClipSequence } from '../../src/core/audio-clip.ts';
 import { boundary, Launcher, launchTracks, sceneAt } from '../../src/core/launcher.ts';
 import { stepNote, type PatternNote } from '../../src/core/notes.ts';
 import { Song, type Clip, type Pattern, type Player } from '../../src/core/song.ts';
 import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
 const pattern = (id: number): Pattern => ({ id, name: `P${id}`, notes: new Map(), lanes: new Map() });
-const [a, b, c] = [1, 2, 3].map(pattern);
+const [a, b, c] = [1, 2, 3].map((id) => ({ pattern: pattern(id) }));
 const sixteen = () => 16;
 const brief = (clips: readonly Clip[]) => clips.map((x) => [x.pattern?.id, x.track, x.start, x.length]);
 
@@ -44,11 +45,12 @@ test('pulsar otra vez lo que iba a entrar, o a salir, lo deshace', () => {
 });
 
 test('las filas salen del playlist, y los patrones que no están, cada uno en una pista libre', () => {
-  const player = {} as Player;
-  const clips: Clip[] = [{ pattern: b, track: 2, start: 16 }, { pattern: a, track: 2, start: 0 }, { pattern: b, track: 2, start: 32 }, { audio: player, track: 0, start: 0 }];
-  expect(launchTracks(clips, [a, b, c], 100).map((r) => [r.track, r.patterns.map((p) => p.id)])).toEqual([[1, [3]], [2, [1, 2]]]);
-  expect(launchTracks(clips, [a, b, c], 1).map((r) => r.track)).toEqual([2]);
-  expect([...sceneAt([...clips, { pattern: c, track: 5, start: 0, muted: true }], 20, () => 16)].map(([t, p]) => [t, p.id])).toEqual([[2, 2]]);
+  const player = { id: 7 } as Player;
+  const clips: Clip[] = [{ ...b, track: 2, start: 16 }, { ...a, track: 2, start: 0 }, { ...b, track: 2, start: 32 }, { audio: player, track: 0, start: 0 }];
+  const all = [a, b, c].map((p) => p.pattern);
+  expect(launchTracks(clips, all, 100).map((r) => [r.track, r.pads.map((p) => p.pattern?.id ?? 'audio')])).toEqual([[0, ['audio']], [1, [3]], [2, [1, 2]]]);
+  expect(launchTracks(clips, all, 1).map((r) => r.track)).toEqual([0, 2]);
+  expect([...sceneAt([...clips, { ...c, track: 5, start: 0, muted: true }], 20, () => 16)].map(([t, p]) => [t, p.pattern?.id])).toEqual([[2, 2]]);
 });
 
 /** Una canción con un canal y dos patrones: el primero toca el paso 0, y el segundo, el 4. */
@@ -76,7 +78,7 @@ test('en directo suena lo lanzado y no el playlist, sin dar la vuelta, y se va c
   s.live = new Launcher();
   s.rewind();
   expect(starts()).toEqual([]);
-  s.live.press(0, first, 0, 0);
+  s.live.press(0, { pattern: first }, 0, 0);
   s.edited();
   expect(starts().slice(0, 3)).toEqual([0, 16, 32]);
   expect(sequence().offset).toBe(0);
@@ -84,7 +86,7 @@ test('en directo suena lo lanzado y no el playlist, sin dar la vuelta, y se va c
   expect(s.indexAt(200)).toBe(200);
   // Lo que se ve de la canción no cambia de tamaño.
   expect(s.length).toBe(usual);
-  s.live.press(0, second, 10, 16);
+  s.live.press(0, { pattern: second }, 10, 16);
   s.edited();
   expect(starts().slice(0, 3)).toEqual([0, 20, 36]);
   // Mucho después sigue habiendo notas por delante.
@@ -97,4 +99,36 @@ test('en directo suena lo lanzado y no el playlist, sin dar la vuelta, y se va c
   s.live = undefined;
   expect(starts()).toEqual([0]);
   expect(sequence().length).toBe(usual);
+});
+
+test('un clip de audio también se lanza: da la vuelta en tiempos enteros y calla donde se le dice', () => {
+  const s = new Song();
+  s.bpm = 150;
+  let clips: ClipSequence | undefined;
+  // A 150, 1,57 s son 15,7 pasos: la vuelta es de 16.
+  const loop: Player = { id: 4, notes: [], length: 16, clipSeconds: 1.57, onNotesChange() {}, showNotes() {}, setSequence() {}, setClips(c) { clips = c; } };
+  s.addChannel(loop);
+  s.clips.push({ audio: loop, track: 0, start: 0 }, { audio: loop, track: 0, start: 32, skip: 0.5, length: 6 });
+  s.edited();
+  const [{ pads }] = launchTracks(s.clips, s.patterns, 100);
+  expect(pads.map((p) => p.audio && [p.skip, p.length])).toEqual([[undefined, undefined], [0.5, 6]]);
+  s.position = () => 0;
+  s.live = new Launcher();
+  s.rewind();
+  expect(clips?.events ?? new Float64Array()).toHaveLength(0);
+  s.live.press(0, pads[0], 0, 0);
+  s.live.press(0, pads[1], 20, 32);
+  s.edited();
+  const rows = Array.from({ length: 9 }, (_, i) => [...clips!.events.slice(i * 3, i * 3 + 3)].map((x) => Math.round(x * 100) / 100));
+  expect(rows).toEqual([
+    [0, -1, 0], [0, 0, Infinity], [15.7, -1, 0], [16, -1, 0], [16, 0, Infinity], [31.7, -1, 0],
+    // El trozo dura 6 pasos y da la vuelta cada 8: el tiempo entero más cercano.
+    [32, -1, 0], [32, 0.5, 0.6], [38, -1, 0],
+  ]);
+  expect(clips!.events[9 * 3]).toBe(40);
+  // No se corta lo que sonaba por lanzar otra cosa.
+  expect(clips!.resume).toHaveLength(0);
+  s.live.stopAll(36);
+  s.edited();
+  expect([...clips!.events.slice(-3)]).toEqual([36, -1, 0]);
 });

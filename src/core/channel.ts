@@ -577,7 +577,7 @@ export class Channel {
   soundsIn(from: number, to: number): boolean {
     let any = false;
     eventsIn(this.sent, from, to, () => { any = true; });
-    eventsIn(this.sentClips, from, to, () => { any = true; }, CLIP_STRIDE);
+    eventsIn(this.sentClips, from, to, (_, i) => { any ||= this.sentClips.events[i + 1] >= 0; }, CLIP_STRIDE);
     return any;
   }
 

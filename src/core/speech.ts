@@ -1,6 +1,8 @@
+import { READINGS, sayWith, type Language } from './languages.ts';
+
 /**
- * Del texto a lo que canta la voz: separar en sílabas y pasar cada una a fonemas, con las reglas del castellano, que se
- * lee como se escribe. Puro. Una sílaba que no empieza palabra lleva un guion delante («ca», «-ra»): sin él no se sabría si
+ * Del texto a lo que canta la voz: separar en sílabas y pasar cada una a fonemas. Aquí van las reglas del castellano, que se
+ * lee como se escribe; las de los demás, en `languages.ts`. Puro. Una sílaba que no empieza palabra lleva un guion delante («ca», «-ra»): sin él no se sabría si
  * su erre es suave o fuerte.
  */
 
@@ -8,8 +10,13 @@
 export const PHONEMES = [
   '', 'a', 'e', 'i', 'o', 'u', 'j', 'w', 'm', 'n', 'ñ', 'l', 'r', 'rr', 'y', 'p', 't', 'k', 'b', 'd', 'g', 'ch', 'f', 's', 'z', 'x', 'sh', 'zz', 'v',
   'ə', 'ɛ', 'ɔ',
+  'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø', 'ɹ', 'ʒ', 'ŋ', 'ð', 'h',
 ] as const;
 export type Phoneme = (typeof PHONEMES)[number];
+/** Al final de lo que canta una nota, si solo sostiene la vocal de la de antes. */
+const HOLD = '~';
+/** Las vocales. */
+const SUNG: ReadonlySet<Phoneme> = new Set(['a', 'e', 'i', 'o', 'u', 'ə', 'ɛ', 'ɔ', 'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø']);
 
 /** Los números de cada sílaba en la tabla del motor, y las que caben. */
 export const SLOT = 16;
@@ -20,7 +27,7 @@ export const PLAIN = 'la';
 /** Lo más largo que se guarda en una nota. */
 export const MAX_SYLLABLE = 24;
 
-const VOWELS = 'aeiouáéíóúüàèòïâêôãõ';
+const VOWELS = 'aeiouáéíóúüàèòïâêôãõìùîûëœ';
 const isVowel = (c: string | undefined) => c !== undefined && VOWELS.includes(c);
 /** Las que se juntan con otra vocal en una sílaba, si no llevan acento. */
 const isWeak = (c: string) => 'iuüï'.includes(c);
@@ -29,10 +36,20 @@ const PAIRS = new Set(['pr', 'br', 'tr', 'dr', 'cr', 'kr', 'gr', 'fr', 'pl', 'bl
 
 const plain = (word: string) => word.toLowerCase().normalize('NFC');
 
-/** Las letras de una palabra, con las que suenan como una sola juntas. */
-function units(word: string): string[] {
+/** Las letras de una palabra, con las que suenan como una sola juntas: las del castellano, o las que se digan. */
+function units(word: string, joined?: readonly string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < word.length; i++) {
+    const own = joined?.find((u) => word.startsWith(u, i) && (!/[qg]u$/.test(u) || /[eiéèêìí]/.test(word[i + 2] ?? '')));
+    if (own) {
+      out.push(own);
+      i += own.length - 1;
+      continue;
+    }
+    if (joined) {
+      out.push(word[i]);
+      continue;
+    }
     const [two, next] = [word.slice(i, i + 2), word[i + 2]];
     if (['ch', 'll', 'rr', 'sh', 'ny'].includes(two) || (two === 'qu' && 'eéií'.includes(next ?? ' ')) || (two === 'gu' && 'eéií'.includes(next ?? ' '))) {
       out.push(two);
@@ -45,10 +62,12 @@ function units(word: string): string[] {
 }
 
 /** Las sílabas de una palabra, tal como está escrita. */
-export function syllablesOf(word: string): string[] {
-  const letters = units(plain(word));
+export function syllablesOf(word: string, language: Language = 'es'): string[] {
+  const reading = language === 'es' ? undefined : READINGS[language];
+  if (reading?.split) return reading.split(plain(word));
+  const letters = units(plain(word), reading?.units);
   // La y final suena como una i: «muy», «rey».
-  const vocal = letters.map((c, i) => isVowel(c) || (c === 'y' && !isVowel(letters[i + 1])));
+  const vocal = letters.map((c, i) => [...c].every(isVowel) || (c === 'y' && !isVowel(letters[i + 1])));
   /** Dónde empieza y acaba cada núcleo. */
   const cores: [number, number][] = [];
   for (let i = 0; i < letters.length; i++) {
@@ -56,7 +75,11 @@ export function syllablesOf(word: string): string[] {
     const last = cores.at(-1);
     const [before, now] = [letters[i - 1], letters[i]];
     const together = last !== undefined && last[1] === i - 1 && (isWeak(before) || isWeak(now) || now === 'y') && !(isWeak(before) && !isWeak(now) && 'íú'.includes(now));
-    if (together) last[1] = i;
+    // Entre dos vocales, la i va con la segunda: «pla-ya», «pa-ra-no-ia».
+    if (together && last[1] > last[0] && before === 'i' && !isWeak(now) && isVowel(letters[i - 2]) && !isWeak(letters[i - 2])) {
+      last[1] = i - 2;
+      cores.push([i - 1, i]);
+    } else if (together) last[1] = i;
     else cores.push([i, i]);
   }
   if (cores.length < 2) return letters.length > 0 ? [letters.join('')] : [];
@@ -71,8 +94,8 @@ export function syllablesOf(word: string): string[] {
 }
 
 /** Un texto entero en sílabas, con su guion las que no empiezan palabra. */
-export const splitText = (text: string): string[] => text.split(/[^\p{L}\p{M}'’]+/u).filter(Boolean)
-  .flatMap((word) => syllablesOf(word.replace(/['’]/g, '')).map((s, i) => (i === 0 ? s : `-${s}`).slice(0, MAX_SYLLABLE)));
+export const splitText = (text: string, language: Language = 'es'): string[] => text.split(/[^\p{L}\p{M}'’]+/u).filter(Boolean)
+  .flatMap((word) => syllablesOf(word.replace(/['’]/g, ''), language).map((s, i) => (i === 0 ? s : `-${s}`).slice(0, MAX_SYLLABLE)));
 
 const SIMPLE: Record<string, Phoneme[]> = {
   a: ['a'], á: ['a'], à: ['a'], â: ['a'], ã: ['a'], e: ['e'], é: ['e'], ê: ['e'], è: ['ɛ'], í: ['i'], ï: ['i'], o: ['o'], ó: ['o'], ô: ['o'], õ: ['o'], ò: ['ɔ'], ú: ['u'], ü: ['u'],
@@ -81,7 +104,10 @@ const SIMPLE: Record<string, Phoneme[]> = {
 };
 
 /** Los fonemas de una sílaba. */
-export function phonemesOf(syllable: string): Phoneme[] {
+export function phonemesOf(syllable: string, language: Language = 'es'): Phoneme[] {
+  const alone = syllable.endsWith(HOLD) ? PHONEMES.find((p) => SUNG.has(p) && syllable === `-${p}${HOLD}`) : undefined;
+  if (alone) return [alone];
+  if (language !== 'es') return sayWith(READINGS[language], plain(syllable)).slice(0, SLOT - 1);
   const inside = syllable.startsWith('-');
   const letters = units(plain(syllable).replace(/^-/, ''));
   const out: Phoneme[] = [];
@@ -105,10 +131,10 @@ export function phonemesOf(syllable: string): Phoneme[] {
 }
 
 /** La tabla de sílabas que recibe el motor. La primera es la de las notas sin letra. */
-export function wordTable(words: readonly string[]): Float32Array {
+export function wordTable(words: readonly string[], language: Language = 'es'): Float32Array {
   const table = new Float32Array(TABLE);
   [PLAIN, ...words.slice(1, MAX_WORDS)].forEach((word, i) => {
-    const said = phonemesOf(word);
+    const said = phonemesOf(word, language);
     // Lo que no se sabe leer se canta como una nota sin letra.
     const kept = said.length > 0 ? said : phonemesOf(PLAIN);
     table[i * SLOT] = kept.length;
@@ -121,19 +147,20 @@ export function wordTable(words: readonly string[]): Float32Array {
  * Reparte un texto en las notas, de la primera a la última; las que empiezan a la vez cantan lo mismo. Si sobran notas,
  * siguen con la última vocal; si sobran sílabas, se quedan fuera. Devuelve lo que canta cada una, en el orden recibido.
  */
-export function spread(starts: readonly number[], text: string): (string | undefined)[] {
-  const syllables = splitText(text);
+export function spread(starts: readonly number[], text: string, language: Language = 'es'): (string | undefined)[] {
+  const syllables = splitText(text, language);
   if (syllables.length === 0) return starts.map(() => undefined);
   const moments = [...new Set(starts)].sort((a, b) => a - b);
-  const held = [...syllables.at(-1)!].filter((c) => isVowel(c)).at(-1) ?? 'a';
-  return starts.map((start) => syllables[moments.indexOf(start)] ?? `-${held}`);
+  // Con su símbolo: lo que se sostiene en «love» no es lo que se escribe.
+  const held = phonemesOf(syllables.at(-1)!, language).find((p) => SUNG.has(p)) ?? 'a';
+  return starts.map((start) => syllables[moments.indexOf(start)] ?? `-${held}${HOLD}`);
 }
 
 /** Lo que cantan esas notas, para volver a enseñarlo como texto. */
 export function joinText(notes: readonly { start: number; text?: string }[]): string {
   const seen = new Set<number>();
   return [...notes].sort((a, b) => a.start - b.start).flatMap((n) => {
-    if (!n.text || seen.has(n.start)) return [];
+    if (!n.text || n.text.endsWith(HOLD) || seen.has(n.start)) return [];
     seen.add(n.start);
     return [n.text];
   }).join(' ').replace(/ -/g, '');

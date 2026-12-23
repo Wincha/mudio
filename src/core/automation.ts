@@ -1,6 +1,6 @@
 import { paramsOf, paramToDsp, positionOf, positionsOf, SLOTS, valueAt as valueOf, type Effect, type Range } from './effects.ts';
 import { SHAPE_PARAMS, type SamplerShape } from './sampler-shape.ts';
-import type { SynthSpec } from './synth-spec.ts';
+import { inEngine, type SynthSpec } from './synth-spec.ts';
 import type { SynthState } from './synth.ts';
 import { SYNTHS } from './synth.ts';
 import { gainsOf, MAX_VOLUME, TRACKS, type MixerTrack } from './mixer.ts';
@@ -156,7 +156,7 @@ export function compileChannel(base: ChannelBase, lanes: ReadonlyMap<string, rea
     const id = `${prefix}.${p.id}`;
     together(lanes, { [id]: fractionOf(p, values[p.id]) }, (step, now) => out.push([step, op, index, atFraction(p, now[id]), 0]));
   });
-  if (synth) each('synth', OPS.synth, SYNTHS[synth.id].params.filter((p) => p.label !== 'own'), synth.params);
+  if (synth) each('synth', OPS.synth, SYNTHS[synth.id].params.filter(inEngine), synth.params);
   else if (base.params) each('sampler', OPS.shape, SHAPE_PARAMS, base.params.shape);
   return pack(out);
 }

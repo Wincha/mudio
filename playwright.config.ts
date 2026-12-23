@@ -7,6 +7,11 @@ import { defineConfig } from '@playwright/test';
 const LIVE = ['recording.test.ts', 'device.test.ts', 'audio-record.test.ts', 'karaoke-score.test.ts'];
 const chromium = { launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } };
 
+const firefox = {
+  timeout: 45_000, expect: { timeout: 15_000 },
+  use: { browserName: 'firefox', actionTimeout: 10_000, launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
+} as const;
+
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
@@ -27,9 +32,9 @@ export default defineConfig({
     { name: 'tiempo real', testMatch: LIVE, dependencies: ['exactitud'], workers: 1, fullyParallel: false, use: chromium },
     {
       // Cada proceso tarda en arrancar, y a rachas mucho más: menos a la vez y con más plazo.
-      name: 'firefox', testMatch: '*.test.ts', workers: 4, timeout: 45_000, expect: { timeout: 15_000 },
-      use: { browserName: 'firefox', actionTimeout: 10_000, launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
+      name: 'firefox', testMatch: '*.test.ts', testIgnore: LIVE, workers: 4, ...firefox,
     },
+    { name: 'firefox tiempo real', testMatch: LIVE, dependencies: ['firefox'], workers: 1, fullyParallel: false, ...firefox },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.
     // Salida nula: el audio de WSL acumula hasta 1 s de retraso. La latencia real se mide en el navegador del usuario.
     {

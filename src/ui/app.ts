@@ -22,7 +22,7 @@ import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
-import { Song, type Clip, type Pattern } from '../core/song.ts';
+import { Song, type Clip, type Pattern, type Player } from '../core/song.ts';
 import { Transport } from '../core/transport.ts';
 import { VERSION } from '../core/version.ts';
 import { createMaster } from '../engines/worklet.ts';
@@ -58,7 +58,7 @@ import { createMixerFiles } from './mixer-files.ts';
 import { createMixerView, freeTrack, type MixerView } from './mixer.ts';
 import { makeMovable, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
-import { createPlaylist, type Playlist } from './playlist.ts';
+import { createPlaylist, type AudioLook, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
 import { createRecording, type Recording } from './recording.ts';
@@ -553,6 +553,7 @@ export async function startApp(): Promise<void> {
       wake();
       hint(t('midi.click'));
     }
+    if (message.type === 'on' && launcher?.hit(message.note)) return;
     if (!links.receive(message)) player.receive(message, time);
   };
   midi.onLost = () => player.reset();
@@ -1173,12 +1174,7 @@ export async function startApp(): Promise<void> {
           playlist = createPlaylist(song, {
             hint, patternMenu, editCurve, follow, launch: openLauncher,
             newCurve: () => (knobs.last ? { name: describe(knobs.last), make: () => addCurve(knobs.last!) } : undefined),
-            audio(player) {
-              const channel = player as Channel;
-              const { start: from, end } = channel.params;
-              return { name: channel.name, color: colorOf(entries.find((e) => e.channel === channel)!), sample: channel.sample, from, to: Math.min(end, channel.seconds),
-                ...(channel.visual?.media && { thumb: media.thumb(channel.visual.media) }) };
-            },
+            audio: lookOf,
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
             seek: seekSong,
@@ -1190,6 +1186,13 @@ export async function startApp(): Promise<void> {
     });
   };
 
+  /** Cómo se ve un canal en sus clips de audio. */
+  function lookOf(player: Player): AudioLook {
+    const channel = player as Channel;
+    const { start: from, end } = channel.params;
+    return { name: channel.name, color: colorOf(entries.find((e) => e.channel === channel)!), sample: channel.sample, from, to: Math.min(end, channel.seconds),
+      ...(channel.visual?.media && { thumb: media.thumb(channel.visual.media) }) };
+  }
   let launcher: LauncherView | undefined;
   function openLauncher(): void {
     openWindow({
@@ -1198,7 +1201,7 @@ export async function startApp(): Promise<void> {
         id: 'launcher', label: () => t('launcher'), icon: '',
         createGui() {
           launcher = createLauncher({
-            song, hint, report, halt,
+            song, hint, report, halt, audio: lookOf,
             now: () => transport.positionAt(ctx.currentTime), heard: heardPosition, stepSeconds: () => 15 / transport.bpm,
             async play(live) {
               await ctx.resume();

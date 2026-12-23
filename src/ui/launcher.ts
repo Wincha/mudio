@@ -1,11 +1,12 @@
-import { boundary, Launcher, launchTracks, QUANTA, sceneAt, type LaunchTrack } from '../core/launcher.ts';
-import type { Arrangement, Pattern, Song } from '../core/song.ts';
+import { boundary, Launcher, launchTracks, padKey, padsOf, QUANTA, sceneAt, type LaunchTrack, type Pad } from '../core/launcher.ts';
+import type { Arrangement, Player, Song } from '../core/song.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
-import { div, keyButton } from './dom.ts';
+import { checkButton, div, keyButton } from './dom.ts';
 import { labelled } from './drag-value.ts';
 import { isLight } from './forms.ts';
 import { patternName } from './names.ts';
-import { preview } from './playlist.ts';
+import { noteName } from './piano.ts';
+import { preview, wave, type AudioLook } from './playlist.ts';
 import { createSelect } from './select.ts';
 import { patternTint } from './theme.ts';
 
@@ -19,6 +20,10 @@ const QUANTUM_NAMES: Record<(typeof QUANTA)[number], { label: Key; n: number }> 
 
 /** Cada cuánto entra lo que se lanza, hasta que se recarga la página. */
 let every: number = 16;
+/** La nota del primer botón: donde empiezan los pads de los equipos. */
+const FIRST_PAD = 36;
+/** Si las notas de un equipo MIDI lanzan. */
+let played = false;
 
 export interface LauncherHost {
   song: Song;
@@ -32,6 +37,8 @@ export interface LauncherHost {
   /** Arranca el transporte desde cero con lo que se lance en él. */
   play(launcher: Launcher): Promise<void>;
   halt(): void;
+  /** Cómo se ve un canal con sus clips de audio. */
+  audio(player: Player): AudioLook;
 }
 
 export interface LauncherView {
@@ -40,30 +47,34 @@ export interface LauncherView {
   refresh(): void;
   /** Una vez por fotograma mientras suena. */
   tick(): void;
+  /** Ha llegado esa nota de un equipo MIDI. Devuelve si era de un botón. */
+  hit(note: number): boolean;
 }
 
 /** Lo tocado, como una disposición nueva: lo que había en el playlist se queda en la suya. */
 function toPlaylist(song: Song, launcher: Launcher, end: number): Arrangement {
+  // Antes de cambiar de disposición: lo que suena sale de ella.
+  const clips = launcher.clips(padsOf(song.arrangements.flatMap((a) => a.clips), song.patterns), 0, end, song.padLength)
+    .map((c) => (c.start + song.clipLength(c) > end ? { ...c, length: end - c.start } : c));
   const made = song.addArrangement();
-  song.clips.push(...launcher.clips(song.patterns, 0, end, (p) => song.patternLength(p))
-    .map((c) => (c.start + song.clipLength(c) > end ? { ...c, length: end - c.start } : c)));
+  song.clips.push(...clips);
   song.edited();
   return made;
 }
 
-/** Los patrones como botones, uno por pista a la vez, que entran y salen a compás. */
+/** Los patrones y los clips de audio como botones, uno por pista a la vez, que entran y salen a compás. */
 export function createLauncher(host: LauncherHost): LauncherView {
   const { song, hint } = host;
   /** Lo último que se tocó, para llevarlo al playlist, y hasta dónde. */
-  let played: { launcher: Launcher; end: number } | undefined;
-  const pads: { track: number; pattern: Pattern; el: HTMLElement; shown?: string }[] = [];
+  let done: { launcher: Launcher; end: number } | undefined;
+  const pads: { track: number; pad: Pad; el: HTMLElement; press(): void; shown?: string }[] = [];
   const rows = div('launch-rows');
   const scenes = div('launch-scenes');
   const keep = keyButton('launcher.keep', () => {
     if (song.live) host.halt();
-    if (!played) return;
-    const made = toPlaylist(song, played.launcher, played.end);
-    played = undefined;
+    if (!done) return;
+    const made = toPlaylist(song, done.launcher, done.end);
+    done = undefined;
     song.nameArrangement(made, t('launcher.performance'));
     hint(t('launcher.kept', { name: made.name }));
   });
@@ -87,26 +98,41 @@ export function createLauncher(host: LauncherHost): LauncherView {
     }
   }
 
-  function pad(track: number, pattern: Pattern): HTMLElement {
+  const devices = checkButton('launcher.pads', () => played, (on) => {
+    played = on;
+    devices.refresh();
+    el.toggleAttribute('data-notes', on);
+  });
+  tag(devices.el, 'title', 'launcher.pads.tip', { from: noteName(FIRST_PAD) });
+  devices.refresh();
+
+  function button(track: number, pad: Pad): HTMLElement {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'pad';
-    const color = pattern.color ?? patternTint(pattern.id);
+    const look = pad.audio && host.audio(pad.audio);
+    const color = look ? look.color : pad.pattern!.color ?? patternTint(pad.pattern!.id);
     el.style.setProperty('--tint', color);
     el.classList.toggle('light', color.startsWith('#') && isLight(color));
     const name = document.createElement('span');
-    name.textContent = patternName(pattern);
-    const busiest = [...pattern.notes.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
-    el.append(name, preview([busiest], 0, song.patternLength(pattern)));
+    name.textContent = look ? look.name : patternName(pad.pattern!);
+    const note = document.createElement('i');
+    note.textContent = FIRST_PAD + pads.length <= 127 ? noteName(FIRST_PAD + pads.length) : '';
+    if (look) el.append(name, wave(look, song.shareOf(pad), 90), note);
+    else {
+      const busiest = [...pad.pattern!.notes.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
+      el.append(name, preview([busiest], 0, song.patternLength(pad.pattern!)), note);
+    }
+    const press = () => change((l, at, now) => l.press(track, pad, now, at), true);
     el.onclick = () => {
-      change((l, at, now) => l.press(track, pattern, now, at), true);
+      press();
       el.blur();
     };
-    pads.push({ track, pattern, el });
+    pads.push({ track, pad, el, press });
     return el;
   }
 
-  function row({ track, patterns }: LaunchTrack): HTMLElement {
+  function row({ track, pads }: LaunchTrack): HTMLElement {
     const look = song.tracks.get(track);
     const stop = document.createElement('button');
     stop.type = 'button';
@@ -117,14 +143,20 @@ export function createLauncher(host: LauncherHost): LauncherView {
     const title = document.createElement('span');
     title.className = 'launch-name';
     title.textContent = name;
-    return div('launch-row', stop, title, div('launch-pads', ...patterns.map((p) => pad(track, p))));
+    return div('launch-row', stop, title, div('launch-pads', ...pads.map((p) => button(track, p))));
   }
 
+  /** De lo que depende el dibujo de un botón. */
+  function looks({ audio, pattern: p }: Pad): unknown[] {
+    if (!audio) return [p!.name, p!.color, song.patternLength(p!), [...p!.notes.values()].map((n) => n.length)];
+    const { name, color, from, to } = host.audio(audio);
+    return [name, color, from, to, audio.clipSeconds];
+  }
   /** Lo que se ve ahora: se rehace solo si cambia, que se avisa con cada nota que se toca en el patrón. */
   let shown = '';
   function refresh(): void {
     const tracks = launchTracks(song.clips, song.patterns, TRACKS);
-    const now = JSON.stringify([tracks.map(({ track, patterns }) => [track, song.tracks.get(track)?.name, patterns.map((p) => [p.id, p.name, p.color, song.patternLength(p), [...p.notes.values()].map((n) => n.length)])]), song.markers]);
+    const now = JSON.stringify([tracks.map(({ track, pads }) => [track, song.tracks.get(track)?.name, pads.map((p) => [padKey(p), ...looks(p)])]), song.markers]);
     if (now === shown) return tick();
     shown = now;
     pads.length = 0;
@@ -140,9 +172,9 @@ export function createLauncher(host: LauncherHost): LauncherView {
       b.onclick = () => change((l, at, now) => {
         const scene = sceneAt(song.clips, m.step, (c) => song.clipLength(c));
         for (const { track } of tracks) {
-          const pattern = scene.get(track);
-          if (!pattern) l.stop(track, at);
-          else if (l.stateOf(track, pattern, now) !== 'playing') l.launch(track, pattern, at);
+          const pad = scene.get(track);
+          if (!pad) l.stop(track, at);
+          else if (l.stateOf(track, pad, now) !== 'playing') l.launch(track, pad, at);
         }
       }, true);
       return b;
@@ -154,20 +186,28 @@ export function createLauncher(host: LauncherHost): LauncherView {
     const { live } = song;
     const now = live ? host.heard() : 0;
     // Parado, lo tocado queda a mano; hasta donde se oyó.
-    if (live?.used) played = { launcher: live, end: Math.max(now, 1) };
+    if (live?.used) done = { launcher: live, end: Math.max(now, 1) };
     for (const p of pads) {
-      const state = live?.stateOf(p.track, p.pattern, now) ?? '';
+      const state = live?.stateOf(p.track, p.pad, now) ?? '';
       if (state === p.shown) continue;
       p.shown = state;
       p.el.dataset.state = state;
       p.el.setAttribute('aria-pressed', String(state === 'playing' || state === 'leaving'));
     }
-    if (keep.disabled !== !played) keep.disabled = !played;
+    if (keep.disabled !== !done) keep.disabled = !done;
   }
 
   const about = tag(document.createElement('p'), 'text', 'launcher.tip');
   about.className = 'dim';
-  const el = div('launcher', div('line launch-tools', quantum.el, stopAll, keep), scenes, rows, about);
+  const el = div('launcher', div('line launch-tools', quantum.el, stopAll, keep, devices.el), scenes, rows, about);
+  el.toggleAttribute('data-notes', played);
   refresh();
-  return { el, refresh, tick };
+  return {
+    el, refresh, tick,
+    hit(note) {
+      const pad = played ? pads[note - FIRST_PAD] : undefined;
+      pad?.press();
+      return pad !== undefined;
+    },
+  };
 }

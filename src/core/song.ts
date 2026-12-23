@@ -7,7 +7,7 @@ import { barsUntil, beatSteps, hasMeter, loopRegion, sortMarkers, type Marker } 
 import { knobsOver, type NoteKnob } from './note-knobs.ts';
 import { CLIP_CUT, packClips, type ClipSequence } from './audio-clip.ts';
 import type { Laps, TakeLoop } from './audio-take.ts';
-import type { Launcher } from './launcher.ts';
+import { padsOf, type Launcher, type Pad } from './launcher.ts';
 import { curveAt, sampleCurve, tidy, type Curve } from './curve.ts';
 import type { LfoPoint } from './wave.ts';
 import { secondsUntil, stepAfter, type TempoMap } from './tempo.ts';
@@ -179,6 +179,7 @@ const [LIVE_AHEAD, LIVE_MORE] = [256, 64];
 
 /** Vuelta que nunca llega a repetirse, en pasos. */
 const ENDLESS = 1e9;
+const ofPattern = (c: Clip): c is PatternClip => !c.audio;
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
@@ -695,6 +696,13 @@ export class Song {
     const left = Math.max(0, (clip.audio.clipSeconds ?? 0) - (clip.skip ?? 0) * (clip.audio.clipStretch ?? 1));
     return Math.max(1, stepAfter(this.tempoMap, secondsUntil(this.tempoMap, clip.start) + left) - clip.start);
   }
+  /** Qué parte de lo que suena de su sample toca un clip de audio, de 0 a 1. */
+  shareOf(pad: Pad): [number, number] {
+    const clip = { ...pad, track: 0, start: (pad as Clip).start ?? 0 } as Clip;
+    const { clipSeconds, clipStretch = 1 } = pad.audio ?? {};
+    const from = Math.min(1, (pad.audio ? pad.skip ?? 0 : 0) * clipStretch / (clipSeconds || 1));
+    return [from, from + (1 - from) * Math.min(1, this.clipLength(clip) / this.naturalLength(clip))];
+  }
   private get tempoMap(): TempoMap { return { bpm: this.beats, points: this.tempo, length: Infinity, offset: 0 }; }
   /** Segundos entre dos pasos de la canción. */
   private seconds(from: number, to: number): number { return secondsUntil(this.tempoMap, to) - secondsUntil(this.tempoMap, from); }
@@ -722,7 +730,7 @@ export class Song {
 
   private update(resume: Resume = 'edit'): void {
     // Lo que ocupa un clip de audio depende del tempo, que puede cambiar en la canción o en sus patrones.
-    if (this.clips.some((c) => c.audio)) this.tempo = this.movesOf(this.heardClips(), Infinity).get(mainTarget('tempo')) ?? [];
+    if (this.clips.some((c) => c.audio)) this.tempo = this.movesOf(this.heardClips().filter(ofPattern), Infinity).get(mainTarget('tempo')) ?? [];
     let length = this.patternLength(this.current);
     let from = 0;
     if (this.mode === 'song') {
@@ -786,19 +794,24 @@ export class Song {
     return moves;
   }
 
-  /** Los clips de patrón que suenan. */
-  private heardClips(): PatternClip[] {
+  /** Todo lo que se puede lanzar, de cualquier disposición, y lo que dura cada cosa. */
+  private get pads(): Pad[] { return padsOf(this.arrangements.flatMap((a) => a.clips), this.patterns); }
+  readonly padLength = (pad: Pad): number => this.clipLength({ ...pad, track: 0, start: 0 } as Clip);
+
+  /** Los clips que suenan, de los patrones y de audio. */
+  private heardClips(): Clip[] {
     if (this.live) {
       const now = this.position() ?? 0;
       this.reached = now + LIVE_AHEAD;
       // Algo de lo de antes, por los mandos que se quedaron donde estaban y las notas que empiezan tarde.
-      return this.live.clips(this.patterns, now - LIVE_MORE, this.reached, (p) => this.patternLength(p));
+      return this.live.clips(this.pads, now - LIVE_MORE, this.reached, this.padLength);
     }
-    return this.clips.filter((c): c is PatternClip => !c.audio && !c.muted && !this.mutedTracks.has(c.track));
+    return this.clips.filter((c) => !c.muted && !this.mutedTracks.has(c.track));
   }
 
   /** Manda a cada canal los clips de audio que le tocan. */
-  private compileClips(resume: Resume): void {
+  private compileClips(heard: readonly Clip[], resume: Resume): void {
+    if (this.live) return this.compileLive(heard);
     const mine = new Map<Player, AudioClip[]>();
     for (const c of this.clips) if (c.audio) mine.set(c.audio, [...mine.get(c.audio) ?? [], c]);
     const { from } = this;
@@ -817,7 +830,7 @@ export class Song {
       this.placed.add(channel);
       const events: [number, number, number][] = [];
       const started = [...cut];
-      const silent = this.live || this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
+      const silent = this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
       for (const c of silent ? [] : clips) {
         if (c.muted || this.mutedTracks.has(c.track)) continue;
         const end = c.start + this.clipLength(c);
@@ -834,6 +847,25 @@ export class Song {
       channel.setClips?.({ ...lap, events: packClips(events), resume: packClips(started) });
     }
   }
+  /** Los clips de audio que se han lanzado. Cada uno calla al que hubiera en su canal, y al acabar no queda nada. */
+  private compileLive(heard: readonly Clip[]): void {
+    const mine = new Map<Player, [number, number, number][]>();
+    for (const c of heard) {
+      if (!c.audio?.clipSeconds) continue;
+      const events = mine.get(c.audio) ?? [];
+      const end = c.start + this.clipLength(c);
+      events.push([c.start, CLIP_CUT, 0], [c.start, (c.skip ?? 0) * (c.audio.clipStretch ?? 1), c.length === undefined ? Infinity : this.seconds(c.start, end)], [end, CLIP_CUT, 0]);
+      mine.set(c.audio, events);
+    }
+    for (const channel of this.placed) if (!mine.has(channel)) channel.setClips?.(undefined);
+    this.placed.clear();
+    for (const [channel, events] of mine) {
+      this.placed.add(channel);
+      // A la vez, primero lo que calla.
+      events.sort((a, b) => a[0] - b[0] || Number(b[1] < 0) - Number(a[1] < 0));
+      channel.setClips?.({ length: ENDLESS, offset: 0, events: packClips(events), resume: packClips([]) });
+    }
+  }
   private stepsIn(seconds: number, from: number): number {
     return stepAfter(this.tempoMap, secondsUntil(this.tempoMap, from) + seconds) - from;
   }
@@ -847,13 +879,14 @@ export class Song {
   /** `notes`, si también hay que volver a calcular las notas y los clips de audio, o solo los mandos. */
   private compile(resume: Resume = 'keep', notes = true): void {
     const { offset } = this;
-    const clips = this.heardClips().map((c) => ({ ...c, length: this.clipLength(c) }));
+    const heard = this.heardClips();
+    const clips = heard.filter(ofPattern).map((c) => ({ ...c, length: this.clipLength(c) }));
     const whole = this.movesOf(clips);
     this.tempo = whole.get(mainTarget('tempo')) ?? [];
     const moves = this.mode === 'pattern' || this.live ? whole : inLoop(whole, this.from, this.length);
     if (notes) {
       this.compileNotes(clips, moves);
-      this.compileClips(resume);
+      this.compileClips(heard, resume);
     }
     this.onAutomation(moves, this.lap, offset + this.base);
   }

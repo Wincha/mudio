@@ -2,7 +2,7 @@ import { ownTable } from './own-tables.ts';
 import { VOICE_PARAMS } from './voice.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
-import { adsr, FILTERS, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
+import { adsr, FILTERS, inEngine, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
 
@@ -73,7 +73,7 @@ export function readSynth(raw: unknown): SynthState | undefined {
   return { id: id as SynthId, params: readSynthParams(id as SynthId, (params ?? {}) as Record<string, unknown>) };
 }
 
-export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.filter((p) => p.label !== 'own').map((p) => params[p.id]) });
+export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.filter(inEngine).map((p) => params[p.id]) });
 
 /** Las tablas de ondas que usa cada oscilador, si usa. Mientras sean las mismas, es el mismo objeto. */
 export const tablesOf = ({ id, params }: SynthState): Float32Array[] =>

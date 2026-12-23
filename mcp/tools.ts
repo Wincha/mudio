@@ -48,7 +48,7 @@ export const TOOLS: readonly ToolSpec[] = [
           pan: { type: 'number', minimum: -1, maximum: 1, description: '-1 left, 1 right. Default 0.' },
           fine: { type: 'number', minimum: -100, maximum: 100, description: 'Fine tune in cents. Default 0.' },
           chance: unit('Probability that the note plays on each pass of the loop, the same passes every time. Default 1 (always).'),
-          text: { type: 'string', description: 'Only for a voice channel: the syllable it sings, read as Spanish. Put a hyphen before the ones that continue a word: ho, -la.' },
+          text: { type: 'string', description: 'Only for a voice channel: the syllable it sings, read in the language of the channel (its synth parameter language: 0 Spanish, 1 Catalan, 2 Galician, 3 Basque, 4 Italian, 5 Portuguese, 6 French, 7 English, 8 Japanese). Put a hyphen before the ones that continue a word: ho, -la.' },
           slide: { type: 'boolean', description: 'Makes no sound of its own: it bends whatever is sounding on the channel to its pitch, over its length. Default false.' },
         },
         required: ['start'],

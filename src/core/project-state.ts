@@ -147,6 +147,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 57: el canal del que otro toca también las notas (`receives`). Las versiones anteriores tocan solo las suyas.
   (p) => p,
+  // 58: el idioma en que se lee la letra de una Voz (`language`). Las versiones anteriores la leen como castellano.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

@@ -1,3 +1,4 @@
+import { LANGUAGES } from './languages.ts';
 import { list, MODES, percent, seconds, type SynthSpec } from './synth-spec.ts';
 
 const hertz = (min: number, max: number) => ({ min, max, unit: 'hertz', exp: true }) as const;
@@ -27,4 +28,5 @@ export const VOICE_PARAMS: readonly SynthSpec[] = [
   { id: 'detune', label: 'detune', min: 0, max: 50, step: 0.5, unit: 'cents', reset: 12 },
   { id: 'spread', label: 'spread', ...percent, reset: 0.6 },
   { id: 'output', label: 'output', min: -24, max: 12, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'language', label: 'language', ...list(LANGUAGES), reset: 0 },
 ];

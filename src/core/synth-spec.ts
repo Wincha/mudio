@@ -1,4 +1,5 @@
 import { number, type Spec } from './effects.ts';
+import type { LANGUAGES } from './languages.ts';
 
 export const SYNTH_SHAPES = ['sine', 'triangle', 'saw', 'pulse', 'noise'] as const;
 export const LFO_SHAPES = ['sine', 'triangle', 'saw', 'square'] as const;
@@ -25,11 +26,14 @@ export type SynthLabel = 'shape' | 'level' | 'coarse' | 'fine' | 'pan' | 'width'
   | 'rate' | 'fade' | 'pitch' | 'freq' | 'sweep' | 'time' | 'curve' | 'hold' | 'tail' | 'length' | 'boost' | 'boostFreq'
   | 'table' | 'position' | 'warp' | 'warpAmount' | 'blend' | 'phase' | 'route' | 'mix' | 'series' | 'beat' | 'points' | 'macro' | 'modAmount' | 'own'
   | 'attackTension' | 'decayTension' | 'releaseTension' | 'tempo' | 'drive' | 'sub' | 'lowCut' | 'tone' | 'toneTail' | 'slide' | 'bias' | 'clip' | 'delay' | 'output'
-  | 'damping' | 'pickup' | 'pedal' | 'depth' | 'feedback' | 'size' | 'breath' | 'voicing' | 'growl' | 'human' | 'scoop';
+  | 'damping' | 'pickup' | 'pedal' | 'depth' | 'feedback' | 'size' | 'breath' | 'voicing' | 'growl' | 'human' | 'scoop' | 'language';
 export type SynthChoice = (typeof SYNTH_SHAPES | typeof LFO_SHAPES | typeof FILTERS | typeof MODES | typeof KICK_SHAPES
   | typeof KICK_MODES | typeof DRIVES | typeof TABLES | typeof WARPS | typeof FILTER_ROUTES | typeof WAVE_FILTERS | typeof SERIES
-  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS | typeof GUITAR_KINDS | typeof PEDAL)[number];
+  | typeof SUB_SHAPES | typeof LFO_MODES | typeof BEATS | typeof GUITAR_KINDS | typeof PEDAL | typeof LANGUAGES)[number];
 export type SynthSpec = Omit<Spec, 'choices'> & { label: SynthLabel; choices?: readonly SynthChoice[] };
+
+/** Si lo tiene el motor. Lo que no, solo dice cómo prepararle lo demás: la tabla de ondas del usuario o el idioma de la letra. */
+export const inEngine = (p: SynthSpec) => p.label !== 'own' && p.label !== 'language';
 
 /** Todos los parámetros de una lista, con los que falten o no valgan como de fábrica. */
 export const readSpecs = (specs: readonly SynthSpec[], raw: Readonly<Record<string, unknown>>): Readonly<Record<string, number>> =>

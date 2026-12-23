@@ -13,13 +13,15 @@ import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
 import { createSynth, readSynthParams } from '../core/synth.ts';
 import type { SampleData } from '../core/types.ts';
 import { createVisual, isVisual } from '../core/visual.ts';
-import { t } from '../i18n/index.ts';
+import { LANGUAGES } from '../core/languages.ts';
+import { language, t } from '../i18n/index.ts';
 import { kindName, type ChannelKind } from './channel-menu.ts';
 import type { ChannelRow } from './channel-row.ts';
 import { pickAny } from './files.ts';
 import { openChoice } from './forms.ts';
 import { MediaFiles } from './media.ts';
 import { freeTrack } from './mixer.ts';
+import { keepLanguage } from './synth.ts';
 import { markOpened, readPresetFile } from './presets.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
@@ -107,7 +109,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
         channel.fineTune = 0;
         channel.setParams(other);
       }
-      channel.setSynth(params, target.id);
+      channel.setSynth(keepLanguage(channel, params), target.id);
       markOpened(channel, kind, name, params);
     } else {
       const { fx, params } = readSamplerValues(values);
@@ -172,7 +174,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     const channel = await Channel.create(ctx, name, sample, master);
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
-    else if (kind !== 'sample') channel.setSynth({}, kind);
+    else if (kind !== 'sample') channel.setSynth(kind === 'voice' ? { language: Math.max(0, (LANGUAGES as readonly string[]).indexOf(language())) } : {}, kind);
     else channel.setParams(loopOf(sample));
     // Ni los equipos ni el vídeo suenan: no necesitan pista.
     if (kind !== 'device' && !isVisual(kind)) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
