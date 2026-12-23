@@ -51,6 +51,7 @@ for (const [width, height] of [[320, 700], [700, 330]]) {
   test(`cabe en ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');
+    await expect(page.locator('.channel')).toHaveCount(4);
     await page.locator('#tab-mixer').click();
     await page.locator('.slot-name').first().click();
     await page.getByRole('menu').getByText('Ecualizador paramétrico', { exact: true }).click();

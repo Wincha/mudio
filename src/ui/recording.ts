@@ -2,7 +2,7 @@ import type { Channel } from '../core/channel.ts';
 import { BACKS, RECORD_BARS, RECORD_SNAPS, RECORD_WHAT, type RecordOptions } from '../core/environment.ts';
 import type { TakeLoop } from '../core/audio-take.ts';
 import type { Knobs } from '../core/knobs.ts';
-import { audibleTime } from '../core/live-clock.ts';
+import type { HeardClock } from '../core/live-clock.ts';
 import type { Metronome } from '../core/metronome.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS } from '../core/notes.ts';
 import { NoteRecorder } from '../core/recorder.ts';
@@ -16,6 +16,7 @@ import { createSelect } from './select.ts';
 
 export interface RecordingHost {
   ctx: AudioContext;
+  heard: HeardClock;
   transport: Transport;
   song: Song;
   metronome: Metronome;
@@ -80,7 +81,7 @@ function choices<T>(label: Key, all: readonly T[], name: (value: T) => string, g
 
 /** Grabar lo que se toca y los mandos que se mueven, con el botón de la consola o desde el piano roll, y el metrónomo. */
 export function createRecording(host: RecordingHost) {
-  const { ctx, transport, song, metronome, knobs, options } = host;
+  const { ctx, heard, transport, song, metronome, knobs, options } = host;
   const button = $<HTMLButtonElement>('record');
   const click = $<HTMLButtonElement>('metronome');
   let active = false;
@@ -94,7 +95,7 @@ export function createRecording(host: RecordingHost) {
   const log = new ScoreLog<Channel>();
   const rollButtons = new Set<HTMLButtonElement>();
 
-  const now = (wall = performance.now()) => transport.positionAt(audibleTime(ctx, wall));
+  const now = (wall = performance.now()) => transport.positionAt(heard.at(wall));
 
   function refresh(): void {
     const on = active;

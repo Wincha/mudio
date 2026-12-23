@@ -2,7 +2,7 @@ import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { buildDemo, DEMO_INFO, DEMOS } from '../core/demos.ts';
 import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
-import { audibleTime } from '../core/live-clock.ts';
+import { HeardClock } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
 import { Links } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
@@ -213,7 +213,9 @@ export async function startApp(): Promise<void> {
     project.touch();
   }
   const tempoHandle = { get bpm() { return transport.bpm; }, set bpm(value: number) { setBpm(value); } };
-  const knobs = new Knobs({ song, now: () => transport.positionAt(audibleTime(ctx, performance.now())), handle: (id) => handleOf(id, mixer, channelOf, song, tempoHandle) });
+  /** Lo que se está oyendo. Uno para todos: cuanto más se mira, mejor sabe la hora. */
+  const heardClock = new HeardClock(ctx);
+  const knobs = new Knobs({ song, now: () => transport.positionAt(heardClock.at()), handle: (id) => handleOf(id, mixer, channelOf, song, tempoHandle) });
   connectKnobs(knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
   function describe(id: string): string {
@@ -516,7 +518,7 @@ export async function startApp(): Promise<void> {
   const midi = new Midi();
   const sender = new MidiSender({
     outputs: () => midi.outputs, transport, parts: () => entries.map((e) => e.channel),
-    heard: () => audibleTime(ctx, performance.now()), now: () => performance.now(),
+    heard: () => heardClock.at(), now: () => performance.now(),
   });
   sender.clock = env.midi.clock;
   const devices = {
@@ -833,7 +835,7 @@ export async function startApp(): Promise<void> {
   /** Lo más lejos que se ha oído desde que se pulsó play: el cabezal no vuelve atrás aunque el reloj del audio baile. */
   let heardStep = -Infinity;
   /** El paso del transporte que se está oyendo ahora, con la hora exacta de la salida (`currentTime` va a saltos). */
-  const heardPosition = () => (heardStep = Math.max(heardStep, transport.positionAt(audibleTime(ctx, performance.now()))));
+  const heardPosition = () => (heardStep = Math.max(heardStep, transport.positionAt(heardClock.at())));
   transport.onSegment = (segment) => {
     metronome.follow(segment);
     entries.forEach(({ channel }) => channel.follow(segment));
@@ -1266,7 +1268,7 @@ export async function startApp(): Promise<void> {
   }
 
   recording = createRecording({
-    ctx, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
+    ctx, heard: heardClock, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
     has: (channel) => entries.some((e) => e.channel === channel),

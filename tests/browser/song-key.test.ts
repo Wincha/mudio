@@ -37,6 +37,7 @@ test('con una tonalidad, el piano roll la enseña, dibuja dentro y lleva a ella 
 
   await saved(page);
   await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-roll').click();
   await tools(page).click();
   await expect(item(page, 'Escala: Menor natural')).toBeVisible();

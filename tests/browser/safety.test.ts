@@ -64,6 +64,7 @@ test('dos pestañas no se pisan, y lo que se cambia del programa en una lo sabe 
   // Al cerrarla, lo suyo queda de copia para la siguiente vez.
   await other.close();
   await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
   await files(page, 'Recientes');
   await expect(page.getByRole('menuitem', { name: /Sin título/ })).toHaveCount(1);
 });
