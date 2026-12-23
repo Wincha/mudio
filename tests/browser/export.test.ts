@@ -533,3 +533,19 @@ test('un tramo exportado es ese trozo de la canción, con lo que ya venía sonan
   expect(r[0]).toBe(20 * 4800);
   expect(r[1]).toBeLessThan(1e-3);
 });
+
+test('se puede calcular tantas veces como haga falta: cada una suelta lo suyo', async ({ page }) => {
+  await page.goto('/bench.html');
+  // Con más de cien contextos sin soltar, el navegador se queda sin sitio.
+  const done = await page.evaluate(async () => {
+    const { renderProject, defaultProject } = window.studio;
+    const silent = { sampleRate: 48000, channels: [new Float32Array(480)] };
+    let count = 0;
+    for (; count < 140; count++) {
+      const { channels } = await renderProject(defaultProject(), async () => silent, { pattern: 1, ending: 'cut', sampleRate: 48000 });
+      if (channels[0].length === 0) break;
+    }
+    return { count, frames: document.querySelectorAll('iframe').length };
+  });
+  expect(done).toEqual({ count: 140, frames: 0 });
+});

@@ -295,8 +295,22 @@ export function cropProject(state: ProjectState, from: number, to: number): Proj
  * Calcula el audio del proyecto con el mismo motor con el que suena, tan deprisa como se pueda.
  * Si se cancela, rechaza con `AbortError`.
  */
-export async function renderProject(
+export async function renderProject(state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, options: RenderOptions): Promise<SampleData> {
+  // El navegador no suelta un contexto sin conexión, ni su hilo, hasta mucho después de acabar, y cada uno reserva sitio para
+  // la memoria del motor: a partir de unos cien se cuelga, y las pistas sueltas son uno por pista. En un marco propio, se va con él.
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  document.body.append(frame);
+  try {
+    return await render(state, sampleOf, options, (frame.contentWindow as unknown as typeof globalThis).OfflineAudioContext);
+  } finally {
+    frame.remove();
+  }
+}
+
+async function render(
   state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, plan }: RenderOptions,
+  Context: typeof OfflineAudioContext,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
@@ -323,7 +337,7 @@ export async function renderProject(
   // Con algún efecto que retrase, la canción sale entera un poco más tarde: cuánto se sabe con el mixer montado.
   const total = (ending === 'tail' ? to + frame(tail) : to) + frame(LATEST);
 
-  const ctx = new OfflineAudioContext(2, total, sampleRate);
+  const ctx = new Context(2, total, sampleRate);
   const segments = timeline(map, total / sampleRate);
   plan?.({
     layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence, clips: parts[i].clips }] : [])),
@@ -374,5 +388,6 @@ export async function renderProject(
       end = Math.max(end, last + 1);
     }
   }
-  return { sampleRate, channels: sides.map((x) => x.subarray(from + late, end)) };
+  // Copiado: lo del marco se va con él.
+  return { sampleRate, channels: sides.map((x) => new Float32Array(x.subarray(from + late, end))) };
 }
