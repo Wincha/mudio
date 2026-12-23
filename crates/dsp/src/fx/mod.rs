@@ -17,6 +17,7 @@ pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
 pub mod line;
+mod multiband;
 mod parametric;
 mod phaser;
 mod pitcher;
@@ -188,6 +189,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         21 => Box::new(crusher::Crusher::new(rate)),
         22 => Box::new(stereo::Stereo::new(rate)),
         23 => Box::new(parametric::Parametric::new(rate)),
+        24 => Box::new(multiband::Multiband::new(rate)),
         _ => return None,
     })
 }

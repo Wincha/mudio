@@ -160,10 +160,12 @@ En el móvil, una ventana cada vez, con pestañas abajo: rack, notas y playlist.
   > **Track effects**, up to 10 per track: reverb (also off-beat and gated), distortion, tempo-synced delay and EQ. Idle effects cost nothing.
 - **Compresor** con cadena lateral: puede escuchar otra pista, como el bombo que hace bombear el bajo, aunque esa pista no suene en la general.
   > **Compressor** with sidechain: it can listen to another track, like the kick that makes the bass pump, even if that track isn't heard in the master.
+- **Compresor multibanda**: graves, medios y agudos por separado, cada uno con su umbral, sus tiempos y su ganancia, y que además puede subir lo flojo. Se escucha cada banda sola y se regula todo con un mando de cantidad.
+  > **Multiband compressor**: lows, mids and highs apart, each with its own threshold, timing and gain, and able to lift quiet parts too. Listen to a single band, and scale it all with one amount knob.
 - **Puerta de ruido**, también con cadena lateral (un fondo que solo suena con cada golpe de otra pista), **de-esser** para las eses de la voz y **limitador** con techo para el final del Master.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
-- Compresor, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
-  > Compressor, gate, de-esser and limiter show in their window how much they reduce the signal as it plays.
+- Compresores, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
+  > Compressors, gate, de-esser and limiter show in their window how much they reduce the signal as it plays.
 - **Analizador** en cualquier punto de una pista: el espectro (con la frecuencia que más suena y su nota), la onda o el campo estéreo con la correlación entre los lados.
   > **Analyzer** anywhere on a track: the spectrum (with the loudest frequency and its note), the waveform, or the stereo field with the correlation between sides.
 - **Afinador** en una pista o con el micro: la nota, su frecuencia y cuánto se desvía, en verde dentro del margen. Su La (440 Hz) es el del tono general.

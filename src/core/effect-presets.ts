@@ -91,6 +91,21 @@ export const EFFECT_PRESETS = {
       pumpFast: { threshold: -30, ratio: 10, attack: 0.001, release: 0.08, knee: 3, sidechain: 1 },
     },
   },
+  multiband: {
+    master: {
+      masterGentle: { ratio1: 1.8, ratio2: 1.5, ratio3: 1.5, threshold1: -18, threshold2: -22, threshold3: -26, gain1: 0.5, gain2: 0.5, gain3: 1 },
+      masterLoud: { ratio1: 3, ratio2: 2.5, ratio3: 2.5, threshold1: -22, threshold2: -24, threshold3: -28, gain1: 3, gain2: 3, gain3: 3.5 },
+    },
+    mix: {
+      tightBass: { crossLow: 180, ratio1: 6, threshold1: -24, attack1: 0.01, release1: 0.12, gain1: 3, ratio2: 1, ratio3: 1 },
+      tameHighs: { crossHigh: 4500, ratio1: 1, ratio2: 1, ratio3: 6, threshold3: -34, attack3: 0.001, release3: 0.06 },
+      clearVoice: { crossLow: 200, crossHigh: 5000, ratio1: 4, threshold1: -28, ratio2: 2, threshold2: -24, gain2: 2, ratio3: 3, threshold3: -32, gain3: 1 },
+    },
+    strong: {
+      squash: { crossLow: 88, crossHigh: 2500, threshold1: -34, threshold2: -30, threshold3: -36, ratio1: 20, ratio2: 20, ratio3: 20, below1: -41, below2: -42, below3: -41, lift1: 4, lift2: 4, lift3: 4, attack1: 0.048, attack2: 0.022, attack3: 0.0135, release1: 0.28, release2: 0.28, release3: 0.13, gain1: 8, gain2: 5, gain3: 8 },
+      detail: { ratio1: 1, ratio2: 1, ratio3: 1, lift1: 1.5, lift2: 2.5, lift3: 3, below1: -36, below2: -36, below3: -40 },
+    },
+  },
   chorus: {
     gentle: {
       subtle: { rate: 0.5, depth: 0.0015, delay: 0.012, voices: 1, spread: 0.3 },

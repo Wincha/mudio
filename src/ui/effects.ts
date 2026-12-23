@@ -19,6 +19,7 @@ import { moving, movingSelect, show as showTarget } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { parametricView } from './parametric.ts';
+import { MULTIBAND_BANDS } from '../core/multiband.ts';
 import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -183,6 +184,17 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           findWindow(id)?.refresh();
         });
         refresh();
+        if (effect.id === 'multiband') {
+          // Las de una banda acaban en su número.
+          const of = (n: number) => paramsOf(effect.id).flatMap((p, i) => (p.id.endsWith(String(n)) ? [controls[i].el] : []));
+          const bands = MULTIBAND_BANDS.map((n) => {
+            const name = (['choice.lowBand', 'choice.midBand', 'choice.highBand'] as const)[n - 1];
+            const box = div('box effect-band', tag(document.createElement('h3'), 'text', name), ...of(n));
+            box.setAttribute('role', 'group');
+            return tag(box, 'label', name);
+          });
+          return div('effect', led, ...controls.map((c) => c.el).filter((el) => !bands.some((b) => b.contains(el))), div('effect-bands', ...bands));
+        }
         // El dibujo del analizador va arriba, a todo lo ancho.
         return div('effect', ...(scope ? [scope.el] : []), led, ...controls.filter((c) => c !== scope).map((c) => c.el));
       },

@@ -1,4 +1,5 @@
 import { SCALES } from './melody.ts';
+import { MULTIBAND_PARAMS } from './multiband.ts';
 import { PARAMETRIC_PARAMS } from './parametric.ts';
 import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
 
@@ -278,6 +279,8 @@ export const EFFECTS = {
   },
   // Siete bandas del tipo que se quiera. Su ventana pinta la curva y, detrás, lo que suena (`ui/parametric.ts`).
   parametric: { scope: true, kind: 23, mix: 1, params: PARAMETRIC_PARAMS },
+  // Tres bandas, cada una con su compresor, que también puede subir lo flojo. Su ventana las pone cada una en su caja.
+  multiband: { meter: true, kind: 24, mix: 1, params: MULTIBAND_PARAMS },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
   // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
   tuner: {
@@ -295,8 +298,11 @@ export type ChoiceId = Extract<AnyParam, { choices: readonly string[] }>['choice
 export type ParamSpec = Omit<Spec, 'id' | 'choices'> & { id: ParamId; choices?: readonly ChoiceId[] };
 /** Lo que hace falta para pasar de la posición de un mando a su valor. */
 export type Range = Pick<Spec, 'min' | 'max' | 'reset' | 'step' | 'exp'>;
-/** Cómo se llama un parámetro: los de las bandas del paramétrico, igual en todas. */
-export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, (_, what: string) => `band.${what}`) as Exclude<ParamId, `${'type' | 'freq' | 'gain' | 'q'}${number}`> | `band.${'type' | 'freq' | 'gain' | 'q'}`;
+type OfBand = 'type' | 'freq' | 'gain' | 'q';
+type OfMultiband = 'threshold' | 'ratio' | 'below' | 'lift' | 'attack' | 'release';
+/** Cómo se llama un parámetro: los de las bandas, igual en todas. */
+export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, 'band.$1').replace(/^(threshold|ratio|below|lift|attack|release)\d$/, '$1') as
+  Exclude<ParamId, `${OfBand | OfMultiband}${number}`> | `band.${OfBand}` | OfMultiband;
 export const EFFECT_IDS = Object.keys(EFFECTS) as EffectId[];
 export const paramsOf = (id: EffectId): readonly ParamSpec[] => EFFECTS[id].params;
 /** Los que bajan la señal enseñan cuánto en su ventana. */

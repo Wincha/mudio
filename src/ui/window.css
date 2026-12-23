@@ -719,3 +719,10 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .fm-row .synth-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fm-row .heard h3 { color: var(--accent); }
+
+/* El multibanda: cada banda en su caja, una al lado de otra. */
+.effect-bands { display: grid; flex: 1 1 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.effect-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 0; padding: 0 6px 12px; }
+.effect-band h3 { grid-column: 1 / -1; margin: 0; }
+[data-compact=tall] .effect-bands { grid-template-columns: minmax(0, 1fr); }
+[data-compact=tall] .effect-band { grid-template-columns: repeat(3, minmax(0, 1fr)); }
