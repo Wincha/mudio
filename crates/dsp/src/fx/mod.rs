@@ -30,6 +30,7 @@ mod reverb;
 pub mod sample;
 pub mod retune;
 pub mod separate;
+pub mod sing;
 mod stereo;
 pub mod stretch;
 mod tape;

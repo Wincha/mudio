@@ -24,7 +24,7 @@ use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
-use fx::{retune, separate, stretch};
+use fx::{retune, separate, sing, stretch};
 use slide::Slide;
 use std::cell::UnsafeCell;
 
@@ -502,13 +502,17 @@ struct Render {
     params: [f64; PARAMS],
     notes: Vec<retune::Note>,
     split: Option<separate::Separator>,
+    phones: Vec<(u8, bool, f64, f64)>,
+    bank: Option<sing::Bank>,
+    score: sing::Score,
 }
 
 struct Slot(UnsafeCell<Render>);
 // SAFETY: igual que `Global`: cada instancia vive en un único hilo.
 unsafe impl Sync for Slot {}
 
-static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new(), split: None }));
+static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new(), split: None,
+    phones: Vec::new(), bank: None, score: sing::Score::new() }));
 
 fn rendering() -> &'static mut Render {
     // SAFETY: igual que en `engine`.
@@ -579,6 +583,65 @@ pub extern "C" fn separate_step() -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn separate_ptr(stem: usize, channel: usize) -> *const f32 {
     rendering().split.as_ref().map_or(std::ptr::null(), |s| s.stem(stem)[channel].as_ptr())
+}
+
+/// Un fonema de las grabaciones de una voz, para `sing_bank`: en orden, y todos antes. En muestras.
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_phone(id: usize, first: usize, start: f64, end: f64) {
+    rendering().phones.push((id as u8, first == 1, start, end));
+}
+
+/// Aprende la voz de lo cargado con `render_begin`. Vale para cantar varias veces.
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_bank() {
+    let r = rendering();
+    let voice = std::mem::take(&mut r.channels).into_iter().next().unwrap_or_default();
+    r.bank = Some(sing::Bank::new(voice, r.rate, &std::mem::take(&mut r.phones)));
+}
+
+/// Una sílaba más de lo que se canta, y después sus fonemas. En segundos.
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_syllable(start: f64, end: f64, gain: f64) {
+    let score = &mut rendering().score;
+    let at = score.phones.len();
+    score.syllables.push(sing::Syllable { start, end, gain, from: at, to: at });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_sound(id: usize) {
+    let score = &mut rendering().score;
+    score.phones.push(id as u8);
+    if let Some(last) = score.syllables.last_mut() {
+        last.to = score.phones.len();
+    }
+}
+
+/// El tono desde ese segundo, en semitonos.
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_note(start: f64, note: f64) {
+    rendering().score.notes.push((start, note));
+}
+
+/// Canta la frase que empieza en esa sílaba y devuelve dónde empieza la siguiente. Con la 0 se empieza de nuevo; al acabar,
+/// la voz está en `render_ptr` y lo que se cantaba, olvidado. Devuelve 0 cuando no queda nada.
+#[unsafe(no_mangle)]
+pub extern "C" fn sing_step(from: usize, vibrato: f64, rate: f64, delay: f64) -> usize {
+    let r = rendering();
+    let Some(bank) = &r.bank else { return 0 };
+    if from == 0 {
+        r.channels = vec![bank.paper(&r.score)];
+    }
+    let next = bank.sing(&r.score, &sing::Style { vibrato, rate, delay }, from, &mut r.channels[0]);
+    if next < r.score.syllables.len() {
+        return next;
+    }
+    r.score = sing::Score::new();
+    0
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn render_frames() -> usize {
+    rendering().channels.first().map_or(0, Vec::len)
 }
 
 #[unsafe(no_mangle)]

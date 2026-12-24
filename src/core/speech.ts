@@ -16,7 +16,7 @@ export type Phoneme = (typeof PHONEMES)[number];
 /** Al final de lo que canta una nota, si solo sostiene la vocal de la de antes. */
 const HOLD = '~';
 /** Las vocales. */
-const SUNG: ReadonlySet<Phoneme> = new Set(['a', 'e', 'i', 'o', 'u', 'ə', 'ɛ', 'ɔ', 'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø']);
+export const SUNG: ReadonlySet<Phoneme> = new Set(['a', 'e', 'i', 'o', 'u', 'ə', 'ɛ', 'ɔ', 'ɪ', 'ʊ', 'ʌ', 'æ', 'ü', 'ø']);
 
 /** Los números de cada sílaba en la tabla del motor, y las que caben. */
 export const SLOT = 16;
