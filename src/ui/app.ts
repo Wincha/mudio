@@ -527,7 +527,7 @@ export async function startApp(): Promise<void> {
       // En pantallas pequeñas, lo abierto se enseña.
       if (isCompact()) findWindow('browser')?.close();
       if (state.windows) placeWindows(state.windows);
-      if (state.mode) setMode(state.mode);
+      switchMode(state.mode ?? 'pattern');
       if (state.open) setOpenWindows(state.open, titleOf);
     }
     markSilent();
@@ -989,7 +989,13 @@ export async function startApp(): Promise<void> {
     setMode('song');
     if (!findWindow('playlist')) $('open-playlist').click();
   }
+  /** Se guarda con el proyecto, como las ventanas. */
   function setMode(mode: 'pattern' | 'song'): void {
+    if (mode === song.mode) return;
+    switchMode(mode);
+    project.keepLayout();
+  }
+  function switchMode(mode: 'pattern' | 'song'): void {
     if (mode === song.mode) return;
     const playing = transport.playing;
     recording?.stop();

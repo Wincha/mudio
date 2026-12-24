@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { openZip } from '../../src/core/zip.ts';
+import { saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   // Sin el selector nativo, que un test no puede manejar, se guarda como descarga.
@@ -207,4 +208,37 @@ test('una pausa a medio arrastre no parte el cambio, y deshacer no corta lo que 
   await expect(volume(page, 0)).toHaveAttribute('aria-valuenow', '78');
   expect(await on(page, 0)).toEqual([1]);
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('el proyecto guarda si suena la canción o el patrón, y el volumen general', async ({ page }) => {
+  // Más estrecha, la consola no enseña el volumen general.
+  await page.setViewportSize({ width: 1920, height: 900 });
+  const [song, pattern] = [page.locator('#mode-song'), page.locator('#mode-pattern')];
+  const main = page.getByRole('slider', { name: 'Volumen general' });
+  await main.focus();
+  await page.keyboard.press('ArrowDown');
+  const quiet = (await main.getAttribute('aria-valuenow'))!;
+  expect(quiet).not.toBe('100');
+  await saved(page);
+  // Al recargar sigue igual, aunque lo último que cambie sea el modo.
+  await song.click();
+  await saved(page);
+  await page.reload();
+  await expect(song).toHaveAttribute('aria-pressed', 'true');
+  await expect(main).toHaveAttribute('aria-valuenow', quiet);
+  const download = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  await page.getByLabel('Nombre').fill('tema');
+  await page.keyboard.press('Enter');
+  const file = await (await download).path();
+  await pattern.click();
+  await main.focus();
+  await page.keyboard.press('ArrowUp');
+  // Y al abrir el archivo, como se guardó.
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await chooser).setFiles({ name: 'tema.mudio', mimeType: '', buffer: await readFile(file) });
+  await page.getByRole('button', { name: 'Descartar' }).click();
+  await expect(song).toHaveAttribute('aria-pressed', 'true');
+  await expect(main).toHaveAttribute('aria-valuenow', quiet);
 });

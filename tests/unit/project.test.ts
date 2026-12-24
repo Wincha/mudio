@@ -35,6 +35,7 @@ const project = () => {
   p.channels[1].sample = 'abc';
   p.patterns[0].notes[p.channels[0].id] = [[0, 0, 60, 0, 0.78, 0], [1 / 3, 2.5, 64, -20, 0.5, 1]];
   p.clips.push({ pattern: p.patterns[0].id, track: 3, start: 16, length: 8 });
+  p.mode = 'song';
   return p;
 };
 

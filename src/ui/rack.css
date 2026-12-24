@@ -277,7 +277,7 @@ pre { white-space: pre-wrap; }
 }
 @media (max-width: 1399px) {
   .console .hint { min-width: 70px; }
-  .pattern-box #pattern { width: 80px; }
+  .pattern-box #pattern { width: 70px; }
   /* Está también en el Master del mezclador. */
   .main-volume { display: none; }
   /* El metrónomo está también en el panel de grabar, y en Ctrl+M. */

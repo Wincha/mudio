@@ -197,7 +197,6 @@ export class Demo {
   /** Las ventanas que se abren con la canción, la de delante la última. */
   open(...windows: OpenWindow[]): void {
     this.ctx.state.open = windows;
-    this.ctx.state.mode = 'song';
   }
 
   /** Los patrones, uno detrás de otro, cada uno en su pista del playlist. */
@@ -217,6 +216,7 @@ export class Demo {
     const below = Math.max(0, ...this.ctx.state.clips.map((c) => c.track + 1));
     this.ctx.state.clips.push(...this.placed.map((c, i) => ({ ...c, track: below + i })));
     this.ctx.state.patterns.sort((a, b) => a.id - b.id);
+    this.ctx.state.mode = 'song';
     return readProject(JSON.parse(JSON.stringify(this.ctx.state)));
   }
 }

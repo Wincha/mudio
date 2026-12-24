@@ -37,6 +37,8 @@ test('los patrones entran y salen a compás, y lo tocado pasa al playlist en su 
   await pad(page, 'Patrón 2').click();
   await expect(pad(page, 'Patrón 2')).toHaveAttribute('data-state', 'queued');
   await expect(pad(page, 'Patrón 2')).toHaveAttribute('data-state', 'playing');
+  // Recién empezado el compás, saldría en el acto, como quien llega algo tarde.
+  await page.waitForTimeout(400);
   await pad(page, 'Patrón 1').click();
   await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', 'leaving');
   await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', '');

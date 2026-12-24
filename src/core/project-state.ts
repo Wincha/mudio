@@ -299,7 +299,7 @@ export interface ProjectState extends ArrangementState {
   jam?: Jam;
   /** Las ventanas que estaban abiertas, la de delante la última. Tampoco va en el historial. */
   open?: OpenWindow[];
-  /** Si se estaba en modo canción. Tampoco va en el historial. */
+  /** Si suena la canción o el patrón. Sin él, el patrón. Tampoco va en el historial. */
   mode?: 'song' | 'pattern';
 }
 
@@ -498,7 +498,8 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
     ...(readPlaces(p.windows) && { windows: readPlaces(p.windows) }),
     ...(p.jam !== undefined && { jam: readJam(p.jam) }),
     ...(readOpen(p.open) && { open: readOpen(p.open) }),
-    ...((p.mode === 'song' || p.mode === 'pattern') && { mode: p.mode }),
+    // Los de antes no lo dicen: si hay algo en el playlist, es una canción.
+    ...(p.mode === 'song' || p.mode === 'pattern' ? { mode: p.mode } : list(p.clips).length > 0 && { mode: 'song' as const }),
   };
 }
 

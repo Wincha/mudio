@@ -2,7 +2,7 @@
   "name": "mudio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.1.0",
+  "version": "0.133.1",
   "type": "module",
   "dependencies": {
     "tone": "^15.1.22"
@@ -19,6 +19,7 @@
     "vitest": "^5.1.2"
   },
   "scripts": {
+    "bump": "node scripts/version.mjs",
     "wasm": "node scripts/build-wasm.mjs",
     "dev": "pnpm wasm && vite",
     "build": "pnpm wasm && tsc && vite build",

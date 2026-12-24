@@ -33,6 +33,8 @@ describe('canciones de fábrica', () => {
     expect(clips.length).toBeGreaterThanOrEqual(3);
     expect(clips[0].start).toBe(0);
     for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern!));
+    // Se abre sonando entera, la abra quien la abra.
+    expect(state.mode).toBe('song');
     // Siempre lo mismo.
     expect(build(id)).toEqual(state);
     // Con su autor y su género; el título, el que se le dé.
@@ -49,10 +51,16 @@ describe('canciones de fábrica', () => {
     for (const id of ['lights', 'dancefloor', 'karaoke'] as const) {
       const state = build(id);
       expect(state.open?.at(-1)?.id).toBe('video');
-      expect(state.mode).toBe('song');
       expect(state.channels.some((c) => c.visual)).toBe(true);
     }
     expect(build('karaoke').lyrics).toHaveLength(8);
+  });
+
+  it('un archivo que no dice su modo suena entero si tiene algo en el playlist', () => {
+    const { mode: _, ...old } = build('ode');
+    expect(readProject(old).mode).toBe('song');
+    expect(readProject({ ...old, clips: [] }).mode).toBeUndefined();
+    expect(readProject({ ...old, mode: 'pattern' }).mode).toBe('pattern');
   });
 
   it('«El faro» lo canta una voz grabada, desde la primera estrofa hasta la última', () => {
