@@ -3,6 +3,7 @@ import { extraSound } from './extra-sounds.ts';
 import { createKit } from './kit.ts';
 import { mediaKind } from './media.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
+import { recording } from './recordings.ts';
 import type { SampleData } from './types.ts';
 
 /** Clave del sample de un canal vacío: silencio, sin que falte nada. */
@@ -78,6 +79,9 @@ export class SampleLibrary {
     const name = id.startsWith('kit:') ? id.slice(4) : undefined;
     const kit = name !== undefined && (createKit().find((k) => k.name === name)?.sample ?? extraSound(name));
     if (kit) return this.remember(id, kit);
+    // Sin red, y sin haberla guardado antes, falta como cualquier otro.
+    const recorded = name !== undefined && await recording(name).catch((e: unknown) => console.error(e));
+    if (recorded) return this.remember(id, await decodeSample(this.ctx, recorded));
     const file = this.files.get(id);
     if (file) {
       try {

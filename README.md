@@ -332,8 +332,8 @@ Mezclar y masterizar.
   > **File browser**: your sound and song folders. Click to preview, drag to load.
   - **Buscar** en todas las carpetas a la vez, por palabras sueltas, y marcar **preferidos** con una estrella. Se pueden soltar varios sonidos de golpe.
     > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go.
-- **Dieciocho canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth. Y ocho cortas para oír lo demás: FM, percusión con moduladores, granular, un piano de muchas muestras, una voz en inglés y tres con vídeo (luces, bailarines y karaoke), que abren solas el visor.
-  > **Eighteen demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth. Plus eight short ones to hear the rest: FM, drum synthesis with modulators, granular, a multisampled piano, a voice in English and three with video (lights, dancers and karaoke) that open the viewer on their own.
+- **Dieciocho canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth. Y ocho cortas para oír lo demás: FM, percusión con moduladores, granular, un piano de muchas muestras, una voz grabada que canta en inglés y tres con vídeo (luces, bailarines y karaoke), que abren solas el visor.
+  > **Eighteen demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth. Plus eight short ones to hear the rest: FM, drum synthesis with modulators, granular, a multisampled piano, a recorded voice singing in English and three with video (lights, dancers and karaoke) that open the viewer on their own.
 - **Plantillas** para empezar: house, trap, lo-fi, y acústico con voz, con sus canales, su mezcla y un ritmo. Salen en la bienvenida la primera vez, y en «Nuevo desde una plantilla…».
   > **Templates** to start from: house, trap, lo-fi, and acoustic with vocals, each with its channels, mix and a beat. They show up on the first-run welcome, and under "New from a template…".
 
@@ -607,6 +607,9 @@ mudio es software libre, con licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0
 
 Las letras incluidas, Outfit, Archivo y Barlow, tienen licencia [SIL Open Font License 1.1](https://openfontlicense.org).
 > The bundled fonts, Outfit, Archivo and Barlow, are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org).
+
+La voz de la canción «El faro» está montada con grabaciones de [CMU ARCTIC](http://festvox.org/cmu_arctic/) (Carnegie Mellon University), modificadas, de uso libre con [su aviso](public/lighthouse-notice.txt).
+> The voice in the song "The lighthouse" is built from modified [CMU ARCTIC](http://festvox.org/cmu_arctic/) recordings (Carnegie Mellon University), free to use with [their notice](public/lighthouse-notice.txt).
 
 ## Sin garantía ni responsabilidad
 > No warranty, no liability

@@ -74,3 +74,21 @@ test('las de vídeo abren el visor con la canción, y en un móvil queda delante
   await expect(video).toBeVisible();
   if (process.env.SHOT) { await page.locator('#play').click(); await page.waitForTimeout(12000); await page.screenshot({ path: process.env.SHOT.replace('.png', '-movil.png') }); }
 });
+
+test('«El faro» baja su voz grabada, la pone en el playlist y no falta nada', async ({ page }) => {
+  await songs(page).getByRole('button', { name: 'Canciones de fábrica' }).click();
+  const file = page.waitForResponse((r) => /lighthouse.*\.flac/.test(r.url()));
+  await songs(page).getByRole('button', { name: /^El faro/ }).click();
+  expect((await file).ok()).toBe(true);
+  await expect(page).toHaveTitle(/El faro/);
+  expect((await names(page))[0]).toBe('Voice');
+  await expect(page.locator('.clip')).toHaveCount(5);
+  await expect(page.locator('.channel.missing')).toHaveCount(0);
+  // Lo que se decodifica suena, y dura lo que dice.
+  const heard = await page.evaluate(async (url) => {
+    const audio = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
+    return [audio.duration, audio.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 0)];
+  }, (await file).url());
+  expect(heard[0]).toBeCloseTo(45.488, 1);
+  expect(heard[1]).toBeGreaterThan(0.5);
+});

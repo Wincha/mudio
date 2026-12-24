@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createKit } from '../../src/core/kit.ts';
 import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
+import { RECORDINGS } from '../../src/core/recordings.ts';
 import { patternLength } from '../../src/core/notes.ts';
 import { createSynth } from '../../src/core/synth.ts';
 import { GUITAR_PRESETS } from '../../src/core/guitar-presets.ts';
@@ -24,11 +25,11 @@ describe('canciones de fábrica', () => {
     expect(state.channels.length).toBeGreaterThanOrEqual(5);
     expect(state.patterns.length).toBeGreaterThanOrEqual(2);
     // Cada canal suena en algún patrón, y por una pista del mixer (dos capas de un bombo pueden compartirla).
-    for (const c of state.channels) expect(c.visual?.id === 'karaoke' || state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
+    for (const c of state.channels) expect(c.visual?.id === 'karaoke' || state.clips.some((clip) => clip.audio === c.id) || state.patterns.some((p) => (p.notes[c.id] ?? []).length > 0)).toBe(true);
     for (const c of state.channels) expect(c.mixerTrack).toBeGreaterThan(0);
     expect(new Set(state.channels.map((c) => c.mixerTrack)).size).toBeGreaterThanOrEqual(state.channels.length - 1);
     // El playlist, sin huecos ni solapes: cada clip empieza donde acaba el anterior.
-    const clips = state.clips.toSorted((a, b) => a.start - b.start);
+    const clips = state.clips.filter((c) => c.pattern).toSorted((a, b) => a.start - b.start);
     expect(clips.length).toBeGreaterThanOrEqual(3);
     expect(clips[0].start).toBe(0);
     for (let i = 1; i < clips.length; i++) expect(clips[i].start).toBe(clips[i - 1].start + lengthOf(state, clips[i - 1].pattern!));
@@ -42,7 +43,7 @@ describe('canciones de fábrica', () => {
 
   it('las de probar lo nuevo lo llevan: granular y piano con su sample, cadena en el Master y, en las de vídeo, el visor delante', () => {
     const has = (id: (typeof DEMOS)[number], synth: string) => build(id).channels.some((c) => c.synth?.id === synth && (synth !== 'grain' || c.sample === 'kit:Glass'));
-    expect(has('metro', 'fm') && has('circuit', 'drum') && has('mist', 'grain') && has('parlour', 'multi') && has('lighthouse', 'voice')).toBe(true);
+    expect(has('metro', 'fm') && has('circuit', 'drum') && has('mist', 'grain') && has('parlour', 'multi') && has('karaoke', 'voice')).toBe(true);
     expect(build('circuit').follows).toHaveLength(2);
     for (const id of DEMOS.slice(10)) expect(build(id).mixer.find((t) => t.track === 0)?.effects.at(-1)?.id).toBe('analyzer');
     for (const id of ['lights', 'dancefloor', 'karaoke'] as const) {
@@ -52,6 +53,18 @@ describe('canciones de fábrica', () => {
       expect(state.channels.some((c) => c.visual)).toBe(true);
     }
     expect(build('karaoke').lyrics).toHaveLength(8);
+  });
+
+  it('«El faro» lo canta una voz grabada, desde la primera estrofa hasta la última', () => {
+    const state = build('lighthouse');
+    const voice = state.channels.find((c) => c.sample === 'kit:Lighthouse')!;
+    const clip = state.clips.find((c) => c.audio === voice.id)!;
+    const step = 60 / state.bpm / 4;
+    expect(clip.start).toBe(64);
+    // La última sílaba se apaga dentro del clip, y el clip no se pasa de lo grabado.
+    expect(clip.length! * step).toBeGreaterThan((32 * 8 - 4) * step);
+    expect(clip.length! * step).toBeLessThanOrEqual(RECORDINGS.Lighthouse.seconds);
+    expect(state.lyrics).toHaveLength(8);
   });
 
   it('las clásicas van arregladas como electrónica, cada una de un estilo', () => {

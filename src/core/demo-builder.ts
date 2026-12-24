@@ -3,7 +3,8 @@ import { channelTarget, effectTarget } from './automation.ts';
 import { chainEffects, type ChainId } from './chains.ts';
 import { createEffect, type EffectId } from './effects.ts';
 import { MASTER, readTrack } from './mixer.ts';
-import { defaultProject, readProject, type OpenWindow, type ProjectState } from './project-state.ts';
+import { defaultProject, readProject, type ClipState, type OpenWindow, type ProjectState } from './project-state.ts';
+import { RECORDINGS } from './recordings.ts';
 import { createSynth, type SynthId } from './synth.ts';
 import { createVisual, VISUAL_ROOT, VISUALS, type VisualId } from './visual.ts';
 
@@ -37,6 +38,8 @@ export const perBar = (bars: string[], notes: (bar: string, at: number) => Note[
 export class Demo {
   private readonly ctx: AssistantContext;
   private patterns = 0;
+  /** Los clips de audio, que van en las pistas de debajo de los patrones. */
+  private readonly placed: ClipState[] = [];
 
   constructor(kit: readonly string[], bpm: number) {
     const state = defaultProject();
@@ -168,6 +171,15 @@ export class Demo {
     this.notes(channel, notes.map((n, i) => ({ ...n, text: words[i] })));
   }
 
+  /** Un canal con una voz grabada, y su clip en una pista del playlist para ella. */
+  recorded(name: string, sound: keyof typeof RECORDINGS, start: number, length: number, more: object = {}): number {
+    const channel = this.channel(name, 'sample', this.ctx.kit[0], more);
+    const own = this.ctx.state.channels[channel - 1];
+    own.sample = `kit:${sound}`;
+    this.placed.push({ track: 0, start, length, audio: own.id, seconds: RECORDINGS[sound].seconds });
+    return channel;
+  }
+
   /** La letra que se ve: cada línea, en su paso de la canción. */
   lyrics(lines: [step: number, text: string][]): void {
     this.ctx.state.lyrics = lines.map(([step, text]) => ({ step, text }));
@@ -202,6 +214,8 @@ export class Demo {
   }
 
   done(): ProjectState {
+    const below = Math.max(0, ...this.ctx.state.clips.map((c) => c.track + 1));
+    this.ctx.state.clips.push(...this.placed.map((c, i) => ({ ...c, track: below + i })));
     this.ctx.state.patterns.sort((a, b) => a.id - b.id);
     return readProject(JSON.parse(JSON.stringify(this.ctx.state)));
   }

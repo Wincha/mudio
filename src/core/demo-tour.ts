@@ -1,6 +1,5 @@
 import { Demo, FOUR, hits, line, OFFBEATS, perBar } from './demo-builder.ts';
 import { LOOKS, type Look } from './dancer-looks.ts';
-import { LANGUAGES } from './languages.ts';
 import type { OpenWindow, ProjectState } from './project-state.ts';
 
 // Canciones cortas, originales, para probar los instrumentos y efectos más nuevos; las tres últimas llevan además vídeo, con el
@@ -191,50 +190,41 @@ function parlour(kit: readonly string[]): ProjectState {
   return d.done();
 }
 
-/** La Voz, cantando en inglés, con guitarra y coro. */
+/** Una voz de verdad cantando en inglés, montada con frases leídas, con guitarra. */
 function lighthouse(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 88);
-  const voice = d.channel('Voice', 'voice', 'radio', { volume: 0.85 });
-  const choir = d.channel('Choir', 'voice', 'angels', { volume: 0.4 });
+  const voice = d.recorded('Voice', 'Lighthouse', 64, 264, { volume: 0.7 });
   const guitar = d.channel('Guitar', 'guitar', 'twelve', { volume: 0.7 });
   const bass = d.channel('Bass', 'guitar', 'fingerBass', { volume: 0.7 });
   const kick = d.channel('Kick', 'kick', 'house', { volume: 0.4 });
   const shaker = d.channel('Shaker', 'drum', 'shaker', { volume: 0.65 });
-  const language = LANGUAGES.indexOf('en');
-  d.sound(voice, { language });
-  d.sound(choir, { language });
   d.effect(voice, 'compressor', { threshold: -24, ratio: 3, makeup: 4 });
   d.effect(voice, 'reverb', { size: 0.6, seconds: 1.8 }, 0.2);
-  d.effect(choir, 'reverb', { size: 0.9, seconds: 4 }, 0.4);
   d.effect(guitar, 'reverb', { size: 0.4, seconds: 1.2 }, 0.15);
   d.master('streaming');
 
+  // Escrita en do y tocada en fa, donde la voz está cómoda.
+  const KEY = 5;
   const C = 'C4.E4.G4.C5';
   const F = 'F3.A3.C4.F4';
   const chords = [C, C, 'A3.C4.E4.A4', F, C, 'G3.B3.D4.G4', F, C];
   // Punteada: el bajo del acorde y las demás cuerdas, de una en una.
   const pick = (bars: string[]) => d.notes(guitar, perBar(bars, (c, at) => {
     const strings = c.split('.');
-    return [0, 2, 3, 2, 1, 2, 3, 2].flatMap((i, n) => line(`${strings[i]}:4`, at + n * 2, i ? 12 : 0, n % 4 ? 0.55 : 0.75));
+    return [0, 2, 3, 2, 1, 2, 3, 2].flatMap((i, n) => line(`${strings[i]}:4`, at + n * 2, KEY + (i ? 12 : 0), n % 4 ? 0.55 : 0.75));
   }));
   const band = () => {
     pick(chords);
-    d.notes(bass, perBar(['C3', 'C3', 'A2', 'F2', 'C3', 'G2', 'F2', 'C3'], (r, at) => line(`${r}:7 -:1 ${r}:6`, at, 0, 0.7)));
+    d.notes(bass, perBar(['C3', 'C3', 'A2', 'F2', 'C3', 'G2', 'F2', 'C3'], (r, at) => line(`${r}:7 -:1 ${r}:6`, at, KEY, 0.7)));
     d.notes(kick, hits([0, 8], 8, 0.7));
     d.notes(shaker, hits(EIGHTHS, 8, 0.5));
   };
-  const melody = 'E5:2 E5:2 G5:4 E5:2 D5:2 C5:2 D5:2 | E5:12 -:4 | C5:2 C5:2 E5:4 D5:2 C5:2 A4:2 C5:2 | A4:12 -:4'
-    + ' | E5:2 E5:2 G5:4 A5:2 G5:2 E5:2 D5:2 | D5:12 -:4 | A4:2 C5:2 F5:4 E5:2 D5:2 D5:2 B4:2 | C5:12 -:4';
   const intro = d.pattern('Intro', 64);
   pick(chords.slice(0, 4));
   const first = d.pattern('Verse', 128);
   band();
-  d.sing(voice, melody, 'when the night comes in from the sea | leave a light on the shore for me'
-    + ' | I will row till the stars are gone | keep it burn -ing un -til the dawn', DOWN);
   const last = d.pattern('Last', 128);
   band();
-  d.sing(voice, melody, 'when the wind is a wall of rain | say my name and I turn a -gain | I will fol -low your lit -tle sun | turn it on till the night is done', DOWN);
-  d.sing(choir, 'E5.G5:32 | C5.F5:32 | E5.G5:16 D5.G5:16 | C5.F5:16 C5.E5:16', 'ah ah ah ah ah ah ah ah ah ah ah ah');
   d.lyrics([
     'When the night comes in from the sea,', 'leave a light on the shore for me.', 'I will row till the stars are gone:', 'keep it burning until the dawn.',
     'When the wind is a wall of rain,', 'say my name and I turn again.', 'I will follow your little sun:', 'turn it on till the night is done.',
