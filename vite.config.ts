@@ -37,6 +37,8 @@ const offline: Plugin = {
 export default defineConfig({
   plugins: [offline, { name: 'isolation', configureServer: isolate, configurePreviewServer: isolate }],
   define: { __VERSION__: JSON.stringify(version) },
+  // Lo que escribe cargo al compilar: miles de archivos que no son de la página.
+  server: { watch: { ignored: ['**/target/**'] } },
   worker: { format: 'es' },
   build: {
     target: 'es2023',
