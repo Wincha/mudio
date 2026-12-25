@@ -16,12 +16,13 @@ export interface BrowserHost {
   /** Sonidos que vienen con el programa. */
   factory: Sound[];
   /** Canciones que vienen con el programa, antes que las de las carpetas. */
-  demos: { name: Key; genre: string; open(): void }[];
+  demos: { name: Key; genre: string; open(opened: () => void): void }[];
   /** Lo hace sonar, en lugar de lo que sonara. */
   preview(sound: Sound): void;
   /** Carga en el canal elegido. El punto es donde preguntar, si hace falta. */
   use(sound: Sound, x: number, y: number): void;
-  openSong(file: FileNode): void;
+  /** `opened`, cuando ya está puesta: se puede cancelar para no perder lo de antes. */
+  openSong(file: FileNode, opened: () => void): void;
   addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
   allow(kind: FolderKind, folder: UserFolder): Promise<void>;
   /** El panel se ha abierto o cerrado: el espacio de trabajo ha cambiado. */
@@ -36,6 +37,8 @@ export interface Browser {
   refresh(): void;
   /** Se abre por las canciones de fábrica. */
   showDemos(): void;
+  /** Lo que hay abierto ya no es la canción que se abrió desde aquí. */
+  songGone(): void;
 }
 
 const ICONS = {
@@ -88,11 +91,28 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     genre.textContent = text;
     return genre;
   };
+  /** La canción abierta desde aquí y el último sonido usado, por su camino. Se ven marcados, para saber por dónde se iba. */
+  const last: { song?: string; sound?: string } = {};
+  type Kind = keyof typeof last;
+  const showMark = (name: HTMLElement, kind: Kind) => {
+    if (name.dataset[kind] === last[kind]) name.setAttribute('aria-current', 'true');
+    else name.removeAttribute('aria-current');
+  };
+  function mark(kind: Kind, path?: string): void {
+    last[kind] = path;
+    for (const name of el.querySelectorAll<HTMLElement>(`.entry[data-${kind}]`)) showMark(name, kind);
+  }
+  function placed(name: HTMLElement, kind: Kind, path: string): void {
+    name.dataset[kind] = path;
+    showMark(name, kind);
+  }
+
   function fileRow(file: FileNode, path: string): HTMLElement {
     if (!isSong(file.name)) return soundRow({ name: file.name, source: file.open }, path);
     const name = label(make('div', 'entry'), 'song', plain(file.name));
     tag(name, 'title', 'browser.song.tip', { name: file.name });
-    name.onclick = () => host.openSong(file);
+    placed(name, 'song', path);
+    name.onclick = () => host.openSong(file, () => mark('song', path));
     // Lo que dice de sí, en cuanto se lea. Se lee solo el principio del archivo.
     void file.open().then(songInfo).then(({ title, author, genre }) => {
       if (genre) name.append(genreOf(genre));
@@ -105,7 +125,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const name = label(make('div', 'entry'), 'song', known(demo.name));
     name.append(genreOf(demo.genre));
     tag(name, 'title', 'browser.song.tip', { name: `${t(demo.name)} · ${demo.genre}` });
-    name.onclick = () => demo.open();
+    placed(name, 'song', demo.name);
+    name.onclick = () => demo.open(() => mark('song', demo.name));
     return row(name);
   }
   /** Pone o quita de los preferidos. */
@@ -131,14 +152,19 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       name.onclick = () => use.click();
     } else {
       tag(name, 'title', 'browser.sound.tip', { name: sound.name });
-      name.onclick = () => host.preview(sound);
+      name.onclick = () => {
+        mark('sound', path);
+        host.preview(sound);
+      };
     }
+    placed(name, 'sound', path);
     dragSound(name, sound);
     const use = make('button', 'use');
     use.type = 'button';
     use.innerHTML = ICONS.use;
     tag(tag(use, 'label', 'browser.use', { name: sound.name }), 'title', 'browser.use', { name: sound.name });
     use.onclick = () => {
+      mark('sound', path);
       const { left, bottom } = use.getBoundingClientRect();
       host.use(sound, left, bottom);
     };
@@ -305,6 +331,16 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   finder.lastElementChild!.replaceWith(query, starred);
   const el = make('div', 'browser', bar, finder, tree, found);
 
+  /** Por dónde iba. Al quitarlo de la página se pierde, así que se apunta y se devuelve. Se desplaza el árbol o, en el móvil, su ventana. */
+  let place = 0;
+  addEventListener('scroll', ({ target }) => {
+    if (target instanceof HTMLElement && target !== found && target.contains(tree) && found.hidden) place = target.scrollTop;
+  }, { capture: true, passive: true });
+  function goBack(): void {
+    const to = place;
+    for (let at: HTMLElement | null = tree; at; at = at.parentElement) at.scrollTop = to;
+  }
+
   let turn = 0;
   function refresh(): void {
     for (const [i, { disabled }] of host.files.entries()) {
@@ -325,8 +361,11 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   function arrange(): void {
     const docked = !isCompact() && env.browser;
     if (!isCompact()) findWindow('browser')?.close();
-    if (docked) dock.append(el);
     dock.hidden = !docked;
+    if (docked) {
+      dock.append(el);
+      goBack();
+    }
     document.documentElement.toggleAttribute('data-browser', docked);
     document.getElementById('open-browser')!.setAttribute('aria-pressed', String(docked));
     host.moved();
@@ -337,6 +376,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
 
   return {
     refresh,
+    songGone: () => mark('song'),
     showDemos() {
       if (isCompact() ? !findWindow('browser') : !env.browser) this.toggle();
       demos.open();
@@ -345,6 +385,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       refresh();
       if (isCompact()) {
         openWindow({ id: 'browser', title: () => t('browser'), tabs: [{ id: 'browser', label: () => t('browser'), icon: '', createGui: () => el }] });
+        // Cuando ya esté dentro, y antes de que se pinte.
+        requestAnimationFrame(goBack);
         return;
       }
       env.browser = !env.browser;

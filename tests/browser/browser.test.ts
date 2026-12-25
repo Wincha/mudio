@@ -210,3 +210,79 @@ test('soltar varios sonidos a la vez los pone todos, en un solo paso', async ({ 
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page)).toHaveLength(4);
 });
+
+/** Muchas canciones en la carpeta, para que haya que bajar. */
+async function manySongs(page: Page) {
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const songs = await root.getDirectoryHandle('Temas', { create: true });
+    for (let i = 10; i < 60; i++) await songs.getFileHandle(`tema ${i}.txt`, { create: true });
+    for (let i = 10; i < 60; i++) {
+      const file = await (await songs.getFileHandle(`tema ${i}.mid`, { create: true })).createWritable();
+      // Un MIDI con una nota: cabecera y una pista.
+      await file.write(Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 12, 0, 0x90, 60, 100, 96, 0x80, 60, 64, 0, 0xff, 0x2f, 0]));
+      await file.close();
+    }
+    Object.assign(window, { showDirectoryPicker: async () => songs });
+  });
+}
+const marked = (page: Page) => panel(page).locator('.entry[aria-current=true]').filter({ visible: true });
+
+for (const [where, size] of [['escritorio', { width: 1280, height: 640 }], ['teléfono', { width: 360, height: 640 }]] as const) {
+  test(`${where}: al abrir una canción se queda marcada, y el árbol donde estaba`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await manySongs(page);
+    const phone = where === 'teléfono';
+    await page.locator(phone ? '#tab-browser' : '#open-browser').click();
+    await panel(page).getByRole('button', { name: 'Añadir carpeta…' }).last().click();
+    const song = entry(page, 'tema 45.mid');
+    await song.scrollIntoViewIfNeeded();
+    const before = await song.boundingBox();
+    await song.click();
+    await expect(page).toHaveTitle('mudio · tema 45');
+    if (phone) {
+      await expect(panel(page)).toBeHidden();
+      await page.locator('#tab-browser').click();
+    }
+    await expect(marked(page)).toHaveText([/tema 45/]);
+    // «Recientes» sale al abrir la primera, y en el teléfono la barra puede crecer una línea.
+    await expect.poll(async () => Math.abs((await song.boundingBox())!.y - before!.y)).toBeLessThan(20);
+    // Con otra cosa abierta, ya no es la suya.
+    await panel(page).getByRole('button', { name: 'Nuevo', exact: true }).click();
+    if (phone && !(await panel(page).isVisible())) await page.locator('#tab-browser').click();
+    await expect(marked(page)).toHaveCount(0);
+  });
+}
+
+test('el último sonido tocado se queda marcado, también al plegar su carpeta, y la canción aparte', async ({ page }) => {
+  await openFolder(page);
+  await entry(page, 'seno.wav').click();
+  await expect(marked(page)).toHaveText(['seno.wav']);
+  await entry(page, 'Sonidos de fábrica').click();
+  await entry(page, 'Kick').click();
+  await expect(marked(page)).toHaveText(['Kick']);
+  await entry(page, 'Sonidos de fábrica').click();
+  await expect(marked(page)).toHaveCount(0);
+  await entry(page, 'Sonidos de fábrica').click();
+  await expect(marked(page)).toHaveText(['Kick']);
+  // Buscando es el mismo.
+  await page.getByRole('searchbox').fill('kick');
+  await expect(marked(page)).toHaveText(['Kick']);
+  await page.getByRole('searchbox').fill('');
+  await entry(page, 'Canciones de fábrica').click();
+  const demo = panel(page).locator('.browser-file .entry', { has: page.locator('.entry-genre') }).first();
+  await demo.click();
+  await expect(marked(page)).toHaveCount(2);
+  await expect(demo).toHaveAttribute('aria-current', 'true');
+});
+
+test('lo que cambie otra pestaña no pliega las carpetas', async ({ page, context }) => {
+  await openFolder(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.locator('.channel')).toHaveCount(4);
+  await other.locator('#open-browser').click();
+  await environmentHas(other, '"browser":false');
+  await page.waitForTimeout(500);
+  await expect(entry(page, 'seno.wav')).toBeVisible();
+});

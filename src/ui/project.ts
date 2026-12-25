@@ -293,7 +293,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     store();
   });
 
-  async function read(file: File, from?: FileSystemFileHandle): Promise<void> {
+  async function read(file: File, from?: FileSystemFileHandle, after?: () => void): Promise<void> {
     let content: ProjectFile;
     const midi = isMidi(file.name);
     try {
@@ -312,6 +312,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       if (midi) host.arranged();
       // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
       if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
+      after?.();
     });
   }
 
@@ -523,7 +524,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       held = Math.max(0, held + (on ? 1 : -1));
     },
     /** Abre ese archivo. Con `from`, se podrá guardar encima. */
-    openFile: (file: () => Promise<File>, from?: FileSystemFileHandle) => enqueue(async () => read(await file(), from)),
+    openFile: (file: () => Promise<File>, from?: FileSystemFileHandle, after?: () => void) => enqueue(async () => read(await file(), from, after)),
     /** Abre un proyecto ya hecho, como una canción de fábrica: como un archivo, pero guardar pregunta dónde. */
     openState: (state: ProjectState, title: string, after?: () => void) => discard(async () => {
       await replace(state, { name: title });

@@ -336,6 +336,8 @@ button.preset-name { cursor: pointer; }
 .entry:focus-visible { outline-offset: -2px; }
 .entry[aria-expanded=true] svg { color: var(--accent); }
 .entry.add { color: var(--dim); }
+.entry[aria-current=true], .entry[aria-current=true] svg { color: var(--accent); }
+.browser-file:has(> [aria-current=true]) { background: var(--hover); }
 .entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-genre { flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
 .browser-file { display: flex; align-items: center; border-radius: var(--control-radius); }

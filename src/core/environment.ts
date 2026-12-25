@@ -309,6 +309,19 @@ const remember = (env: Environment) => { known = Object.fromEntries(Object.entri
 // Las carpetas abiertas sin permiso duradero solo las tiene esta pestaña.
 const withMine = (mine: UserFolder[], theirs: UserFolder[]) =>
   [...theirs.map((f) => mine.find((m) => m.files && m.name === f.name) ?? f), ...mine.filter((m) => m.files && !theirs.some((f) => f.name === m.name))];
+/** Pone lo que ha cambiado otra pestaña. Las carpetas que ya estaban siguen siendo el mismo objeto: quien las enseña no las vuelve a hacer. */
+async function take(env: Environment, theirs: Partial<Environment>): Promise<void> {
+  const known = (mine: UserFolder[], now: UserFolder[]) => Promise.all(now.map(async (f) => {
+    for (const m of mine) if (m === f || (m.name === f.name && m.handle && f.handle && await m.handle.isSameEntry(f.handle))) return m;
+    return f;
+  }));
+  const taken = { ...theirs };
+  for (const kind of ['folders', 'songFolders'] as const) {
+    const now = taken[kind];
+    if (now) taken[kind] = await known(env[kind], now);
+  }
+  Object.assign(env, taken);
+}
 
 const back = (all: UserFolder[] = []) => all.map((f) => ({ ...f, handle: revive(f.handle) }));
 
@@ -345,7 +358,7 @@ export function followEnvironment(env: Environment, changed: () => void): void {
     saving = saving.then(async () => {
       const fresh = await stored();
       if (!fresh.agreement) return;
-      Object.assign(env, fresh, { folders: withMine(env.folders, fresh.folders), songFolders: withMine(env.songFolders, fresh.songFolders) });
+      await take(env, { ...fresh, folders: withMine(env.folders, fresh.folders), songFolders: withMine(env.songFolders, fresh.songFolders) });
       remember(env);
       changed();
     }).catch(console.error);
@@ -356,7 +369,7 @@ let saving: Promise<unknown> = Promise.resolve();
 /** De uno en uno: si no, un guardado podría acabar después que otro posterior y dejar lo viejo. */
 export function saveEnvironment(env: Environment): Promise<void> {
   const now = { ...env };
-  const work = saving.then(async () => void Object.assign(env, await store(now)));
+  const work = saving.then(async () => take(env, await store(now)));
   saving = work.catch(() => {});
   return work;
 }

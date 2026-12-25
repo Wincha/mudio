@@ -508,6 +508,7 @@ export async function startApp(): Promise<void> {
       (channel.source === samples[i] ? undefined : channel.load(state.channels[i].name, samples[i], state.channels[i].fx))));
 
     if (fresh) {
+      browser?.songGone();
       closeWindowsOf(song);
       halt();
       opened++;
@@ -871,14 +872,17 @@ export async function startApp(): Promise<void> {
   browser = createBrowser(env, {
     files: project.files, factory: createKit().map(({ name }) => ({ name, source: `kit:${name}` })),
     preview: (sound) => report(preview(sound)), use, hint,
-    openSong: ({ open, handle }) => project.openFile(open, handle),
+    openSong: ({ open, handle }, opened) => project.openFile(open, handle, opened),
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
       genre: DEMO_INFO[id].genre,
-      open() {
+      open(opened) {
         const state = buildDemo(id, kitNames, t(`demo.${id}`));
-        // Las que dicen qué ventanas llevan ya las abren solas.
-        project.openState(state, t(`demo.${id}`), state.open ? () => {} : arranged);
+        project.openState(state, t(`demo.${id}`), () => {
+          opened();
+          // Las que dicen qué ventanas llevan ya las abren solas.
+          if (!state.open) arranged();
+        });
       },
     })),
     addFolder: settings.addFolder, allow: settings.allow,

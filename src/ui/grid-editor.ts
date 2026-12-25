@@ -147,7 +147,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     spot = { step: Math.min(o.end === Infinity ? step : o.end - unit(step), Math.max(0, step)), row: Math.min(o.rows - 1, Math.max(0, row)) };
     showCursor();
     const [x, y, high] = [spot.step * view.px, spot.row * rowHeight(), rowHeight()];
-    const [wide, tall] = [scroll.clientWidth - timeline.heads.offsetWidth, scroll.clientHeight - timeline.ruler.offsetHeight];
+    const [wide, tall] = timeline.seen();
     if (x < scroll.scrollLeft || x + 24 > scroll.scrollLeft + wide) scroll.scrollLeft = Math.max(0, x - wide / 3);
     if (y < scroll.scrollTop || y + high > scroll.scrollTop + tall) scroll.scrollTop = Math.max(0, y - tall / 2);
     o.hover?.(spot.step, spot.row);
@@ -241,7 +241,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     if (!o.follow?.get()) return;
     const x = step * view.px;
     const left = scroll.scrollLeft;
-    const width = scroll.clientWidth - timeline.heads.offsetWidth;
+    const [width] = timeline.seen();
     if (width > 0 && (x < left || x > left + width - 8)) scroll.scrollLeft = Math.max(0, x - 8);
   }
 

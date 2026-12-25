@@ -93,7 +93,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     refresh();
   });
   values.append(picker.el, valuesArea);
-  const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, chooseAll, at, grid } = createGridEditor<PatternNote>(view, {
+  const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, chooseAll, at, grid, seen } = createGridEditor<PatternNote>(view, {
     rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow, bars: host.bars,
     snaps: [
       { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
@@ -284,7 +284,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     cursor.style.setProperty('--start', String(entry));
     cursor.style.setProperty('--length', String(stride()));
     const x = entry * view.px;
-    if (x < scroll.scrollLeft || x + 40 > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = Math.max(0, x - 80);
+    if (x < scroll.scrollLeft || x + 40 > scroll.scrollLeft + seen()[0]) scroll.scrollLeft = Math.max(0, x - 80);
   }
   entryButton.onclick = () => {
     entered = [];
@@ -531,7 +531,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     if (high === 0) return;
     const row = (note: number) => (ROWS - 0.5 - note) * high - scroll.scrollTop;
     const notes = channel.notes.map((n) => n.note);
-    if (view.centred && (notes.length === 0 || notes.some((n) => row(n) > 0 && row(n) < scroll.clientHeight - ruler.offsetHeight))) return;
+    if (view.centred && (notes.length === 0 || notes.some((n) => row(n) > 0 && row(n) < seen()[1]))) return;
     view.centred = true;
     const middle = notes.length > 0 ? (Math.min(...notes) + Math.max(...notes)) / 2 : 60;
     scroll.scrollTop += row(middle) - scroll.clientHeight / 2;

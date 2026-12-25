@@ -223,3 +223,32 @@ for (const { name, button, root, item, px } of [
     });
   });
 }
+
+test('en el teléfono, el playlist pasa a lo siguiente en cuanto el cabezal llega a la barra de desplazamiento', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator('#tab-browser').click();
+  await page.locator('.browser .entry', { hasText: 'Canciones de fábrica' }).click();
+  await page.locator('.browser-file .entry', { has: page.locator('.entry-genre') }).first().click();
+  const list = page.locator('.playlist');
+  await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'Ampliar' }).click();
+  await list.getByRole('button', { name: 'Ampliar' }).click();
+  await page.locator('#play').click();
+  /** Hasta dónde llega el cabezal, contado desde la barra, fotograma a fotograma: nunca se mete debajo. */
+  const { under, turns } = await list.locator('.timeline').evaluate((scroll) => new Promise<{ under: number; turns: number }>((done) => {
+    const [head, bar] = ['.playhead', '.scroll-y'].map((s) => scroll.querySelector(s)!);
+    let [under, turns, left] = [-Infinity, 0, scroll.scrollLeft];
+    const until = performance.now() + 9000;
+    const look = () => {
+      under = Math.max(under, head.getBoundingClientRect().left - bar.getBoundingClientRect().left);
+      if (scroll.scrollLeft > left) turns++;
+      left = scroll.scrollLeft;
+      if (turns === 2 || performance.now() > until) done({ under, turns });
+      else requestAnimationFrame(look);
+    };
+    look();
+  }));
+  await page.locator('#play').click();
+  expect(turns).toBe(2);
+  expect(under).toBeLessThanOrEqual(0);
+});

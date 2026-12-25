@@ -41,6 +41,8 @@ export interface Timeline {
   unit(step: number): number;
   /** Dónde empieza y dónde acaba el compás en que cae ese paso. */
   barAt(step: number): [number, number];
+  /** Lo que se ve de la rejilla, a lo ancho y a lo alto: sin cabeceras, regla ni las barras para el dedo, que la tapan. */
+  seen(): [number, number];
 }
 
 export interface TimelineOptions {
@@ -67,6 +69,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
   lanes.append(meters);
   scroll.append(div('corner'), ruler, heads, lanes);
   const refreshBars = matchMedia('(pointer: coarse)').matches ? addScrollBars(scroll) : () => {};
+  const thick = scroll.querySelector<HTMLElement>('.scroll-y');
   scroll.style.setProperty('--row', String(rowHeight));
   lanes.style.height = `${rows * rowHeight}px`;
 
@@ -158,6 +161,10 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
       if (view.snap !== STEPS) return view.snap;
       const [start, end] = barAt(step);
       return end - start;
+    },
+    seen() {
+      const bar = thick?.offsetWidth ?? 0;
+      return [scroll.clientWidth - heads.offsetWidth - bar, scroll.clientHeight - ruler.offsetHeight - bar];
     },
   };
 }
