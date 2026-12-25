@@ -6,11 +6,14 @@ import type { Control } from './drag-value.ts';
 import { explain, pickFile, saveAs, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
 import { showError, showHint as hint } from './hint.ts';
-import { openMenu, type MenuItem } from './popup.ts';
+import { openMenu, type MenuGroup, type MenuItem } from './popup.ts';
 
 export interface PresetGroup {
   category?: Key;
-  presets: readonly { name: Key; values: Values }[];
+  /** Una familia de presets numerados, y cómo se llama. */
+  family?(): string;
+  /** `label`, si va numerado: entonces `name` solo lo distingue. */
+  presets: readonly ({ name: Key; label?: undefined; values: Values } | { name: string; label(): string; values: Values })[];
 }
 
 /** Lo que pone de su parte quien tiene presets: un efecto, un instrumento o un plugin. */
@@ -98,8 +101,8 @@ function button(className: string, icon = ''): HTMLButtonElement {
 /** Barra para el título de una ventana: anterior, el puesto y siguiente. */
 export function createPresetBar(host: PresetHost): PresetBar {
   const { kind, owner } = host;
-  const factory = host.factory.map(({ category, presets }) => ({
-    category, presets: presets.map(({ name, values }): Preset => ({ id: name, label: () => t(name), values, own: false })),
+  const factory = host.factory.map(({ category, family, presets }) => ({
+    family, title: category && (() => t(category)), presets: presets.map(({ name, label, values }): Preset => ({ id: name, label: label ?? (() => t(name as Key)), values, own: false })),
   }));
   const own = () => (store.presets[kind] ?? []).map(({ name, values }): Preset =>
     ({ id: `own:${name}`, label: () => name, values: host.complete?.(values) ?? values, own: true }));
@@ -164,7 +167,7 @@ export function createPresetBar(host: PresetHost): PresetBar {
         else save();
       });
       openMenu(left, bottom, t('presets'), [[
-        ...factory.map((g) => ({ title: g.category && t(g.category), items: g.presets.map(item) })),
+        ...factory.map((g): MenuGroup => (g.family ? { title: g.family(), numbered: true, items: g.presets.map(item) } : { title: g.title?.(), items: g.presets.map(item) })),
         ...(own().length > 0 ? [{ title: t('presets.own'), items: own().map(item) }] : []),
         [
           { label: t('presets.save'), run: saveAs },

@@ -180,6 +180,11 @@ export class Demo {
     return channel;
   }
 
+  /** Lo calla, sin quitarlo. */
+  mute(channel: number): void {
+    this.ctx.state.channels[channel - 1].muted = true;
+  }
+
   /** La letra que se ve: cada línea, en su paso de la canción. */
   lyrics(lines: [step: number, text: string][]): void {
     this.ctx.state.lyrics = lines.map(([step, text]) => ({ step, text }));

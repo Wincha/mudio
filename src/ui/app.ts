@@ -281,7 +281,7 @@ export async function startApp(): Promise<void> {
     const { channel } = entry;
     toggleChannelWindow(windowOf(entry), channel, {
       hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound), openPreset: (preset) => openPreset(entry, preset),
-      presetSample: () => presetSample(channel), bank: bankOf(entry), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
+      presetSample: () => presetSample(channel), bank: bankOf(entry), sing: (singer) => report(audioClips.singChannel(channel, singer)), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
       others: () => entries.map((e) => e.channel).filter((c) => c !== channel),
     });
   }
@@ -716,6 +716,10 @@ export async function startApp(): Promise<void> {
   const audioClips = createAudioClips({
     ctx, song, mixer, project, hint, report, capture,
     channels: () => entries.map((e) => e.channel),
+    remove(channel) {
+      const entry = entries.find((e) => e.channel === channel);
+      if (entry) remove(entry);
+    },
     async insert(sound) {
       await insertSound(sound);
       return entries[entries.length - 1].channel;

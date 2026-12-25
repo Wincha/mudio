@@ -210,6 +210,14 @@ pre { white-space: pre-wrap; }
 .menu button:disabled { color: var(--dim); opacity: 0.6; }
 .menu [aria-checked=true] { position: relative; }
 .menu [aria-checked=true]::before { content: '✓'; position: absolute; left: 8px; }
+.menu .menu-fold { padding-left: 12px; font-weight: 600; }
+.menu-fold::after { content: '›'; margin-left: auto; }
+.menu-fold[aria-expanded=true]::after { transform: rotate(90deg); }
+.menu-numbers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px 10px 6px; }
+.menu-numbers[hidden] { display: none; }
+.menu .menu-numbers button { justify-content: center; padding: 4px 6px; border-radius: 4px; background: var(--sunk); font-variant-numeric: tabular-nums; }
+.menu .menu-numbers button:focus, .menu .menu-numbers [aria-checked=true] { background: var(--accent); color: var(--on-accent); }
+.menu .menu-numbers [aria-checked=true]::before { content: none; }
 .menu kbd { margin-left: auto; font: italic 12px var(--font); opacity: 0.7; }
 .form { display: flex; align-items: center; gap: 12px; padding: 12px; }
 .form p { flex: 1 0 100%; margin: 0; max-width: 260px; color: var(--hot); font-size: 12px; }

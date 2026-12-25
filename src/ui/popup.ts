@@ -40,8 +40,11 @@ export interface MenuItem {
   run(): void;
 }
 
-/** Opciones seguidas. Con `title`, su nombre va encima. */
-export type MenuGroup = MenuItem[] | { title?: string; items: MenuItem[] };
+/**
+ * Opciones seguidas. Con `title`, su nombre va encima. Con `numbered`, el nombre las abre y las cierra, van por su número en
+ * una rejilla y elegir una no cierra el menú: son muchas, para ir probándolas.
+ */
+export type MenuGroup = MenuItem[] | { title?: string; numbered?: undefined; items: MenuItem[] } | { title: string; numbered: true; items: MenuItem[] };
 
 /** Menú en columnas; cada columna son grupos separados por una línea. Con `titled`, su nombre se ve arriba. */
 export function openMenu(x: number, y: number, label: string, columns: MenuGroup[][], titled = false): void {
@@ -58,25 +61,30 @@ export function openMenu(x: number, y: number, label: string, columns: MenuGroup
   for (const groups of columns) {
     const column = el.appendChild(document.createElement('div'));
     for (const each of groups) {
-      const { title, items } = Array.isArray(each) ? { title: undefined, items: each } : each;
+      const { title, numbered, items } = Array.isArray(each) ? { title: undefined, numbered: undefined, items: each } : each;
       const group = column.appendChild(document.createElement('div'));
       group.setAttribute('role', 'group');
+      let box: HTMLElement = group;
       if (title) {
         group.setAttribute('aria-label', title);
-        group.appendChild(document.createElement('small')).textContent = title;
+        if (numbered) box = fold(group, title, items.some((i) => i.checked));
+        else group.appendChild(document.createElement('small')).textContent = title;
       }
-      for (const item of items) {
-        const b = group.appendChild(document.createElement('button'));
+      for (const [i, item] of items.entries()) {
+        const b = box.appendChild(document.createElement('button'));
         b.type = 'button';
         b.disabled = item.disabled ?? false;
         b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
         if (item.checked !== undefined) b.setAttribute('aria-checked', String(item.checked));
         const text = b.appendChild(document.createElement('span'));
-        text.textContent = item.label;
+        text.textContent = numbered ? String(i + 1) : item.label;
+        if (numbered) b.setAttribute('aria-label', item.label);
         if (item.shortcut) b.appendChild(document.createElement('kbd')).textContent = item.shortcut;
         b.onclick = () => {
-          close();
+          if (numbered) for (const other of el.querySelectorAll('[aria-checked=true]')) other.setAttribute('aria-checked', 'false');
+          else close();
           item.run();
+          if (numbered) b.setAttribute('aria-checked', 'true');
         };
         b.onpointerenter = () => b.focus({ preventScroll: true });
       }
@@ -86,9 +94,31 @@ export function openMenu(x: number, y: number, label: string, columns: MenuGroup
     const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!move) return;
     e.preventDefault();
-    const all = [...el.querySelectorAll<HTMLButtonElement>('button:enabled')];
+    const all = [...el.querySelectorAll<HTMLButtonElement>('button:enabled')].filter((b) => b.checkVisibility());
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
     all[at < 0 ? (move > 0 ? 0 : all.length - 1) : (at + move + all.length) % all.length].focus();
   };
   const close = openPopup(el, x, y);
+  // Con uno elegido más abajo, se ve.
+  el.querySelector('.menu-numbers [aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** La línea que abre y cierra un grupo, y dónde van sus opciones. */
+function fold(group: HTMLElement, title: string, open: boolean): HTMLElement {
+  const line = group.appendChild(document.createElement('button'));
+  line.type = 'button';
+  line.className = 'menu-fold';
+  line.setAttribute('role', 'menuitem');
+  line.textContent = title;
+  const box = group.appendChild(document.createElement('div'));
+  box.className = 'menu-numbers';
+  const show = (on: boolean) => {
+    box.hidden = !on;
+    line.setAttribute('aria-expanded', String(on));
+    if (on) box.scrollIntoView({ block: 'nearest' });
+  };
+  line.onclick = () => show(box.hidden !== false);
+  line.onpointerenter = () => line.focus({ preventScroll: true });
+  show(open);
+  return box;
 }

@@ -6,7 +6,7 @@ import { GRAIN_PARAMS } from './grain.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
 import { MULTI_PARAMS } from './multi.ts';
-import { adsr, FILTERS, inEngine, LFO_SHAPES, list, MODES, percent, readSpecs, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
+import { adsr, DRIVES, FILTERS, inEngine, LFO_SHAPES, list, MODES, percent, readSpecs, seconds, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
 
@@ -49,6 +49,12 @@ const TRIO_PARAMS: readonly SynthSpec[] = [
   { id: 'lfoPitch', label: 'pitch', min: 0, max: 24, step: 0.1, unit: 'semitones', reset: 0 },
   { id: 'lfoCutoff', label: 'cutoff', min: 0, max: 4, step: 0.05, unit: 'octaves', reset: 0 },
   { id: 'lfoLevel', label: 'level', ...percent, reset: 0 },
+  { id: 'pitchAmount', label: 'sweep', min: -48, max: 48, step: 0.1, unit: 'semitones', reset: 0 },
+  { id: 'pitchTime', label: 'time', ...seconds(0.005, 5), reset: 0.1 },
+  { id: 'drive', label: 'drive', min: 0, max: 48, step: 0.1, unit: 'decibels', reset: 0 },
+  { id: 'driveShape', label: 'shape', ...list(DRIVES), reset: 0 },
+  { id: 'lowCut', label: 'lowCut', min: 10, max: 2000, exp: true, unit: 'hertz', reset: 10 },
+  { id: 'output', label: 'output', min: -24, max: 12, step: 0.1, unit: 'decibels', reset: 0 },
 ];
 
 /** Los instrumentos. `kind` es su número en el motor. Los identificadores se guardan en los proyectos. */

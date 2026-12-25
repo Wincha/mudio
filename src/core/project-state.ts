@@ -189,6 +189,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 76: tensión, brillo y nariz de la Voz.
   (p) => p,
+  // 77: caída de tono, saturación, corte de graves y salida del de tres osciladores.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

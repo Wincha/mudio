@@ -1,6 +1,9 @@
 import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
-import { freezeChannel, freezeTrack, type Watch } from '../core/export.ts';
+import { freezeChannel, freezeTrack, sungNotes, type Watch } from '../core/export.ts';
+import { LANGUAGES } from '../core/languages.ts';
+import { scoresOf } from '../core/singer.ts';
+import { octavesFor, sing, type Singer } from '../core/singers.ts';
 import { runJob } from './jobs.ts';
 import { MASTER, type Mixer } from '../core/mixer.ts';
 import type { ProjectState } from '../core/project-state.ts';
@@ -22,6 +25,8 @@ export interface AudioClipsHost {
   /** Cuenta el error si ese trabajo falla. */
   report(work: Promise<void>): void;
   channels(): Channel[];
+  /** Lo quita del rack y de la canción. */
+  remove(channel: Channel): void;
   /** Un canal nuevo al final del rack con ese sonido. */
   insert(sound: Sound): Promise<Channel>;
   /** Los de una foto o un vídeo: el que se ve y, si suena, el de su sonido. */
@@ -151,6 +156,46 @@ export function createAudioClips(host: AudioClipsHost) {
     project.touch();
   }
 
+  /**
+   * La letra de un canal, cantada por una persona: queda en un canal nuevo con su clip, por la misma pista, y el sintético, en
+   * silencio. Si ya estaba cantada, sustituye a la de antes.
+   */
+  async function singChannel(channel: Channel, singer: Singer): Promise<void> {
+    const mine = host.opened();
+    const state = host.capture();
+    const at = host.channels().indexOf(channel);
+    const { id } = state.channels[at];
+    const found = (state.clips.length > 0 && sungNotes(state, id)) || sungNotes(state, id, song.current.id);
+    if (!found) throw new Error(t('singer.nothing', { name: channel.name }));
+    // En la canción si está en ella; si no, el patrón, donde se empieza a oír.
+    const inSong = state.clips.length > 0 && sungNotes(state, id) !== undefined;
+    const move = 12 * octavesFor(found.notes.map((n) => n.note), singer);
+    const params = channel.synth?.params ?? {};
+    const scores = scoresOf(found.notes.map((n) => ({ ...n, note: n.note + move })), LANGUAGES[params.language ?? 0]);
+    const sample = await runJob(t('singer.working', { name: channel.name }), (signal, progress) =>
+      sing(singer, scores, { vibrato: params.vibrato ?? 0.25, rate: params.vibratoRate ?? 5.5, delay: params.vibratoDelay ?? 0.25 }, progress, signal));
+    if (mine !== host.opened() || !host.channels().includes(channel)) return;
+    const name = t('singer.name', { name: channel.name });
+    project.hold(true);
+    try {
+      const before = host.channels().find((c) => c.name === name && c.clipSeconds > 0);
+      const wav = await encodeWav(sample, '24');
+      const copy = await host.insert(soundOf(new File([wav], `${name.replace(/[\\/:*?"<>|]/g, '_')}.wav`)));
+      copy.describe(name, channel.color);
+      copy.mixerTrack = before?.mixerTrack ?? channel.mixerTrack;
+      copy.volume = before?.volume ?? channel.volume;
+      copy.stretch = { ...NO_STRETCH, mode: 'voice', bpm: state.bpm };
+      const start = found.step + (inSong ? 0 : song.start);
+      if (before) host.remove(before);
+      placeFree(copy, start);
+      channel.muted = true;
+    } finally {
+      project.hold(false);
+    }
+    host.showPlaylist();
+    hint(t('singer.done', { name: channel.name }));
+  }
+
   /** El sample del canal, de clip en el playlist: donde empieza la canción, en la primera pista con sitio. */
   function toPlaylist(channel: Channel): void {
     placeFree(channel, song.start);
@@ -177,5 +222,5 @@ export function createAudioClips(host: AudioClipsHost) {
     host.showPlaylist();
   }
 
-  return { insert: host.insert, addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip };
+  return { insert: host.insert, addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip, singChannel };
 }

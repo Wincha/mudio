@@ -88,3 +88,35 @@ test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({
     await expect.poll(() => win.evaluate((el) => [...el.querySelectorAll('*')].filter((e) => (e as HTMLElement).checkVisibility() && !e.closest('.piano') && e.getBoundingClientRect().right > innerWidth + 1).length)).toBe(0);
   }
 });
+
+test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo sustituye al de antes', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
+  const names = page.locator('.channel .name');
+  for (const step of [0, 4, 8]) await page.locator('.channel').nth(4).locator('.step').nth(step).click();
+  await names.nth(4).click();
+  const win = page.getByRole('dialog', { name: 'Voz', exact: true });
+  const sing = win.getByRole('button', { name: 'Cantar con ella' });
+  await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('la mañana');
+  // Se baja la primera vez, y aprenderla lleva unos segundos.
+  await sing.click();
+  await expect(names).toHaveText(['Kick', 'Clap', 'Hat', 'Snare', 'Voz', 'Voz (cantada)'], { timeout: 30_000 });
+  await expect(page.locator('.clip')).toHaveCount(1);
+  await expect(page.locator('#hint')).toContainText('ya está cantada');
+  // La sintética se calla.
+  await expect(page.locator('.channel').nth(4).getByRole('button', { name: 'Canal encendido' })).toHaveAttribute('aria-pressed', 'false');
+
+  await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('el mar azul');
+  await sing.click();
+  await expect(page.locator('.job')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.clip')).toHaveCount(1);
+  await expect(names).toHaveCount(6);
+
+  // En un idioma sin ninguna voz, no se ofrece.
+  await win.getByRole('button', { name: 'Idioma' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '日本語' }).click();
+  await expect(sing).toBeHidden();
+});

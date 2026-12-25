@@ -114,3 +114,32 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
     await expect(win(page, 'Distorsión')).toHaveCount(0);
   });
 }
+
+test('los presets numerados van plegados por familias, y se prueban sin cerrar el menú', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
+  await page.locator('.channel .name').nth(4).click();
+  const win = page.getByRole('dialog', { name: '3 Osc', exact: true });
+  const name = win.locator('.preset-name');
+  await name.click();
+  const menu = page.getByRole('menu', { name: 'Presets' });
+  const family = menu.getByRole('menuitem', { name: 'Makina · Bajos' });
+  const third = menu.getByRole('menuitemcheckbox', { name: 'Bajo 3', exact: true });
+  await expect(family).toHaveAttribute('aria-expanded', 'false');
+  await expect(third).toBeHidden();
+  await family.click();
+  await third.click();
+  await expect(name).toHaveText('Bajo 3');
+  await expect(third).toHaveAttribute('aria-checked', 'true');
+  await menu.getByRole('menuitemcheckbox', { name: 'Bajo 4', exact: true }).click();
+  await expect(third).toHaveAttribute('aria-checked', 'false');
+  await expect(name).toHaveText('Bajo 4');
+  // Al volver, la familia del que está puesto sale abierta.
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await name.click();
+  await expect(family).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitemcheckbox', { name: 'Bajo 4', exact: true })).toBeInViewport();
+});

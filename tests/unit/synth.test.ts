@@ -17,7 +17,8 @@ const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> 
       VOICES: 'voices', DETUNE: 'detune', SPREAD: 'spread', RANDOM: 'random', MONO: 'mono', GLIDE: 'glide',
       FILTER: 'filter', CUTOFF: 'cutoff', RESONANCE: 'resonance', FILTER_AMOUNT: 'amount', TRACKING: 'tracking',
       FILTER_ENVELOPE: 'filterAttack', ENVELOPE: 'ampAttack', LFO_SHAPE: 'lfoShape', LFO_RATE: 'lfoRate', LFO_FADE: 'lfoFade',
-      LFO_PITCH: 'lfoPitch', LFO_CUTOFF: 'lfoCutoff', LFO_LEVEL: 'lfoLevel',
+      LFO_PITCH: 'lfoPitch', LFO_CUTOFF: 'lfoCutoff', LFO_LEVEL: 'lfoLevel', PITCH_AMOUNT: 'pitchAmount', PITCH_TIME: 'pitchTime',
+      DRIVE: 'drive', DRIVE_SHAPE: 'driveShape', LOW_CUT: 'lowCut', OUTPUT: 'output',
     },
   },
   kick: {

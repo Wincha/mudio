@@ -13,6 +13,8 @@ use pitch::{Mark, Pitch};
 /// Los fonemas van en el orden de `PHONEMES` de `speech.ts`, y detrás los que solo tiene un banco (`SINGER_PHONEMES`).
 const KINDS: usize = 45;
 const SILENCE: u8 = 0;
+/// La erre suave.
+const TAP: u8 = 12;
 
 const fn set(ids: &[u8]) -> u64 {
     let mut bits = 0;
@@ -30,6 +32,8 @@ const STOPS: u64 = set(&[15, 16, 17, 18, 19, 20, 21]);
 const NOISY: u64 = set(&[SILENCE, 15, 16, 17, 21, 22, 23, 24, 25, 26, 42, 43]);
 /// Las que se cantan casi como una vocal: unir en ellas se nota más.
 const SONOROUS: u64 = set(&[6, 7, 8, 9, 10, 11, 12, 13, 14, 38, 40]);
+/// Las que se cierran sin dejar de sonar: b, d, g, y, la erre suave y las que se les parecen.
+const SOFT: u64 = set(&[12, 14, 18, 19, 20, 28, 41]);
 /// Las que silban o vibran se dejan más largas.
 const LASTING: u64 = set(&[13, 21, 23, 24, 26]);
 const fn has(set: u64, id: u8) -> bool {
@@ -62,6 +66,8 @@ struct Phone {
     clean: f64,
     /// Lo fuerte que es su frase.
     level: f64,
+    /// Lo que se aparta de cómo suena ese fonema por lo corriente: mal dicho, o mal apuntado. Lo normal es alrededor de 1.
+    odd: f64,
 }
 
 /// Una sílaba de la letra: cuándo se canta y sus fonemas, de `phones`.
@@ -152,7 +158,7 @@ impl Bank {
             let raw = sums.map(|(sum, n): (f64, f64)| if n > 0.0 { 10.0 * (sum / n + 1e-7).log10() } else { 0.0 });
             let mean = raw.iter().sum::<f64>() / BANDS as f64;
             let (hz, clean) = bank.voice_of(start, end);
-            Phone { id, first, start, end, tone: raw.map(|v| (v - mean) as f32), db: 10.0 * (power + 1e-9).log10(), hz, clean, level: 0.0 }
+            Phone { id, first, start, end, tone: raw.map(|v| (v - mean) as f32), db: 10.0 * (power + 1e-9).log10(), hz, clean, level: 0.0, odd: 0.0 }
         }).collect();
         bank.settle();
         bank
@@ -172,6 +178,7 @@ impl Bank {
                 *usual = part_of(all, 0.5);
             }
         }
+        self.weigh();
         let mut from = 0;
         while from < self.phones.len() {
             let to = (from + 1..self.phones.len()).find(|&i| self.phones[i].first).unwrap_or(self.phones.len());
@@ -179,6 +186,30 @@ impl Bank {
             let level = if loud.is_empty() { -20.0 } else { part_of(&mut loud, 0.6) };
             self.phones[from..to].iter_mut().for_each(|p| p.level = level);
             from = to;
+        }
+    }
+
+    /// Cuánto se aparta cada uno de los de su clase, en cada banda y según lo que esa banda cambia de uno a otro. El modelo son
+    /// los que se dijeron despacio: al leer deprisa, una «a» no llega a abrirse, y sostenida suena a otra vocal.
+    fn weigh(&mut self) {
+        for id in 1..KINDS as u8 {
+            let mine: Vec<usize> = (0..self.phones.len()).filter(|&i| self.phones[i].id == id).collect();
+            if mine.len() < 4 {
+                continue;
+            }
+            let mut lengths: Vec<f64> = mine.iter().map(|&i| self.seconds(i)).collect();
+            let slow = part_of(&mut lengths, 0.65);
+            let clear: Vec<usize> = mine.iter().copied().filter(|&i| self.seconds(i) >= slow).collect();
+            let tone: [(f64, f64); BANDS] = std::array::from_fn(|b| {
+                let mut all: Vec<f64> = clear.iter().map(|&i| self.phones[i].tone[b] as f64).collect();
+                let middle = part_of(&mut all, 0.5);
+                all.iter_mut().for_each(|v| *v = (*v - middle).abs());
+                (middle, (1.5 * part_of(&mut all, 0.5)).max(1.0))
+            });
+            for i in mine {
+                let p = &mut self.phones[i];
+                p.odd = (p.tone.iter().zip(&tone).map(|(v, (middle, wide))| ((*v as f64 - middle) / wide).powi(2)).sum::<f64>() / BANDS as f64).sqrt();
+            }
         }
     }
 
@@ -217,15 +248,18 @@ impl Bank {
             return 0.0;
         }
         let (p, seconds) = (&self.phones[phone], self.seconds(phone));
+        let odd = 5.0 * (p.odd - 0.9).max(0.0);
         if !has(VOWELS, id) {
-            return 2.5 * (seconds / self.usual[p.id as usize]).log2().abs() + if seconds < 0.03 { 3.0 } else { 0.0 };
+            // Leídas deprisa, las suaves casi no se cierran, y despacio dejan de oírse.
+            let open = if has(SOFT, id) { 0.5 * (p.db - p.level + 9.0).max(0.0) } else { 0.0 };
+            return odd + open + 2.5 * (seconds / self.usual[p.id as usize]).log2().abs() + if seconds < 0.03 { 3.0 } else { 0.0 };
         }
         if p.hz < 60.0 {
             return 30.0;
         }
         // Una corta alargada suena quieta; una lejos de su tono, a otra persona; y una ronca se desafina.
-        let short = ((0.4 * length).min(0.16) - seconds).max(0.0);
-        0.4 * semitones(p.hz / hertz(note)).abs() + 49.0 * short + 10.0 * (0.93 - p.clean).max(0.0) + 0.4 * (-26.0 - p.db).max(0.0)
+        let short = ((0.6 * length).min(0.18) - seconds).max(0.0);
+        odd + 0.4 * semitones(p.hz / hertz(note)).abs() + 200.0 * short + 10.0 * (0.93 - p.clean).max(0.0) + 0.4 * (-26.0 - p.db).max(0.0)
     }
 
     /// Los trozos que dicen un fonema y el siguiente. Si hay pocos, también los que se parecen.

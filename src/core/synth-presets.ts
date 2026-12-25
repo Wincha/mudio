@@ -4,6 +4,7 @@ import { FM_PRESETS } from './fm-presets.ts';
 import { GRAIN_PRESETS } from './grain-presets.ts';
 import { GUITAR_PRESETS } from './guitar-presets.ts';
 import { KICK_PRESETS } from './kick-presets.ts';
+import { MAKINA_PRESETS } from './makina-presets.ts';
 import { WAVE_PRESETS } from './wave-presets.ts';
 import { createSynth, type SynthId, type SynthState } from './synth.ts';
 
@@ -72,14 +73,27 @@ type ValuesOf<T> = T extends unknown ? T[keyof T] : never;
 type Groups = { trio: typeof SYNTH_PRESETS; kick: typeof KICK_PRESETS; wave: typeof WAVE_PRESETS; guitar: typeof GUITAR_PRESETS; voice: typeof VOICE_PRESETS; multi: typeof MULTI_PRESETS; fm: typeof FM_PRESETS; drum: typeof DRUM_PRESETS; grain: typeof GRAIN_PRESETS };
 export type SynthCategory = KeysOf<ValuesOf<Groups>>;
 /** Con el instrumento delante: dos pueden tener uno que se llame igual. */
-export type SynthPresetName = { [Id in SynthId]: `${Id}.${KeysOf<ValuesOf<Groups[Id]>>}` }[SynthId];
+export type NamedPreset = { [Id in SynthId]: `${Id}.${KeysOf<ValuesOf<Groups[Id]>>}` }[SynthId];
+/** Las familias de presets numerados. */
+export type PresetFamily = KeysOf<ValuesOf<typeof MAKINA_PRESETS>>;
+export type FamilyCategory = ValuesOf<ValuesOf<typeof MAKINA_PRESETS>>['category'];
+export type SynthPresetName = NamedPreset | { [Id in keyof typeof MAKINA_PRESETS]: `${Id}.${keyof (typeof MAKINA_PRESETS)[Id] & string}${number}` }[keyof typeof MAKINA_PRESETS];
+
+export interface SynthPreset { name: SynthPresetName; params: Readonly<Record<string, number>>; family?: PresetFamily; n?: number }
+/** `of`, si es de una familia: lo que tiene, y `category` no está. */
+export type SynthPresetGroup = { category: SynthCategory; of?: undefined; presets: SynthPreset[] } | { category?: undefined; of: FamilyCategory; presets: SynthPreset[] };
 
 /** Los de un instrumento, en orden y por categorías. */
-export const synthPresets = (id: SynthId) =>
-  (Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS, wave: WAVE_PRESETS, guitar: GUITAR_PRESETS, voice: VOICE_PRESETS, multi: MULTI_PRESETS, fm: FM_PRESETS, drum: DRUM_PRESETS, grain: GRAIN_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
+export const synthPresets = (id: SynthId): SynthPresetGroup[] => [
+  ...(Object.entries({ trio: SYNTH_PRESETS, kick: KICK_PRESETS, wave: WAVE_PRESETS, guitar: GUITAR_PRESETS, voice: VOICE_PRESETS, multi: MULTI_PRESETS, fm: FM_PRESETS, drum: DRUM_PRESETS, grain: GRAIN_PRESETS }[id]) as [SynthCategory, Record<string, Record<string, number>>][])
     .map(([category, all]) => ({
       category, presets: Object.entries(all).map(([name, params]) => ({ name: `${id}.${name}` as SynthPresetName, params })),
-    }));
+    })),
+  ...Object.entries(MAKINA_PRESETS[id as keyof typeof MAKINA_PRESETS] ?? {}).map(([family, { category, presets }]: [string, { category: string; presets: readonly Readonly<Record<string, number>>[] }]) => ({
+    of: category as FamilyCategory,
+    presets: presets.map((params, i) => ({ name: `${id}.${family}${i + 1}` as SynthPresetName, params, family: family as PresetFamily, n: i + 1 })),
+  })),
+];
 
 /** Uno por su nombre completo, listo para un canal. */
 export function synthPreset(name: SynthPresetName): SynthState {

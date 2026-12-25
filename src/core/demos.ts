@@ -1,5 +1,6 @@
 import { parseNote } from './assistant.ts';
 import { Demo, FOUR, hits, line, OFFBEATS, perBar, type Note } from './demo-builder.ts';
+import { CLUB } from './demo-club.ts';
 import { TOUR } from './demo-tour.ts';
 import { readInfo, type ProjectState } from './project-state.ts';
 
@@ -12,6 +13,7 @@ import { readInfo, type ProjectState } from './project-state.ts';
 /** Se guardan por nombre en la lista del navegador: solo se añade. */
 export const DEMOS = [
   'ode', 'elise', 'mountain', 'canon', 'toccata', 'acid', 'gymnopedie', 'lofi', 'sunset', 'neon', 'metro', 'circuit', 'mist', 'parlour', 'lighthouse', 'lights', 'dancefloor', 'karaoke',
+  'terrace', 'nightDrums', 'basement', 'ritual', 'highway', 'scratched', 'corrosive', 'sunday', 'hangar',
 ] as const;
 export type DemoId = (typeof DEMOS)[number];
 
@@ -35,6 +37,15 @@ export const DEMO_INFO: Record<DemoId, { author: string; genre: string }> = {
   lights: { author: 'mudio', genre: 'Techno' },
   dancefloor: { author: 'mudio', genre: 'Disco' },
   karaoke: { author: 'mudio', genre: 'Pop' },
+  terrace: { author: 'mudio', genre: 'House' },
+  nightDrums: { author: 'mudio', genre: 'Tribal house' },
+  basement: { author: 'mudio', genre: 'Techno' },
+  ritual: { author: 'mudio', genre: 'Tribal techno' },
+  highway: { author: 'mudio', genre: 'Makina' },
+  scratched: { author: 'mudio', genre: 'Makina' },
+  corrosive: { author: 'mudio', genre: 'Makina' },
+  sunday: { author: 'mudio', genre: 'Makina' },
+  hangar: { author: 'mudio', genre: 'Hard trance' },
 };
 
 /** Oda a la alegría, de la Novena de Beethoven (1824), como house. */
@@ -507,7 +518,7 @@ function neon(kit: readonly string[]): ProjectState {
 }
 
 const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
-  ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon, ...TOUR,
+  ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon, ...TOUR, ...CLUB,
 };
 
 /** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */

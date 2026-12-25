@@ -619,6 +619,7 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .lyrics { display: flex; flex-direction: column; gap: 8px; }
 .lyrics textarea { box-sizing: border-box; width: 100%; min-height: 80px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); font: inherit; color: inherit; resize: vertical; }
 .lyrics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.lyrics-row[hidden] { display: none; }
 .lyrics-row .key { padding: 6px 12px; }
 .lyrics-row .key:disabled { opacity: 0.45; }
 .lyrics-tap { flex: 1 1 200px; min-height: 40px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; }

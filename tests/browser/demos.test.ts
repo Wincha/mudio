@@ -24,6 +24,7 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
     'Neón (original de mudio)Synthwave',
     'Última paradaCity pop', 'CircuitoElectro', 'NieblaAmbient', 'Domingo en casaPiano', 'El faro (en inglés)Folk', 'Luces · vídeoTechno',
     'Pista de baile · vídeoDisco', 'Canta conmigo · vídeoPop',
+    'TerrazaHouse', 'Tambores de nocheTribal house', 'SótanoTechno', 'RitualTribal techno', 'AutopistaMakina', 'RayadaMakina', 'CorrosivaMakina', 'Domingo por la tardeMakina', 'Nave industrialHard trance',
   ]);
 
   // Con cambios sin guardar, pregunta antes, como al abrir un archivo.

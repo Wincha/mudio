@@ -342,7 +342,10 @@ function karaoke(kit: readonly string[]): ProjectState {
   const d = new Demo(kit, 112);
   const scope = d.video('Background', 'scope', { hue: 0.5, trail: 0.8, gain: 0.35 });
   const words = d.video('Karaoke', 'karaoke', { size: 0.6 });
-  const voice = d.channel('Voice', 'voice', 'radio', { volume: 0.85 });
+  // La sintética lleva las notas, para puntuar a quien cante; la que se oye es de una persona.
+  const guide = d.channel('Guide', 'voice', 'radio', { volume: 0.85 });
+  d.mute(guide);
+  const voice = d.recorded('Voice', 'SingAlong', 60, 256, { volume: 0.72 });
   const kick = d.channel('Kick', 'kick', 'house', { volume: 0.7 });
   const snare = d.channel('Snare', 'drum', 'snare909', { volume: 0.5 });
   const hat = d.channel('Hat', 'drum', 'closed909', { volume: 0.65 });
@@ -353,7 +356,7 @@ function karaoke(kit: readonly string[]): ProjectState {
   d.effect(voice, 'reverb', { size: 0.5, seconds: 1.6 }, 0.18);
   d.effect(keys, 'chorus', {}, 0.3);
   d.master('streaming');
-  d.guide(words, voice);
+  d.guide(words, guide);
 
   const band = (bars: number) => {
     d.notes(kick, hits([0, 8, 10], bars));
@@ -370,11 +373,11 @@ function karaoke(kit: readonly string[]): ProjectState {
   d.acts(scope, 'wave:64');
   const verse = d.pattern('Verse');
   band(8);
-  d.sing(voice, melody, 'su -be la lu -na ba -ja el mar | can -ta con -mi -go sin pa -rar | to -da la ca -lle quie -re bai -lar | que la can -ción va a co -men -zar', DOWN);
+  d.sing(guide, melody, 'su -be la lu -na ba -ja el mar | can -ta con -mi -go sin pa -rar | to -da la ca -lle quie -re bai -lar | que la can -ción va a co -men -zar', DOWN);
   d.acts(scope, 'ring:64 stars:64');
   const chorus = d.pattern('Chorus');
   band(8);
-  d.sing(voice, melody, 'su -be la voz has -ta el bal -cón | can -ta con to -da la ra -zón | que no se a -pa -gue tu can -ción | por -que la can -tas con co -ra -zón', DOWN);
+  d.sing(guide, melody, 'su -be la voz has -ta el bal -cón | can -ta con to -da la ra -zón | que no se a -pa -gue tu can -ción | por -que la can -tas con co -ra -zón', DOWN);
   d.acts(scope, 'tunnel.flash:4 tunnel:60 mirror.flash:4 mirror:60');
   d.lyrics([
     'Sube la luna, baja el mar,', 'canta conmigo sin parar.', 'Toda la calle quiere bailar,', 'que la canción va a comenzar.',

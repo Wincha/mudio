@@ -1,5 +1,7 @@
 //! Sintetizador sustractivo: tres osciladores con unísono, filtro, dos envolventes y LFO.
 
+use crate::fx::distortion::Shaper;
+use crate::fx::filters::HalfBand;
 use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
@@ -36,7 +38,15 @@ const LFO_FADE: usize = 39;
 const LFO_PITCH: usize = 40;
 const LFO_CUTOFF: usize = 41;
 const LFO_LEVEL: usize = 42;
-pub const PARAMS: usize = 43;
+/// Semitonos desde los que cae el tono al empezar, y lo que tarda en llegar a la nota.
+const PITCH_AMOUNT: usize = 43;
+const PITCH_TIME: usize = 44;
+// Lo del final, para todas las voces juntas.
+const DRIVE: usize = 45;
+const DRIVE_SHAPE: usize = 46;
+const LOW_CUT: usize = 47;
+const OUTPUT: usize = 48;
+pub const PARAMS: usize = 49;
 
 /// Los que sonarían a clic si cambiaran de golpe.
 const fn is_smooth(param: usize) -> bool {
@@ -44,7 +54,7 @@ const fn is_smooth(param: usize) -> bool {
         return matches!(param % PER_OSCILLATOR, LEVEL | FINE | PAN | WIDTH);
     }
     param == ENVELOPE + 2 || param == FILTER_ENVELOPE + 2 || matches!(param,
-        DETUNE | SPREAD | CUTOFF | RESONANCE | FILTER_AMOUNT | TRACKING | LFO_PITCH | LFO_CUTOFF | LFO_LEVEL)
+        DETUNE | SPREAD | CUTOFF | RESONANCE | FILTER_AMOUNT | TRACKING | LFO_PITCH | LFO_CUTOFF | LFO_LEVEL | DRIVE | LOW_CUT | OUTPUT)
 }
 
 const MAX_UNISON: usize = 8;
@@ -216,6 +226,53 @@ impl Voice {
     }
 }
 
+/// Por debajo de esto, quitar graves no quita nada.
+const LOWEST: f64 = 10.5;
+
+/// Lo que hay detrás de las voces, para todas juntas: saturación al doble de frecuencia, corte de graves y volumen.
+#[derive(Clone, Default)]
+struct Ending {
+    halves: [[HalfBand; 2]; 2],
+    shapers: [Shaper; 2],
+    /// Lo continuo que añaden las formas asimétricas.
+    offset: [f32; 2],
+    cut: Svf,
+    /// Lo que se aplicó al final del trozo anterior: empuje, cuánto se mezcla y volumen.
+    now: Option<[f32; 3]>,
+}
+
+impl Ending {
+    fn used(p: &[f64; PARAMS]) -> bool {
+        p[DRIVE] > 0.0 || p[LOW_CUT] > LOWEST || p[OUTPUT] != 0.0
+    }
+
+    fn process(&mut self, p: &[f64; PARAMS], rate: f64, l: &mut [f32], r: &mut [f32]) {
+        let from_db = |db: f64| 10f64.powf(db / 20.0) as f32;
+        // Entra poco a poco: con el empuje a cero no toca nada.
+        let to = [from_db(p[DRIVE]) / HEADROOM, (p[DRIVE] / 3.0).min(1.0) as f32, from_db(p[OUTPUT])];
+        let from = self.now.replace(to).unwrap_or(to);
+        let each = 1.0 / l.len() as f32;
+        let kind = p[DRIVE_SHAPE] as usize;
+        let slow = (10.0 * std::f64::consts::TAU / rate) as f32;
+        for (side, x) in [&mut *l, &mut *r].into_iter().enumerate() {
+            let [up, down] = &mut self.halves[side];
+            for (i, x) in x.iter_mut().enumerate() {
+                let [drive, mix, output] = std::array::from_fn(|k| from[k] + (to[k] - from[k]) * (i + 1) as f32 * each);
+                if mix > 0.0 {
+                    let wet = up.up(*x * drive).map(|x| self.shapers[side].shape(kind, x));
+                    let wet = down.down(wet) * HEADROOM;
+                    self.offset[side] += (wet - self.offset[side]) * slow;
+                    *x += (wet - self.offset[side] - *x) * mix;
+                }
+                *x *= output;
+            }
+        }
+        if p[LOW_CUT] > LOWEST {
+            self.cut.process([l, r], (PI * p[LOW_CUT] / rate).tan() as f32, SQRT_2 as f32, Output::High);
+        }
+    }
+}
+
 /// Lo que es igual para todas las voces durante un trozo.
 struct Shared<'a> {
     p: &'a [f64; PARAMS],
@@ -253,6 +310,7 @@ pub struct Synth {
     /// La última nota que empezó, para deslizarse desde ella.
     last: Option<f64>,
     seed: u32,
+    ending: Ending,
     /// Primer frame del próximo bloque.
     now: f64,
 }
@@ -274,6 +332,7 @@ impl Synth {
             counter: 0,
             last: None,
             seed: 0x9e37_79b9,
+            ending: Ending::default(),
             now: 0.0,
         }
     }
@@ -406,6 +465,7 @@ impl Instrument for Synth {
         let len = l.len() as f64;
         self.now = frame + len;
         if self.voices.iter().all(|v| !v.active || v.start_frame >= frame + len) {
+            self.ending = Ending::default();
             return;
         }
         let mut at = frame;
@@ -430,6 +490,9 @@ impl Instrument for Synth {
             for v in self.voices.iter_mut().filter(|v| v.active && v.started) {
                 let from = (v.start_frame - at).max(0.0) as usize;
                 render(v, &shared, &mut l[from..], &mut r[from..]);
+            }
+            if Ending::used(&self.params) {
+                self.ending.process(&self.params, self.rate, l, r);
             }
             at = end;
         }
@@ -480,6 +543,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     let entered = if p[LFO_FADE] > 0.0 { (v.age / p[LFO_FADE]).min(1.0) } else { 1.0 };
     let wobble = wave * entered;
     v.lfo = (v.lfo + p[LFO_RATE] * seconds).fract();
+    let bend = if p[PITCH_AMOUNT] != 0.0 { p[PITCH_AMOUNT] * (1.0 - v.age / p[PITCH_TIME]).max(0.0).powi(3) } else { 0.0 };
     v.age += seconds;
     // Baja desde el nivel puesto, en vez de pasar por encima.
     level *= 1.0 - p[LFO_LEVEL] * 0.5 * (entered - wobble);
@@ -487,7 +551,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     if v.glided < 1.0 {
         v.glided = if p[GLIDE] > 0.0 { (v.glided + seconds / p[GLIDE]).min(1.0) } else { 1.0 };
     }
-    let note = v.note + s.tune + v.glide * (1.0 - v.glided) + wobble * p[LFO_PITCH];
+    let note = v.note + s.tune + v.glide * (1.0 - v.glided) + wobble * p[LFO_PITCH] + bend;
 
     let (mut wet_l, mut wet_r) = ([0.0; CHUNK], [0.0; CHUNK]);
     let (wet_l, wet_r) = (&mut wet_l[..n], &mut wet_r[..n]);
@@ -683,6 +747,53 @@ mod tests {
         s.note_on(&note(69.0));
         let want = 220.0 * 2f64.powf(0.5 / 12.0);
         assert!((tone(&run(&mut s, 0, 48000)[4800..], want) - full).abs() < 2e-3);
+    }
+
+    #[test]
+    fn the_pitch_falls_to_the_note() {
+        let mut s = synth(&[(PITCH_AMOUNT, 24.0), (PITCH_TIME, 0.2)]);
+        s.note_on(&note(57.0));
+        let x = run(&mut s, 0, 24000);
+        let turns = |x: &[f32]| x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64 / (x.len() as f64 / SR);
+        assert!(turns(&x[..1200]) > 650.0, "{}", turns(&x[..1200]));
+        assert!((turns(&x[10000..]) - 220.0).abs() < 4.0, "{}", turns(&x[10000..]));
+    }
+
+    #[test]
+    fn drive_adds_harmonics_at_the_same_level_and_without_aliasing() {
+        let play = |changes: &[(usize, f64)], key: f64| {
+            let mut s = synth(changes);
+            s.note_on(&note(key));
+            run(&mut s, 0, 48000)
+        };
+        let clean = play(&[], 57.0);
+        for shape in 0..4 {
+            let x = play(&[(DRIVE, 24.0), (DRIVE_SHAPE, shape as f64)], 57.0);
+            assert!(tone(&x[4800..], 660.0) > 20.0 * tone(&clean[4800..], 660.0).max(1e-3), "forma {shape}");
+            assert!((0.7..1.6).contains(&(rms(&x[4800..]) / rms(&clean[4800..]))), "forma {shape}: {}", rms(&x[4800..]) / rms(&clean[4800..]));
+        }
+        // Una nota de 5 kHz: su armónico 9 se doblaría en 3 kHz.
+        let high = 69.0 + 12.0 * (5000f64 / 440.0).log2();
+        let x = play(&[(DRIVE, 18.0)], high);
+        assert!(20.0 * (tone(&x[4800..], 3000.0) / tone(&x[4800..], 5000.0)).log10() < -50.0);
+        // Moverlo no da saltos.
+        let mut s = synth(&[]);
+        s.note_on(&note(57.0));
+        run(&mut s, 0, 4096);
+        s.set_param(DRIVE, 12.0);
+        assert!(max_step(&run(&mut s, 4096, 9600)) < 4.0 * max_step(&clean));
+    }
+
+    #[test]
+    fn the_low_cut_and_the_output_do_what_they_say() {
+        let level = |changes: &[(usize, f64)]| {
+            let mut s = synth(changes);
+            s.note_on(&note(45.0));
+            tone(&run(&mut s, 0, 24000)[4800..], 110.0)
+        };
+        let clean = level(&[]);
+        assert!((level(&[(OUTPUT, -6.0)]) / clean - 0.501).abs() < 0.01);
+        assert!((level(&[(LOW_CUT, 440.0)]) / clean - 1.0 / 16.0).abs() < 0.01);
     }
 
     #[test]

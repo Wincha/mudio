@@ -2,9 +2,9 @@ import type { Channel } from '../core/channel.ts';
 import { playsSample, readSynthParams, SYNTHS, type SynthId, type SynthParams } from '../core/synth.ts';
 import { ALGORITHM_ROUTES, carriers, OPERATORS } from '../core/fm.ts';
 import { ALGORITHMS, type SynthChoice, type SynthLabel, type SynthSpec } from '../core/synth-spec.ts';
-import { synthPresets } from '../core/synth-presets.ts';
+import { synthPresets, type NamedPreset } from '../core/synth-presets.ts';
 import { LANGUAGES, t, tag, type Args, type Key } from '../i18n/index.ts';
-import { div } from './dom.ts';
+import { div, keyButton } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
@@ -13,6 +13,7 @@ import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } fr
 import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
+import { singersOf, type Singer } from '../core/singers.ts';
 import { joinText, splitText, spread } from '../core/speech.ts';
 import { AUDIO_EXTENSIONS, browse, isSfz, walk } from '../core/folders.ts';
 import type { SampleData } from '../core/types.ts';
@@ -78,9 +79,12 @@ const ICONS = {
 
 const factory = (id: SynthId): PresetGroup[] => [
   { presets: [{ name: 'preset.default', values: readSynthParams(id) }] },
-  ...synthPresets(id).map(({ category, presets }): PresetGroup => ({
-    category: `presets.${category}`,
-    presets: presets.map(({ name, params }) => ({ name: `preset.${name}` as const, values: readSynthParams(id, params) })),
+  ...synthPresets(id).map(({ category, of, presets }): PresetGroup => ({
+    ...(category ? { category: `presets.${category}` } : { family: () => t('presets.makinaOf', { kind: t(`presets.${of}`) }) }),
+    presets: presets.map(({ name, params, family, n = 0 }) => {
+      const values = readSynthParams(id, params);
+      return family ? { name, values, label: () => t(`family.${family}`, { n }) } : { name: `preset.${name as NamedPreset}` as const, values };
+    }),
   })),
 ];
 
@@ -138,7 +142,7 @@ export const keepLanguage = (channel: Channel, params: SynthParams): SynthParams
   ('language' in params ? { ...params, language: channel.synth?.params.language ?? 0 } : params);
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined, sing: (singer: Singer) => void): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);
@@ -184,7 +188,8 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     createGui: () => page(
       div('synth-row', group('synth.filter', ['filter', 'cutoff', 'resonance', 'amount', 'tracking'])),
       div('synth-row', group('synth.filterEnvelope', adsr('filter')), group('envelope.volume', adsr('amp'))),
-      div('synth-row', group('synth.lfo', ['lfoShape', 'lfoRate', 'lfoFade', 'lfoPitch', 'lfoCutoff', 'lfoLevel']))),
+      div('synth-row', group('synth.lfo', ['lfoShape', 'lfoRate', 'lfoFade', 'lfoPitch', 'lfoCutoff', 'lfoLevel'])),
+      div('synth-row', group('pitch', ['pitchAmount', 'pitchTime']), group('param.output', ['drive', 'driveShape', 'lowCut', 'output']))),
   }];
 
   const stage = (n: number, ...more: string[]) => group('synth.stage', [...['boost', 'boostFreq', 'drive', 'driveShape'].map((id) => id + n), ...more], { n });
@@ -251,7 +256,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       const notes = new Set(channel.notes.map((n) => n.start)).size;
       info.textContent = t(notes === 0 ? 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value, read()).length });
     };
-    const sing = () => {
+    const spell = () => {
       const said = spread(channel.notes.map((n) => n.start), text.value, read());
       channel.notes.forEach((n, i) => {
         if (said[i]) n.text = said[i];
@@ -260,12 +265,13 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
       channel.edited();
       show();
     };
-    text.oninput = sing;
+    text.oninput = spell;
     // La letra se vuelve a partir como en ese idioma.
     const pick = labelled('language', createSelect('language', READ.map((l, value) => ({ value, label: 'language' as const, name: LANGUAGES[l] })),
       () => channel.synth?.params.language ?? 0, (value) => {
         channel.setSynth({ language: value });
-        if (channel.notes.some((n) => n.text)) sing();
+        if (channel.notes.some((n) => n.text)) spell();
+        offer();
       }));
     use(pick);
     // Otro patrón, otras notas o deshacer.
@@ -273,8 +279,18 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     let shown = false;
     requestAnimationFrame(() => { shown = true; });
     show();
-    const el = div('lyrics', pick.el, text, info);
-    return el;
+    const recorded = div('lyrics-row');
+    /** Las voces grabadas que cantan en ese idioma, si hay. */
+    function offer(): void {
+      const singers = singersOf(read());
+      recorded.hidden = singers.length === 0;
+      let chosen = 0;
+      const which = labelled('singer', createSelect('singer', singers.map((s, value) => ({ value, label: s.woman ? 'singer.woman' as const : 'singer.man' as const })),
+        () => chosen, (value) => { chosen = value; }));
+      recorded.replaceChildren(which.el, keyButton('singer.sing', () => sing(singers[chosen])));
+    }
+    offer();
+    return div('lyrics', div('lyrics-row', pick.el, recorded), text, info);
   }
   const voice = (): WindowTab[] => [{
     id: 'voice', label: () => t('synth.voiceTab'), icon: ICONS.voice,

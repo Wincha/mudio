@@ -8,7 +8,9 @@ import { GUITAR_PRESETS } from '../../src/core/guitar-presets.ts';
 import { readProject, unpackNote, type ProjectState } from '../../src/core/project-state.ts';
 
 const KIT = createKit().map((k) => k.name);
-const build = (id: (typeof DEMOS)[number]) => buildDemo(id, KIT);
+/** Montarlas lleva su tiempo, y son muchas: cada una, una vez. */
+const made = new Map<string, ProjectState>();
+const build = (id: (typeof DEMOS)[number]) => made.get(id) ?? made.set(id, buildDemo(id, KIT)).get(id)!;
 const notesOf = (state: ProjectState, channel: string, pattern: number) => {
   const id = state.channels.find((c) => c.name === channel)!.id;
   return (state.patterns.find((p) => p.id === pattern)!.notes[id] ?? []).map(unpackNote).sort((a, b) => a.start - b.start);
@@ -36,7 +38,7 @@ describe('canciones de fábrica', () => {
     // Se abre sonando entera, la abra quien la abra.
     expect(state.mode).toBe('song');
     // Siempre lo mismo.
-    expect(build(id)).toEqual(state);
+    expect(buildDemo(id, KIT)).toEqual(state);
     // Con su autor y su género; el título, el que se le dé.
     expect(state.info.author).toBeTruthy();
     expect(state.info.genre).toBe(DEMO_INFO[id].genre);
@@ -73,6 +75,15 @@ describe('canciones de fábrica', () => {
     expect(clip.length! * step).toBeGreaterThan((32 * 8 - 4) * step);
     expect(clip.length! * step).toBeLessThanOrEqual(RECORDINGS.Lighthouse.seconds);
     expect(state.lyrics).toHaveLength(8);
+  });
+
+  it('«Canta conmigo» también, y la sintética, callada, sigue de guía para puntuar', () => {
+    const state = build('karaoke');
+    const voice = state.channels.find((c) => c.sample === 'kit:SingAlong')!;
+    expect(state.clips.find((c) => c.audio === voice.id)).toMatchObject({ start: 60, seconds: RECORDINGS.SingAlong.seconds });
+    const guide = state.channels.find((c) => c.synth?.id === 'voice')!;
+    expect(guide.muted).toBe(true);
+    expect(state.channels.find((c) => c.visual?.id === 'karaoke')!.visual!.params.melody).toBe(guide.id);
   });
 
   it('las clásicas van arregladas como electrónica, cada una de un estilo', () => {

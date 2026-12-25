@@ -16,10 +16,11 @@ import type { NoteFx } from './note-fx.ts';
 import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
-import { STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
+import { eventsIn, STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
 import { bpmOf, secondsUntil, stepAfter, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
 import type { SampleData } from './types.ts';
 import type { VisualState } from './visual.ts';
+import type { SungNote } from './singer.ts';
 
 export const ENDINGS = ['tail', 'cut', 'loop'] as const;
 /**
@@ -237,6 +238,31 @@ export async function freezeTrack(
 }
 
 /** Lo calcula, lo devuelve a su volumen y quita el silencio de delante y de detrás. */
+/**
+ * Las notas de un canal, en segundos desde `step`, para cantarlas fuera del motor: ya con su tiempo, su swing y sus efectos de
+ * nota, en toda la canción o en el patrón. Las que solo deslizan, no. `step`, a tiempo y con sitio para la primera consonante.
+ */
+export function sungNotes(state: ProjectState, id: number, pattern?: number): { notes: SungNote[]; step: number } | undefined {
+  const { song, parts, moves } = arrange(state, pattern, false);
+  const map = tempoMap(state, moves);
+  const { sequence } = parts[state.channels.findIndex((c) => c.id === id)];
+  const found: { at: number; to: number; note: number; gain: number; text?: string }[] = [];
+  eventsIn(sequence, 0, song.length, (at, i) => {
+    const e = sequence.events;
+    if (e[i + 7] !== 1) found.push({ at, to: at + e[i + 1], note: e[i + 2], gain: e[i + 3], text: sequence.words?.[e[i + 6]] || undefined });
+  });
+  if (found.length === 0) return undefined;
+  const lead = secondsUntil(map, found[0].at) - LEAD;
+  const step = Math.max(0, Math.floor(stepAfter(map, Math.max(0, lead)) / 4) * 4);
+  const from = secondsUntil(map, step);
+  return {
+    step,
+    notes: found.map(({ at, to, ...n }) => ({ ...n, start: secondsUntil(map, at) - from, length: secondsUntil(map, to) - secondsUntil(map, at) })),
+  };
+}
+/** Lo que ocupan, como mucho, las consonantes de delante de una nota, en segundos. */
+const LEAD = 0.35;
+
 async function frozen(
   alone: ProjectState, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number, watch?: Watch,
 ): Promise<{ sample: SampleData; step: number } | undefined> {

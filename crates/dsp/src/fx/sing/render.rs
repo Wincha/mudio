@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use super::{Bank, LASTING, NOISY, SILENCE, STOPS, Score, Style, VOWELS, has, hertz};
+use super::{Bank, LASTING, NOISY, SILENCE, SONOROUS, STOPS, TAP, Score, Style, VOWELS, has, hertz};
 
 /// Un fonema de lo que se canta: el del banco del que se llega y el del que se sale, que son el mismo si no hay unión.
 struct Part {
@@ -71,7 +71,9 @@ impl Bank {
             let (from, to) = chosen[i];
             let read = 0.5 * (self.seconds(from) + self.seconds(to));
             let most = if has(LASTING, ids[i]) { 0.12 } else if has(STOPS, ids[i]) { 0.1 } else { 0.085 };
-            Part { id: ids[i], syllable: of[i], from, to, start: 0.0, length: read.min(most), read }
+            // Al cantar, las sonoras se dicen más despacio que al leer. La erre suave es un golpe: no.
+            let least = if has(SONOROUS | STOPS, ids[i]) && !has(NOISY, ids[i]) && ids[i] != TAP { 0.06 } else { 0.0 };
+            Part { id: ids[i], syllable: of[i], from, to, start: 0.0, length: read.clamp(least, most), read }
         }).collect();
 
         // Lo que se sostiene de cada sílaba: su primera vocal; si no hay, lo que tenga voz.

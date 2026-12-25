@@ -127,7 +127,7 @@ test('se añade, se ajusta, se deshace y vuelve al recargar', async ({ page }) =
   await expect(level).toHaveAttribute('aria-valuetext', '70 %');
 
   await preset(page).click();
-  await expect(page.getByRole('menu').getByRole('group', { name: 'Bajos' })).toContainText('Ácido');
+  await expect(page.getByRole('menu').getByRole('group', { name: 'Bajos', exact: true })).toContainText('Ácido');
   await page.getByRole('menu').getByText('Ácido', { exact: true }).click();
   await expect(preset(page)).toHaveText('Ácido');
   await win(page).getByRole('tab').nth(1).click();

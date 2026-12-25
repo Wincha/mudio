@@ -12,14 +12,14 @@ const headers = {
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 
-/** Le dice al service worker qué archivos tiene esta versión. El banco no es de la aplicación, y las fuentes ya van en woff2. */
+/** Le dice al service worker qué archivos tiene esta versión. El banco no es de la aplicación, las fuentes ya van en woff2 y las voces grabadas se guardan aparte, al usarlas. */
 const offline: Plugin = {
   name: 'offline',
   apply: 'build',
   enforce: 'post',
   generateBundle(_, bundle) {
     const files = ['/', ...readdirSync('public').map((f) => `/${f}`), ...Object.keys(bundle)
-      .filter((f) => !/^(sw\.js|.*\.html|.*\.woff|assets\/bench-.*)$/.test(f)).map((f) => `/${f}`)].sort();
+      .filter((f) => !/^(sw\.js|.*\.html|.*\.woff|.*\.mdvoice|assets\/bench-.*)$/.test(f)).map((f) => `/${f}`)].sort();
     const page = bundle['index.html'];
     const hash = createHash('sha256').update(files.join()).update(page?.type === 'asset' ? page.source : '').digest('hex').slice(0, 12);
     const worker = bundle['sw.js'];

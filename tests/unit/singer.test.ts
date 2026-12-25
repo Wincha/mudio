@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { scoresOf, SINGER_PHONEMES, singerPhones, type SungNote } from '../../src/core/singer.ts';
+import { LANGUAGES } from '../../src/core/languages.ts';
+import { octavesFor, SINGERS, singersOf } from '../../src/core/singers.ts';
 import { PHONEMES } from '../../src/core/speech.ts';
 
 const note = (start: number, length: number, note: number, text?: string): SungNote => ({ start, length, note, gain: 1, text });
@@ -38,5 +40,20 @@ describe('cantar con una voz grabada', () => {
 
   it('un paso del rack, que no dice lo que dura, llega hasta el siguiente', () => {
     expect(scoresOf([note(0, 0, 60, 'a'), note(0.25, 0, 60, 'a')], 'es')[0].syllables.map((s) => s.end)).toEqual([0.25, 0.75]);
+  });
+});
+
+describe('las voces grabadas', () => {
+  it('cada una dice en qué idiomas canta, y ninguna en uno que no existe', () => {
+    for (const s of SINGERS) for (const l of s.languages) expect(LANGUAGES).toContain(l);
+    expect(singersOf('es').length).toBeGreaterThan(0);
+    expect(new Set(SINGERS.map((s) => s.id)).size).toBe(SINGERS.length);
+  });
+
+  it('la melodía se lleva a la octava donde esa voz canta bien', () => {
+    expect(octavesFor([], { note: 55 })).toBe(0);
+    expect(octavesFor([57, 60, 62], { note: 55 })).toBe(0);
+    expect(octavesFor([72, 76, 79], { note: 55 })).toBe(-1);
+    expect(octavesFor([40, 43, 45], { note: 55 })).toBe(1);
   });
 });

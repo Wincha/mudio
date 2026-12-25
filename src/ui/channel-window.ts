@@ -10,6 +10,7 @@ import { AUDIO_FILES } from './channel-menu.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createEnvelopeTab } from './envelope-tab.ts';
 import { trackName } from './names.ts';
+import type { Singer } from '../core/singers.ts';
 import { createSelect } from './select.ts';
 import { createSampleFx } from './sample-fx.ts';
 import { dropSound, soundOf, type Sound } from './sound-drag.ts';
@@ -48,6 +49,8 @@ export interface ChannelWindowEvents {
   openPreset(preset: PresetFile): Promise<void>;
   /** El sample del canal, para guardarlo en un preset. Nada si está vacío. */
   presetSample(): PresetSample | undefined;
+  /** Que cante su letra una voz grabada. */
+  sing(singer: Singer): void;
   /** De dónde sale lo que toca, si es un instrumento de samples. */
   bank: BankHost;
   devices: Devices;
@@ -190,7 +193,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
 
   const kindOf = () => (channel.midi ? 'device' : channel.visual ? 'visual' : channel.synth?.id);
   const kind = kindOf();
-  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset, events.bank, events.presetSample) : undefined;
+  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset, events.bank, events.presetSample, events.sing) : undefined;
   const presets = kind === 'device' || kind === 'visual' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],
