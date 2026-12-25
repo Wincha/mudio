@@ -45,6 +45,7 @@ import { createAudioClips } from './audio-clips.ts';
 import { createExport } from './export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
+import { connectKnobMenu } from './knob-menu.ts';
 import { connectKnobs, moving, show, repaint } from './knobs.ts';
 import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
@@ -1058,6 +1059,17 @@ export async function startApp(): Promise<void> {
       if (entry) remove(entry);
     },
     showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
+  });
+  connectKnobMenu({
+    automate: addCurve,
+    linked: (id) => links.list.some((l) => l.target === id),
+    unlink: (id) => links.remove(id),
+    link(id) {
+      if (midi.inputs.length > 0) return linking.start(id);
+      // Sin equipo no hay nada que mover: primero, conectarlo.
+      devices.connect();
+      hint(t('knob.noDevice'));
+    },
   });
   const current = $('pattern');
   current.onclick = () => {

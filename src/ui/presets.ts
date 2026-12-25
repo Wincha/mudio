@@ -1,12 +1,15 @@
 import type { Compression } from '../core/codecs.ts';
 import { decodePreset, encodePreset, PRESET_EXTENSION, PRESET_TYPE, presetTarget, type PresetFile, type PresetSample } from '../core/preset-file.ts';
-import { sameValues, withoutPreset, withPreset, type UserPresets, type Values } from '../core/presets.ts';
+import { sameValues, withoutPreset, withPreset, type PresetMark, type UserPresets, type Values } from '../core/presets.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { explain, pickFile, saveAs, type FileKind } from './files.ts';
 import { openConfirm, openName } from './forms.ts';
 import { showError, showHint as hint } from './hint.ts';
 import { openMenu, type MenuGroup, type MenuItem } from './popup.ts';
+
+/** Lo que recuerda qué preset se eligió. */
+interface PresetOwner { preset?: PresetMark }
 
 export interface PresetGroup {
   category?: Key;
@@ -20,13 +23,15 @@ export interface PresetGroup {
 export interface PresetHost {
   /** De qué son, para guardar los del usuario: `effect.reverb`. */
   kind: string;
-  /** De quién son los ajustes: se recuerda su último preset mientras exista. */
-  owner: object;
+  /** De quién son los ajustes. Se queda con el preset que se eligió, y va en el proyecto. */
+  owner: PresetOwner;
   factory: readonly PresetGroup[];
   /** Si se pueden ver en un menú, por nombres y categorías. Si no, solo se recorren con las flechas. */
   listed: boolean;
   get(): Values;
   set(values: Values): void;
+  /** Se ha elegido uno, y cuál había: `undefined`, el de fábrica. Justo antes de `set`. */
+  picked?(name: string | undefined, before: string | undefined): void;
   /** Completa los de un preset guardado antes de que tuviera más ajustes. */
   complete?(values: Values): Values;
   /** Cómo se llama en un archivo mientras sea el de fábrica. */
@@ -45,10 +50,12 @@ interface Store { presets: UserPresets; compression: Compression }
 let store: Store = { presets: {}, compression: 'deflate' };
 let save = () => {};
 const bars = new Set<() => void>();
-/** El último que se eligió para cada cosa, aunque después se hayan movido sus mandos. */
-const chosen = new WeakMap<object, string>();
-/** El que se abrió de un archivo. No está en ninguna lista, pero se sabe cuál es. */
-const opened = new WeakMap<object, Preset & { kind: string }>();
+/** El que se ve que tiene cada cosa, aunque nadie lo haya elegido. */
+const seen = new WeakMap<object, Preset>();
+const DEFAULT = 'preset.default';
+/** Delante del nombre, en los que no son de fábrica: los del usuario y los de un archivo. */
+const OWN = 'own:';
+const FILE_OF = 'file:';
 
 const FILE: FileKind = { name: () => t('presets.kind'), extension: PRESET_EXTENSION, type: PRESET_TYPE };
 
@@ -62,12 +69,17 @@ export function usePresets(where: Store, changed: () => void): void {
 export function refreshPresets(): void { for (const refresh of bars) refresh(); }
 
 /** Apunta que los ajustes de `owner` son los de ese archivo, que tienen que ser ya los puestos. */
-export function markOpened(owner: object, kind: string, name: string, values: Values): void {
-  const preset = { id: `file:${name}`, label: () => name, values, own: false, kind };
-  opened.set(owner, preset);
-  chosen.set(owner, preset.id);
+export function markOpened(owner: PresetOwner, kind: string, name: string, values: Values): void {
+  owner.preset = { kind, id: FILE_OF + name, values };
   refreshPresets();
 }
+
+/** Lo que tiene ese ajuste en el preset que se eligió para `owner`, si se sabe cuál es. */
+export const presetValue = (owner: object, id: string): number | undefined => {
+  const preset = seen.get(owner);
+  // El de fábrica no cuenta: para volver a él ya está lo de fábrica.
+  return preset && preset.id !== DEFAULT ? preset.values[id] : undefined;
+};
 
 /** Lee un archivo de preset de algo que aquí se conozca. Rechaza con un mensaje legible. */
 export async function readPresetFile(file: File): Promise<PresetFile> {
@@ -105,21 +117,34 @@ export function createPresetBar(host: PresetHost): PresetBar {
     family, title: category && (() => t(category)), presets: presets.map(({ name, label, values }): Preset => ({ id: name, label: label ?? (() => t(name as Key)), values, own: false })),
   }));
   const own = () => (store.presets[kind] ?? []).map(({ name, values }): Preset =>
-    ({ id: `own:${name}`, label: () => name, values: host.complete?.(values) ?? values, own: true }));
+    ({ id: OWN + name, label: () => name, values: host.complete?.(values) ?? values, own: true }));
   const all = () => [...factory.flatMap((g) => g.presets), ...own()];
 
+  /** El que se eligió. Si ya no está en la lista, como era entonces. */
+  function marked(list: Preset[]): Preset | undefined {
+    const mark = owner.preset;
+    if (mark?.kind !== kind) return undefined;
+    const listed = list.find((p) => p.id === mark.id);
+    if (listed || !mark.values) return listed;
+    const name = mark.id.slice(mark.id.indexOf(':') + 1);
+    return { id: mark.id, label: () => name, values: mark.values, own: false };
+  }
   /** El puesto, y si desde entonces se ha movido algo. */
   function current(): { preset?: Preset; moved: boolean } {
     const values = host.get();
     const list = all();
-    const file = opened.get(owner);
-    const last = [...list, ...(file?.kind === kind ? [file] : [])].find((p) => p.id === chosen.get(owner));
+    const last = marked(list) ?? seen.get(owner);
     const exact = last && sameValues(last.values, values) ? last : list.find((p) => sameValues(p.values, values));
-    if (exact) chosen.set(owner, exact.id);
-    return { preset: exact ?? last, moved: !exact };
+    const preset = exact ?? last;
+    if (preset) seen.set(owner, preset);
+    else seen.delete(owner);
+    return { preset, moved: !exact };
   }
   function put(preset: Preset): void {
-    chosen.set(owner, preset.id);
+    const named = (p: Preset | undefined) => (p && p.id !== DEFAULT ? p.label() : undefined);
+    const before = named(current().preset);
+    owner.preset = { kind, id: preset.id, ...(preset.id.startsWith(OWN) && { values: preset.values }) };
+    host.picked?.(named(preset), before);
     host.set(preset.values);
     refreshPresets();
   }
@@ -137,7 +162,7 @@ export function createPresetBar(host: PresetHost): PresetBar {
   /** Lo que hay puesto, también lo que se haya movido. */
   function exportFile(): void {
     const { preset } = current();
-    const name = preset && preset.id !== 'preset.default' ? preset.label() : host.title();
+    const name = preset && preset.id !== DEFAULT ? preset.label() : host.title();
     const content = encodePreset({ kind, name, values: host.get(), sample: host.sample?.() }, store.compression);
     report(saveAs(FILE, name, content).then((file) => hint(t('file.saved', { file }))));
   }
@@ -160,8 +185,9 @@ export function createPresetBar(host: PresetHost): PresetBar {
       const saveAs = () => openName(preset?.label() ?? '', t('file.save'), left, bottom, (as) => {
         if (!as) return;
         const save = () => {
-          chosen.set(owner, `own:${as}`);
-          keep(withPreset(store.presets, kind, { name: as, values: host.get() }));
+          const values = host.get();
+          keep(withPreset(store.presets, kind, { name: as, values }));
+          put({ id: OWN + as, label: () => as, values, own: true });
         };
         if (own().some((p) => p.label() === as)) openConfirm(t('presets.replace', { name: as }), t('browser.overwrite'), left, bottom, save);
         else save();
@@ -172,7 +198,11 @@ export function createPresetBar(host: PresetHost): PresetBar {
         [
           { label: t('presets.save'), run: saveAs },
           ...(preset?.own ? [{
-            label: t('presets.remove', { name: preset.label() }), run: () => openConfirm(t('presets.sure', { name: preset.label() }), t('remove'), left, bottom, () => keep(withoutPreset(store.presets, kind, preset.label()))),
+            label: t('presets.remove', { name: preset.label() }), run: () => openConfirm(t('presets.sure', { name: preset.label() }), t('remove'), left, bottom, () => {
+              if (owner.preset?.id === preset.id) owner.preset = undefined;
+              seen.delete(owner);
+              keep(withoutPreset(store.presets, kind, preset.label()));
+            }),
           }] : []),
         ],
         [

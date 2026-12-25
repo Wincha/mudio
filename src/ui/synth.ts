@@ -9,7 +9,7 @@ import { labelled, type Control } from './drag-value.ts';
 import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
 import { createPiano, followsMain, noteName } from './piano.ts';
-import { createPresetBar, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
+import { createPresetBar, presetValue, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
@@ -106,11 +106,11 @@ type Beat = Extract<SynthChoice, (typeof READ)[number] | 'hertz' | `fm${number}`
 export const paramLabel = (label: SynthLabel): Key =>
   (label in NAMES ? NAMES[label as keyof typeof NAMES] : `synth.${label as Exclude<typeof label, keyof typeof NAMES>}`);
 
-export interface SynthControlOptions { get(): number; change(value: number): void; hint: Hint; target(): string; small?: boolean }
+export interface SynthControlOptions { get(): number; change(value: number): void; hint: Hint; target(): string; small?: boolean; preset?(): number | undefined }
 /** El mando o el desplegable de un parámetro. */
-export function synthControl(p: SynthSpec, { get, change, hint, target, small }: SynthControlOptions): Control {
+export function synthControl(p: SynthSpec, { get, change, hint, target, small, preset }: SynthControlOptions): Control {
   const name = paramLabel(p.label);
-  if (!p.choices) return specKnob(p, name, get, change, hint, `${small ? '' : 'big '}ring ${p.label === 'level' ? 'orange' : 'blue'}`, target);
+  if (!p.choices) return specKnob(p, name, get, change, hint, `${small ? '' : 'big '}ring ${p.label === 'level' ? 'orange' : 'blue'}`, target, preset);
   const choice = (c: SynthChoice, value: number) => ({ value, label: `choice.${c as Exclude<SynthChoice, Beat>}` as const, name: BEAT_NAMES[c] });
   return labelled(name, movingSelect(name, p.choices.map(choice), get, change, target));
 }
@@ -153,6 +153,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     // Si el canal deja de ser un sintetizador, su ventana tarda un instante en cerrarse.
     return synthControl(p, {
       get: () => channel.synth?.params[id] ?? p.reset, change: (value) => channel.setSynth({ [id]: value }), hint, target: () => channel.target(`synth.${id}`), small,
+      preset: () => presetValue(channel, id),
     });
   };
   const control = (id: string) => use(make(id));
@@ -498,7 +499,13 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     tabs: { trio, kick, wave, guitar, voice, multi, fm, drum, grain }[synth](),
     presets: createPresetBar({
       kind: `synth.${synth}`, owner: channel, factory: factory(synth), listed: true,
-      title: () => channel.name, open, ...(playsSample(synth) && { sample }),
+      title: () => channel.name, open,
+      // El canal se llama como lo que suena, mientras no se le haya puesto otro nombre.
+      picked(name, before) {
+        const plain = t(`synth.${synth}`);
+        if (channel.name === plain || channel.name === before) channel.describe(name ?? plain, channel.color);
+      },
+      ...(playsSample(synth) && { sample }),
       // El idioma es de la letra, no del sonido.
       get: () => ({ ...readSynthParams(synth, channel.synth?.params), ...(synth === 'voice' && { language: 0 }) }), set: (values) => channel.setSynth(keepLanguage(channel, readSynthParams(synth, values))),
     }),

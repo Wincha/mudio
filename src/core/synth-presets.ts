@@ -6,6 +6,7 @@ import { GUITAR_PRESETS } from './guitar-presets.ts';
 import { KICK_PRESETS } from './kick-presets.ts';
 import { MAKINA_PRESETS } from './makina-presets.ts';
 import { WAVE_PRESETS } from './wave-presets.ts';
+import type { PresetMark } from './presets.ts';
 import { createSynth, type SynthId, type SynthState } from './synth.ts';
 
 /** Formas de onda y filtros, por el número que tienen en `synth.ts`. */
@@ -95,8 +96,13 @@ export const synthPresets = (id: SynthId): SynthPresetGroup[] => [
   })),
 ];
 
+const find = (name: SynthPresetName) => synthPresets(name.split('.')[0] as SynthId).flatMap((g) => g.presets).find((p) => p.name === name);
+
+/** Con qué se apunta en un canal que tiene ese. Va en los proyectos: no se cambia. */
+export const markOf = (name: SynthPresetName): PresetMark =>
+  ({ kind: `synth.${name.split('.')[0]}`, id: find(name)?.family ? name : `preset.${name}` });
+
 /** Uno por su nombre completo, listo para un canal. */
 export function synthPreset(name: SynthPresetName): SynthState {
-  const id = name.split('.')[0] as SynthId;
-  return createSynth(id, synthPresets(id).flatMap((g) => g.presets).find((p) => p.name === name)?.params);
+  return createSynth(name.split('.')[0] as SynthId, find(name)?.params);
 }

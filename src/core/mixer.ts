@@ -594,10 +594,10 @@ export class Mixer {
     } else {
       const { slot: _, ...next } = state;
       const same = now?.id === next.id;
-      if (same && now.on === next.on && now.mix === next.mix && now.impulse?.id === next.impulse?.id
+      if (same && now.on === next.on && now.mix === next.mix && now.impulse?.id === next.impulse?.id && now.preset?.id === next.preset?.id
         && Object.entries(next.params).every(([id, value]) => now.params[id as ParamId] === value)) return;
       // El mismo objeto, para que su ventana siga abierta.
-      effects[slot] = Object.assign(same ? now : createEffect(next.id), { impulse: undefined }, next, { params: { ...next.params } });
+      effects[slot] = Object.assign(same ? now : createEffect(next.id), { impulse: undefined, preset: undefined }, next, { params: { ...next.params } });
     }
     this.sendEffect(track, slot);
   }

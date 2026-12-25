@@ -23,7 +23,7 @@ import { followList } from './follows.ts';
 import { DYNAMIC_BANDS } from '../core/dynamic-eq.ts';
 import { MULTIBAND_BANDS } from '../core/multiband.ts';
 import { openMenu } from './popup.ts';
-import { createPresetBar, markOpened, pickPreset, type PresetGroup } from './presets.ts';
+import { createPresetBar, markOpened, pickPreset, presetValue, type PresetGroup } from './presets.ts';
 import { findWindow, openWindow } from './window.ts';
 import { isMod } from './keys.ts';
 
@@ -321,15 +321,25 @@ function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => v
       ...(p.id === 'key' && { name: c }),
     })), now, change, target));
   }
-  return specKnob(p, label, now, change, hint, undefined, target);
+  return specKnob(p, label, now, change, hint, undefined, target, () => presetValue(effect, p.id));
 }
 
 /** Mando de un parámetro descrito por su recorrido y su unidad. */
-export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string, target?: () => string | undefined): Control {
+export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string, target?: () => string | undefined,
+  preset?: () => number | undefined): Control {
   const last = positionsOf(p);
+  // Un preset puede tener un valor entre dos posiciones: al llegar a la suya, es el del preset.
+  const at = (v: number) => {
+    const own = preset?.();
+    return own !== undefined && positionOf(p, own) === v ? own : valueAt(p, v);
+  };
   return withValue({
     label, min: 0, max: last, reset: positionOf(p, p.reset), step: Math.max(1, Math.round(last / 200)), hint,
-    get: () => positionOf(p, get()), change: (v) => change(valueAt(p, v)), format: (v) => FORMAT[p.unit!](valueAt(p, v)), target,
+    get: () => positionOf(p, get()), change: (v) => change(at(v)), format: (v) => FORMAT[p.unit!](at(v)), target,
+    preset() {
+      const value = preset?.();
+      return value === undefined ? undefined : positionOf(p, value);
+    },
   }, className);
 }
 

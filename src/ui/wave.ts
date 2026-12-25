@@ -9,6 +9,7 @@ import { specKnob } from './effects.ts';
 import { createLfoEditor } from './lfo-editor.ts';
 import { createModulation, sourceName } from './modulation.ts';
 import { openMenu } from './popup.ts';
+import { presetValue } from './presets.ts';
 import { createTableEditor } from './table-editor.ts';
 import { createSelect } from './select.ts';
 import type { WindowTab } from './window.ts';
@@ -159,7 +160,7 @@ export function createWaveTabs({ channel, hint, control, nameOf, use, page }: Sy
       openMenu(left, bottom, t('synth.target'), [[all.slice(0, 1), all.slice(1, 10), all.slice(10, second)], [all.slice(second)]]);
     };
     const p = SYNTHS.wave.params.find((x) => x.id === `modAmount${i}`)!;
-    const amount = specKnob(p, 'synth.modAmount', () => get(p.id), (value) => set(p.id, value), hint, 'orange', () => channel.target(`synth.${p.id}`));
+    const amount = specKnob(p, 'synth.modAmount', () => get(p.id), (value) => set(p.id, value), hint, 'orange', () => channel.target(`synth.${p.id}`), () => presetValue(channel, p.id));
     const both = document.createElement('button');
     both.type = 'button';
     both.className = 'key mod-both';

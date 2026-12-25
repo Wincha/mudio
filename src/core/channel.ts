@@ -17,6 +17,7 @@ import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts
 import type { SampleData } from './types.ts';
 import { STRAIGHT, type ChannelTime } from './song.ts';
 import { NO_NOTE_FX, type NoteFx } from './note-fx.ts';
+import type { PresetMark } from './presets.ts';
 import { LANGUAGES, type Language } from './languages.ts';
 import { LiveArp } from './live-arp.ts';
 import { LiveEcho } from './live-echo.ts';
@@ -57,6 +58,8 @@ export interface ChannelSettings {
   receives?: number;
   /** El canal de los equipos MIDI (de 0 a 15) que lo toca aunque no esté elegido. */
   midiIn?: number;
+  /** El preset que se eligió. */
+  preset?: PresetMark;
 }
 
 /** Al mover un mando de `fx` se espera a que pare este tiempo, en ms, para no recalcular a cada paso. */
@@ -78,6 +81,7 @@ export class Channel {
   midi?: MidiOut;
   /** El plugin de vídeo que pinta sus notas, en vez de sonar. */
   visual?: VisualState;
+  preset?: PresetMark;
   private timing: ChannelTime = STRAIGHT;
   private noteEffects: NoteFx = NO_NOTE_FX;
   private from?: number;
@@ -334,8 +338,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }) };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn, preset } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(preset && { preset }) };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -360,6 +364,7 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.hears = to.midiIn;
+    this.preset = to.preset;
     this.midi = to.midi;
     this.visual = to.visual;
     if (this.from !== to.receives || !sameTime(this.timing, to.time) || JSON.stringify(this.noteEffects) !== JSON.stringify(to.noteFx)) {

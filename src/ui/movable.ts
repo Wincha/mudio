@@ -47,7 +47,7 @@ export function makeMovable(el: HTMLElement, title: HTMLElement, moved?: () => v
 
   let grab: { x: number; y: number } | undefined;
   title.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || (e.target as Element).closest('button')) return;
+    if (e.button !== 0 || (e.target as Element).closest('button, [role=slider]')) return;
     title.setPointerCapture(e.pointerId);
     grab = { x: e.clientX - left, y: e.clientY - top };
   });

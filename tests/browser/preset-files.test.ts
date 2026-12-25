@@ -42,9 +42,9 @@ test('un canal abre el preset de otro instrumento y pasa a serlo', async ({ page
   await start(page);
   await addChannel(page, 'Kick Synth');
   await menu(page, 'Kick Synth', 'Gabber');
-  const gabber = await exported(page, 'Kick Synth');
+  const gabber = await exported(page, 'Gabber');
   expect(gabber.name).toBe('Gabber.mdpreset');
-  await win(page, 'Kick Synth').getByRole('button', { name: 'Cerrar' }).click();
+  await win(page, 'Gabber').getByRole('button', { name: 'Cerrar' }).click();
 
   await addChannel(page, '3 Osc');
   await saved(page);
@@ -146,7 +146,7 @@ test('un preset se puede soltar en el rack: crea su canal', async ({ page }) => 
   await start(page);
   await addChannel(page, 'Kick Synth');
   await menu(page, 'Kick Synth', 'Makina dura');
-  const { buffer, name } = await exported(page, 'Kick Synth');
+  const { buffer, name } = await exported(page, 'Makina dura');
   await page.locator('#workspace').evaluate((el, [name, bytes]) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File([new Uint8Array(bytes as number[])], name as string));

@@ -8,7 +8,7 @@ test('la percusión: sus presets por clases, suena, y sus pestañas caben en un 
   const row = page.locator('.channel').nth(4);
   for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
   await row.locator('.name').click();
-  const win = page.getByRole('dialog', { name: 'Drum Synth', exact: true });
+  const win = page.locator('.window:has(.window-controls)');
   await expect(win.getByRole('group', { name: 'Cuerpo', exact: true })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await win.getByRole('button', { name: 'Preset siguiente' }).click();

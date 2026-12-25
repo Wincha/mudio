@@ -2,6 +2,7 @@ import { SCALES } from './melody.ts';
 import { DYNAMIC_EQ_PARAMS } from './dynamic-eq.ts';
 import { MULTIBAND_PARAMS } from './multiband.ts';
 import { PARAMETRIC_PARAMS } from './parametric.ts';
+import { readMark, type PresetMark } from './presets.ts';
 import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
 
 /** Ranuras de cada pista. Tiene que coincidir con `SLOTS` de `mixer.rs`. */
@@ -370,6 +371,8 @@ export interface Effect {
   params: Partial<Record<ParamId, number>>;
   /** El archivo de la reverb por convolución, si tiene uno. */
   impulse?: ImpulseFile;
+  /** El preset que se eligió. */
+  preset?: PresetMark;
 }
 /** Un sample de la biblioteca que hace de respuesta al impulso, y lo que dura. */
 export interface ImpulseFile { id: string; name: string; seconds: number }
@@ -423,13 +426,14 @@ function readImpulse(raw: unknown): ImpulseFile | undefined {
 export function readEffects(raw: unknown): EffectState[] {
   const found = new Map<number, EffectState>();
   for (const item of Array.isArray(raw) ? raw : []) {
-    const { slot, id, on, mix, params, impulse } = (item ?? {}) as Record<string, unknown>;
+    const { slot, id, on, mix, params, impulse, preset } = (item ?? {}) as Record<string, unknown>;
     const known = EFFECT_IDS.find((e) => e === id);
     if (!known || !Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= SLOTS || found.has(slot as number)) continue;
     found.set(slot as number, {
       slot: slot as number, id: known, on: on === true, mix: number(mix, 0, 1, EFFECTS[known].mix),
       params: readParams(known, (params ?? {}) as Record<string, unknown>),
       ...(known === 'convolver' && readImpulse(impulse) && { impulse: readImpulse(impulse) }),
+      ...(readMark(preset) && { preset: readMark(preset) }),
     });
   }
   return [...found.values()];

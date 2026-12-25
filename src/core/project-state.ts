@@ -22,6 +22,7 @@ import { readShape } from './sampler-shape.ts';
 import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
+import { readMark } from './presets.ts';
 import { MAX_SYLLABLE } from './speech.ts';
 import { readJam, type Jam } from './jam.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
@@ -192,6 +193,8 @@ const STEPS: Step[] = [
   // 77: caída de tono, saturación, corte de graves y salida del de tres osciladores.
   (p) => p,
   // 78: la letra de cada canal de voz tal como se escribió (`words`), y no solo sus sílabas.
+  (p) => p,
+  // 79: el preset elegido de cada canal y de cada efecto (`preset`).
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -449,6 +452,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
       fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), ...(readTuned(c.tuned) && { tuned: readTuned(c.tuned) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       ...(Number.isInteger(c.midiIn) && (c.midiIn as number) >= 0 && (c.midiIn as number) < 16 && { midiIn: c.midiIn as number }),
+      ...(readMark(c.preset) && { preset: readMark(c.preset) }),
       ...(typeof c.receives === 'number' && Number.isSafeInteger(c.receives) && { receives: c.receives }),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),

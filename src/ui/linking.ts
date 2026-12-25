@@ -1,5 +1,6 @@
 import type { Links } from '../core/midi/links.ts';
 import { t, tag } from '../i18n/index.ts';
+import { showDone } from './hint.ts';
 
 export interface LinkingHost {
   links: Links;
@@ -24,7 +25,8 @@ export function createLinking({ links, describe }: LinkingHost) {
     if (chosen) for (const el of document.querySelectorAll(`[data-target="${chosen}"]`)) el.setAttribute('data-chosen', '');
   };
 
-  function start(): void {
+  /** Con uno ya elegido, se enlaza ese y se acaba. */
+  function start(only?: string): void {
     if (stop) return;
     const text = document.createElement('span');
     text.setAttribute('role', 'status');
@@ -66,12 +68,16 @@ export function createLinking({ links, describe }: LinkingHost) {
       before();
       const id = chosen;
       if (!id || !links.list.some((l) => l.target === id)) return;
+      if (only) {
+        stop?.();
+        return showDone(t('links.one', { name: describe(id) }));
+      }
       pick(undefined);
       tag(text, 'text', 'links.done', { name: describe(id) });
     };
     document.documentElement.toggleAttribute('data-linking', true);
     document.body.append(bar);
-    pick(undefined);
+    pick(only);
     stop = () => {
       stop = undefined;
       for (const type of types) removeEventListener(type, take, { capture: true });

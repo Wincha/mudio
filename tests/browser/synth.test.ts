@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { reload } from './stored.ts';
 
 const NAME = '3 Osc';
-const win = (page: Page, name = NAME) => page.getByRole('dialog', { name, exact: true });
+// La del canal: su nombre cambia con el preset.
+const win = (page: Page, name = NAME) => (name === NAME ? page.locator('.window:has(.window-controls)') : page.getByRole('dialog', { name, exact: true }));
 const group = (page: Page, name: string) => win(page).getByRole('group', { name, exact: true });
 const preset = (page: Page) => win(page).locator('.preset-name');
 const saved = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
@@ -77,7 +78,7 @@ test('la guitarra se añade con sus pestañas y sus presets por categorías', as
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
   await page.locator('.channel .name').nth(4).click();
-  const win = page.getByRole('dialog', { name: 'Guitar Synth', exact: true });
+  const win = page.locator('.window:has(.window-controls)');
   await expect(win.getByRole('tab')).toHaveCount(4);
   for (const name of ['Cuerda y púa', 'Caja y ampli', 'Pedales', 'Varios']) await expect(win.getByRole('tab', { name, exact: true })).toBeVisible();
   await expect(win.getByRole('group', { name: 'Púa', exact: true }).getByRole('slider')).toHaveCount(3);
@@ -151,7 +152,7 @@ test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', a
     .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc', 'Wave Synth', 'FM Synth', 'Guitar Synth', 'Voz', 'Multisample', 'Granular']], ['Drum', ['Kick Synth', 'Drum Synth']], ['Equipos externos', ['Equipo MIDI']], ['Vídeo', ['Visualizador', 'Rótulos', 'Bailarín', 'Karaoke', 'Foto o vídeo']]]);
   await page.keyboard.press('Escape');
   await add(page, 'Kick Synth');
-  const kick = win(page, 'Kick Synth');
+  const kick = win(page);
   await expect(kick.getByRole('group', { name: 'Tono', exact: true }).getByRole('slider', { name: 'Frecuencia' })).toHaveAttribute('aria-valuetext', '50 Hz');
   await kick.locator('.preset-name').click();
   await expect(page.getByRole('menu').getByRole('group', { name: 'Uptempo' })).toContainText('Uptempo zaag');

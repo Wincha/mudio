@@ -18,7 +18,7 @@ import type { LfoPoint } from './wave.ts';
 import { createSynth, playsSample, SYNTHS, type SynthId } from './synth.ts';
 import { inEngine } from './synth-spec.ts';
 import { ARP_MODES, ARP_TIME_MAX, ARP_TIME_MIN, ECHO_TIME_MAX, ECHO_TIME_MIN, MAX_ECHOES, type ArpMode } from './note-fx.ts';
-import { synthPresets } from './synth-presets.ts';
+import { markOf, synthPresets } from './synth-presets.ts';
 
 /** Pistas del playlist. */
 const PLAYLIST_TRACKS = 100;
@@ -202,7 +202,7 @@ function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
     const chosen = preset === undefined ? undefined : findPreset(synthId, preset);
     channel = {
       ...template, id, sample: EMPTY, mixerTrack: freeTrack(state),
-      name: string(args, 'name') ?? ctx.instrumentName(synthId), synth: createSynth(synthId, chosen?.params),
+      name: string(args, 'name') ?? ctx.instrumentName(synthId), synth: createSynth(synthId, chosen?.params), ...(chosen && { preset: markOf(chosen.name) }),
     };
   } else {
     return fail(`instrument must be one of sample, ${INSTRUMENTS.join(', ')}`);

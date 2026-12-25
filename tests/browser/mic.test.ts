@@ -34,8 +34,8 @@ test('el afinador escucha el micro, y su La es el del tono general', async ({ pa
   await expect(pitch).toHaveAttribute('aria-valuenow', '4');
   await expect(win.locator('.tuner-reading')).toHaveText(/^440\.\d Hz · −4 ct$/);
   await expect(note).toHaveText('A5');
-  // Y al revés: el tono general a cero (clic derecho) devuelve el La a 440.
-  await pitch.click({ button: 'right' });
+  // Y al revés: el tono general a cero (doble clic) devuelve el La a 440.
+  await pitch.dblclick();
   await expect(a4).toHaveAttribute('aria-valuenow', '440');
   await expect(win.locator('.tuner-reading')).toHaveText(/^440\.\d Hz · ±0 ct$/);
   // Al soltar el micro vuelve a mirar la pista, que no suena.

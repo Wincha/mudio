@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { reload } from './stored.ts';
 
-const win = (page: Page) => page.getByRole('dialog', { name: 'Wave Synth', exact: true });
+const win = (page: Page) => page.locator('.window:has(.window-controls)');
 const tab = (page: Page, n: number) => win(page).getByRole('tab').nth(n).click();
 const group = (page: Page, name: string) => win(page).getByRole('group', { name, exact: true }).filter({ visible: true });
 const source = (page: Page, name: string) => group(page, 'Modulación').getByRole('button', { name, exact: true });

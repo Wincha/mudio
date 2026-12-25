@@ -1,6 +1,8 @@
 import { t, tag, type Key } from '../i18n/index.ts';
+import { knobMenu, typeValue } from './knob-menu.ts';
 import { extend, moving, show, type Moving } from './knobs.ts';
 import { isMod } from './keys.ts';
+import { onMenu } from './long-press.ts';
 
 /** Un control en pantalla que sabe volver a leer su valor. */
 export interface Control {
@@ -12,8 +14,10 @@ export interface ValueOptions extends Moving {
   label: Key;
   min: number;
   max: number;
-  /** Valor de fábrica, al que vuelven el clic derecho y el doble clic. */
+  /** Valor de fábrica, al que vuelve el doble clic. */
   reset: number;
+  /** El que tiene en el preset elegido, si hay uno. */
+  preset?(): number | undefined;
   /** Lo que mueven las flechas. */
   step?: number;
   /** El valor vive fuera: así dos controles del mismo parámetro no se contradicen. */
@@ -42,6 +46,8 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   const range = o.max - o.min;
   let exact = 0;
   let last = 0;
+  /** Lo que había al pulsar. */
+  let before = 0;
   let timer: ReturnType<typeof setTimeout>;
   const release = () => {
     clearTimeout(timer);
@@ -80,30 +86,36 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   tag(el, 'label', o.label);
   el.setAttribute('aria-valuemin', String(o.min));
   el.setAttribute('aria-valuemax', String(o.max));
-  el.oncontextmenu = (e) => e.preventDefault();
+  const put = (value: number) => {
+    set(value);
+    release();
+  };
+  let holding = false;
+  onMenu(el, (x, y) => {
+    // Con el dedo quieto se ha podido mover algo: abrir el menú no cambia nada.
+    if (holding && o.get() !== before) set(before);
+    holding = false;
+    knobMenu(o, put, x, y);
+  });
   el.onpointerdown = (e) => {
-    // Aquí y no en `contextmenu`, que en pantallas táctiles salta al mantener el dedo.
-    if (e.button === 2) {
-      set(o.reset);
-      release();
-    }
     if (e.button !== 0) return;
     clearTimeout(timer);
     el.setPointerCapture(e.pointerId);
+    holding = true;
     last = e.clientY;
-    exact = o.get();
+    exact = before = o.get();
   };
   el.onpointermove = (e) => {
-    if (!el.hasPointerCapture(e.pointerId)) return;
+    if (!holding || !el.hasPointerCapture(e.pointerId)) return;
     // Con Ctrl, ajuste fino.
     set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (isMod(e) ? 0.2 : 1));
     last = e.clientY;
   };
-  el.onlostpointercapture = release;
-  el.ondblclick = () => {
-    set(o.reset);
+  el.onlostpointercapture = () => {
+    holding = false;
     release();
   };
+  el.ondblclick = () => put(o.reset);
   el.onpointerenter = help;
   el.onpointerleave = () => o.hint('');
   el.addEventListener('wheel', (e) => {
@@ -112,6 +124,11 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
     later();
   }, { passive: false });
   el.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const { left, bottom } = el.getBoundingClientRect();
+      return typeValue(o, put, left, bottom);
+    }
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     // Con Ctrl, las flechas son de los atajos.
     if (!move || isMod(e)) return;

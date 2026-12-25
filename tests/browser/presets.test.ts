@@ -50,6 +50,54 @@ test('los presets están en el título: se recorren, se eligen por categorías y
   await expect(shown(page)).toHaveText('Para caja');
 });
 
+test('el elegido va con el proyecto: tras retocarlo y recargar, se sabe cuál era y se puede volver a él', async ({ page }) => {
+  await start(page);
+  await open(page);
+  await choose(page, 'Estadio');
+  await time(page).press('ArrowUp');
+  await expect(shown(page)).toHaveText('Estadio *');
+  await page.keyboard.press('Escape');
+  // Y un sintetizador, que además le pone su nombre al canal mientras no tenga otro.
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: '3 Osc' }).click();
+  const name = page.locator('.channel .name').nth(4);
+  await expect(name).toHaveText('3 Osc');
+  await name.click();
+  const synth = page.locator('.window', { has: page.locator('.synth-group') });
+  const shownIn = synth.locator('.preset-name');
+  await shownIn.click();
+  await page.getByRole('menu').getByText('Ácido', { exact: true }).click();
+  await expect(name).toHaveText('Ácido');
+  await shownIn.click();
+  await page.getByRole('menu').getByText('Guardar como preset…', { exact: true }).click();
+  await page.getByLabel('Nombre').fill('Lija');
+  await page.keyboard.press('Enter');
+  await expect(name).toHaveText('Lija');
+  await synth.locator('.synth-group').getByRole('slider', { name: 'Volumen' }).first().press('ArrowUp');
+  await expect(shownIn).toHaveText('Lija *');
+  await saved(page);
+  await reload(page);
+  await page.locator('#open-mixer').click();
+  await page.locator('.slot-name').first().click();
+  await expect(shown(page)).toHaveText('Estadio *');
+  await time(page).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Como en el preset/ }).click();
+  await expect(shown(page)).toHaveText('Estadio');
+  await win(page).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('#open-mixer').click();
+  await name.click();
+  await expect(shownIn).toHaveText('Lija *');
+  // Con un nombre puesto a mano, no se toca.
+  await name.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Renombrar y color…' }).click();
+  await page.getByLabel('Nombre').fill('Mío');
+  await page.keyboard.press('Enter');
+  await shownIn.click();
+  await page.getByRole('menu').getByText('Ácido', { exact: true }).click();
+  await expect(shownIn).toHaveText('Ácido');
+  await expect(name).toHaveText('Mío');
+});
+
 test('los del usuario se guardan, sirven en otro efecto igual, van con el entorno y se eliminan', async ({ page }) => {
   await page.addInitScript(() => { for (const x of ['showSaveFilePicker', 'showOpenFilePicker']) Reflect.deleteProperty(window, x); });
   await start(page);
@@ -121,7 +169,7 @@ test('los presets numerados van plegados por familias, y se prueban sin cerrar e
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
   await page.locator('.channel .name').nth(4).click();
-  const win = page.getByRole('dialog', { name: '3 Osc', exact: true });
+  const win = page.locator('.window:has(.window-controls)');
   const name = win.locator('.preset-name');
   await name.click();
   const menu = page.getByRole('menu', { name: 'Presets' });

@@ -11,7 +11,7 @@ import { EMPTY, type SampleLibrary } from '../core/sample-library.ts';
 import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import type { ChannelSound } from '../core/session.ts';
-import { synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
+import { markOf, synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
 import { createSynth, playsSample, readSynthParams } from '../core/synth.ts';
 import type { SampleData } from '../core/types.ts';
 import { createVisual, isVisual } from '../core/visual.ts';
@@ -323,6 +323,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   }
   function setPreset(channel: Channel, preset: SynthPresetName): void {
     const { id, params } = synthPreset(preset);
+    channel.preset = markOf(preset);
     channel.setSynth(params, id);
     markSilent();
   }

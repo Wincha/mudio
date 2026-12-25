@@ -47,9 +47,10 @@ export function openRename(
   name.input.select();
 }
 
-/** Pide un nombre. `problem` dice por qué no vale uno, si no vale: se ve en el formulario, que no se cierra. */
-export function openName(now: string, action: string, x: number, y: number, done: (name: string) => void, problem?: (name: string) => string | undefined): void {
-  const name = field(t('name'), 'text', now);
+/** Pide un nombre, u otra cosa que diga `label`. `problem` dice por qué no vale, si no vale: se ve en el formulario, que no se cierra. */
+export function openName(now: string, action: string, x: number, y: number, done: (name: string) => void, problem?: (name: string) => string | undefined,
+  label = t('name')): void {
+  const name = field(label, 'text', now);
   const error = document.createElement('p');
   error.setAttribute('role', 'alert');
   const el = form(name.label, button(action, 'submit'), error);

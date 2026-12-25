@@ -5,6 +5,9 @@ export interface UserPreset { name: string; values: Values }
 /** Los que ha guardado el usuario, según de qué son: `effect.reverb`. */
 export type UserPresets = Readonly<Record<string, readonly UserPreset[]>>;
 
+/** El preset que se eligió para algo: de qué es y cuál. Si no es de fábrica, con sus ajustes: puede que ya no esté en ninguna lista. */
+export interface PresetMark { kind: string; id: string; values?: Values }
+
 export const sameValues = (a: Values, b: Values) => {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
@@ -29,14 +32,20 @@ export function mergePresets(all: UserPresets, next: UserPresets): UserPresets {
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
+const readValues = (raw: Record<string, unknown>): Values => Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => Number.isFinite(e[1])));
+
+export function readMark(raw: unknown): PresetMark | undefined {
+  if (!isObject(raw) || typeof raw.kind !== 'string' || typeof raw.id !== 'string') return undefined;
+  return { kind: raw.kind, id: raw.id.slice(0, 200), ...(isObject(raw.values) && { values: readValues(raw.values) }) };
+}
+
 /** Lee los de un archivo, que puede venir de cualquier sitio. Que los valores quepan es cosa de quien los use. */
 export function readPresets(raw: unknown): UserPresets {
   let all: UserPresets = {};
   for (const [kind, own] of Object.entries(isObject(raw) ? raw : {})) {
     for (const p of Array.isArray(own) ? own : []) {
       if (!isObject(p) || typeof p.name !== 'string' || !p.name.trim() || !isObject(p.values)) continue;
-      const values = Object.fromEntries(Object.entries(p.values).filter((e): e is [string, number] => Number.isFinite(e[1])));
-      all = withPreset(all, kind, { name: p.name.trim().slice(0, 100), values });
+      all = withPreset(all, kind, { name: p.name.trim().slice(0, 100), values: readValues(p.values) });
     }
   }
   return all;
