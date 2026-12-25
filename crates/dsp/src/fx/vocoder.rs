@@ -3,6 +3,7 @@
 
 use super::{Effect, Side};
 use crate::synth::next;
+use crate::math::{exp2, from_db, hertz};
 use std::f64::consts::PI;
 
 pub const MOST_BANDS: usize = 32;
@@ -102,7 +103,7 @@ impl Vocoder {
         let ratio = (self.to / self.from).max(1.01).powf(1.0 / (n - 1) as f64);
         // Con este Q las bandas se tocan; la resonancia las estrecha o las ensancha.
         let q = ratio.sqrt() / (ratio - 1.0) * (0.5 + 2.0 * self.resonance);
-        let moved = 2f64.powf(self.shift / 12.0);
+        let moved = exp2(self.shift / 12.0);
         for i in 0..n {
             let center = self.from * ratio.powi(i as i32);
             self.listen[i] = Coefs::new(center, q, self.rate);
@@ -113,7 +114,7 @@ impl Vocoder {
 
     /// Sierra sin aliasing (poly-BLEP) a la nota, con ruido para las consonantes.
     fn synth(&mut self) -> f32 {
-        let step = 440.0 * 2f64.powf((self.note - 69.0) / 12.0) / self.rate;
+        let step = hertz(self.note) / self.rate;
         let t = self.phase;
         let mut saw = 2.0 * t - 1.0;
         if t < step {
@@ -142,7 +143,7 @@ impl Effect for Vocoder {
             6 => self.release = coef(value),
             7 => self.noise = value.clamp(0.0, 1.0) as f32,
             8 => self.note = value,
-            9 => self.output = 10f64.powf(value / 20.0) as f32,
+            9 => self.output = from_db(value) as f32,
             _ => self.side.track = value.round().max(0.0) as usize,
         }
         if param <= 4 {

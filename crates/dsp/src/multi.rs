@@ -5,6 +5,7 @@ use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::slide::{Slide, Slides};
 use crate::synth::{Output, Svf};
+use crate::math::{exp2, from_db};
 use std::f64::consts::{PI, SQRT_2, TAU};
 
 // El orden tiene que coincidir con `core/multi.ts`.
@@ -84,7 +85,7 @@ impl Zone {
         let (loop_start, loop_end) = (at(x[12]).max(start), at(x[13]).min(end));
         let turns = x[23].max(1.0) as u32;
         (end > start && x[26] > 0.0).then(|| Zone {
-            keys: [x[0], x[1]], forces: [x[2], x[3]], root: x[4], tune: x[5] / 100.0, tracking: x[6] / 100.0, gain: 10f64.powf(x[7] / 20.0), pan: x[8],
+            keys: [x[0], x[1]], forces: [x[2], x[3]], root: x[4], tune: x[5] / 100.0, tracking: x[6] / 100.0, gain: from_db(x[7]), pan: x[8],
             start, end, looping: if loop_end >= loop_start + 2 && x[25] == 0.0 { x[11] as u8 } else { 0 }, loop_start, loop_end,
             delay: x[14], attack: x[15], hold: x[16], decay: x[17], sustain: x[18], release: x[19], cutoff: x[20], resonance: x[21],
             group: x[22], turns, turn: x[24] as u32 % turns, one_shot: x[25] != 0.0, rate: x[26], count: 0,
@@ -299,7 +300,7 @@ impl Multi {
         let vibrato = if depth > 0.0 { depth * (v.lfo * TAU).sin() } else { 0.0 };
         v.lfo = (v.lfo + p[LFO_RATE] * seconds).fract();
         let semitones = (v.note + coming - z.root) * z.tracking + z.tune + self.tune + vibrato;
-        let step = 2f64.powf(semitones / 12.0) * z.rate / self.rate;
+        let step = exp2(semitones / 12.0) * z.rate / self.rate;
 
         let looped = z.looping == 1 || (z.looping == 2 && v.released.is_none());
         let (last, wrap) = if looped { (z.loop_end, z.loop_end - z.loop_start) } else { (z.end, 0) };
@@ -320,14 +321,14 @@ impl Multi {
 
         if z.cutoff > 0.0 || p[CUTOFF] != 0.0 || p[RESONANCE] > 0.0 {
             let base = if z.cutoff > 0.0 { z.cutoff } else { OPEN };
-            let cutoff = (base * 2f64.powf(p[CUTOFF])).clamp(20.0, OPEN.min(self.rate * 0.45));
-            let k = SQRT_2 * 10f64.powf(-(z.resonance + p[RESONANCE] * 24.0) / 20.0);
+            let cutoff = (base * exp2(p[CUTOFF])).clamp(20.0, OPEN.min(self.rate * 0.45));
+            let k = SQRT_2 * from_db(-(z.resonance + p[RESONANCE] * 24.0));
             v.filter.process([wave, &mut []], (PI * cutoff / self.rate).tan() as f32, k as f32, Output::Low);
         }
 
         let force = 1.0 - p[VELOCITY] + p[VELOCITY] * v.velocity * v.velocity;
         let pan = (z.pan * p[WIDTH] + v.pan).clamp(-1.0, 1.0);
-        let gain = z.gain * force * 10f64.powf(p[OUTPUT] / 20.0);
+        let gain = z.gain * force * from_db(p[OUTPUT]);
         let to = [1.0 - pan, 1.0 + pan].map(|side| (gain * side.min(1.0) * level * faded) as f32);
         if first && attack <= 0.0 {
             // Lo que entra de golpe, entra de golpe: su ataque es el que se grabó.

@@ -2,6 +2,7 @@
 //! Fuera de ese tramo deja pasar la señal tal cual.
 
 use super::{Clock, Effect};
+use crate::math::exp2;
 
 /// Lo más largo que puede ser un trozo.
 const MAX_SECONDS: f64 = 4.0;
@@ -126,7 +127,7 @@ impl Effect for Repeater {
                 }
                 continue;
             }
-            let speed = 2f64.powf(turn * self.pitch / 12.0);
+            let speed = exp2(turn * self.pitch / 12.0);
             let read = within * speed;
             let backwards = match self.direction {
                 FORWARD => false,

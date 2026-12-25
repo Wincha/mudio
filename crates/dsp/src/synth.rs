@@ -5,8 +5,11 @@ use crate::fx::filters::HalfBand;
 use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
+use crate::simd::{F4, U4};
 use crate::wavetable::{phase, sine, Table, Wave, Wavetables};
+use crate::math::{damping, exp2, from_db, hertz};
 use std::f64::consts::{PI, SQRT_2};
+use std::sync::Arc;
 
 const OSCILLATORS: usize = 3;
 // Parámetros de cada oscilador. El orden de todos tiene que coincidir con `core/synth.ts`.
@@ -138,35 +141,78 @@ pub(crate) enum Output {
 /// Filtro de variables de estado de A. Simper, estéreo: no se descontrola aunque el corte salte.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Svf {
-    z: [[f32; 2]; 2],
+    /// Los dos valores que recuerda, cada uno con sus dos lados.
+    z: [(f32, f32); 2],
+}
+
+/// Los números de un filtro, para los dos lados a la vez. `k`: lo contrario de la resonancia.
+struct Svf4 {
+    a: [F4; 3],
+    /// Cuánto hay de la entrada, de la banda y de los graves en lo que sale.
+    out: [F4; 3],
+}
+
+impl Svf4 {
+    fn new(g: f32, k: f32, output: Output) -> Self {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let out = match output {
+            Output::Low => [0.0, 0.0, 1.0],
+            Output::Band => [0.0, k, 0.0],
+            Output::High => [1.0, -k, -1.0],
+            Output::Notch => [1.0, -k, 0.0],
+        };
+        Svf4 { a: [a1, a2, g * a2].map(F4::splat), out: out.map(F4::splat) }
+    }
+
+    #[inline(always)]
+    fn step(&self, z: &mut [F4; 2], x: F4) -> F4 {
+        let ([a1, a2, a3], [input, band, low], [z1, z2]) = (self.a, self.out, *z);
+        let two = F4::splat(2.0);
+        let v3 = x - z2;
+        let v1 = a1 * z1 + a2 * v3;
+        let v2 = z2 + a2 * z1 + a3 * v3;
+        *z = [two * v1 - z1, two * v2 - z2];
+        input * x + band * v1 + low * v2
+    }
+}
+
+/// Pasa por `f` cada muestra, con sus dos lados juntos. Con el segundo vacío, solo el primero.
+#[inline(always)]
+fn both([l, r]: [&mut [f32]; 2], mut f: impl FnMut(F4) -> F4) {
+    if r.is_empty() {
+        return l.iter_mut().for_each(|l| *l = f(F4::pair(*l, 0.0)).sides().0);
+    }
+    for (l, r) in l.iter_mut().zip(r) {
+        (*l, *r) = f(F4::pair(*l, *r)).sides();
+    }
 }
 
 impl Svf {
-    /// `k`: lo contrario de la resonancia.
+    /// `k`: lo contrario de la resonancia. Con el segundo lado vacío, solo el primero.
     pub(crate) fn process(&mut self, sides: [&mut [f32]; 2], g: f32, k: f32, output: Output) {
-        let a1 = 1.0 / (1.0 + g * (g + k));
-        let a2 = g * a1;
-        let a3 = g * a2;
-        // Cuánto hay de la entrada, de la banda y de los graves en lo que sale.
-        let (input, band, low) = match output {
-            Output::Low => (0.0, 0.0, 1.0),
-            Output::Band => (0.0, k, 0.0),
-            Output::High => (1.0, -k, -1.0),
-            Output::Notch => (1.0, -k, 0.0),
-        };
-        for (side, z) in sides.into_iter().zip(&mut self.z) {
-            let [mut z1, mut z2] = *z;
-            for x in side {
-                let v3 = *x - z2;
-                let v1 = a1 * z1 + a2 * v3;
-                let v2 = z2 + a2 * z1 + a3 * v3;
-                z1 = 2.0 * v1 - z1;
-                z2 = 2.0 * v2 - z2;
-                *x = input * *x + band * v1 + low * v2;
-            }
-            // Los números diminutos hacen que el procesador vaya cien veces más lento.
-            *z = [z1, z2].map(|z| if z.abs() < 1e-15 { 0.0 } else { z });
-        }
+        let (f, mut z) = (Svf4::new(g, k, output), self.start());
+        both(sides, |x| f.step(&mut z, x));
+        self.end(z);
+    }
+
+    /// Dos seguidos, uno detrás de otro: mientras acaba uno ya va el otro, y tardan lo que uno solo. `k`, el de cada uno.
+    pub(crate) fn process_twice([first, second]: &mut [Svf; 2], sides: [&mut [f32]; 2], g: f32, k: [f32; 2], output: Output) {
+        let [f0, f1] = k.map(|k| Svf4::new(g, k, output));
+        let (mut z0, mut z1) = (first.start(), second.start());
+        both(sides, |x| f1.step(&mut z1, f0.step(&mut z0, x)));
+        first.end(z0);
+        second.end(z1);
+    }
+
+    fn start(&self) -> [F4; 2] {
+        self.z.map(|(l, r)| F4::pair(l, r))
+    }
+
+    fn end(&mut self, z: [F4; 2]) {
+        // Los números diminutos hacen que el procesador vaya cien veces más lento.
+        let clean = |z: f32| if z.abs() < 1e-15 { 0.0 } else { z };
+        self.z = z.map(|z| z.sides()).map(|(l, r)| (clean(l), clean(r)));
     }
 }
 
@@ -247,9 +293,8 @@ impl Ending {
     }
 
     fn process(&mut self, p: &[f64; PARAMS], rate: f64, l: &mut [f32], r: &mut [f32]) {
-        let from_db = |db: f64| 10f64.powf(db / 20.0) as f32;
         // Entra poco a poco: con el empuje a cero no toca nada.
-        let to = [from_db(p[DRIVE]) / HEADROOM, (p[DRIVE] / 3.0).min(1.0) as f32, from_db(p[OUTPUT])];
+        let to = [from_db(p[DRIVE]) as f32 / HEADROOM, (p[DRIVE] / 3.0).min(1.0) as f32, from_db(p[OUTPUT]) as f32];
         let from = self.now.replace(to).unwrap_or(to);
         let each = 1.0 / l.len() as f32;
         let kind = p[DRIVE_SHAPE] as usize;
@@ -295,7 +340,7 @@ pub(crate) fn next(seed: &mut u32) -> u32 {
 
 pub struct Synth {
     rate: f64,
-    tables: Wavetables,
+    tables: Arc<Wavetables>,
     voices: Vec<Voice>,
     /// Valor actual y de destino.
     params: [f64; PARAMS],
@@ -319,7 +364,7 @@ impl Synth {
     pub fn new(rate: f64) -> Self {
         Synth {
             rate,
-            tables: Wavetables::new(rate),
+            tables: Wavetables::shared(rate),
             voices: vec![Voice::idle(); POLYPHONY + FADING_VOICES],
             params: [0.0; PARAMS],
             targets: [0.0; PARAMS],
@@ -484,7 +529,7 @@ impl Instrument for Synth {
             let side = |u: usize| if unison > 1 { 2.0 * u as f64 / (unison - 1) as f64 - 1.0 } else { 0.0 };
             let shared = Shared {
                 p, tables: &self.tables, rate: self.rate, tune: self.tune, unison,
-                ratios: std::array::from_fn(|u| 2f64.powf(side(u) * p[DETUNE] / 1200.0)),
+                ratios: std::array::from_fn(|u| exp2(side(u) * p[DETUNE] / 1200.0)),
                 places: std::array::from_fn(|u| side(u) * p[SPREAD]),
             };
             for v in self.voices.iter_mut().filter(|v| v.active && v.started) {
@@ -580,7 +625,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
         let key = note + p[COARSE] + p[FINE] / 100.0;
         let known = &mut v.pitches[o];
         if known.0 != key {
-            *known = (key, 440.0 * 2f64.powf((key - 69.0) / 12.0));
+            *known = (key, hertz(key));
         }
         let pitch = known.1;
         for (u, at) in phases.iter_mut().enumerate().take(s.unison) {
@@ -599,7 +644,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
     let kind = p[FILTER] as usize;
     if kind > 0 {
         let octaves = filter * p[FILTER_AMOUNT] + wobble * p[LFO_CUTOFF] + (note - 60.0) / 12.0 * p[TRACKING];
-        let freq = if octaves == 0.0 { p[CUTOFF] } else { p[CUTOFF] * 2f64.powf(octaves) }.clamp(16.0, s.rate * 0.45);
+        let freq = if octaves == 0.0 { p[CUTOFF] } else { p[CUTOFF] * exp2(octaves) }.clamp(16.0, s.rate * 0.45);
         if v.corner.0 != freq {
             v.corner = (freq, (PI * freq / s.rate).tan() as f32);
         }
@@ -611,10 +656,11 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
         };
         // De no realzar nada a un pico de unos 25 dB. Con dos filtros, solo realza el primero.
         let flat = if kind == 2 { 0.7654 } else { SQRT_2 };
-        let k = flat * 0.04f64.powf(p[RESONANCE]);
-        v.filters[0].process([wet_l, wet_r], g, k as f32, output);
+        let k = flat * damping(p[RESONANCE]);
         if kind == 2 {
-            v.filters[1].process([wet_l, wet_r], g, 1.8478, output);
+            Svf::process_twice(&mut v.filters, [wet_l, wet_r], g, [k as f32, 1.8478], output);
+        } else {
+            v.filters[0].process([wet_l, wet_r], g, k as f32, output);
         }
     }
 
@@ -636,23 +682,19 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
 fn oscillate(
     table: Table, mut at: u32, step: u32, other: Option<u32>, [gl, gr]: [f32; 2], l: &mut [f32], r: &mut [f32],
 ) -> u32 {
-    #[cfg(target_arch = "wasm32")]
     if l.len() == CHUNK && r.len() == CHUNK {
-        use std::arch::wasm32::*;
-        for (l, r) in l.chunks_exact_mut(4).zip(r.chunks_exact_mut(4)) {
-            let phases: [u32; 4] = std::array::from_fn(|i| at.wrapping_add(step.wrapping_mul(i as u32)));
+        let (four, gl, gr) = (U4::splat(step.wrapping_mul(4)), F4::splat(gl), F4::splat(gr));
+        let mut phases = U4::from(at, step);
+        for (l, r) in l.as_chunks_mut::<4>().0.iter_mut().zip(r.as_chunks_mut::<4>().0) {
             let mut x = table.read4(phases);
             if let Some(offset) = other {
-                x = f32x4_sub(x, table.read4(phases.map(|p| p.wrapping_add(offset))));
+                x = x - table.read4(phases.add(U4::splat(offset)));
             }
-            for (side, gain) in [(l, gl), (r, gr)] {
-                let to = side.as_mut_ptr().cast();
-                // SAFETY: cada trozo tiene cuatro valores, y ni leer ni escribir piden estar alineados.
-                unsafe { v128_store(to, f32x4_add(v128_load(to), f32x4_mul(x, f32x4_splat(gain)))) };
-            }
-            at = at.wrapping_add(step.wrapping_mul(4));
+            (F4::load(l) + x * gl).store(l);
+            (F4::load(r) + x * gr).store(r);
+            phases = phases.add(four);
         }
-        return at;
+        return at.wrapping_add(step.wrapping_mul(CHUNK as u32));
     }
     if let Some(offset) = other {
         for (l, r) in l.iter_mut().zip(r) {
@@ -1030,7 +1072,7 @@ mod tests {
             println!("{name}, 16 notas: {:.2} % de CPU", start.elapsed().as_secs_f64() / 5.0 * 100.0);
         }
         let start = std::time::Instant::now();
-        Wavetables::new(SR);
+        Wavetables::shared(SR);
         println!("tablas: {:.2} ms", start.elapsed().as_secs_f64() * 1000.0);
     }
 

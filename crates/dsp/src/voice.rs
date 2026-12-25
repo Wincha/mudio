@@ -6,6 +6,7 @@
 use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
+use crate::math::from_db;
 use std::f64::consts::{PI, TAU};
 
 // El orden tiene que coincidir con `core/voice.ts`.
@@ -464,7 +465,7 @@ impl Voice {
         let tilt = 1.0 - (-TAU * (p[TONE] * (0.5 + 0.5 * s.velocity) * (3.0 * (p[TENSION] - 0.5)).exp2()).min(rate * 0.4) / rate).exp();
         let toward = if ended { 0.0 } else { 1.0 };
         let rise = 1.0 - (-1.0 / (if ended { p[RELEASE].max(0.005) * 0.25 } else { p[ATTACK].max(0.002) * 0.4 } * rate)).exp();
-        let out = LOUD * 10f64.powf(p[OUTPUT] / 20.0) * s.velocity;
+        let out = LOUD * from_db(p[OUTPUT]) * s.velocity;
         let from_even = std::mem::replace(&mut s.even, even);
         let lips = 1.0 - (-TAU * 70.0 / rate).exp();
         // Qué parte de cada vuelta están abiertas las cuerdas. Más abiertas suenan más flojas: se iguala.

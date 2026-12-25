@@ -1,7 +1,9 @@
 //! Ondas de banda limitada, calculadas una vez y leídas de la memoria: al tocar no hacen aliasing
 //! ni cuestan más que una interpolación.
 
+use crate::simd::{F4, U4};
 use std::f64::consts::{PI, TAU};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Armónicos de la primera versión de cada onda. Cada una de las siguientes lleva la mitad.
 const HARMONICS: usize = 1024;
@@ -19,40 +21,35 @@ pub enum Wave {
     Saw,
 }
 
-/// Una vuelta de la onda, con una muestra repetida delante y dos detrás.
+/// Una vuelta de la onda, con una muestra repetida delante y dos detrás: siempre `(1 << (32 - shift)) + 3` muestras.
 #[derive(Clone, Copy)]
 pub struct Table<'a> {
     data: &'a [f32],
     shift: u32,
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
+    fn new(data: &'a [f32]) -> Self {
+        let size = data.len() - 3;
+        assert!(size.is_power_of_two());
+        Table { data, shift: 32 - size.ilog2() }
+    }
+
     /// Cuatro fases a la vez. Sale lo mismo que con `read`.
-    #[cfg(target_arch = "wasm32")]
     #[inline(always)]
-    pub fn read4(&self, phases: [u32; 4]) -> std::arch::wasm32::v128 {
-        use std::arch::wasm32::*;
-        let row = |phase: u32| {
-            let i = (phase >> self.shift) as usize;
-            match self.data.get(i..i + 4) {
-                // SAFETY: hay cuatro valores seguidos, y esta carga no pide estar alineada.
-                Some(row) => unsafe { v128_load(row.as_ptr().cast()) },
-                None => f32x4_splat(0.0),
-            }
-        };
-        let [r0, r1, r2, r3] = phases.map(row);
-        // De una fila por fase a una columna por punto.
-        let (x, y) = (i32x4_shuffle::<0, 4, 1, 5>(r0, r1), i32x4_shuffle::<0, 4, 1, 5>(r2, r3));
-        let (z, w) = (i32x4_shuffle::<2, 6, 3, 7>(r0, r1), i32x4_shuffle::<2, 6, 3, 7>(r2, r3));
-        let (a, b) = (i64x2_shuffle::<0, 2>(x, y), i64x2_shuffle::<1, 3>(x, y));
-        let (c, d) = (i64x2_shuffle::<0, 2>(z, w), i64x2_shuffle::<1, 3>(z, w));
-        let [p0, p1, p2, p3] = phases.map(|p| p << (32 - self.shift));
-        let t = f32x4_mul(f32x4_convert_u32x4(u32x4(p0, p1, p2, p3)), f32x4_splat(1.0 / 4294967296.0));
-        let by = |x, k: f32| f32x4_mul(x, f32x4_splat(k));
-        let c1 = by(f32x4_sub(c, a), 0.5);
-        let c2 = f32x4_sub(f32x4_add(f32x4_sub(a, by(b, 2.5)), by(c, 2.0)), by(d, 0.5));
-        let c3 = f32x4_add(by(f32x4_sub(d, a), 0.5), by(f32x4_sub(b, c), 1.5));
-        f32x4_add(f32x4_mul(f32x4_add(f32x4_mul(f32x4_add(f32x4_mul(c3, t), c2), t), c1), t), b)
+    pub fn read4(&self, phases: U4) -> F4 {
+        let rows = phases.shr(self.shift).array().map(|i| {
+            debug_assert!(i as usize + 4 <= self.data.len());
+            // SAFETY: `i` tiene como mucho `32 - shift` bits, y detrás quedan tres muestras más.
+            F4::load(unsafe { &*self.data.as_ptr().add(i as usize).cast() })
+        });
+        let [a, b, c, d] = F4::turn(rows);
+        let t = phases.shl(32 - self.shift).float() * F4::splat(1.0 / 4294967296.0);
+        let half = F4::splat(0.5);
+        let c1 = (c - a) * half;
+        let c2 = a - b * F4::splat(2.5) + c * F4::splat(2.0) - d * half;
+        let c3 = (d - a) * half + (b - c) * F4::splat(1.5);
+        ((c3 * t + c2) * t + c1) * t + b
     }
 
     /// `phase`: una vuelta es todo el recorrido de `u32`. Interpolación cúbica de 4 puntos.
@@ -76,7 +73,19 @@ pub struct Wavetables {
 }
 
 impl Wavetables {
-    pub fn new(rate: f64) -> Self {
+    /// Las mismas para todos los instrumentos: son iguales y tardan en hacerse.
+    pub fn shared(rate: f64) -> Arc<Self> {
+        static MADE: Mutex<Vec<(f64, Arc<Wavetables>)>> = Mutex::new(Vec::new());
+        let mut made = MADE.lock().unwrap();
+        if let Some((_, tables)) = made.iter().find(|(r, _)| *r == rate) {
+            return tables.clone();
+        }
+        let tables = Arc::new(Self::new(rate));
+        made.push((rate, tables.clone()));
+        tables
+    }
+
+    fn new(rate: f64) -> Self {
         let levels = |amplitude: fn(usize) -> f64| {
             (0..LEVELS).map(|level| build(HARMONICS >> level, amplitude)).collect::<Vec<_>>()
         };
@@ -103,8 +112,7 @@ impl Wavetables {
         while level + 1 < levels.len() && (HARMONICS >> level) as f64 * freq > self.limit {
             level += 1;
         }
-        let data = &levels[level];
-        Table { data, shift: 32 - (data.len() - 3).ilog2() }
+        Table::new(&levels[level])
     }
 }
 
@@ -138,6 +146,26 @@ const STARTS: [usize; LEVELS + 1] = {
     starts
 };
 
+/// Donde se hacen las cuentas de preparar una tabla.
+pub struct Scratch {
+    spectrum: [Vec<f64>; 2],
+    wave: [Vec<f64>; 2],
+}
+
+impl Default for Scratch {
+    fn default() -> Self {
+        Scratch { spectrum: [vec![0.0; FRAME], vec![0.0; FRAME]], wave: [vec![0.0; size_of_level(0)], vec![0.0; size_of_level(0)]] }
+    }
+}
+
+/// Una vuelta, con la última muestra repetida delante y las dos primeras detrás.
+fn wrap(wave: &[f64], out: &mut [f32]) {
+    let size = wave.len();
+    out[0] = wave[size - 1] as f32;
+    out[1..=size].iter_mut().zip(wave).for_each(|(out, x)| *out = *x as f32);
+    out[size + 1..].iter_mut().zip(wave).for_each(|(out, x)| *out = *x as f32);
+}
+
 impl Frames {
     /// Empieza otra tabla, con la memoria de la que hubiera. Devuelve dónde escribirla.
     pub fn begin(&mut self, frames: usize) -> &mut [f32] {
@@ -166,46 +194,51 @@ impl Frames {
         !self.is_empty() && self.ready == self.len()
     }
 
-    /// Prepara una onda más.
-    pub fn advance(&mut self) {
+    /// Prepara dos ondas más. Van juntas en la misma transformada, una en cada parte: lo que sale de una es suyo.
+    pub fn advance(&mut self, scratch: &mut Scratch) {
         if self.is_empty() || self.is_ready() {
             return;
         }
-        let from = &self.source[self.ready * FRAME..][..FRAME];
-        let (mut re, mut im) = (vec![0.0; FRAME], vec![0.0; FRAME]);
-        for (i, &x) in from.iter().enumerate() {
-            re[reversed(i, FRAME)] = if x.is_finite() { x as f64 } else { 0.0 };
+        let Scratch { spectrum, wave } = scratch;
+        let [re, im] = spectrum.each_mut().map(|x| &mut x[..FRAME]);
+        im.fill(0.0);
+        for (part, from) in [&mut *re, &mut *im].into_iter().zip(self.source[self.ready * FRAME..].chunks_exact(FRAME)) {
+            for (i, &x) in from.iter().enumerate() {
+                part[reversed(i, FRAME)] = if x.is_finite() { x as f64 } else { 0.0 };
+            }
         }
-        transform(&mut re, &mut im);
-        // Esta transformada gira al revés: el armónico k está en su conjugado.
-        let (spectrum_re, spectrum_im) = (re, im.into_iter().map(|x| -x).collect::<Vec<_>>());
-        let out = &mut self.data[self.ready * STARTS[LEVELS]..][..STARTS[LEVELS]];
+        transform(re, im);
         for level in 0..LEVELS {
             let size = size_of_level(level);
-            let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
-            // Sin la continua, ni el de la mitad, que no tiene fase.
+            let [wave_re, wave_im] = wave.each_mut().map(|x| &mut x[..size]);
+            wave_re.fill(0.0);
+            wave_im.fill(0.0);
+            // Sin la continua, ni el de la mitad, que no tiene fase. Para volver con la misma transformada, cada armónico va en el
+            // sitio de su opuesto.
             for k in 1..=(HARMONICS >> level).min(FRAME / 2 - 1) {
-                let at = reversed(k, size);
-                re[at] = spectrum_re[k] * 2.0 / FRAME as f64;
-                im[at] = spectrum_im[k] * 2.0 / FRAME as f64;
+                for (from, to) in [(k, size - k), (FRAME - k, k)] {
+                    let to = reversed(to, size);
+                    wave_re[to] = re[from] / FRAME as f64;
+                    wave_im[to] = im[from] / FRAME as f64;
+                }
             }
-            transform(&mut re, &mut im);
-            let out = &mut out[STARTS[level]..STARTS[level + 1]];
-            for (i, x) in out.iter_mut().enumerate() {
-                *x = re[(i + size - 1) % size] as f32;
+            transform(wave_re, wave_im);
+            for (wave, out) in [wave_re, wave_im].into_iter().zip(self.data[self.ready * STARTS[LEVELS]..].chunks_exact_mut(STARTS[LEVELS])) {
+                wrap(wave, &mut out[STARTS[level]..STARTS[level + 1]]);
             }
         }
-        self.ready += 1;
+        self.ready = (self.ready + 2).min(self.len());
     }
 
-    /// Una onda, en la versión con más armónicos que no pasen de `limit` a esa frecuencia.
-    pub fn get(&self, frame: usize, freq: f64, limit: f64) -> Table<'_> {
-        let mut level = 0;
-        while level + 1 < LEVELS && (HARMONICS >> level) as f64 * freq > limit {
-            level += 1;
-        }
+    /// La versión con más armónicos que no pasen de `limit` a esa frecuencia.
+    pub fn level(freq: f64, limit: f64) -> usize {
+        (0..LEVELS - 1).find(|level| (HARMONICS >> level) as f64 * freq <= limit).unwrap_or(LEVELS - 1)
+    }
+
+    /// Una onda, en esa versión.
+    pub fn get(&self, frame: usize, level: usize) -> Table<'_> {
         let start = frame * STARTS[LEVELS];
-        Table { data: &self.data[start + STARTS[level]..start + STARTS[level + 1]], shift: 32 - size_of_level(level).ilog2() }
+        Table::new(&self.data[start + STARTS[level]..start + STARTS[level + 1]])
     }
 }
 
@@ -219,8 +252,9 @@ fn build(harmonics: usize, amplitude: fn(usize) -> f64) -> Vec<f32> {
         re[reversed(k, size)] = amplitude(k);
     }
     transform(&mut re, &mut im);
-    let at = |i: usize| im[i % size] as f32;
-    std::iter::once(at(size - 1)).chain((0..size + 2).map(at)).collect()
+    let mut out = vec![0.0; size + 3];
+    wrap(&im, &mut out);
+    out
 }
 
 /// El sitio de `i`, con los bits al revés.
@@ -228,23 +262,31 @@ fn reversed(i: usize, size: usize) -> usize {
     i.reverse_bits() >> (usize::BITS - size.ilog2())
 }
 
+/// Los giros de cada vuelta de la transformada, seguidos: el doble que en la anterior. Se calculan una vez.
+fn turns() -> &'static [[Vec<f64>; 2]] {
+    static TURNS: OnceLock<Vec<[Vec<f64>; 2]>> = OnceLock::new();
+    TURNS.get_or_init(|| {
+        (0..(HARMONICS * OVERSAMPLE).ilog2()).map(|n| {
+            let (sin, cos) = (0..1 << n).map(|k| (PI * k as f64 / (1 << n) as f64).sin_cos()).unzip();
+            [cos, sin]
+        }).collect()
+    })
+}
+
 /// Transformada de Fourier, sin dividir. Quiere la entrada con los sitios al revés.
 fn transform(re: &mut [f64], im: &mut [f64]) {
-    let size = re.len();
-    let mut half = 1;
-    while half < size {
-        let (step_im, step_re) = (PI / half as f64).sin_cos();
-        for start in (0..size).step_by(half * 2) {
-            let (mut wr, mut wi) = (1.0, 0.0);
-            for i in start..start + half {
-                let j = i + half;
-                let (xr, xi) = (re[j] * wr - im[j] * wi, re[j] * wi + im[j] * wr);
-                (re[j], im[j]) = (re[i] - xr, im[i] - xi);
-                (re[i], im[i]) = (re[i] + xr, im[i] + xi);
-                (wr, wi) = (wr * step_re - wi * step_im, wr * step_im + wi * step_re);
+    for (n, [cos, sin]) in turns()[..re.len().ilog2() as usize].iter().enumerate() {
+        let half = 1 << n;
+        for (re, im) in re.chunks_exact_mut(2 * half).zip(im.chunks_exact_mut(2 * half)) {
+            let ((re0, re1), (im0, im1)) = (re.split_at_mut(half), im.split_at_mut(half));
+            // Con el mismo largo a la vista, el compilador hace varios a la vez.
+            let (re0, re1, im0, im1, cos, sin) = (&mut re0[..half], &mut re1[..half], &mut im0[..half], &mut im1[..half], &cos[..half], &sin[..half]);
+            for i in 0..half {
+                let (xr, xi) = (re1[i] * cos[i] - im1[i] * sin[i], re1[i] * sin[i] + im1[i] * cos[i]);
+                (re1[i], im1[i]) = (re0[i] - xr, im0[i] - xi);
+                (re0[i], im0[i]) = (re0[i] + xr, im0[i] + xi);
             }
         }
-        half *= 2;
     }
 }
 
@@ -286,17 +328,18 @@ mod tests {
             source[FRAME + i] = wave(i);
         }
         assert!(!t.is_ready());
-        t.advance();
-        t.advance();
+        t.advance(&mut Scratch::default());
         assert!(t.is_ready() && t.len() == 2);
-        let full = t.get(1, 20.0, 30000.0);
-        let few = t.get(1, 2000.0, 30000.0);
+        let at = |freq| Frames::level(freq, 30000.0);
+        let full = t.get(1, at(20.0));
+        let few = t.get(1, at(2000.0));
         for i in (0..FRAME).step_by(7) {
             let p = (i as u32) << 21;
             // Sin la continua.
             assert!((full.read(p) - (wave(i) - 0.3)).abs() < 2e-3, "{i}");
             assert!((few.read(p) - (wave(i) - 0.3 - 0.1 * sine(700.0 * i as f64 / FRAME as f64) as f32)).abs() < 2e-3, "{i}");
-            assert_eq!(t.get(0, 20.0, 30000.0).read(p), 0.0);
+            // Ni se cuela nada de una en la otra, que se preparan juntas.
+            assert!(t.get(0, at(20.0)).read(p).abs() < 1e-6);
         }
     }
 
@@ -307,7 +350,8 @@ mod tests {
         let mut t = Frames::default();
         t.begin(64).iter_mut().enumerate().for_each(|(i, x)| *x = (i % FRAME) as f32 / 1024.0 - 1.0);
         let start = std::time::Instant::now();
-        (0..64).for_each(|_| t.advance());
+        let mut scratch = Scratch::default();
+        (0..32).for_each(|_| t.advance(&mut scratch));
         println!("{:.0} µs por onda", start.elapsed().as_secs_f64() * 1e6 / 64.0);
     }
 

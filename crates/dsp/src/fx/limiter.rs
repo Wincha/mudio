@@ -5,6 +5,7 @@
 
 use super::Effect;
 use super::line::Line;
+use crate::math::from_db;
 use std::collections::VecDeque;
 
 /// Muestras de alrededor que se miran para saber lo que hay entre dos.
@@ -131,7 +132,7 @@ impl Effect for Limiter {
     }
 
     fn set(&mut self, param: usize, value: f64) {
-        let linear = |db: f64| 10f64.powf(db / 20.0) as f32;
+        let linear = |db: f64| from_db(db) as f32;
         match param {
             0 => self.gain = linear(value),
             1 => self.ceiling = linear(value.min(0.0)),

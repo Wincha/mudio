@@ -2,6 +2,7 @@
 //! esa: un fondo que solo se oye con cada golpe de charles, o un bajo que solo suena con el bombo.
 
 use super::{Effect, Side};
+use crate::math::from_db;
 
 /// Para cerrarse, el nivel tiene que bajar esto por debajo del umbral, en dB: así no tiembla en el borde.
 const HYSTERESIS: f64 = 4.0;
@@ -45,7 +46,7 @@ impl Gate {
 
 impl Effect for Gate {
     fn set(&mut self, param: usize, value: f64) {
-        let linear = |db: f64| 10f64.powf(db / 20.0) as f32;
+        let linear = |db: f64| from_db(db) as f32;
         let step = |seconds: f64| (1.0 / (seconds * self.rate).max(1.0)) as f32;
         match param {
             0 => {

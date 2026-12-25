@@ -1,5 +1,6 @@
 use super::filters::one_pole;
 use super::{Effect, Smooth};
+use crate::math::from_db;
 
 const LINES: usize = 8;
 /// Largo de cada línea con el tamaño a la mitad, en milisegundos. Sin divisores comunes a la vista.
@@ -169,7 +170,7 @@ impl Reverb {
                 line.length = line.target;
             }
             // Lo que tiene que bajar en cada vuelta para perder 60 dB en esa duración.
-            let gain = 10f64.powf(-3.0 * length / self.seconds);
+            let gain = from_db(-60.0 * length / self.seconds);
             line.gain = gain as f32;
             energy += (1.0 - gain * gain) / LINES as f64;
         }

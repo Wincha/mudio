@@ -1,5 +1,6 @@
 //! Filtros que comparten los efectos.
 
+use crate::math::from_db;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 /// Cuánto se acerca un filtro de un polo a su entrada en cada muestra.
@@ -48,7 +49,7 @@ impl Biquad {
     /// Campana de la anchura que se quiera. La ganancia no cambia lo que se nota de ancha.
     pub fn bell(&mut self, freq: f64, gain: f64, q: f64, rate: f64) {
         let (sin, cos) = Self::angle(freq, rate);
-        let (a, alpha) = (10f64.powf(gain / 40.0), sin / (2.0 * q));
+        let (a, alpha) = (from_db(gain / 2.0), sin / (2.0 * q));
         self.put([1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a], [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a]);
     }
 
@@ -68,7 +69,7 @@ impl Biquad {
     /// `high`: sube o baja lo que hay por encima de la frecuencia; si no, lo de debajo.
     pub fn shelf(&mut self, high: bool, freq: f64, gain: f64, rate: f64) {
         let (sin, cos) = Self::angle(freq, rate);
-        let a = 10f64.powf(gain / 40.0);
+        let a = from_db(gain / 2.0);
         let root = 2.0 * a.sqrt() * sin * FRAC_1_SQRT_2;
         let s = if high { -1.0 } else { 1.0 };
         let (p, m) = (a + 1.0, a - 1.0);
@@ -78,17 +79,26 @@ impl Biquad {
         );
     }
 
+    /// Con el segundo lado vacío, solo el primero.
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         let ([b0, b1, b2], [a1, a2]) = (self.b, self.a);
-        for (x, z) in [l, r].into_iter().zip(&mut self.z) {
-            for x in x {
-                let input = *x as f64;
-                let y = b0 * input + z[0];
-                z[0] = b1 * input - a1 * y + z[1];
-                z[1] = b2 * input - a2 * y;
-                *x = y as f32;
-            }
+        let step = |x: &mut f32, z: &mut [f64; 2]| {
+            let input = *x as f64;
+            let y = b0 * input + z[0];
+            z[0] = b1 * input - a1 * y + z[1];
+            z[1] = b2 * input - a2 * y;
+            *x = y as f32;
+        };
+        // Los dos lados en la misma vuelta: cada muestra espera a la anterior de su lado, y mientras tanto va el otro.
+        let [mut zl, mut zr] = self.z;
+        if r.is_empty() {
+            l.iter_mut().for_each(|l| step(l, &mut zl));
         }
+        for (l, r) in l.iter_mut().zip(r) {
+            step(l, &mut zl);
+            step(r, &mut zr);
+        }
+        self.z = [zl, zr];
     }
 
     pub fn reset(&mut self) {

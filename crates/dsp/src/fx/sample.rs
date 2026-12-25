@@ -4,6 +4,7 @@ use super::Effect;
 use super::distortion::Distortion;
 use super::filters::Biquad;
 use super::reverb::Reverb;
+use crate::math::from_db;
 use std::f64::consts::{PI, TAU};
 
 /// Parámetros, en el orden de `sample-fx.ts`.
@@ -53,10 +54,6 @@ const POGO_PUNCH: f64 = 0.04;
 const TRIM_FADE: f64 = 0.002;
 
 type Channels = Vec<Vec<f32>>;
-
-fn gain(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
-}
 
 fn peak(channels: &Channels) -> f32 {
     channels.iter().flatten().fold(0.0, |m, x| m.max(x.abs()))
@@ -173,13 +170,13 @@ fn in_pairs(ch: &mut Channels, mut f: impl FnMut(&mut [f32], &mut [f32])) {
 
 fn boost(ch: &mut Channels, rate: f64, db: f64, clip: bool) {
     // Sin nada por encima de 0 dB no hay nada que recortar.
-    if clip && peak(ch) as f64 * gain(db) > 1.0 {
+    if clip && peak(ch) as f64 * from_db(db) > 1.0 {
         let mut distortion = Distortion::new(rate);
         distortion.set(0, db);
         distortion.set(1, 1.0);
         in_pairs(ch, |l, r| distortion.process(l, r));
     } else if db != 0.0 {
-        let gain = gain(db) as f32;
+        let gain = from_db(db) as f32;
         ch.iter_mut().flatten().for_each(|x| *x *= gain);
     }
 }
@@ -208,7 +205,7 @@ fn reverb(ch: &mut Channels, rate: f64, amount: f64, far: bool) {
 
 /// Quita el final que queda por debajo de ese nivel respecto al pico.
 fn trim(ch: &mut Channels, rate: f64, db: f64) {
-    let threshold = peak(ch) * gain(db) as f32;
+    let threshold = peak(ch) * from_db(db) as f32;
     if threshold == 0.0 {
         return;
     }

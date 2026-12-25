@@ -4,6 +4,7 @@
 use super::distortion::Shaper;
 use super::filters::{Biquad, HalfBand};
 use super::{Effect, Smooth};
+use crate::math::from_db;
 use std::f64::consts::TAU;
 
 const DRIVE: usize = 0;
@@ -67,11 +68,11 @@ impl Effect for Tape {
     fn set(&mut self, param: usize, value: f64) {
         let snap = !self.started;
         match param {
-            0 => self.params[DRIVE].set(10f64.powf(value / 20.0), snap),
+            0 => self.params[DRIVE].set(from_db(value), snap),
             1 => self.speed = (value.max(0.0) as usize).min(SPEEDS.len() - 1),
             2 => self.params[BUMP].set(value, snap),
             3 => self.params[WOW].set(value, snap),
-            _ => self.params[OUTPUT].set(10f64.powf(value / 20.0), snap),
+            _ => self.params[OUTPUT].set(from_db(value), snap),
         }
         self.tune();
     }

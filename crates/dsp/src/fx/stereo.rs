@@ -1,5 +1,6 @@
 use super::filters::Biquad;
 use super::{Effect, Smooth};
+use crate::math::from_db;
 
 const MONO_BELOW: usize = 0;
 const WIDTH: usize = 1;
@@ -50,7 +51,7 @@ impl Effect for Stereo {
         if moved {
             self.tune();
         }
-        let (width, middle) = (self.params[WIDTH].now as f32, 10f32.powf(self.params[MIDDLE].now as f32 / 20.0));
+        let (width, middle) = (self.params[WIDTH].now as f32, from_db(self.params[MIDDLE].now) as f32);
         let side = &mut self.side[..l.len()];
         for ((l, r), s) in l.iter_mut().zip(r.iter_mut()).zip(&mut *side) {
             *s = (*l - *r) * 0.5 * width;

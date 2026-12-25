@@ -3,6 +3,7 @@
 
 use super::{Clock, Effect};
 use crate::synth::{Output, Svf};
+use crate::math::exp2;
 use std::f64::consts::{PI, TAU};
 
 /// Lo que dura una vuelta del LFO, en pasos: de 1/32 a cuatro compases.
@@ -127,7 +128,7 @@ impl Effect for AutoFilter {
             };
             for (side, x) in [l, r].into_iter().enumerate() {
                 let lfo = wave(self.shape, at + side as f64 * self.spread * 0.5);
-                let freq = (self.cutoff * 2f64.powf(self.depth * lfo + moved)).clamp(20.0, 0.45 * self.rate);
+                let freq = (self.cutoff * exp2(self.depth * lfo + moved)).clamp(20.0, 0.45 * self.rate);
                 let g = (PI * freq / self.rate).tan() as f32;
                 self.filters[side].process([x, &mut []], g, self.k, output);
             }

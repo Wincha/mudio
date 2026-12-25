@@ -3,6 +3,7 @@
 use crate::sampler::GAIN_SMOOTH;
 use crate::synth::{lfo, Output, Svf};
 use crate::wave::speed;
+use crate::math::{damping, exp2};
 use std::f64::consts::{PI, SQRT_2};
 
 // El orden tiene que coincidir con `core/sampler-shape.ts`.
@@ -252,8 +253,8 @@ impl Motion {
         let pan = moved[PAN].clamp(-1.0, 1.0);
         let level = 1.0 - dip;
         Now {
-            ratio: if moved[PITCH] == 0.0 { 1.0 } else { 2f64.powf(moved[PITCH] / 12.0) },
-            cutoff: if moved[CUT] == 0.0 { p[CUTOFF] } else { p[CUTOFF] * 2f64.powf(moved[CUT]) },
+            ratio: if moved[PITCH] == 0.0 { 1.0 } else { exp2(moved[PITCH] / 12.0) },
+            cutoff: if moved[CUT] == 0.0 { p[CUTOFF] } else { p[CUTOFF] * exp2(moved[CUT]) },
             resonance: (p[RESONANCE] + moved[RES]).clamp(0.0, 1.0),
             gains: [gain[0] * ((1.0 - pan).min(1.0) * level) as f32, gain[1] * ((1.0 + pan).min(1.0) * level) as f32],
         }
@@ -277,10 +278,12 @@ impl Motion {
             };
             // Con dos filtros, solo realza el primero. Como en los sintetizadores.
             let steep = matches!(kind, 2 | 5);
-            let k = if steep { 0.7654 } else { SQRT_2 } * 0.04f64.powf(now.resonance);
-            self.svf[0].process([&mut a[..n], &mut b[..n]], self.corner.1, k as f32, output);
+            let k = if steep { 0.7654 } else { SQRT_2 } * damping(now.resonance);
+            let sides = [&mut a[..n], &mut b[..n]];
             if steep {
-                self.svf[1].process([&mut a[..n], &mut b[..n]], self.corner.1, 1.8478, output);
+                Svf::process_twice(&mut self.svf, sides, self.corner.1, [k as f32, 1.8478], output);
+            } else {
+                self.svf[0].process(sides, self.corner.1, k as f32, output);
             }
         }
         let before = self.gains.unwrap_or(now.gains);

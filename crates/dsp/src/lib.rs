@@ -8,11 +8,13 @@ pub mod guitar;
 pub mod instrument;
 pub mod kick;
 pub mod limiter;
+pub mod math;
 pub mod mixer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pool;
 pub mod sampler;
 pub mod shape;
+pub mod simd;
 pub mod slide;
 pub mod synth;
 pub mod multi;

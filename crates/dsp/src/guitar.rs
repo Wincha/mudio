@@ -13,6 +13,7 @@ use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::next;
+use crate::math::{exp2, from_db, hertz};
 use std::f64::consts::TAU;
 
 // El orden tiene que coincidir con `core/guitar.ts`.
@@ -90,14 +91,6 @@ const SCRAPE: f64 = 0.004;
 const STRUCK: f32 = 0.35;
 /// Por debajo de esto, la cuerda ya no se oye.
 const SILENT: f32 = 3e-5;
-
-fn from_db(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
-}
-
-fn hertz(note: f64) -> f64 {
-    440.0 * 2f64.powf((note - 69.0) / 12.0)
-}
 
 #[derive(Clone)]
 struct Voice {
@@ -267,9 +260,9 @@ impl Guitar {
         let seconds = if v.released {
             p[RELEASE]
         } else {
-            p[DECAY] * 2f64.powf(-(v.note - 60.0) / 12.0 * p[TRACKING])
+            p[DECAY] * exp2(-(v.note - 60.0) / 12.0 * p[TRACKING])
         };
-        let per_turn = 10f64.powf(-3.0 / (seconds.max(1e-3) * freq));
+        let per_turn = from_db(-60.0 / (seconds.max(1e-3) * freq));
         let edge = if v.released { 0.25 } else { 0.02 + 0.23 * p[DAMPING] };
         Loop {
             whole, pass: ((1.0 - fraction) / (1.0 + fraction)) as f32, edge: (edge * per_turn) as f32,

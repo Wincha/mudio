@@ -6,6 +6,7 @@ use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::slide::{Slide, Slides};
 use crate::synth::{Envelope, Stage, DECLICK};
+use crate::math::{exp2, from_db, hertz};
 
 const OPERATORS: usize = 4;
 // Parámetros de cada operador. El orden de todos tiene que coincidir con `core/fm.ts`.
@@ -196,6 +197,71 @@ impl Fm {
     }
 }
 
+/// Los operadores de una voz durante un trozo.
+struct Bank<'a> {
+    targets: &'a [u8; OPERATORS],
+    /// Lo que avanza cada uno en una muestra, en vueltas.
+    steps: [f64; OPERATORS],
+    /// Lo que da cada uno, de principio a fin del trozo.
+    levels: [(f32, f32); OPERATORS],
+    feedback: f32,
+    /// Muestras.
+    m: usize,
+}
+
+impl Bank<'_> {
+    /// Las `L` primeras copias del unísono a la vez: lo que se mueve a sí mismo tiene que esperar a cada muestra, y así solo se
+    /// espera una vez.
+    fn run<const L: usize>(&self, v: &mut Voice, detuned: &[f64; MAX_UNISON], gains: &[[f32; MAX_UNISON]; 2], wet: &mut [[f32; WIDE]]) {
+        let m = self.m;
+        let each = 1.0 / m as f32;
+        let mut moved = [[[0.0f32; L]; WIDE]; OPERATORS];
+        let mut heard = [[0.0f32; L]; WIDE];
+        for o in (0..OPERATORS).rev() {
+            let steps: [u32; L] = std::array::from_fn(|u| (self.steps[o] * detuned[u] * 4_294_967_296.0) as u32);
+            let start: [u32; L] = std::array::from_fn(|u| v.phases[u][o]);
+            (0..L).for_each(|u| v.phases[u][o] = start[u].wrapping_add(steps[u].wrapping_mul(m as u32)));
+            let (from, grow) = (self.levels[o].0, (self.levels[o].1 - self.levels[o].0) * each);
+            if from == 0.0 && grow == 0.0 {
+                continue;
+            }
+            let turns = |i: usize, u: usize| start[u].wrapping_add(steps[u].wrapping_mul(i as u32)) as f32 * TURN;
+            let level = |i: usize| from + grow * (i + 1) as f32;
+            let mut out = [[0.0f32; L]; WIDE];
+            if o == OPERATORS - 1 && self.feedback > 0.0 {
+                let [mut a, mut b]: [[f32; L]; 2] = std::array::from_fn(|k| std::array::from_fn(|u| v.back[u][k]));
+                for (i, y) in out[..m].iter_mut().enumerate() {
+                    let x = std::array::from_fn(|u| sine(turns(i, u) + (a[u] + b[u]) * 0.5 * self.feedback));
+                    (a, b) = (x, a);
+                    *y = x.map(|x| x * level(i));
+                }
+                (0..L).for_each(|u| v.back[u] = [a[u], b[u]]);
+            } else {
+                for (i, (y, by)) in out[..m].iter_mut().zip(&moved[o]).enumerate() {
+                    let level = level(i);
+                    for u in 0..L {
+                        y[u] = sine(turns(i, u) + by[u]) * level;
+                    }
+                }
+            }
+            let add = |to: &mut [[f32; L]; WIDE]| to.as_flattened_mut().iter_mut().zip(out.as_flattened()).for_each(|(to, y)| *to += y);
+            if self.targets[o] == 0 {
+                add(&mut heard);
+            }
+            for (to, moved) in moved.iter_mut().enumerate().take(o) {
+                if self.targets[o] & (1 << to) != 0 {
+                    add(moved);
+                }
+            }
+        }
+        for (out, gains) in wet.iter_mut().zip(gains) {
+            for (y, heard) in out[..m].iter_mut().zip(&heard) {
+                *y = (0..L).map(|u| heard[u] * gains[u]).sum();
+            }
+        }
+    }
+}
+
 /// Un trozo de una voz: de 1 a `CHUNK` muestras.
 fn render(v: &mut Voice, p: &[f64; PARAMS], rate: f64, tune: f64, l: &mut [f32], r: &mut [f32]) {
     let n = l.len();
@@ -223,18 +289,18 @@ fn render(v: &mut Voice, p: &[f64; PARAMS], rate: f64, tune: f64, l: &mut [f32],
         v.glided = if p[GLIDE] > 0.0 { (v.glided + seconds / p[GLIDE]).min(1.0) } else { 1.0 };
     }
     let note = v.note + tune + v.glide * (1.0 - v.glided) + wobble * p[LFO_PITCH];
-    let pitch = 440.0 * 2f64.powf((note - 69.0) / 12.0);
+    let pitch = hertz(note);
 
     let targets = &ALGORITHMS[(p[ALGORITHM] as usize).min(ALGORITHMS.len() - 1)];
     // Lo agudo, con menos: si no, chilla.
-    let bright = p[BRIGHT] * 2f64.powf(-p[TRACKING] * (note - 60.0) / 12.0).min(4.0) * dip(p[LFO_TONE]);
+    let bright = p[BRIGHT] * exp2(-p[TRACKING] * (note - 60.0) / 12.0).min(4.0) * dip(p[LFO_TONE]);
     let mut steps = [0.0f64; OPERATORS];
     let mut levels = [0.0f32; OPERATORS];
     let mut over = true;
     for o in 0..OPERATORS {
         let p = &p[o * PER_OPERATOR..][..PER_OPERATOR];
         let level = v.envelopes[o].advance(&p[ENVELOPE..], seconds);
-        steps[o] = pitch * p[RATIO] * 2f64.powf(p[FINE] / 1200.0) / (rate * OVER as f64);
+        steps[o] = pitch * p[RATIO] * exp2(p[FINE] / 1200.0) / (rate * OVER as f64);
         // Más agudo de lo que cabe: callado.
         let fits = if steps[o] < 0.49 { 1.0 } else { 0.0 };
         let force = 1.0 - p[FORCE] + p[FORCE] * v.velocity;
@@ -255,56 +321,19 @@ fn render(v: &mut Voice, p: &[f64; PARAMS], rate: f64, tune: f64, l: &mut [f32],
 
     let unison = (p[VOICES] as usize).clamp(1, MAX_UNISON);
     let wide = unison > 1 && p[SPREAD] > 0.0;
-    let feedback = (p[FEEDBACK] * p[FEEDBACK] * SELF) as f32;
-    let each = 1.0 / m as f32;
     let mut wet = [[0.0f32; WIDE]; 2];
-    for u in 0..unison {
-        let side = if unison > 1 { 2.0 * u as f64 / (unison - 1) as f64 - 1.0 } else { 0.0 };
-        let detuned = if side == 0.0 { 1.0 } else { 2f64.powf(side * p[DETUNE] / 1200.0) };
-        let mut moved = [[0.0f32; WIDE]; OPERATORS];
-        let mut heard = [0.0f32; WIDE];
-        for o in (0..OPERATORS).rev() {
-            let step = (steps[o] * detuned * 4_294_967_296.0) as u32;
-            let phase = &mut v.phases[u][o];
-            let (from, grow) = (v.levels[o], (levels[o] - v.levels[o]) * each);
-            if from == 0.0 && grow == 0.0 {
-                *phase = phase.wrapping_add(step.wrapping_mul(m as u32));
-                continue;
-            }
-            let mut out = [0.0f32; WIDE];
-            let start = *phase;
-            let turns = |i: usize| start.wrapping_add(step.wrapping_mul(i as u32)) as f32 * TURN;
-            if o == OPERATORS - 1 && feedback > 0.0 {
-                let [mut a, mut b] = v.back[u];
-                for (i, y) in out[..m].iter_mut().enumerate() {
-                    let x = sine(turns(i) + (a + b) * 0.5 * feedback);
-                    (a, b) = (x, a);
-                    *y = x;
-                }
-                v.back[u] = [a, b];
-            } else {
-                for (i, (y, by)) in out[..m].iter_mut().zip(&moved[o]).enumerate() {
-                    *y = sine(turns(i) + by);
-                }
-            }
-            *phase = start.wrapping_add(step.wrapping_mul(m as u32));
-            for (i, y) in out[..m].iter_mut().enumerate() {
-                *y *= from + grow * (i + 1) as f32;
-            }
-            if targets[o] == 0 {
-                heard.iter_mut().zip(&out).for_each(|(h, y)| *h += y);
-            }
-            for (to, moved) in moved.iter_mut().enumerate().take(o) {
-                if targets[o] & (1 << to) != 0 {
-                    moved.iter_mut().zip(&out).for_each(|(m, y)| *m += y);
-                }
-            }
-        }
-        let place = side * p[SPREAD];
-        for (out, gain) in wet.iter_mut().zip([1.0 - place, 1.0 + place]).take(if wide { 2 } else { 1 }) {
-            let gain = gain.min(1.0) as f32;
-            out.iter_mut().zip(&heard).for_each(|(y, x)| *y += x * gain);
-        }
+    let bank = Bank {
+        targets, steps, m, feedback: (p[FEEDBACK] * p[FEEDBACK] * SELF) as f32, levels: std::array::from_fn(|o| (v.levels[o], levels[o])),
+    };
+    let sides: [f64; MAX_UNISON] = std::array::from_fn(|u| if u < unison && unison > 1 { 2.0 * u as f64 / (unison - 1) as f64 - 1.0 } else { 0.0 });
+    let detuned = sides.map(|side| if side == 0.0 { 1.0 } else { exp2(side * p[DETUNE] / 1200.0) });
+    // Los sitios sin copia calculan lo mismo, y no se oyen.
+    let gains = [-1.0, 1.0].map(|way| std::array::from_fn(|u| if u < unison { (1.0 + way * sides[u] * p[SPREAD]).min(1.0) as f32 } else { 0.0 }));
+    let wet_sides = &mut wet[..if wide { 2 } else { 1 }];
+    match unison {
+        1 => bank.run::<1>(v, &detuned, &gains, wet_sides),
+        2 => bank.run::<2>(v, &detuned, &gains, wet_sides),
+        _ => bank.run::<MAX_UNISON>(v, &detuned, &gains, wet_sides),
     }
     v.levels = levels;
 
@@ -313,7 +342,7 @@ fn render(v: &mut Voice, p: &[f64; PARAMS], rate: f64, tune: f64, l: &mut [f32],
         *left = (*left - seconds / DECLICK).max(0.0);
         faded = *left * *left * (3.0 - 2.0 * *left);
     }
-    let level = HEADROOM / (unison as f64).sqrt() * 10f64.powf(p[OUTPUT] / 20.0) * dip(p[LFO_LEVEL]) * faded;
+    let level = HEADROOM / (unison as f64).sqrt() * from_db(p[OUTPUT]) * dip(p[LFO_LEVEL]) * faded;
     let to = [1.0 - v.pan, 1.0 + v.pan].map(|g| (g.min(1.0) * level) as f32);
     if first {
         v.gains = to;

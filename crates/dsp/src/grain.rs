@@ -6,6 +6,7 @@ use crate::multi::ZONE;
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::slide::{Slide, Slides};
 use crate::synth::{next, Envelope, Output, Stage, Svf, DECLICK};
+use crate::math::{exp2, from_db};
 use std::f64::consts::{PI, SQRT_2};
 
 // El orden tiene que coincidir con `core/grain.ts`.
@@ -228,7 +229,7 @@ fn render(v: &mut Voice, s: &Sound, p: &[f64; PARAMS], rate: f64, tune: f64, l: 
         v.due += every * (1.0 + p[JITTER] * when * 0.95);
         let Some(g) = v.grains.iter_mut().find(|g| g.length == 0) else { continue };
         let semitones = v.note + tune + v.glide * (1.0 - v.glided) + pitch * p[SCATTER] + if octave.abs() < p[OCTAVES] { 12.0 * octave.signum() } else { 0.0 };
-        let step = 2f64.powf((semitones - 60.0) / 12.0) * natural;
+        let step = exp2((semitones - 60.0) / 12.0) * natural;
         let reverse = match p[DIRECTION] as usize {
             0 => false,
             1 => true,
@@ -276,7 +277,7 @@ fn render(v: &mut Voice, s: &Sound, p: &[f64; PARAMS], rate: f64, tune: f64, l: 
         v.filter.process([&mut wet_l[..n], &mut wet_r[..n]], g, SQRT_2 as f32, Output::Low);
     }
 
-    let level = (level * 10f64.powf(p[OUTPUT] / 20.0)) as f32;
+    let level = (level * from_db(p[OUTPUT])) as f32;
     let grow = (level - v.level) / n as f32;
     for ((out, wet), gain) in [l, r].into_iter().zip(&wet).zip(v.gain) {
         for (i, (y, x)) in out.iter_mut().zip(wet).enumerate() {

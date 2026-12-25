@@ -1,5 +1,6 @@
 use super::filters::{Biquad, HalfBand, one_pole};
 use super::{Effect, Smooth};
+use crate::math::from_db;
 use std::f64::consts::FRAC_PI_2;
 
 #[derive(Clone, Copy, Default)]
@@ -111,7 +112,7 @@ impl Effect for Distortion {
     fn set(&mut self, param: usize, value: f64) {
         let snap = !self.started;
         match param {
-            0 => self.drive.set(10f64.powf(value / 20.0), snap),
+            0 => self.drive.set(from_db(value), snap),
             1 => self.shape = value.max(0.0) as usize,
             2 => {
                 self.tone.set(value, snap);
@@ -119,7 +120,7 @@ impl Effect for Distortion {
                     self.filter.low_pass(value, self.rate);
                 }
             }
-            _ => self.output.set(10f64.powf(value / 20.0), snap),
+            _ => self.output.set(from_db(value), snap),
         }
     }
 

@@ -3,6 +3,7 @@
 use std::f64::consts::PI;
 
 use super::{Bank, LASTING, NOISY, SILENCE, SONOROUS, STOPS, TAP, Score, Style, VOWELS, has, hertz};
+use crate::math::from_db;
 
 /// Un fonema de lo que se canta: el del banco del que se llega y el del que se sale, que son el mismo si no hay unión.
 struct Part {
@@ -151,7 +152,7 @@ impl Bank {
         if core {
             db += 0.6 * (phone.level - phone.db).clamp(-6.0, 8.0);
         }
-        let gain = gain * 10f64.powf(db / 20.0);
+        let gain = gain * from_db(db);
         let j = self.mark_after(source).clamp(2, self.marks.len() - 2);
         let (old, before, after) = (self.marks[j - 2], self.marks[j - 1], self.marks[j]);
         let near = after.at - source < 2.0 * after.period && source - before.at < 2.0 * before.period;

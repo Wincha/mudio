@@ -3,6 +3,7 @@
 
 use crate::slide::{Slide, Slides};
 use crate::shape::{curve, Motion, Shape, CHUNK as SHAPED, TAIL};
+use crate::math::exp2;
 
 /// Voces extra donde terminan de apagarse las robadas, fuera de la polifonía.
 const FADING_VOICES: usize = 32;
@@ -792,12 +793,12 @@ impl Slides for Voice {
     }
     fn shift(&mut self, semitones: f64) {
         self.note += semitones;
-        self.rate *= 2f64.powf(semitones / 12.0);
+        self.rate *= exp2(semitones / 12.0);
     }
 }
 
 fn playback_rate(note: f64, root: f64, sample_rate: f64, out_rate: f64) -> f64 {
-    2f64.powf((note - root) / 12.0) * sample_rate / out_rate
+    exp2((note - root) / 12.0) * sample_rate / out_rate
 }
 
 /// Un clip con fundidos: aparte, y ya fundido se suma a lo demás.

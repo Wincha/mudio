@@ -3,6 +3,7 @@
 //! lineal: los que la giran cambian la forma de la onda, y lo recortado volvería a pasarse del techo.
 
 use super::{Effect, Smooth};
+use crate::math::from_db;
 use std::f64::consts::PI;
 
 const OVER: usize = 4;
@@ -101,8 +102,8 @@ impl Effect for Clipper {
     fn set(&mut self, param: usize, value: f64) {
         let snap = !self.started;
         match param {
-            0 => self.gain.set(10f64.powf(value / 20.0), snap),
-            1 => self.ceiling.set(10f64.powf(value / 20.0), snap),
+            0 => self.gain.set(from_db(value), snap),
+            1 => self.ceiling.set(from_db(value), snap),
             _ => self.soft.set(value.clamp(0.0, 1.0), snap),
         }
     }

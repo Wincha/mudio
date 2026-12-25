@@ -1,4 +1,5 @@
 use super::{Effect, Smooth};
+use crate::math::from_db;
 
 const ATTACK: usize = 0;
 const SUSTAIN: usize = 1;
@@ -44,7 +45,7 @@ impl Effect for Transient {
         let time = self.params[TIME].now;
         let (up, down, slow_up, slow_down) = (near(0.0008), near(0.03), near(time), near(0.25));
         let (attack, sustain) = (self.params[ATTACK].now as f32, self.params[SUSTAIN].now as f32);
-        let output = 10f32.powf(self.params[OUTPUT].now as f32 / 20.0);
+        let output = from_db(self.params[OUTPUT].now) as f32;
         // Baja enseguida: si no, lo que se le sube a una cola le llegaría al golpe siguiente.
         let (opens, closes) = (near(0.002), near(0.0002));
         for (l, r) in l.iter_mut().zip(r) {

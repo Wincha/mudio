@@ -2,6 +2,7 @@
 //! Puede escuchar otra pista (cadena lateral): entonces lo que manda es esa, como el bombo que hace bombear un bajo.
 
 use super::{Effect, Side};
+use crate::math::from_db;
 
 /// Por debajo, silencio: no se calcula la curva.
 const FLOOR: f32 = 1e-6;
@@ -58,7 +59,7 @@ impl Effect for Compressor {
             2 => self.attack = coef(value),
             3 => self.release = coef(value),
             4 => self.knee = value.max(0.0),
-            5 => self.makeup = 10f64.powf(value / 20.0) as f32,
+            5 => self.makeup = from_db(value) as f32,
             6 => self.side.track = value.round().max(0.0) as usize,
             _ => self.side.cut_below(value, self.rate),
         }
@@ -91,7 +92,7 @@ impl Effect for Compressor {
             let coef = if wanted > self.reduction { self.attack } else { self.release };
             self.reduction = wanted + (self.reduction - wanted) * coef;
             self.most = self.most.max(self.reduction);
-            let gain = (10f64.powf(-self.reduction / 20.0) as f32) * self.makeup;
+            let gain = (from_db(-self.reduction) as f32) * self.makeup;
             l[i] *= gain;
             r[i] *= gain;
         }

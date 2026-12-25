@@ -3,6 +3,7 @@
 
 use super::Effect;
 use crate::synth::{Output, Svf};
+use crate::math::from_db;
 use std::f64::consts::{PI, SQRT_2};
 
 const BANDS: usize = 3;
@@ -55,10 +56,8 @@ pub struct Multiband {
 }
 
 /// Dos seguidos: 24 dB por octava, y las dos mitades suman sin huecos.
-fn twice(filters: &mut [Svf; 2], [l, r]: [&mut [f32]; 2], g: f32, output: Output) {
-    for f in filters {
-        f.process([&mut *l, &mut *r], g, SQRT_2 as f32, output);
-    }
+fn twice(filters: &mut [Svf; 2], sides: [&mut [f32]; 2], g: f32, output: Output) {
+    Svf::process_twice(filters, sides, g, [SQRT_2 as f32; 2], output);
 }
 
 impl Multiband {
@@ -146,7 +145,7 @@ impl Effect for Multiband {
                     let time = if to < band.change { p[ATTACK] } else { p[RELEASE] };
                     band.change = to + (band.change - to) * (-((end - at) as f64) / (time.max(1e-5) * self.rate)).exp();
                     self.most = self.most.max(-band.change);
-                    let gain = 10f64.powf((band.change + p[GAIN]) / 20.0) as f32;
+                    let gain = from_db(band.change + p[GAIN]) as f32;
                     let from = band.gain.replace(gain).unwrap_or(gain);
                     if !heard {
                         continue;

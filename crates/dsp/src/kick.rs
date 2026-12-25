@@ -8,6 +8,7 @@ use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::synth::{next, Output, Svf};
+use crate::math::{exp2, from_db};
 use std::f64::consts::{PI, SQRT_2, TAU};
 
 // El orden tiene que coincidir con `core/kick.ts`.
@@ -139,15 +140,11 @@ pub(crate) fn left(age: f64, length: f64) -> f64 {
     (1.0 - age / length.max(1e-4)).clamp(0.0, 1.0)
 }
 
-pub(crate) fn from_db(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
-}
-
 /// Frecuencia del cuerpo a esa edad.
 fn pitch(p: &[f64; PARAMS], note: f64, age: f64) -> f64 {
     // De recta a muy rápida al principio.
     let fall = left(age - p[SWEEP_HOLD], p[DROP]).powf(1.0 + 11.0 * p[CURVE]);
-    (p[FREQ] * 2f64.powf((note - ROOT + p[SWEEP] * fall + p[SLIDE] * left(age, p[LENGTH])) / 12.0)).min(18000.0)
+    (p[FREQ] * exp2((note - ROOT + p[SWEEP] * fall + p[SLIDE] * left(age, p[LENGTH])) / 12.0)).min(18000.0)
 }
 
 /// Hasta dónde deja pasar el filtro: de la pegada a la cola, por proporciones.
@@ -219,7 +216,7 @@ impl Kick {
         let each = 1.0 / (n * OVER) as f64;
         let [mut body, mut click, mut noise, _, mut voice] = v.levels;
         let [body_step, click_step, noise_step, _, voice_step]: [f64; 5] = std::array::from_fn(|i| (to[i] - v.levels[i]) * each);
-        let voice_turn = p[VOICE_FREQ] * 2f64.powf((note - ROOT) / 12.0) / fast;
+        let voice_turn = p[VOICE_FREQ] * exp2((note - ROOT) / 12.0) / fast;
         let turn = (pitch(p, note, v.age) / fast - v.step) * each;
 
         let mut hiss = [0.0f32; CHUNK * OVER];

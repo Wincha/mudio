@@ -5,10 +5,11 @@
 use crate::fx::distortion::Shaper;
 use crate::fx::filters::HalfBand;
 use crate::instrument::{Instrument, SynthNote};
-use crate::kick::{from_db, left, saturate};
+use crate::kick::{left, saturate};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
 use crate::slide::{Slide, Slides};
 use crate::synth::{next, Output, Svf};
+use crate::math::{exp2, from_db};
 use std::f64::consts::{PI, SQRT_2, TAU};
 
 // El orden tiene que coincidir con `core/drum.ts`.
@@ -239,8 +240,8 @@ impl Drum {
         }
         v.cut_left -= n as f64;
         v.key_left -= n as f64;
-        let up = 2f64.powf((v.note + self.tune - ROOT) / 12.0);
-        let pitch = |age: f64| (p[FREQ] * up * 2f64.powf(p[SWEEP] * left(age, p[DROP]).powi(4) / 12.0)).min(18000.0) / fast;
+        let up = exp2((v.note + self.tune - ROOT) / 12.0);
+        let pitch = |age: f64| (p[FREQ] * up * exp2(p[SWEEP] * left(age, p[DROP]).powi(4) / 12.0)).min(18000.0) / fast;
         if v.age == 0.0 {
             v.levels = levels(p, 0.0, v.released);
             v.step = pitch(0.0);
@@ -278,7 +279,7 @@ impl Drum {
                 _ => Output::High,
             };
             let g = (PI * (p[NOISE_FREQ] * up).min(self.rate * 0.45) / fast).tan() as f32;
-            let k = SQRT_2 * 0.06f64.powf(p[RESONANCE]);
+            let k = SQRT_2 * exp2(p[RESONANCE] * -4.058_893_689_053_568);
             let [a, b] = &mut wave;
             v.noise.process([&mut a[..m], if wide { &mut b[..m] } else { &mut [] }], g, k as f32, output);
         }

@@ -4,9 +4,12 @@
 use crate::instrument::{Instrument, SynthNote};
 use crate::slide::{Slide, Slides};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
+use crate::simd::{F4, U4};
 use crate::synth::{next, Envelope, Output, Stage, Svf, DECLICK};
-use crate::wavetable::{phase, Frames, Table, Wave, Wavetables};
+use crate::wavetable::{phase, Frames, Scratch, Table, Wave, Wavetables};
+use crate::math::{damping, exp2, hertz};
 use std::f64::consts::{LN_2, PI, SQRT_2};
+use std::sync::Arc;
 
 const OSCILLATORS: usize = 2;
 // Parámetros de cada oscilador. El orden de todos tiene que coincidir con `core/wave.ts`. El 0, la tabla, es cosa suya:
@@ -236,6 +239,7 @@ struct Shared<'a> {
     tables: &'a [Frames; OSCILLATORS],
     waves: &'a Wavetables,
     taps: &'a [f32; TAPS],
+    octaves: &'a [f64; TARGETS.len()],
     rate: f64,
     tune: f64,
     step_seconds: f64,
@@ -243,11 +247,14 @@ struct Shared<'a> {
 
 pub struct WaveSynth {
     rate: f64,
-    waves: Wavetables,
+    waves: Arc<Wavetables>,
     /// Las que suenan, y las que se están preparando.
     tables: [Frames; OSCILLATORS],
     coming: [Frames; OSCILLATORS],
+    scratch: Scratch,
     taps: [f32; TAPS],
+    /// Lo que recorre cada sitio de la matriz, si va por proporciones.
+    octaves: [f64; TARGETS.len()],
     voices: Vec<Voice>,
     /// Valor actual y de destino.
     params: [f64; PARAMS],
@@ -273,10 +280,12 @@ impl WaveSynth {
     pub fn new(rate: f64) -> Self {
         WaveSynth {
             rate,
-            waves: Wavetables::new(rate),
+            waves: Wavetables::shared(rate),
             tables: Default::default(),
             coming: Default::default(),
+            scratch: Scratch::default(),
             taps: halfband(),
+            octaves: TARGETS.map(|(_, min, max, proportional)| if proportional { (max / min).log2() } else { 0.0 }),
             voices: vec![Voice::idle(); POLYPHONY + FADING_VOICES],
             params: [0.0; PARAMS],
             targets: [0.0; PARAMS],
@@ -335,9 +344,9 @@ impl WaveSynth {
             if coming.is_empty() {
                 continue;
             }
-            coming.advance();
+            coming.advance(&mut self.scratch);
             while now && !coming.is_ready() {
-                coming.advance();
+                coming.advance(&mut self.scratch);
             }
             if coming.is_ready() {
                 std::mem::swap(table, coming);
@@ -523,7 +532,7 @@ impl Instrument for WaveSynth {
                 }
             }
             let shared = Shared {
-                p, points, rows: &rows[..count], used, tables: &self.tables, waves: &self.waves, taps: &self.taps,
+                p, points, rows: &rows[..count], used, tables: &self.tables, waves: &self.waves, taps: &self.taps, octaves: &self.octaves,
                 rate: self.rate, tune: self.tune, step_seconds: self.step_seconds,
             };
             for v in self.voices.iter_mut().filter(|v| v.active && v.started) {
@@ -615,10 +624,10 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
             offsets[row.target] += x * entered * row.amount;
         }
         moved = *s.p;
-        for (&(param, min, max, proportional), by) in TARGETS.iter().zip(offsets) {
+        for ((&(param, min, max, proportional), octaves), by) in TARGETS.iter().zip(s.octaves).zip(offsets) {
             if by != 0.0 {
                 let x = &mut moved[param];
-                *x = if proportional { *x * (max / min).powf(by) } else { *x + by * (max - min) }.clamp(min, max);
+                *x = if proportional { *x * exp2(by * octaves) } else { *x + by * (max - min) }.clamp(min, max);
             }
         }
         v.speeds = std::array::from_fn(|i| moved[LFO + i * PER_LFO]);
@@ -685,7 +694,7 @@ fn render(v: &mut Voice, s: &Shared, l: &mut [f32], r: &mut [f32]) {
 /// Hercios de una nota, sin volver a calcularlos si no ha cambiado.
 fn pitch(known: &mut (f64, f64), note: f64) -> f64 {
     if known.0 != note {
-        *known = (note, 440.0 * 2f64.powf((note - 69.0) / 12.0));
+        *known = (note, hertz(note));
     }
     known.1
 }
@@ -744,27 +753,60 @@ fn bend(warp: usize, amount: f32, phases: &mut [u32], other: &[f32]) {
     }
 }
 
-/// Lee una onda, o una mezcla de dos que va de `mix.0` a `mix.1`.
-fn read(a: Table, b: Option<Table>, mix: (f32, f32), phases: &[u32], out: &mut [f32]) {
-    let step = (mix.1 - mix.0) / phases.len() as f32;
-    #[cfg(target_arch = "wasm32")]
-    if phases.len() % 4 == 0 {
-        use std::arch::wasm32::*;
-        for (i, (p, out)) in phases.chunks_exact(4).zip(out.chunks_exact_mut(4)).enumerate() {
-            let p = [p[0], p[1], p[2], p[3]];
-            let mut x = a.read4(p);
-            if let Some(b) = b {
-                let at = |k: usize| mix.0 + step * (i * 4 + k + 1) as f32;
-                x = f32x4_add(x, f32x4_mul(f32x4_sub(b.read4(p), x), f32x4(at(0), at(1), at(2), at(3))));
-            }
-            // SAFETY: el trozo tiene cuatro valores, y escribir no pide estar alineado.
-            unsafe { v128_store(out.as_mut_ptr().cast(), x) };
-        }
-        return;
+/// Una onda, o una mezcla de dos que cambia `step` en cada muestra.
+struct Blend<'a> {
+    a: Table<'a>,
+    b: Option<Table<'a>>,
+    from: f32,
+    step: f32,
+}
+
+impl Blend<'_> {
+    /// La muestra `i` del trozo, con la onda en esa fase.
+    #[inline(always)]
+    fn one(&self, i: usize, phase: u32) -> f32 {
+        let x = self.a.read(phase);
+        self.b.map_or(x, |b| x + (b.read(phase) - x) * (self.from + self.step * (i + 1) as f32))
     }
-    for (i, (&p, out)) in phases.iter().zip(out).enumerate() {
-        let x = a.read(p);
-        *out = b.map_or(x, |b| x + (b.read(p) - x) * (mix.0 + step * (i + 1) as f32));
+    /// Cuatro seguidas.
+    #[inline(always)]
+    fn four(&self, i: usize, phases: U4) -> F4 {
+        let x = self.a.read4(phases);
+        let Some(b) = self.b else { return x };
+        let place = F4::splat(i as f32) + F4::new([1.0, 2.0, 3.0, 4.0]);
+        x + (b.read4(phases) - x) * (F4::splat(self.from) + F4::splat(self.step) * place)
+    }
+
+    fn read(&self, phases: &[u32], out: &mut [f32]) {
+        if phases.len() % 4 == 0 {
+            for (i, (p, out)) in phases.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<4>().0).enumerate() {
+                self.four(4 * i, U4::load(p)).store(out);
+            }
+            return;
+        }
+        for (i, (&p, out)) in phases.iter().zip(out).enumerate() {
+            *out = self.one(i, p);
+        }
+    }
+
+    /// Sin deformar: la suma en cada lado con su ganancia, desde esa fase.
+    fn add(&self, at: u32, step: u32, [gl, gr]: [f32; 2], l: &mut [f32], r: &mut [f32]) {
+        if l.len() % 4 == 0 {
+            let (mut phases, four) = (U4::from(at, step), U4::splat(step.wrapping_mul(4)));
+            let (gl, gr) = (F4::splat(gl), F4::splat(gr));
+            for (i, (l, r)) in l.as_chunks_mut::<4>().0.iter_mut().zip(r.as_chunks_mut::<4>().0).enumerate() {
+                let x = self.four(4 * i, phases);
+                (F4::load(l) + x * gl).store(l);
+                (F4::load(r) + x * gr).store(r);
+                phases = phases.add(four);
+            }
+            return;
+        }
+        for (i, (l, r)) in l.iter_mut().zip(r).enumerate() {
+            let x = self.one(i, at.wrapping_add(step.wrapping_mul(i as u32)));
+            *l += x * gl;
+            *r += x * gr;
+        }
     }
 }
 
@@ -802,6 +844,7 @@ fn oscillators(v: &mut Voice, s: &Shared, p: &[f64; MATRIX], note: f64, n: usize
         let norm = 1.0 / (0..unison).map(|u| weight(u) * weight(u)).sum::<f64>().sqrt();
         let amount = p[WARP_AMOUNT].clamp(0.0, 1.0);
         let reach = stretch(warp(o), amount);
+        let bent = (SYNC..=FM).contains(&warp(o)) && amount > 0.0;
         let heard_other = other;
         let mut x = [[0.0f32; WIDE]; 2];
         for u in 0..unison {
@@ -815,18 +858,26 @@ fn oscillators(v: &mut Voice, s: &Shared, p: &[f64; MATRIX], note: f64, n: usize
             if freq * 2.0 >= s.rate || level < 1e-4 {
                 continue;
             }
+            let version = Frames::level(freq * reach, rate - AUDIBLE);
+            let still = mix == (0.0, 0.0) || table.len() < 2;
+            let blend = Blend {
+                a: table.get(frame, version), b: (!still).then(|| table.get(frame + 1, version)), from: mix.0, step: (mix.1 - mix.0) / count as f32,
+            };
+            let gains = gains(p[PAN] + side(u) * p[SPREAD], p[LEVEL] * level);
+            if !bent && !heard {
+                let [l, r] = &mut x;
+                blend.add(at, step, gains, &mut l[..count], &mut r[..count]);
+                continue;
+            }
             let mut phases: [u32; WIDE] = std::array::from_fn(|i| at.wrapping_add(step.wrapping_mul(i as u32)));
             bend(warp(o), amount as f32, &mut phases[..count], &heard_other);
-            let get = |frame| table.get(frame, freq * reach, rate - AUDIBLE);
             let mut wave = [0.0f32; WIDE];
-            let still = mix == (0.0, 0.0) || table.len() < 2;
-            read(get(frame), (!still).then(|| get(frame + 1)), mix, &phases[..count], &mut wave[..count]);
+            blend.read(&phases[..count], &mut wave[..count]);
             if heard {
-                other.iter_mut().zip(&wave).for_each(|(out, x)| *out += x * level as f32);
+                other[..count].iter_mut().zip(&wave).for_each(|(out, x)| *out += x * level as f32);
             }
-            let gains = gains(p[PAN] + side(u) * p[SPREAD], p[LEVEL] * level);
             for (out, gain) in x.iter_mut().zip(gains) {
-                out.iter_mut().zip(&wave).for_each(|(out, x)| *out += x * gain);
+                out[..count].iter_mut().zip(&wave).for_each(|(out, x)| *out += x * gain);
             }
         }
         if p[LEVEL] <= 1e-4 {
@@ -861,7 +912,7 @@ fn filter(svf: &mut [Svf; 2], corner: &mut (f64, f32), p: &[f64], note: f64, rat
             *x = y * (27.0 + y * y) / (27.0 + 9.0 * y * y) * back;
         }
     }
-    let freq = if tracking == 0.0 { cutoff } else { cutoff * 2f64.powf((note - 60.0) / 12.0 * tracking) }.clamp(16.0, rate * 0.45);
+    let freq = if tracking == 0.0 { cutoff } else { cutoff * exp2((note - 60.0) / 12.0 * tracking) }.clamp(16.0, rate * 0.45);
     if corner.0 != freq {
         *corner = (freq, (PI * freq / rate).tan() as f32);
     }
@@ -873,11 +924,13 @@ fn filter(svf: &mut [Svf; 2], corner: &mut (f64, f32), p: &[f64], note: f64, rat
     };
     let steep = kind == 2 || kind == 5;
     // Con dos seguidos, solo realza el primero.
-    let k = if steep { 0.7654 } else { SQRT_2 } * 0.04f64.powf(resonance);
+    let k = if steep { 0.7654 } else { SQRT_2 } * damping(resonance);
     let [l, r] = x;
-    svf[0].process([&mut l[..n], &mut r[..n]], corner.1, k as f32, output);
+    let sides = [&mut l[..n], &mut r[..n]];
     if steep {
-        svf[1].process([&mut l[..n], &mut r[..n]], corner.1, 1.8478, output);
+        Svf::process_twice(svf, sides, corner.1, [k as f32, 1.8478], output);
+    } else {
+        svf[0].process(sides, corner.1, k as f32, output);
     }
     if mix < 1.0 {
         let mix = mix as f32;
@@ -1018,7 +1071,7 @@ mod tests {
         let mut s = synth(&[]);
         s.note_on(&note(69.0));
         run(&mut s, 0, 1280);
-        load(&mut s, 0, &[(|x| sine(2.0 * x)) as fn(f64) -> f64; 20]);
+        load(&mut s, 0, &[(|x| sine(2.0 * x)) as fn(f64) -> f64; 40]);
         let x = run(&mut s, 1280, 48000);
         assert!(tone(&x[..1920], 440.0) > 0.35 && tone(&x[4800..], 880.0) > 0.39);
     }

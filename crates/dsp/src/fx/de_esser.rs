@@ -3,6 +3,7 @@
 
 use super::Effect;
 use crate::synth::{Output, Svf};
+use crate::math::from_db;
 use std::f64::consts::PI;
 
 const ATTACK: f64 = 0.0005;
@@ -95,14 +96,14 @@ impl Effect for DeEsser {
                 self.reduction = wanted + (self.reduction - wanted) * coef;
                 self.most = self.most.max(self.reduction);
                 if self.all {
-                    let gain = 10f64.powf(-self.reduction / 20.0) as f32;
+                    let gain = from_db(-self.reduction) as f32;
                     l[i] *= gain;
                     r[i] *= gain;
                 }
             }
             if !self.all {
                 // El shelf sigue andando aunque no baje nada: así no salta cuando empieza.
-                self.shelf([l, r], 10f64.powf(-self.reduction / 20.0));
+                self.shelf([l, r], from_db(-self.reduction));
             }
         }
     }

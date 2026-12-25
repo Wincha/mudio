@@ -170,7 +170,7 @@ impl Side {
 }
 
 /// Un efecto suelto, fuera del mezclador: los pedales de la guitarra.
-pub(crate) fn create_effect(kind: usize, rate: f64) -> Box<dyn Effect> {
+pub fn create_effect(kind: usize, rate: f64) -> Box<dyn Effect> {
     create(kind, rate).expect("ese efecto no existe")
 }
 
