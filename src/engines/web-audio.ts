@@ -1,6 +1,6 @@
 import type { AudioOptions } from '../core/environment.ts';
 import { toAudioBuffer } from '../core/decode.ts';
-import { earOf, micOf, latencyOf, stopMic, type AudioSystem } from './audio-system.ts';
+import { earOf, micOf, latencyOf, openMic, stopMic, tellSession, type AudioSystem } from './audio-system.ts';
 import { createMaster } from './worklet.ts';
 
 /** Elegir la tarjeta solo se puede en Chromium, y TypeScript todavía no lo conoce. */
@@ -12,6 +12,7 @@ const isMobile = () => /Android|iPhone|iPad/.test(navigator.userAgent) || (/Maci
 
 /** El sonido del navegador. Siempre devuelve uno que suena; `failed`, el nombre de la tarjeta elegida, si no se ha podido usar. */
 export async function openWebAudio({ output, rate, buffer }: AudioOptions): Promise<{ system: AudioSystem; failed?: string }> {
+  tellSession();
   const latencyHint = buffer !== undefined ? buffer / 1000 : isMobile() ? MOBILE_LATENCY : 'interactive';
   let ctx: Context;
   try {
@@ -73,7 +74,7 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
       };
     },
     async openInput(device) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...micOf(device), channelCount: { ideal: 2 } } });
+      const stream = await openMic({ ...micOf(device), channelCount: { ideal: 2 } });
       try {
         const source = ctx.createMediaStreamSource(stream);
         source.connect(master, 0, 1);
@@ -89,7 +90,7 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
         throw e;
       }
     },
-    listen: async (device, size) => earOf(ctx, await navigator.mediaDevices.getUserMedia({ audio: micOf(device) }), size),
+    listen: async (device, size) => earOf(ctx, await openMic(micOf(device)), size),
     devices: async (input) => (await navigator.mediaDevices?.enumerateDevices() ?? [])
       // La «default» es la del sistema, que ya está en la lista; en Windows, «communications» es la de las llamadas.
       .filter((d) => d.kind === (input ? 'audioinput' : 'audiooutput') && d.label && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')

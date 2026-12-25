@@ -267,6 +267,18 @@ fn write(out: &mut Bits, samples: &[i32], bits: u32, frame: &Subframe) {
     }
 }
 
+/// Cómo dice un trozo su frecuencia: con su número o, desde el 13, escrita detrás, en hercios o en decenas. El 0 es «la de la
+/// cabecera del archivo», y hay decodificadores que no lo leen.
+fn rate_code(rate: u32) -> (u64, u64) {
+    const KNOWN: [u32; 12] = [0, 88_200, 176_400, 192_000, 8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000, 96_000];
+    match KNOWN.iter().position(|&r| r == rate) {
+        Some(i) => (i as u64, 0),
+        None if rate < 65_536 => (13, rate.into()),
+        None if rate.is_multiple_of(10) && rate < 655_360 => (14, u64::from(rate / 10)),
+        None => (0, 0),
+    }
+}
+
 /// Un número en el formato de UTF-8, hasta 36 bits.
 fn utf8(out: &mut Bits, value: u64) {
     if value < 0x80 {
@@ -383,9 +395,8 @@ impl Encoder {
         let mut out = Bits::default();
         out.put(0xfff8, 16);
         out.put(if n == BLOCK { 12 } else { 7 }, 4);
-        // 0: el de la cabecera del archivo.
-        let rate = [(88_200, 1), (176_400, 2), (192_000, 3), (44_100, 9), (48_000, 10), (96_000, 11)];
-        out.put(rate.iter().find(|r| r.0 == self.rate).map_or(0, |r| r.1), 4);
+        let (rate, written) = rate_code(self.rate);
+        out.put(rate, 4);
         out.put(layout, 4);
         out.put(if self.bits == 16 { 4 } else { 6 }, 3);
         out.put(0, 1);
@@ -393,6 +404,7 @@ impl Encoder {
         if n != BLOCK {
             out.put(n as u64 - 1, 16);
         }
+        out.put(written, if rate >= 13 { 16 } else { 0 });
         out.put(crc8(&out.out).into(), 8);
         for (samples, bits, frame) in &parts {
             write(&mut out, samples, *bits, frame);
@@ -484,6 +496,19 @@ mod tests {
         let quiet: Vec<f32> = noise(3, n).iter().map(|x| x * 0.1).collect();
         let one = check(&[quiet.clone()]);
         assert!(check(&[quiet.clone(), quiet]) < one * 0.6);
+    }
+
+    /// Dejarlo en «la de la cabecera del archivo» también vale, pero hay decodificadores que no lo leen.
+    #[test]
+    fn cada_trozo_dice_su_frecuencia() {
+        let pcm = tone(BLOCK + 100, 0.1, 0.5);
+        for rate in [8_000, 11_025, 16_000, 22_050, 24_000, 32_000, 37_800, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800] {
+            let mut encoder = Encoder::new(rate, 1, 16);
+            let body = encoder.push(&[&pcm]);
+            assert_ne!(body[2] & 15, 0, "{rate}");
+            let (info, back) = decode(&[encoder.header(), body].concat());
+            assert_eq!((info.sample_rate, back.len()), (rate, pcm.len()));
+        }
     }
 
     #[test]

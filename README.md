@@ -332,8 +332,8 @@ Mezclar y masterizar.
   > **Karaoke**: a video channel with the song's lyrics, lighting up as they are sung, with the next line below and a countdown after each break. Write or paste them, then place them by pressing a button in time, line by line or word by word. It opens and saves `.lrc`, and shows in the exported video. Choose which channel carries the melody and "Score" listens to the mic and rates you from 0 to 100, in whichever octave you sing.
 - **Bailarín**: otro canal de vídeo, con un muñeco que baila. Cada nota es un paso (rebote, balanceo, palmas, brazos arriba, disco, robot, twist, patadas, salto, giro, ola de brazos, marcha, salsa, shuffle, cabeceo y reverencia) que dura lo que la nota, al compás; varios a la vez se juntan. Las notas de sitio lo llevan deslizándose a la izquierda, al centro o a la derecha. Encima de otros canales de vídeo, se pinta sobre ellos. Se elige su personaje: maniquí, anime, flamenca, disco, hip hop, bailarina, robot o rockero.
   > **Dancer**: another video channel, with a dancing figure. Each note is a move (groove, sway, clap, arms up, disco, robot, twist, kicks, jump, spin, arm wave, march, salsa, shuffle, headbang and bow) lasting as long as the note, in time; several at once combine. Place notes slide it to the left, center or right. Placed after other video channels, it is drawn over them. Pick its character: mannequin, anime, flamenco, disco, hip hop, ballerina, robot or rocker.
-- **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium y Firefox actuales).
-  > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium and Firefox).
+- **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium, Firefox y Safari actuales).
+  > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium, Firefox and Safari).
 - **Archivos MIDI** (`.mid`): abrir uno, o soltarlo en la página, monta una canción con un canal por pista, o por pieza en la batería, el sonido que más se le parece, y su tempo, sus compases y su expresión. Al exportar, el formato «MIDI (solo las notas)» guarda lo que tocan los canales, con su swing, sus arpegios, su volumen y su instrumento: el que traía el archivo o el más parecido.
   > **MIDI files** (`.mid`): opening one, or dropping it on the page, builds a song with one channel per track, or per piece for drums, the closest matching sound, and its tempo, time signatures and expression. When exporting, the "MIDI (notes only)" format saves what the channels play, with their swing, arpeggios, volume and instrument: the one the file had, or the closest.
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`. Cada una suena como en la mezcla: la que se agacha con el bombo lo sigue haciendo, y las que callan no salen.
@@ -368,8 +368,8 @@ Mezclar y masterizar.
   > **11 languages**: Spanish, English, Catalan, Galician, Basque, French, Italian, Portuguese, Chinese, Japanese and Korean.
 - **Asistente de IA**: con el servidor MCP de mudio, un asistente puede componer en la canción abierta mientras la escuchas.
   > **AI assistant**: with mudio's MCP server, an assistant can compose in the open song while you listen.
-- **Sin conexión e instalable**: tras abrirlo una vez, mudio funciona sin internet. En Chrome y Edge se puede instalar (Configuración › Acerca de) y abrir los `.mudio` y `.mid` con doble clic. Cuando hay una versión nueva, avisa y cambias cuando quieras. En el móvil, la pantalla no se apaga mientras suena.
-  > **Offline and installable**: after opening it once, mudio works without internet. In Chrome and Edge you can install it (Settings › About) and open `.mudio` and `.mid` files with a double click. When there is a new version it tells you, and you switch when you like. On phones, the screen stays on while it plays.
+- **Sin conexión e instalable**: tras abrirlo una vez, mudio funciona sin internet. En Chrome y Edge se puede instalar (Configuración › Acerca de) y abrir los `.mudio` y `.mid` con doble clic; en Safari, con «Añadir al Dock» o, en iPhone y iPad, «Añadir a pantalla de inicio». Cuando hay una versión nueva, avisa y cambias cuando quieras. En el móvil, la pantalla no se apaga mientras suena.
+  > **Offline and installable**: after opening it once, mudio works without internet. In Chrome and Edge you can install it (Settings › About) and open `.mudio` and `.mid` files with a double click; in Safari, with "Add to Dock" or, on iPhone and iPad, "Add to Home Screen". When there is a new version it tells you, and you switch when you like. On phones, the screen stays on while it plays.
 
 ### Por dentro
 > Under the hood
@@ -557,16 +557,22 @@ Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
 ## Navegadores
 > Browsers
 
-- Funciona en **Chrome, Edge y Firefox**.
-  > Works in **Chrome, Edge and Firefox**.
-- Guardar encima del mismo archivo, recordar las carpetas y los proyectos recientes: solo en Chrome y Edge. En Firefox, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.
-  > Saving over the same file, remembering folders and recent projects: Chrome and Edge only. In Firefox, every save is a download and folders are picked again after reloading.
+- Funciona en **Chrome, Edge, Firefox y Safari**. Se prueba con el motor de cada uno; el de Safari, en su versión actual, en macOS y en Linux.
+  > Works in **Chrome, Edge, Firefox and Safari**. It is tested on each one's engine; Safari's, in its current version, on macOS and Linux.
+- Guardar encima del mismo archivo, recordar las carpetas y los proyectos recientes: solo en Chrome y Edge. En Firefox y Safari, cada guardado es una descarga y las carpetas se vuelven a elegir al recargar.
+  > Saving over the same file, remembering folders and recent projects: Chrome and Edge only. In Firefox and Safari, every save is a download and folders are picked again after reloading.
+- Safari, y en iPhone y iPad todos los navegadores, borra lo que guarda una página si pasas siete días usándolo sin abrirla. Guarda tus canciones en un archivo, o añade mudio al Dock o a la pantalla de inicio y ábrelo desde ahí. mudio lo recuerda en la bienvenida y en la configuración.
+  > Safari, and every browser on iPhone and iPad, deletes what a page stores if you use it for seven days without opening that page. Save your songs to a file, or add mudio to the Dock or the Home Screen and open it from there. mudio reminds you in the welcome window and in the settings.
 - Elegir la tarjeta de sonido depende del navegador: donde no se puede, suena por la del sistema.
   > Choosing the audio device depends on the browser: where it can't, the system one is used.
 - El micro y la entrada de audio, como el MIDI, solo en `https` o `localhost`.
   > The microphone and audio input, like MIDI, only on `https` or `localhost`.
-- MIDI por cable: Chrome, Edge y Firefox. Por Bluetooth: Chrome y Edge, en PC y Android. En iPhone y iPad ningún navegador deja usar MIDI.
-  > USB MIDI: Chrome, Edge and Firefox. Bluetooth MIDI: Chrome and Edge, on desktop and Android. No browser allows MIDI on iPhone and iPad.
+- MIDI por cable: Chrome, Edge y Firefox. Por Bluetooth: Chrome y Edge, en PC y Android. Safari no deja usar MIDI y, en iPhone y iPad, ningún navegador; la aplicación de macOS sí.
+  > USB MIDI: Chrome, Edge and Firefox. Bluetooth MIDI: Chrome and Edge, on desktop and Android. Safari does not allow MIDI and, on iPhone and iPad, no browser does; the macOS app does.
+- Las voces grabadas y los archivos `.ogg` necesitan Safari 18.4 o posterior; en la aplicación de macOS, macOS 15.4.
+  > Recorded voices and `.ogg` files need Safari 18.4 or later; in the macOS app, macOS 15.4.
+- En un iPhone suena aunque esté puesto el interruptor de silencio, desde iOS 17.
+  > On an iPhone it plays even with the silent switch on, from iOS 17.
 
 ## Ponerlo en marcha
 > Getting started
@@ -618,6 +624,8 @@ pnpm test
   > Testing MIDI needs no hardware: `tests/midi/fake-midi.ts` simulates a USB and Bluetooth device.
 - Las pruebas que tocan en tiempo real (grabar y los equipos MIDI) van solas y al final: con la máquina cargada, el audio se queda atrás.
   > Tests that play in real time (recording and MIDI gear) run alone and last: on a busy machine, audio falls behind.
+- `pnpm test:safari` pasa las del navegador en el motor de Safari, que es también el de la aplicación en macOS y Linux. Hace falta uno de esos dos sistemas (en Windows ese motor no tiene sonido) y `pnpm exec playwright install webkit`.
+  > `pnpm test:safari` runs the browser tests on Safari's engine, which the macOS and Linux apps use too. It needs one of those two systems (on Windows that engine has no sound) and `pnpm exec playwright install webkit`.
 - `/bench.html` es una página de desarrollo que compara motores de audio; `pnpm bench` hace las mismas medidas desde la consola.
   > `/bench.html` is a development page that compares audio engines; `pnpm bench` runs the same measurements from the command line.
 

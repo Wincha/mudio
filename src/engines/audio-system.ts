@@ -91,7 +91,30 @@ export const micOf = (device: string): MediaTrackConstraints => ({
 /** Lo que dice el navegador que tarda. */
 export const latencyOf = (stream: MediaStream): number =>
   Math.min(0.5, (stream.getAudioTracks()[0].getSettings() as MediaTrackSettings & { latency?: number }).latency || 0);
-export const stopMic = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
+const mics = new Set<MediaStream>();
+/**
+ * Un iPhone calla con su interruptor de silencio lo que suena en una página, salvo que diga que es música; y con un micro
+ * abierto tiene que decir que también graba. En los demás equipos no hace falta decir nada.
+ */
+export function tellSession(recording = mics.size > 0): void {
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: 'playback' | 'play-and-record' } };
+  if (audioSession) audioSession.type = recording ? 'play-and-record' : 'playback';
+}
+export async function openMic(audio: MediaTrackConstraints | true): Promise<MediaStream> {
+  tellSession(true);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio });
+    mics.add(stream);
+    return stream;
+  } finally {
+    tellSession();
+  }
+}
+export function stopMic(stream: MediaStream): void {
+  for (const track of stream.getTracks()) track.stop();
+  mics.delete(stream);
+  tellSession();
+}
 export async function earOf(ctx: AudioContext, stream: MediaStream, size: number): Promise<Ear> {
   let source: MediaStreamAudioSourceNode;
   try {

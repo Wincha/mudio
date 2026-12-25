@@ -1,13 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import type { Plugin } from 'vite';
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-// Aislamiento de origen: habilita SharedArrayBuffer y relojes de más precisión.
-const headers = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
+/**
+ * Aislamiento de origen: habilita SharedArrayBuffer y relojes de más precisión. Va en todo lo que se contesta, también en los
+ * «no ha cambiado», que con la opción `headers` no lo llevan: ahí lo mira Safari antes de crear un trabajador.
+ */
+const isolate = ({ middlewares }: ViteDevServer | PreviewServer): void => {
+  middlewares.use((_, response, next) => {
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    next();
+  });
 };
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
@@ -29,10 +35,8 @@ const offline: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [offline],
+  plugins: [offline, { name: 'isolation', configureServer: isolate, configurePreviewServer: isolate }],
   define: { __VERSION__: JSON.stringify(version) },
-  server: { headers },
-  preview: { headers },
   worker: { format: 'es' },
   build: {
     target: 'es2023',

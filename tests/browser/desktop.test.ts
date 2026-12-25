@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { test as withFiles } from './files.ts';
 
 /** Lo que pone la ventana de escritorio en la página, donde no tiene motor de audio: suena la página. */
 const inside = () => {
@@ -12,7 +13,7 @@ const inside = () => {
 };
 type Desktop = { asked: string[]; webview: EventTarget };
 
-test('en la aplicación de escritorio, un archivo que abre el sistema se abre como uno elegido', async ({ page }) => {
+withFiles('en la aplicación de escritorio, un archivo que abre el sistema se abre como uno elegido', async ({ page }) => {
   await page.addInitScript(inside);
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => (window as unknown as Desktop).asked)).toEqual(['ready']);

@@ -575,7 +575,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       }, (e: Error) => console.error(e));
       slot = await claimSession();
       // Que el navegador no lo tire si le falta sitio. Firefox preguntaría, sin que se haya pedido nada.
-      if (canSave()) void navigator.storage?.persist?.().catch(() => {});
+      if (!navigator.userAgent.includes('Firefox')) void navigator.storage?.persist?.().catch(() => {});
       const main = slot === 'current';
       void (main ? adoptTabs() : Promise.resolve()).then(listed).catch(console.error);
       try {

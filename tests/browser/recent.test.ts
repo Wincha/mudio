@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './files.ts';
 import { saved } from './stored.ts';
 
 // Los selectores de archivos de verdad no se pueden manejar desde un test: estos dan archivos del

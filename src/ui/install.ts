@@ -11,6 +11,11 @@ const changed = () => { for (const l of listeners) l(); };
 /** Si el navegador ofrece instalarlo como aplicación. Los demás lo tienen en su menú. */
 export const installable = () => prompt !== undefined;
 export const onInstallable = (listener: () => void) => void listeners.add(listener);
+/**
+ * Si el navegador borra lo que ha guardado una página cuando se le usa siete días sin abrirla. Lo hace Safari, y en un
+ * iPhone, todos, que por dentro son Safari; instalada, no.
+ */
+export const forgets = () => 'GestureEvent' in window && !isDesktop && !matchMedia('(display-mode: standalone)').matches;
 export function install(): void {
   void prompt?.prompt();
   // Solo vale una vez.

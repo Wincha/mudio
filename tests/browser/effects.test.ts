@@ -144,13 +144,13 @@ test('los efectos se ordenan arrastrando y se quitan con su botón', async ({ pa
     await page.mouse.up();
   };
   await drag('.slot-grip', 2, 0);
-  expect(await order()).toBe('Delay,Reverb,Distorsión');
+  await expect.poll(order).toBe('Delay,Reverb,Distorsión');
   // También desde el nombre, sin que al soltar se abra su ventana.
   await drag('.slot-name', 0, 1);
-  expect(await order()).toBe('Reverb,Delay,Distorsión');
+  await expect.poll(order).toBe('Reverb,Delay,Distorsión');
   await expect(page.locator('.effect')).toHaveCount(0);
   await slot(page, 2).locator('.slot-grip').press('ArrowUp');
-  expect(await order()).toBe('Reverb,Distorsión,Delay');
+  await expect.poll(order).toBe('Reverb,Distorsión,Delay');
   await expect(slot(page, 1).locator('.slot-grip')).toBeFocused();
   await page.waitForTimeout(700);
   await slot(page, 1).getByRole('button', { name: 'Eliminar' }).click();

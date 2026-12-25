@@ -10,6 +10,7 @@ import { encodeProject } from '../core/project-file.ts';
 import { cropProject, freezeChannel, freezeTrack, renderProject } from '../core/export.ts';
 import { createEffect } from '../core/effects.ts';
 import { defaultProject } from '../core/project-state.ts';
+import { drawRetouched } from '../core/retouch.ts';
 import { renderSample } from '../core/sample-renderer.ts';
 import { Metronome } from '../core/metronome.ts';
 import { Mixer } from '../core/mixer.ts';
@@ -24,7 +25,7 @@ import { createMaster } from '../engines/worklet.ts';
 import { openWindow } from '../ui/window.ts';
 
 /** Las piezas sueltas, para los tests y para medir. La aplicación no carga nada de esto. */
-const api = { ...bench, createEffect, encodeBank, readSoundFont, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Song, Transport, createKit, createMaster, Metronome, Mixer, openWindow, renderSample, defaultSampleFx, encodeProject, cropProject, freezeChannel, freezeTrack, renderProject, defaultProject, createSynth, synthPresets, keepTable };
+const api = { ...bench, createEffect, encodeBank, readSoundFont, createInstrument, decodeSample, createEngine, ENGINE_IDS, Channel, Song, Transport, createKit, createMaster, Metronome, Mixer, openWindow, drawRetouched, renderSample, defaultSampleFx, encodeProject, cropProject, freezeChannel, freezeTrack, renderProject, defaultProject, createSynth, synthPresets, keepTable };
 declare global {
   interface Window { studio: typeof api }
 }

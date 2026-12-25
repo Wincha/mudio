@@ -2,7 +2,7 @@ import { SCOPE, spectrum as analyse } from '../core/analyzer.ts';
 import type { AudioOptions } from '../core/environment.ts';
 import { shell, webview } from '../core/shell.ts';
 import { createInstrument, DEFAULTS } from '../core/instrument.ts';
-import { decodeAt, earOf, micOf, stopMic, type AudioOutput, type AudioSystem } from './audio-system.ts';
+import { decodeAt, earOf, micOf, openMic, stopMic, type AudioOutput, type AudioSystem } from './audio-system.ts';
 import { Link } from './link.ts';
 import { NativeClock, NativePort, type Moment } from './native-memory.ts';
 
@@ -69,7 +69,6 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
   const devices = async (input: boolean) => (await invoke<string[]>('audio_devices', { input })).map((name) => ({ id: name, name }));
   /** Para el navegador, el micro que se llama así. Sin haber abierto ninguno, no dice cómo se llaman. */
   const webMic = async (name: string) => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.label === name)?.deviceId;
-  const openMic = (id = '') => navigator.mediaDevices.getUserMedia({ audio: micOf(id) });
   const system: AudioSystem = {
     own: true, ctx, master, devices,
     watch(smoothing) {
@@ -118,13 +117,13 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
     async listen(name, size) {
       let id = name && await webMic(name);
       if (name && !id) {
-        stopMic(await openMic());
+        stopMic(await openMic(true));
         id = await webMic(name);
       }
       // Un contexto solo para esto, que se cierra al acabar: lo que suena no pasa por la página.
       const own = new AudioContext();
       try {
-        const ear = await earOf(own, await openMic(id), size);
+        const ear = await earOf(own, await openMic(micOf(id ?? '')), size);
         return {
           ...ear,
           close() {

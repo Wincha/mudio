@@ -38,6 +38,21 @@ test.describe('la primera vez', () => {
     await page.getByRole('button', { name: 'Bienvenida a mudio' }).click();
     await expect(welcome).toBeVisible();
   });
+  test('donde el navegador borra lo de las páginas que no se visitan, se avisa', async ({ page, browserName }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Acept/ }).click();
+    const warning = page.getByText('siete días', { exact: false });
+    const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
+    await expect(welcome).toBeVisible();
+    if (browserName !== 'webkit') await expect(warning).toHaveCount(0);
+    // Lo que distingue a Safari, y a los demás de un iPhone.
+    await page.addInitScript(() => { Object.assign(window, { GestureEvent: class {} }); });
+    await page.reload();
+    await expect(welcome.getByText('siete días')).toBeVisible();
+    await welcome.getByRole('button', { name: 'Cerrar' }).click();
+    await page.locator('#settings').click();
+    await expect(warning).toBeVisible();
+  });
   test('abrir una canción también es elegir', async ({ page }) => {
     await page.addInitScript(() => { for (const x of ['showSaveFilePicker', 'showOpenFilePicker']) Reflect.deleteProperty(window, x); });
     await page.goto('/');

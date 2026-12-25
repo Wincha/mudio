@@ -3,6 +3,7 @@ import { LOOK_DRAWERS, LOOKS } from './dancer-looks.ts';
 import { blendPoses, MOVES, placeOf, poseAt, skeleton } from './dancer.ts';
 import { lyricsAt, type LyricLine } from './lyrics.ts';
 import { fadeOf, FITS, LOOKS as FILTERS, MOTIONS, motionOf, placeMedia, type MediaMoment } from './media.ts';
+import { drawRetouched, type ColorStep } from './retouch.ts';
 import type { MelodyNote } from './singing.ts';
 import { VISUALS, type Playing, type VisualId } from './visual.ts';
 
@@ -394,7 +395,7 @@ function drawKaraoke(g: Canvas2D, f: Frame): void {
 
 /** Lo más que duran los fundidos, en segundos. */
 const LONGEST_FADE = 3;
-const TINTS: Record<(typeof FILTERS)[number], string> = { normal: '', mono: 'grayscale(1)', sepia: 'sepia(1)', negative: 'invert(1)' };
+const TINTS: Record<(typeof FILTERS)[number], ColorStep[]> = { normal: [], mono: [['grayscale', 1]], sepia: [['sepia', 1]], negative: [['invert', 1]] };
 
 /** Una foto o un vídeo, en su sitio, con su movimiento, sus fundidos y sus retoques. */
 function drawMedia(g: Canvas2D, { width: w, height: h, params, over, media }: Frame): void {
@@ -412,14 +413,11 @@ function drawMedia(g: Canvas2D, { width: w, height: h, params, over, media }: Fr
   const [width, height] = [box.width * scale, box.height * scale];
   const x = w / 2 - width / 2 + motion.x * box.width + (params.offset - 0.5) * w;
   const y = h / 2 - height / 2 + motion.y * box.height + (params.place - 0.5) * h;
-  // Cada filtro obliga a otra pasada: solo los que cambian algo.
-  const filters = [TINTS[FILTERS[params.filter]],
-    ...(['brightness', 'contrast', 'saturation'] as const).map((id) => (params[id] === 0.5 ? '' : `${id === 'saturation' ? 'saturate' : id}(${params[id] * 2})`)),
-    params.blur > 0 ? `blur(${(params.blur * h / 20).toFixed(1)}px)` : ''].filter(Boolean);
+  // Cada retoque obliga a otra pasada: solo los que cambian algo.
+  const steps: ColorStep[] = [['brightness', params.brightness * 2], ['contrast', params.contrast * 2], ['saturate', params.saturation * 2]];
   g.save();
   g.globalAlpha = alpha;
-  if (filters.length > 0) g.filter = filters.join(' ');
-  g.drawImage(media.source, x, y, width, height);
+  drawRetouched(g, media, x, y, width, height, { color: [...TINTS[FILTERS[params.filter]], ...steps.filter(([, amount]) => amount !== 1)], blur: params.blur * h / 20 });
   g.restore();
 }
 

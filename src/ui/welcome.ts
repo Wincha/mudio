@@ -1,6 +1,7 @@
 import { TEMPLATES, type TemplateId } from '../core/demos.ts';
 import { shortcut, t, tag, type Key } from '../i18n/index.ts';
 import { div, keyButton } from './dom.ts';
+import { forgets } from './install.ts';
 import { findWindow, openWindow } from './window.ts';
 
 /** Los atajos, en un solo sitio: `keys` como en `data-keys`; varios, separados por un espacio. */
@@ -82,6 +83,7 @@ export function openWelcome({ template, demos, done }: WelcomeHost): void {
         tag(document.createElement('p'), 'text', 'welcome.listen'),
         div('welcome-row', pick('browser.demos', demos)),
         tag(div('dim'), 'text', 'welcome.tip'),
+        ...(forgets() ? [tag(div('dim'), 'text', 'install.forgets')] : []),
         div('welcome-row', keyButton('shortcuts', () => toggleShortcuts()))),
     }],
   });

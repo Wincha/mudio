@@ -60,7 +60,7 @@ for (const id of ['native', 'worklet', 'tone', 'wasm'] as const) {
 }
 
 for (const ext of ['wav', 'ogg', 'mp3', 'flac']) {
-  test(`decodifica ${ext} a PCM`, async ({ page }) => {
+  test(`decodifica ${ext} a PCM`, async ({ page, browserName }) => {
     const base64 = await readFile(`tests/fixtures/sine.${ext}`, 'base64');
     const r = await page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -68,12 +68,13 @@ for (const ext of ['wav', 'ogg', 'mp3', 'flac']) {
       const { channels } = await window.studio.decodeSample(ctx, bytes.buffer);
       const x = channels[0];
       let n = 0;
-      for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) n++;
+      for (let i = 1; i < Math.min(x.length, 48000); i++) if (x[i - 1] < 0 && x[i] >= 0) n++;
       return { channels: channels.length, frames: x.length, crossings: n, onset: x.findIndex((v) => Math.abs(v) > 0.01) };
     }, base64);
     console.log(ext, r);
     expect(r.channels).toBe(2);
-    expect(Math.abs(r.frames - 48000)).toBeLessThan(1200);
+    // El WebKit de Linux deja al final lo que rellena el MP3.
+    expect(Math.abs(r.frames - 48000)).toBeLessThan(browserName === 'webkit' ? 2400 : 1200);
     expect(Math.abs(r.crossings - 440)).toBeLessThanOrEqual(2);
     expect(r.onset).toBeLessThan(48);
   });

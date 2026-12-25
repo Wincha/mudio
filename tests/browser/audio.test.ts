@@ -18,17 +18,20 @@ const fakeCards = (page: Page, gone = false) => page.addInitScript((gone) => {
       w.sinks.push(id);
     },
   });
-  navigator.mediaDevices.enumerateDevices = async () => [
-    { kind: 'audioinput', deviceId: 'micro', label: 'Micrófono' },
-    ...(allowed ? [{ deviceId: 'default', label: 'Por defecto' }, { deviceId: 'abc', label: 'Interfaz USB' }] : [{ deviceId: '', label: '' }])
-      .map((d) => ({ kind: 'audiooutput', ...d })),
-  ] as MediaDeviceInfo[];
-  navigator.mediaDevices.getUserMedia = async (constraints) => {
-    w.asked.push(constraints?.audio);
-    allowed = true;
-    localStorage.setItem('permiso', 'sí');
-    return { getTracks: () => [{ stop: () => { w.micClosed++; } }] } as unknown as MediaStream;
-  };
+  // Entero: WebKit olvida lo que se le cambie al suyo.
+  Object.defineProperty(navigator, 'mediaDevices', { value: Object.assign(new EventTarget(), {
+    enumerateDevices: async () => [
+      { kind: 'audioinput', deviceId: 'micro', label: 'Micrófono' },
+      ...(allowed ? [{ deviceId: 'default', label: 'Por defecto' }, { deviceId: 'abc', label: 'Interfaz USB' }] : [{ deviceId: '', label: '' }])
+        .map((d) => ({ kind: 'audiooutput', ...d })),
+    ],
+    async getUserMedia(constraints?: MediaStreamConstraints) {
+      w.asked.push(constraints?.audio);
+      allowed = true;
+      localStorage.setItem('permiso', 'sí');
+      return { getTracks: () => [{ stop: () => { w.micClosed++; } }] };
+    },
+  }) });
 }, gone);
 const open = async (page: Page) => {
   await page.goto('/');
@@ -95,6 +98,27 @@ test('la entrada de audio se elige, se recuerda y es la que abren las pistas que
   await page.locator('.slots').getByRole('button', { name: 'Entrada' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Estéreo' }).click();
   await expect.poll(() => page.evaluate('asked')).toEqual([expect.objectContaining({ deviceId: { exact: 'micro' }, echoCancellation: false })]);
+});
+
+test('en un iPhone, la página dice que lo suyo es música, y que también graba mientras hay un micro abierto', async ({ page }) => {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    const mic = new AudioContext().createMediaStreamDestination().stream;
+    Object.defineProperty(navigator, 'mediaDevices', { value: Object.assign(new EventTarget(), { getUserMedia: async () => mic, enumerateDevices: async () => [] }) });
+    Object.defineProperty(navigator, 'audioSession', { value: { set type(type: string) { if (said.at(-1) !== type) said.push(type); } } });
+  });
+  await open(page);
+  expect(await page.evaluate('said')).toEqual(['playback']);
+  await page.locator('#open-mixer').click();
+  await page.locator('.strip').nth(1).locator('.strip-name').click();
+  const input = page.locator('.slots').getByRole('button', { name: 'Entrada' });
+  await input.click();
+  await page.getByRole('menuitemcheckbox', { name: 'Estéreo' }).click();
+  await expect.poll(() => page.evaluate('said')).toEqual(['playback', 'play-and-record']);
+  await input.click();
+  await page.getByRole('menuitemcheckbox', { name: 'Ninguna' }).click();
+  await expect.poll(() => page.evaluate('said')).toEqual(['playback', 'play-and-record', 'playback']);
 });
 
 test('si la tarjeta ya no está, avisa y suena por la del sistema', async ({ page }) => {

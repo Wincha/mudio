@@ -1,5 +1,5 @@
 import { BUFFERS, SAMPLE_RATES, type AudioOptions, type Environment } from '../core/environment.ts';
-import { stopMic, type AudioSystem } from '../engines/audio-system.ts';
+import { openMic, stopMic, type AudioSystem } from '../engines/audio-system.ts';
 import { openNativeAudio } from '../engines/native-audio.ts';
 import { openWebAudio } from '../engines/web-audio.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
@@ -53,7 +53,7 @@ export function createAudioSettings(
   });
   const find = button('audio.output.find', () => report((async () => {
     // Sin este permiso, el navegador no dice ni cuántas tarjetas hay.
-    stopMic(await navigator.mediaDevices.getUserMedia({ audio: true }));
+    stopMic(await openMic(true));
     refresh();
   })()));
   const findTip = text('audio.output.tip', 'dim');

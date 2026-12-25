@@ -70,11 +70,20 @@ export function download(content: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
+let choosing: HTMLInputElement | undefined;
+/** Está en la página mientras se elige: suelto, a Safari se le puede ir de la memoria antes de que avise. */
 function input(options: { accept?: string; webkitdirectory?: boolean; multiple?: boolean }): Promise<File[]> {
+  // Hay navegadores que no dicen que se ha cancelado: aquel ya no hace falta.
+  choosing?.remove();
   return new Promise((resolve) => {
-    const el = Object.assign(document.createElement('input'), { type: 'file', ...options });
-    el.onchange = () => resolve([...el.files ?? []]);
-    el.oncancel = () => resolve([]);
+    const el = choosing = Object.assign(document.createElement('input'), { type: 'file', hidden: true, ...options });
+    const end = (files: File[]) => {
+      el.remove();
+      resolve(files);
+    };
+    el.onchange = () => end([...el.files ?? []]);
+    el.oncancel = () => end([]);
+    document.body.append(el);
     el.click();
   });
 }

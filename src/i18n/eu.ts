@@ -935,6 +935,7 @@ export const messages: Messages = {
   'about.tip': 'mudio software librea da, AGPL-3.0 lizentziarekin. Kodea, lizentzia eta argibideak GitHuben daude.',
   install: 'Instalatu mudio',
   'install.tip': 'Bere leihoan, eta .mudio fitxategiak klik bikoitzarekin irekitzeko',
+  'install.forgets': 'Nabigatzaile honek orri batek gordetakoa ezabatzen du zazpi egunez orria ireki gabe erabiltzen baduzu. Zure abestiak ez galtzeko, gorde fitxategi batean, edo gehitu mudio Dockera edo hasierako pantailara eta ireki hortik.',
   'desktop.leave': 'Zerbait erdizka dago, edo gorde ezin izan diren aldaketak daude. Itxi mudio hala ere?',
   'desktop.close': 'Itxi hala ere',
   'update.ready': 'mudio-ren bertsio berria dago',

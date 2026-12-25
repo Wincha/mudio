@@ -9,32 +9,18 @@ const clips = (page: Page) => playlist(page).locator('.clip').evaluateAll((all) 
   return [Number(track), Number(start), Math.round(Number(length))];
 }));
 
-/** Suelta en el playlist una foto roja o un vídeo de dos segundos, verde y después azul. */
-const drop = (page: Page, what: 'photo' | 'video', step: number, track: number) => page.evaluate(async ({ what, step, track }) => {
+/**
+ * Suelta en el playlist una foto roja o un vídeo de dos segundos, verde y después azul. El vídeo lo grabó Chromium, así que
+ * no dice lo que dura ni tiene índice.
+ */
+const drop = async (page: Page, what: 'photo' | 'video', step: number, track: number) => page.evaluate(async ({ video, step, track }) => {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [320, 180];
   const g = canvas.getContext('2d')!;
-  let file: File;
-  if (what === 'photo') {
-    g.fillStyle = '#f00';
-    g.fillRect(0, 0, 320, 180);
-    file = new File([await new Promise<Blob>((done) => { canvas.toBlob((b) => done(b!)); })], 'Foto.png', { type: 'image/png' });
-  } else {
-    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
-    const parts: Blob[] = [];
-    recorder.ondataavailable = (e) => parts.push(e.data);
-    const stopped = new Promise((done) => { recorder.onstop = done; });
-    const from = performance.now();
-    recorder.start();
-    while (performance.now() - from < 2000) {
-      g.fillStyle = performance.now() - from < 1000 ? '#0c0' : '#00f';
-      g.fillRect(0, 0, 320, 180);
-      await new Promise(requestAnimationFrame);
-    }
-    recorder.stop();
-    await stopped;
-    file = new File(parts, 'Corto.webm', { type: 'video/webm' });
-  }
+  g.fillStyle = '#f00';
+  g.fillRect(0, 0, 320, 180);
+  const file = video ? new File([new Uint8Array(video)], 'Corto.webm', { type: 'video/webm' })
+    : new File([await new Promise<Blob>((done) => { canvas.toBlob((b) => done(b!)); })], 'Foto.png', { type: 'image/png' });
   const lanes = document.querySelector('.playlist .lanes')!;
   const box = lanes.getBoundingClientRect();
   const [px, row] = ['--px', '--row'].map((v) => Number(getComputedStyle(lanes).getPropertyValue(v)));
@@ -42,7 +28,7 @@ const drop = (page: Page, what: 'photo' | 'video', step: number, track: number) 
   data.items.add(file);
   const at = { clientX: box.x + step * px + 1, clientY: box.y + (track + 0.5) * row };
   for (const type of ['dragover', 'drop']) lanes.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, ...at }));
-}, { what, step, track });
+}, { video: what === 'video' ? [...await readFile('tests/fixtures/verde-azul.webm')] : undefined, step, track });
 
 /** El color del centro del visor. */
 const middle = (page: Page) => viewer(page).locator('canvas').evaluate((c: HTMLCanvasElement) => {
@@ -109,8 +95,9 @@ test('un vídeo se ve en su momento, y en lo exportado cada imagen es la suya', 
   await win.getByRole('button', { name: 'Exportar', exact: true }).click();
   const bytes = [...await readFile(await (await download).path())];
   const seen = await page.evaluate(async (bytes) => {
-    const video = document.createElement('video');
-    video.muted = true;
+    const video = document.body.appendChild(document.createElement('video'));
+    // En Linux, WebKit solo pinta lo que está en la página.
+    Object.assign(video, { muted: true, className: 'unseen' });
     video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
     await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('no se abre')); });
     const out = [];

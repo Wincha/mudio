@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { openZip } from '../../src/core/zip.ts';
+
+/** Safari separa las tildes de su letra en el nombre de lo que descarga: se lee igual, pero no son las mismas letras. */
+const nameOf = (file: Download) => file.suggestedFilename().normalize();
 
 test('lo exportado es lo que suena: canción, finales y bucle', async ({ page }) => {
   await page.goto('/bench.html');
@@ -139,7 +142,7 @@ test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page
   const download = page.waitForEvent('download');
   await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.wav');
+  expect(nameOf(file)).toBe('Sin título - Patrón 1.wav');
   await expect(win(page).getByRole('status')).toHaveText(/^Exportado: Sin título - Patrón 1\.wav −\d+\.\d LUFS, pico de −?\d+\.\d dBTP\.$/);
   const bytes = [...await readFile(await file.path())];
   const [seconds, channels, peak] = await page.evaluate(async (bytes) => {
@@ -394,7 +397,7 @@ test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y to
   const download = page.waitForEvent('download');
   await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.zip');
+  expect(nameOf(file)).toBe('Sin título - Patrón 1.zip');
   const inside = openZip(new Uint8Array(await readFile(await file.path())));
   // Las que no suenan no se llevan.
   expect([...inside.keys()]).toEqual(['001 Kick.wav', '002 Clap.wav']);
@@ -426,13 +429,14 @@ test('con canales de vídeo se exporta un WebM que el navegador abre, con el aud
     const download = page.waitForEvent('download', { timeout: 120_000 });
     await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.webm');
+    expect(nameOf(file)).toBe('Sin título - Patrón 1.webm');
     return [...await readFile(await file.path())];
   };
   /** Lo abre un `<video>`: tamaño y duración, y si la primera imagen tiene algo pintado. */
   const open = (bytes: number[]) => page.evaluate(async (bytes) => {
-    const video = document.createElement('video');
-    video.muted = true;
+    const video = document.body.appendChild(document.createElement('video'));
+    // En Linux, WebKit solo pinta lo que está en la página.
+    Object.assign(video, { muted: true, className: 'unseen' });
     video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
     await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('no se abre')); });
     // Un poco dentro, donde ya suena el primer paso.

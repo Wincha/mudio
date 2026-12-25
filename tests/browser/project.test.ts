@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { openZip } from '../../src/core/zip.ts';
+import { test as withFiles } from './files.ts';
 import { saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
@@ -147,7 +148,25 @@ test('abrir algo que no es un proyecto avisa y no toca nada', async ({ page }) =
   expect(await on(page, 0)).toEqual([1]);
 });
 
-test('con el selector nativo, guardar otra vez escribe en el mismo archivo, también tras recargar', async ({ page }) => {
+test('lo que se elige llega siempre: el selector está en la página mientras tanto, y después no queda', async ({ page }) => {
+  await open(page);
+  const inputs = () => page.locator('body > input[type=file]').count();
+  const project = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  // Suelto, a Safari se le puede ir de la memoria antes de que avise.
+  expect(await (await project).element().evaluate((el) => el.isConnected)).toBe(true);
+  // Si no avisa de que se ha cancelado, lo quita el siguiente.
+  await page.locator('.channel .name').first().click({ button: 'right' });
+  const sample = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Cargar sample…' }).click();
+  expect(await (await sample).element().evaluate((el) => el.isConnected)).toBe(true);
+  expect(await inputs()).toBe(1);
+  await (await sample).setFiles('tests/fixtures/sine.wav');
+  await expect(page.locator('.channel .name').first()).toHaveText('sine');
+  expect(await inputs()).toBe(0);
+});
+
+withFiles('con el selector nativo, guardar otra vez escribe en el mismo archivo, también tras recargar', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.asked = 0;

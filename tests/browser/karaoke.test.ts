@@ -118,8 +118,9 @@ test('la letra sale en el vídeo exportado', async ({ page, browserName }) => {
   await win.getByRole('button', { name: 'Exportar', exact: true }).click();
   const bytes = [...await readFile(await (await download).path())];
   const [white, tinted, after] = await page.evaluate(async (bytes) => {
-    const video = document.createElement('video');
-    video.muted = true;
+    const video = document.body.appendChild(document.createElement('video'));
+    // En Linux, WebKit solo pinta lo que está en la página.
+    Object.assign(video, { muted: true, className: 'unseen' });
     video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
     await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('no se abre')); });
     const count = async (time: number) => {

@@ -935,6 +935,7 @@ export const messages: Messages = {
   'about.tip': 'mudio è software libero, con licenza AGPL-3.0. Il codice, la licenza e le istruzioni sono su GitHub.',
   install: 'Installa mudio',
   'install.tip': 'Nella sua finestra, e per aprire i file .mudio con un doppio clic',
+  'install.forgets': 'Questo browser cancella ciò che una pagina salva se lo usi per sette giorni senza aprirla. Per non perdere i tuoi brani, salvali in un file, o aggiungi mudio al Dock o alla schermata Home e aprilo da lì.',
   'desktop.leave': 'C’è qualcosa ancora in corso, o modifiche che non è stato possibile salvare. Chiudere mudio comunque?',
   'desktop.close': 'Chiudi comunque',
   'update.ready': 'È pronta una nuova versione di mudio',

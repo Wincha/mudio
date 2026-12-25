@@ -935,6 +935,7 @@ export const messages: Messages = {
   'about.tip': 'O mudio é software livre, com licença AGPL-3.0. O código, a licença e as instruções estão no GitHub.',
   install: 'Instalar o mudio',
   'install.tip': 'Na sua própria janela, e para abrir os ficheiros .mudio com duplo clique',
+  'install.forgets': 'Este navegador apaga o que uma página guarda se passar sete dias a usá-lo sem a abrir. Para não perder as suas músicas, guarde-as num ficheiro, ou adicione o mudio à Dock ou ao ecrã principal e abra-o a partir daí.',
   'desktop.leave': 'Há algo ainda em curso, ou alterações que não foi possível guardar. Fechar o mudio mesmo assim?',
   'desktop.close': 'Fechar mesmo assim',
   'update.ready': 'Há uma nova versão do mudio',

@@ -18,14 +18,25 @@ const until = (video: HTMLVideoElement, event: 'loadedmetadata' | 'loadeddata' |
   video.addEventListener('error', bad);
 });
 
+/** Un vídeo para pintarlo en un lienzo. Va en la página, transparente: si no está a la vista, la aplicación de Linux no da su imagen. */
 function element(url: string): HTMLVideoElement {
   const video = document.createElement('video');
+  video.className = 'unseen';
   // Su sonido va por un canal, con el resto de la música.
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
   video.src = url;
+  document.body.append(video);
   return video;
+}
+
+/** Suelta un vídeo, con lo que ocupa. */
+function release(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.remove();
 }
 
 async function seek(video: HTMLVideoElement, time: number): Promise<void> {
@@ -96,7 +107,7 @@ export class MediaFiles {
       if (!width || !height || !seconds) throw new Error('media');
       return { kind, seconds, width, height };
     } finally {
-      video.removeAttribute('src');
+      release(video);
       URL.revokeObjectURL(url);
     }
   }
@@ -106,7 +117,8 @@ export class MediaFiles {
     if (ref.kind === 'image') return moment && this.image(ref.id);
     let own = this.videos.get(channel);
     if (own?.id !== ref.id) {
-      own?.video.removeAttribute('src');
+      if (own) release(own.video);
+      this.videos.delete(channel);
       const url = this.url(ref.id);
       if (!url) return undefined;
       own = { id: ref.id, video: element(url) };
@@ -126,11 +138,7 @@ export class MediaFiles {
 
   /** Suelta los vídeos: el visor se ha cerrado. */
   rest(): void {
-    for (const { video } of this.videos.values()) {
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    }
+    for (const { video } of this.videos.values()) release(video);
     this.videos.clear();
   }
 
@@ -139,7 +147,8 @@ export class MediaFiles {
     const known = this.thumbs.get(ref.id);
     if (known !== undefined) return known || undefined;
     this.thumbs.set(ref.id, '');
-    void this.frames().at(ref, Math.min(0.5, ref.seconds / 2)).then((source) => {
+    const frames = this.frames();
+    void frames.at(ref, Math.min(0.5, ref.seconds / 2)).then((source) => {
       if (!source) return;
       const canvas = document.createElement('canvas');
       canvas.height = 48;
@@ -147,7 +156,7 @@ export class MediaFiles {
       canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
       this.thumbs.set(ref.id, canvas.toDataURL('image/jpeg', 0.7));
       this.onReady();
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => frames.close());
     return undefined;
   }
 
@@ -173,7 +182,7 @@ export class MediaFiles {
         return own.video;
       },
       close() {
-        for (const { video } of open.values()) video.removeAttribute('src');
+        for (const { video } of open.values()) release(video);
         open.clear();
       },
     };

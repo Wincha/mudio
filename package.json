@@ -2,7 +2,7 @@
   "name": "mudio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.147.0",
+  "version": "0.147.1",
   "type": "module",
   "dependencies": {
     "tone": "^15.1.22"
@@ -27,6 +27,7 @@
     "test:unit": "pnpm wasm && vitest run",
     "test:rust": "cargo test",
     "test:browser": "pnpm build && playwright test --project=\"tiempo real\" && playwright test --project=\"firefox tiempo real\"",
+    "test:safari": "pnpm build && playwright test --project=safari && playwright test --project=\"safari tiempo real\"",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
     "shots": "node scripts/shots.mjs",
     "desktop": "tauri dev",

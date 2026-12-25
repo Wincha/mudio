@@ -5,22 +5,14 @@ import type { SynthId } from '../core/synth.ts';
 import { isVisual, type VisualId } from '../core/visual.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
+import { pickAny } from './files.ts';
 import { openConfirm, openRename } from './forms.ts';
 import { openMenu } from './popup.ts';
 
 export const AUDIO_FILES = AUDIO_EXTENSIONS.join(',');
 
 /** Abre el selector de archivos. Hay que llamarlo desde un gesto del usuario. */
-export function pickSample(chosen: (file: File) => void): void {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = AUDIO_FILES;
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (file) chosen(file);
-  };
-  input.click();
-}
+export const pickSample = (chosen: (file: File) => void) => void pickAny(AUDIO_FILES).then((file) => { if (file) chosen(file); });
 
 export type ChannelKind = 'sample' | 'device' | SynthId | VisualId;
 export const kindName = (kind: ChannelKind) =>

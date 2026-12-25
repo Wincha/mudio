@@ -37,6 +37,19 @@ test('con una ventana de edición abierta se guarda igual, y todo lo suyo es un 
   await expect.poll(() => on(page, 0)).toBe(many);
 });
 
+test('se le pide al navegador que no borre lo guardado; a Firefox no, que lo preguntaría', async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { asked: 0 });
+    StorageManager.prototype.persist = async () => (window as unknown as { asked: number }).asked++ >= 0;
+    // Safari no puede guardar encima de un archivo: ahí, lo que guarda el navegador importa más.
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+  });
+  await open(page);
+  await step(page, 0, 1).click();
+  await saved(page);
+  expect(await page.evaluate('asked')).toBe(browserName === 'firefox' ? 0 : 1);
+});
+
 test('dos pestañas no se pisan, y lo que se cambia del programa en una lo sabe la otra', async ({ page, context }) => {
   await open(page);
   await step(page, 0, 1).click();
@@ -63,6 +76,8 @@ test('dos pestañas no se pisan, y lo que se cambia del programa en una lo sabe 
 
   // Al cerrarla, lo suyo queda de copia para la siguiente vez.
   await other.close();
+  // El navegador tarda un poco en dar por cerrada la otra pestaña.
+  await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held!.length)).toBe(1);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await files(page, 'Recientes');

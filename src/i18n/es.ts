@@ -938,6 +938,7 @@ export const es = {
   'about.tip': 'mudio es software libre, con licencia AGPL-3.0. El código, la licencia y las instrucciones están en GitHub.',
   install: 'Instalar mudio',
   'install.tip': 'En su propia ventana, y para abrir los archivos .mudio con doble clic',
+  'install.forgets': 'Este navegador borra lo que guarda una página si pasas siete días usándolo sin abrirla. Para no perder tus canciones, guárdalas en un archivo, o añade mudio al Dock o a la pantalla de inicio y ábrelo desde ahí.',
   'desktop.leave': 'Hay algo a medias, o cambios que no se han podido guardar. ¿Cerrar mudio de todas formas?',
   'desktop.close': 'Cerrar de todas formas',
   'update.ready': 'Hay una versión nueva de mudio',

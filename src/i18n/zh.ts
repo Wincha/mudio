@@ -935,6 +935,7 @@ export const messages: Messages = {
   'about.tip': 'mudio 是自由软件，采用 AGPL-3.0 许可证。代码、许可证和说明都在 GitHub 上。',
   install: '安装 mudio',
   'install.tip': '在独立窗口中运行，并可双击打开 .mudio 文件',
+  'install.forgets': '如果连续使用此浏览器七天而没有打开某个网页，它会删除该网页保存的内容。为避免丢失歌曲，请将其保存为文件，或把 mudio 添加到程序坞或主屏幕，并从那里打开。',
   'desktop.leave': '还有任务正在进行，或有更改未能保存。仍要关闭 mudio 吗？',
   'desktop.close': '仍然关闭',
   'update.ready': 'mudio 有新版本',

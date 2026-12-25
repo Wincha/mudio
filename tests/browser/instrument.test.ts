@@ -95,6 +95,8 @@ for (const action of ['mover el inicio', 'cerrar el instrumento'] as const) {
         if (action === 'mover el inicio') inst.setParams({ start: 0.5 });
         else inst.dispose();
         await inst.flush();
+        // Al cerrarlo ya no contesta: se da tiempo a que llegue, que en WebKit tarda más.
+        await new Promise((done) => setTimeout(done, 50));
         await ctx.resume();
       });
       const x = (await ctx.startRendering()).getChannelData(0);

@@ -12,6 +12,12 @@ const firefox = {
   use: { browserName: 'firefox', actionTimeout: 10_000, launchOptions: { firefoxUserPrefs: { 'media.autoplay.default': 0 } } },
 } as const;
 
+/**
+ * El motor de Safari, que es también el de la aplicación en macOS y Linux. En Windows no tiene sonido, así que no va en
+ * `test:browser`: se lanza con `test:safari` en uno de los otros dos.
+ */
+const webkit = { timeout: 60_000, expect: { timeout: 15_000 }, use: { browserName: 'webkit', actionTimeout: 10_000 } } as const;
+
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
@@ -37,6 +43,8 @@ export default defineConfig({
       name: 'firefox', testMatch: '*.test.ts', testIgnore: LIVE, workers: 4, ...firefox,
     },
     { name: 'firefox tiempo real', testMatch: LIVE, dependencies: ['firefox'], workers: 1, fullyParallel: false, ...firefox },
+    { name: 'safari', testMatch: '*.test.ts', testIgnore: LIVE, workers: 3, ...webkit },
+    { name: 'safari tiempo real', testMatch: LIVE, workers: 1, fullyParallel: false, ...webkit },
     // Las medidas en tiempo real van solas: otra carga en la máquina las falsearía.
     // Salida nula: el audio de WSL acumula hasta 1 s de retraso. La latencia real se mide en el navegador del usuario.
     {

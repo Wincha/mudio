@@ -334,6 +334,9 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
   const frame = document.createElement('iframe');
   frame.hidden = true;
   document.body.append(frame);
+  // Abrir su documento le da la dirección de esta página. Con la que trae, en blanco, Safari no le deja cargar el motor.
+  frame.contentDocument!.open();
+  frame.contentDocument!.close();
   try {
     return await render(state, sampleOf, options, (frame.contentWindow as unknown as typeof globalThis).OfflineAudioContext);
   } finally {

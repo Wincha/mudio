@@ -31,7 +31,8 @@ async function saveRecent(list: Recent[]): Promise<void> {
 }
 
 async function without(list: readonly Recent[], handle: FileSystemFileHandle): Promise<Recent[]> {
-  const same = await Promise.all(list.map((r) => r.handle.isSameEntry(handle)));
+  // Con uno que ya no está, Safari no contesta: falla.
+  const same = await Promise.all(list.map((r) => r.handle === handle || r.handle.isSameEntry(handle).catch(() => false)));
   return list.filter((_, i) => !same[i]);
 }
 

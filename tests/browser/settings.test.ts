@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
+import { test as withFiles } from './files.ts';
 import { environmentHas } from './stored.ts';
 
 async function open(page: Page) {
@@ -171,7 +172,7 @@ test('un proyecto al que le faltan samples se abre igual y pregunta dónde busca
   await expect(page.locator('.window', { hasText: 'sine' })).toContainText('1.00 s');
 });
 
-test('si el sample está en una carpeta del entorno, aparece sin preguntar', async ({ page }) => {
+withFiles('si el sample está en una carpeta del entorno, aparece sin preguntar', async ({ page }) => {
   await withoutPickers(page);
   await open(page);
   // Una carpeta del navegador hace de carpeta del usuario: su permiso se recuerda igual.
