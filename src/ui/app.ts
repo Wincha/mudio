@@ -57,6 +57,7 @@ import { createSettings } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showDone, showError, showHint as hint } from './hint.ts';
+import { connectDesktop } from './desktop.ts';
 import { goOffline, keepAwake } from './install.ts';
 import { openWelcome, toggleShortcuts } from './welcome.ts';
 import { createDock } from './dock.ts';
@@ -1615,9 +1616,11 @@ export async function startApp(): Promise<void> {
   await project.start();
   goOffline(project.settle);
   // Un archivo abierto desde el sistema, con mudio instalado.
+  const open = (file: FileSystemFileHandle) => project.openFile(() => file.getFile(), file);
   (window as { launchQueue?: { setConsumer(open: (launch: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue?.setConsumer(({ files: [file] }) => {
-    if (file) project.openFile(() => file.getFile(), file);
+    if (file) open(file);
   });
+  connectDesktop({ open, saved: project.settle });
   assistant.sync();
   if (env.welcome) welcome();
   const lost = document.querySelectorAll('.channel.missing').length;

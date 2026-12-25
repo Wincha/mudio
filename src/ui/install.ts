@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.ts';
+import { isDesktop } from './desktop.ts';
 import { showNotice } from './hint.ts';
 
 /** El aviso de Chromium de que se puede instalar, que TypeScript no conoce. */
@@ -22,6 +23,7 @@ export function install(): void {
  * esperar para poder recargar sin perder nada.
  */
 export function goOffline(ready: () => Promise<void>): void {
+  if (isDesktop) return;
   addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     prompt = e as InstallPrompt;

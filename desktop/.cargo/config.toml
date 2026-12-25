@@ -1,0 +1,3 @@
+# Lo que piden Windows 11 y cualquier Mac con Intel: redondear, entre otras cosas, es una instrucción y no una llamada.
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-cpu=x86-64-v2"]

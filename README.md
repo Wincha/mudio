@@ -579,6 +579,23 @@ pnpm install
 pnpm dev     # http://localhost:5173
 ```
 
+### Aplicación de escritorio
+> Desktop app
+
+La misma mudio en su propia ventana, sin navegador ni conexión. La hace [Tauri](https://tauri.app) con lo que ya trae el sistema, así que ocupa unos 32 MB, voces grabadas incluidas. Abre los `.mudio` con doble clic y guarda encima.
+> The same mudio in its own window, with no browser and no connection. [Tauri](https://tauri.app) builds it on top of what the system already has, so it takes about 32 MB, recorded voices included. It opens `.mudio` files with a double click and saves over them.
+
+Además de lo de arriba, hace falta [lo que pide Tauri en cada sistema](https://tauri.app/start/prerequisites/).
+> On top of the above, you need [what Tauri asks for on each system](https://tauri.app/start/prerequisites/).
+
+```sh
+pnpm desktop         # con los cambios al momento / with live changes
+pnpm desktop:build   # el instalador, en desktop/target/release/bundle / the installer
+```
+
+- Probada en Windows. En macOS y Linux está preparada, pero sin probar.
+  > Tested on Windows. On macOS and Linux it is set up, but untested.
+
 ## Tests
 > Tests
 

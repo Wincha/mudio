@@ -934,6 +934,7 @@ export const messages: Messages = {
   'about.tip': 'mudio는 AGPL-3.0 라이선스의 자유 소프트웨어입니다. 코드, 라이선스, 안내는 GitHub에 있습니다.',
   install: 'mudio 설치',
   'install.tip': '전용 창에서 실행되고 .mudio 파일을 두 번 클릭해 열 수 있습니다',
+  'desktop.leave': '아직 진행 중인 작업이 있거나 저장하지 못한 변경 사항이 있습니다. 그래도 mudio를 닫을까요?',
   'update.ready': 'mudio 새 버전이 있습니다',
   'update.now': '업데이트',
   'about.link': 'GitHub의 mudio',

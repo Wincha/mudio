@@ -934,6 +934,7 @@ export const messages: Messages = {
   'about.tip': 'mudio és programari lliure, amb llicència AGPL-3.0. El codi, la llicència i les instruccions són a GitHub.',
   install: 'Instal·la el mudio',
   'install.tip': 'En la seva pròpia finestra, i per obrir els fitxers .mudio amb doble clic',
+  'desktop.leave': 'Hi ha alguna cosa a mitges, o canvis que no s’han pogut desar. Vols tancar mudio igualment?',
   'update.ready': 'Hi ha una versió nova del mudio',
   'update.now': 'Actualitza',
   'about.link': 'mudio a GitHub',
