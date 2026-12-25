@@ -2,7 +2,9 @@ import { parseNote } from './assistant.ts';
 import { Demo, FOUR, hits, line, OFFBEATS, perBar, type Note } from './demo-builder.ts';
 import { CLUB } from './demo-club.ts';
 import { TOUR } from './demo-tour.ts';
+import type { PatternNote } from './notes.ts';
 import { readInfo, type ProjectState } from './project-state.ts';
+import { playSession, SESSION_DEFAULTS, styleChords, styleOptions } from './session.ts';
 
 // Canciones de fábrica, para oír lo que hace el motor nada más abrirlo. Se montan con las mismas
 // herramientas que el asistente de IA, así que valen igual que lo que haría un usuario.
@@ -525,8 +527,8 @@ const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
 export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): ProjectState =>
   ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
 
-/** Plantillas: los canales de un estilo, con su mezcla y un ritmo de un compás para empezar. Los demás, por escribir. */
-export const TEMPLATES = ['house', 'trap', 'lofi', 'acoustic'] as const;
+/** Plantillas: los canales de un estilo, con su mezcla y un ritmo para empezar. Los demás, por escribir. */
+export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic'] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectState> = {
   house(kit) {
@@ -539,6 +541,48 @@ const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectS
     const lead = d.channel('Lead', 'wave', 'anthem', { volume: 0.6 });
     d.effect(lead, 'delay', { time: 3, feedback: 0.3 }, 0.2);
     d.effect(lead, 'reverb', { size: 0.75, seconds: 2.6 }, 0.2);
+    return d.done();
+  },
+  techno(kit) {
+    const d = new Demo(kit, 132);
+    d.notes(d.channel('Kick', 'kick', 'warehouse', { volume: 0.75 }), hits(FOUR, 1));
+    d.notes(d.channel('Clap', 'drum', 'clap909', { volume: 0.55 }), hits([4, 12], 1, 0.6));
+    d.notes(d.channel('Hat', 'drum', 'closed909', { volume: 0.5 }), hits([1, 3, 5, 7, 9, 11, 13, 15], 1, 0.5));
+    d.notes(d.channel('Open hat', 'drum', 'open909', { volume: 0.5 }), hits(OFFBEATS, 1, 0.6));
+    d.notes(d.channel('Perc', 'drum', 'congaSlap', { volume: 0.45 }), hits([3, 6, 11, 14], 1, 0.6));
+    d.notes(d.channel('Bass', 'trio', 'saw303', { volume: 0.78 }), line('-:2 A2:1 A2:1 -:2 A2:1 A2:1 -:2 A2:1 A2:1 -:2 A2:1 C3:1'));
+    const stab = d.channel('Stab', 'trio', 'hollow', { volume: 0.5 });
+    d.effect(stab, 'delay', { time: 3, feedback: 0.45 }, 0.3);
+    d.effect(stab, 'reverb', { size: 0.8, seconds: 3 }, 0.3);
+    return d.done();
+  },
+  makina(kit) {
+    const d = new Demo(kit, 160);
+    d.notes(d.channel('Kick', 'kick', 'makinaKick1', { volume: 0.74 }), hits(FOUR, 1));
+    const clap = d.channel('Clap', 'drum', 'makinaClap1', { volume: 0.66 });
+    d.effect(clap, 'reverb', { size: 0.4, seconds: 0.9, lowCut: 400 }, 0.16);
+    d.notes(clap, hits([4, 12], 1, 0.75));
+    d.notes(d.channel('Open hat', 'drum', 'open909', { volume: 0.55 }), hits(OFFBEATS, 1, 0.75));
+    d.notes(d.channel('Bass', 'trio', 'makinaBass1', { volume: 0.72 }), OFFBEATS.flatMap((s) => line('A2:2', s, 0, 0.8)));
+    d.notes(d.channel('Stab', 'trio', 'makinaStab1', { volume: 0.54 }), line('A4:1 -:2 A4:1 -:2 A4:1 -:3 A4:1 -:2 C5:1 G4:2', 0, 0, 0.65));
+    const lead = d.channel('Lead', 'trio', 'makinaLead1', { volume: 0.5 });
+    d.effect(lead, 'delay', { time: 3, feedback: 0.35 }, 0.2);
+    d.effect(lead, 'reverb', { size: 0.7, seconds: 2, lowCut: 250 }, 0.2);
+    d.channel('Hoover', 'trio', 'makinaHoover1', { volume: 0.5 });
+    return d.done();
+  },
+  reggaeton(kit) {
+    const d = new Demo(kit, 94);
+    d.notes(d.channel('Kick', 'kick', 'k909Short', { volume: 0.72 }), hits(FOUR, 1));
+    d.notes(d.channel('Snare', 'sample', 'Snare', { volume: 0.55 }), hits([3, 6, 11, 14], 1));
+    d.notes(d.channel('Hat', 'sample', 'Hat', { volume: 0.4 }), hits([0, 2, 4, 6, 8, 10, 12, 14], 1, 0.5));
+    d.notes(d.channel('Bongo', 'drum', 'bongo', { volume: 0.4 }), hits([2, 7, 10, 15], 1, 0.6));
+    d.notes(d.channel('Bass', 'trio', 'sub', { volume: 0.7 }), line('A2:3 A2:3 A2:2 A2:3 A2:3 G2:2'));
+    const pluck = d.channel('Pluck', 'trio', 'pluck', { volume: 0.5 });
+    d.effect(pluck, 'delay', { time: 3, feedback: 0.35 }, 0.25);
+    d.effect(pluck, 'reverb', { size: 0.6, seconds: 1.8 }, 0.2);
+    d.effect(d.channel('Pad', 'wave', 'drift', { volume: 0.4 }), 'reverb', { size: 0.8, seconds: 3 }, 0.3);
+    d.effect(d.channel('Voice', 'voice', 'pop', { volume: 0.7 }), 'reverb', { size: 0.5, seconds: 1.6 }, 0.2);
     return d.done();
   },
   trap(kit) {
@@ -565,12 +609,22 @@ const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectS
     return d.done();
   },
   acoustic(kit) {
-    const d = new Demo(kit, 100);
-    d.notes(d.channel('Kick', 'kick', 'house', { volume: 0.65 }), hits([0, 8, 10], 1));
-    d.notes(d.channel('Snare', 'sample', 'Snare', { volume: 0.5 }), hits([4, 12], 1));
-    d.notes(d.channel('Shaker', 'sample', 'Shaker', { volume: 0.35 }), hits([0, 2, 4, 6, 8, 10, 12, 14], 1, 0.5));
-    d.channel('Bass', 'trio', 'sub', { volume: 0.55 });
-    d.effect(d.channel('Guitar', 'guitar', 'strummer', { volume: 0.7 }), 'reverb', { size: 0.4, seconds: 1.2 }, 0.2);
+    const d = new Demo(kit, 96);
+    // Cuatro acordes rasgueados, para cantar encima: los mismos músicos que en «Músicos de sesión».
+    const options = { ...SESSION_DEFAULTS, ...styleOptions('folk'), root: 0, complexity: 0.3, fills: false };
+    const chords = styleChords(options, 64);
+    const band = playSession(options, ['kick', 'snare', 'perc', 'bass', 'chords'], chords, 64);
+    const plain = (notes: readonly PatternNote[] = []) => notes.map(({ start, length, note, velocity }) => ({ start, length, note, velocity }));
+    d.notes(d.channel('Kick', 'drum', 'cajon', { volume: 0.65 }), plain(band.kick));
+    d.notes(d.channel('Snare', 'drum', 'brush', { volume: 0.5 }), plain(band.snare));
+    d.notes(d.channel('Tambourine', 'drum', 'tambourine', { volume: 0.3 }), plain(band.perc));
+    d.notes(d.channel('Bass', 'guitar', 'fingerBass', { volume: 0.85 }), plain(band.bass));
+    const guitar = d.channel('Guitar', 'guitar', 'strummer', { volume: 0.62 });
+    d.effect(guitar, 'reverb', { size: 0.4, seconds: 1.2 }, 0.2);
+    d.notes(guitar, plain(band.chords));
+    // Puesto en la canción, con sus acordes a la vista: los siguen el generador de melodías y los músicos.
+    d.arrange({ pattern: 1, steps: 64 });
+    d.chords(chords.map((c) => [c.start, c.name]));
     d.effect(d.channel('Voice', 'voice', 'pop', { volume: 0.7 }), 'reverb', { size: 0.5, seconds: 1.6 }, 0.2);
     return d.done();
   },

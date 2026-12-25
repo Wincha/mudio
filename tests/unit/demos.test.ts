@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createKit } from '../../src/core/kit.ts';
-import { buildDemo, DEMO_INFO, DEMOS } from '../../src/core/demos.ts';
+import { buildDemo, DEMO_INFO, DEMOS, buildTemplate, TEMPLATES } from '../../src/core/demos.ts';
 import { RECORDINGS } from '../../src/core/recordings.ts';
 import { patternLength } from '../../src/core/notes.ts';
 import { createSynth } from '../../src/core/synth.ts';
@@ -154,4 +154,16 @@ describe('canciones de fábrica', () => {
     expect(lead.slice(half).map((n) => n.note)).toEqual(lead.slice(0, half).map((n) => n.note + 7));
     expect(lead.slice(half)[0].start).toBe(64);
   });
+});
+
+it('cada plantilla trae sus canales, con un ritmo que ya suena y sitio para lo demás', () => {
+  for (const id of TEMPLATES) {
+    const state = buildTemplate(id, KIT);
+    const played = state.channels.filter((c) => (state.patterns[0].notes[c.id]?.length ?? 0) > 0);
+    expect(played.length, id).toBeGreaterThanOrEqual(3);
+    expect(played.length, id).toBeLessThan(state.channels.length);
+    expect(new Set(state.channels.map((c) => c.mixerTrack)).size, id).toBe(state.channels.length);
+  }
+  // La acústica, con sus acordes a la vista.
+  expect(buildTemplate('acoustic', KIT).markers?.map((m) => [m.step, m.name])).toEqual([[0, 'C'], [16, 'G'], [32, 'Am'], [48, 'F']]);
 });

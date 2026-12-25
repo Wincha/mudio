@@ -442,3 +442,68 @@ test('repetir un tramo lo copia entero detrás, con sus mandos', () => {
   expect(s.lanes.get(mainTarget('volume'))).toEqual([[0, 1], [20, 0.5], [32, 1], [36, 0.5], [56, 0.25]]);
   expect(s.markers.map((m) => [m.name, m.step])).toEqual([['Am', 16], ['Am', 32], ['Final', 64]]);
 });
+
+test('un clip estirado más allá de su patrón lo repite; sin repetir, el resto queda en silencio', () => {
+  const { s, kick } = song();
+  kick.on(0, 6);
+  const [a] = s.patterns;
+  const clip = s.place(a, 0, 0);
+  s.mode = 'song';
+  s.resize(clip, 40);
+  s.edited();
+  expect(clip.repeats).toBe(true);
+  expect(heard(kick)).toEqual([[0, 6, 16, 22, 32, 38], 48]);
+  // Quitarlo a mano vale aunque se siga estirando.
+  s.change(clip, { repeats: undefined });
+  expect(heard(kick)).toEqual([[0, 6], 48]);
+  s.resize(clip, 48);
+  s.edited();
+  expect(heard(kick)).toEqual([[0, 6], 48]);
+  // Al volver a lo que dura, sigue al patrón.
+  s.resize(clip, 16);
+  expect([clip.length, clip.repeats]).toEqual([undefined, undefined]);
+  s.resize(clip, 8);
+  expect([clip.length, clip.repeats]).toEqual([8, undefined]);
+});
+
+test('un clip repetido se corta por cualquier vuelta y suena igual', () => {
+  const { s, kick } = song();
+  kick.on(0, 6);
+  const clip = s.place(s.patterns[0], 0, 0);
+  s.mode = 'song';
+  s.resize(clip, 48);
+  s.edited();
+  const before = heard(kick);
+  const rest = s.split(clip, 20)!;
+  expect(rest).toMatchObject({ start: 20, offset: 4, length: 28, repeats: true });
+  expect(heard(kick)).toEqual(before);
+  s.split(rest, 36);
+  expect(heard(kick)).toEqual(before);
+});
+
+test('lo que mueve un patrón, y una curva, también se repiten', () => {
+  const { s } = song();
+  const [a] = s.patterns;
+  a.lanes.set('main.volume', [[4, 0.5]]);
+  const clip = s.place(a, 0, 0);
+  s.mode = 'song';
+  const moves: [number, number][][] = [];
+  s.onAutomation = (lanes) => { moves.push([...lanes.get('main.volume') ?? []] as [number, number][]); };
+  s.resize(clip, 48);
+  s.edited();
+  expect(moves.at(-1)).toEqual([[4, 0.5], [20, 0.5], [36, 0.5]]);
+  // Una curva estirada se queda donde acaba: solo se repite si se le pide.
+  a.lanes.clear();
+  a.length = 16;
+  a.curve = { target: 'main.volume', points: [[0, 0], [1, 1]] };
+  delete clip.length;
+  delete clip.repeats;
+  s.resize(clip, 32);
+  s.edited();
+  expect(clip.repeats).toBeUndefined();
+  const last = () => moves.at(-1)!.filter(([step]) => step > 16.5 && step < 31).map(([, value]) => value);
+  expect(last()).toEqual([]);
+  s.change(clip, { repeats: true });
+  expect(Math.min(...last())).toBeLessThan(0.1);
+  expect(Math.max(...last())).toBeGreaterThan(0.85);
+});

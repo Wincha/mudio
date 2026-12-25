@@ -267,7 +267,7 @@ function setPlaylist(ctx: AssistantContext, args: Args): ToolOutcome {
     const length = number(c, 'length', 1, Infinity);
     const offset = Math.round(number(c, 'offset', 0, Infinity) ?? 0);
     const placed = { track: Math.round(track) - 1, start, ...(length !== undefined && { length }), ...(boolean(c, 'muted') && { muted: true }) };
-    if (!channel) return { pattern, ...placed, ...(offset > 0 && { offset }) };
+    if (!channel) return { pattern, ...placed, ...(offset > 0 && { offset }), ...(boolean(c, 'repeats') && { repeats: true as const }) };
     const skip = number(c, 'skip', 0, Infinity) ?? 0;
     // Lo que dura lo pone la aplicación, que tiene el sample.
     const seconds = ctx.state.clips.flatMap((x) => (x.audio === channel.id ? [x.seconds] : [])).at(0) ?? 0;

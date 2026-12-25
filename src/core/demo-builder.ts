@@ -199,6 +199,11 @@ export class Demo {
     return channelTarget(this.ctx.state.channels[channel - 1].id, param);
   }
 
+  /** Los acordes de la canción, cada uno desde su paso. */
+  chords(names: [step: number, name: string][]): void {
+    this.ctx.state.markers = names.map(([step, name]) => ({ step, kind: 'chord', name }));
+  }
+
   /** Las ventanas que se abren con la canción, la de delante la última. */
   open(...windows: OpenWindow[]): void {
     this.ctx.state.open = windows;

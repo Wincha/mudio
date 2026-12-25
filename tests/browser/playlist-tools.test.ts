@@ -160,3 +160,36 @@ test('un clip se hace único al pulsarlo, y un patrón se parte por canales desd
   await expect(playlist(page).locator('.clip')).toHaveCount(3);
   await expect(playlist(page).locator('.clip', { hasText: 'Clap' })).toHaveAttribute('data-track', '1');
 });
+
+test('un clip de patrón estirado se repite, y con su botón deja de hacerlo', async ({ page }) => {
+  await step(page, 0, 1).click();
+  await step(page, 0, 7).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  // Del borde hasta el paso 48: tres vueltas.
+  const [x, y] = at(16, 0);
+  await page.mouse.move(x - 3, y);
+  await page.mouse.down();
+  await page.mouse.move(at(48, 0)[0] - 3, y, { steps: 5 });
+  await page.mouse.up();
+  expect(await clips(page)).toEqual([[0, 0, 48, false]]);
+  const clip = playlist(page).locator('.clip');
+  await expect(clip.locator('.clip-turn')).toHaveCount(2);
+  const notes = () => clip.locator('svg path').first().evaluate((p) => p.getAttribute('d')!.match(/M/g)!.length);
+  expect(await notes()).toBe(6);
+  const button = clip.getByRole('button', { name: /^Repetir el patrón/ });
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  if (process.env.SHOT) await playlist(page).screenshot({ path: process.env.SHOT });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(await notes()).toBe(2);
+  await expect(clip.locator('.clip-turn')).toHaveCount(0);
+  // Cada cambio es un paso del historial, y el clip no se ha movido.
+  await page.keyboard.press('Control+z');
+  await expect(clip.locator('.clip-turn')).toHaveCount(2);
+  expect(await clips(page)).toEqual([[0, 0, 48, false]]);
+  // Vuelve igual al recargar.
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(playlist(page).locator('.clip-turn')).toHaveCount(2);
+});

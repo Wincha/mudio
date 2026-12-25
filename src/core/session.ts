@@ -15,7 +15,8 @@ export type Role = (typeof ROLES)[number];
  *   entrando con la complejidad.
  * - Bajo: `R` la fundamental, `O` su octava, `F` la quinta y `L` la que lleva al acorde siguiente. En minúscula, con
  *   la complejidad. `-` alarga la de antes.
- * - Acordes: `C` el acorde entero, `c` con la complejidad, y un número, una sola nota suya, de abajo arriba.
+ * - Acordes: `C` el acorde entero, `c` con la complejidad, y un número, una sola nota suya, de abajo arriba. `D` y `U`, un
+ *   rasgueo de guitarra hacia abajo y hacia arriba; `d` y `u`, con la complejidad.
  */
 interface Style {
   bpm: number;
@@ -26,6 +27,8 @@ interface Style {
   lines: Readonly<Record<Role, readonly string[]>>;
   /** Con qué suenan sus canales nuevos. Lo demás de la batería, con los sonidos de fábrica. */
   sounds: Readonly<Record<'kick' | 'bass' | 'chords', SynthPresetName>>;
+  /** Lo de la batería que no suena con los sonidos de fábrica. */
+  drums?: Partial<Record<Role, ChannelSound>>;
   /** El volumen del canal de los acordes, si su sonido llena mucho. */
   chordsVolume?: number;
 }
@@ -191,15 +194,63 @@ export const SESSION_STYLES = {
     },
     sounds: { kick: 'kick.k78', bass: 'guitar.fingerBass', chords: 'guitar.nylon' },
   },
+  folk: {
+    bpm: 96, swing: 0.15, progression: 'pop',
+    lines: {
+      kick: ['X.......X.......', 'X.......X.5.....'],
+      snare: ['....x..6....x...', '....x.......x..7'],
+      clap: ['....9.......9...'],
+      hat: ['..4...4...4...4.', 'o...o...o...o.5.'],
+      open: ['..............9.'],
+      perc: ['x.o.x.o.x.o.x.o.', 'o4oox4ooo4oox4oo'],
+      bass: ['R-------F-----l-', 'R-----r-F-------', 'R-------R---F-l-'],
+      chords: ['D---D-U---U-D-U-', 'D---D-U-d-U-D-U-', 'D---d-U-D---D-u-'],
+    },
+    sounds: { kick: 'drum.cajon', bass: 'guitar.fingerBass', chords: 'guitar.strummer' },
+    drums: { snare: 'drum.brush', perc: 'drum.tambourine' },
+  },
+  rumba: {
+    bpm: 112, swing: 0, progression: 'andalusian',
+    lines: {
+      kick: ['X.....X...X.....', 'X..5..X...X..6..'],
+      snare: ['....x..o....x.o.', '..o.x..o..o.x...'],
+      clap: ['..x.x.x...x.x.x.', '..x4x.x4..x4x.x4'],
+      hat: ['o3oo3ooo3ooo3oo3', 'oo4ooo4ooo4ooo4o'],
+      open: ['..............8.'],
+      perc: ['x..o..x.o.x.oox.', '..x..ox...x..oxo', 'x.oox.oox.oox.oo'],
+      bass: ['R-----F-R-----l-', 'R--r--F-R--r--l-', '..R-..F-..R-..l-'],
+      chords: ['D--D-UD--UD-U-U-', 'D--DU-D-U-D-U-U-', 'D-uD-UD-uDU-D-U-'],
+    },
+    sounds: { kick: 'drum.cajon', bass: 'guitar.fingerBass', chords: 'guitar.nylon' },
+    drums: { snare: 'drum.cajonSlap', clap: 'drum.palmas', hat: 'drum.maracas', perc: 'drum.conga' },
+  },
+  makina: {
+    bpm: 160, swing: 0, progression: 'trance',
+    lines: {
+      kick: [FOUR],
+      snare: ['..............7.', '.......8......6.'],
+      clap: [BACKBEAT],
+      hat: ['.x5x.x5x.x5x.x5x', 'x4.xx4.xx4.xx4.x'],
+      open: ['..X...X...X...X.'],
+      perc: ['...6..x...6..x..', 'x..x..x..5x..x.6'],
+      bass: ['..R-..R-..R-..R-', '.RRR.RRR.RRR.RRR', '..Rr..R-..Rr..R-'],
+      chords: ['C..C..C...C..C-.', '...C..C....C..C-', 'C..C..C.C..C..c.'],
+    },
+    sounds: { kick: 'kick.makinaKick1', bass: 'trio.makinaBass1', chords: 'trio.makinaStab1' }, chordsVolume: 0.54,
+    drums: { snare: 'drum.makinaSnare1', clap: 'drum.makinaClap1', hat: 'drum.closed909', open: 'drum.open909' },
+  },
 } as const satisfies Record<string, Style>;
 export type StyleId = keyof typeof SESSION_STYLES;
 
 /** Lo que hace sonar un canal nuevo: un sonido de fábrica o un preset. */
 export type ChannelSound = `kit:${string}` | SynthPresetName;
 
-const DRUM_SOUNDS: Partial<Record<Role, ChannelSound>> = { snare: 'kit:Snare', clap: 'kit:Clap', hat: 'kit:Hat', open: 'kit:Open Hat', perc: 'kit:Shaker' };
+const DRUM_SOUNDS: Style['drums'] & {} = { snare: 'kit:Snare', clap: 'kit:Clap', hat: 'kit:Hat', open: 'kit:Open Hat', perc: 'kit:Shaker' };
 /** Con qué suena un canal nuevo para ese músico. */
-export const soundOf = (role: Role, id: StyleId): ChannelSound => DRUM_SOUNDS[role] ?? SESSION_STYLES[id].sounds[role as 'kick' | 'bass' | 'chords'];
+export function soundOf(role: Role, id: StyleId): ChannelSound {
+  const { sounds, drums }: Style = SESSION_STYLES[id];
+  return drums?.[role] ?? DRUM_SOUNDS[role] ?? sounds[role as 'kick' | 'bass' | 'chords'];
+}
 
 /** El volumen de un canal nuevo para ese músico. Sin él, el de siempre. */
 export function volumeOf(role: Role, id: StyleId): number | undefined {
@@ -300,9 +351,24 @@ function voicingsOf(spans: readonly ChordSpan[], power = false): number[][] {
   return voicings;
 }
 
+/** Pasos que tarda la púa de una cuerda a la siguiente. */
+const STRUM = 0.07;
+interface Pitch { note: number; late: number; level: number }
+const together = (notes: number[]): Pitch[] => notes.map((note) => ({ note, late: 0, level: 1 }));
+/** Un acorde como se pone en una guitarra, con cejilla en la sexta o en la quinta cuerda. Hacia arriba, la púa solo coge las agudas. */
+function strummed({ root, intervals }: ChordSpan, up: boolean): Pitch[] {
+  const low = 40 + overE(root);
+  const [, third = 0] = intervals;
+  const fifth = intervals.find((x) => x >= 6 && x <= 8) ?? 7;
+  const seventh = intervals.find((x) => x >= 9 && x <= 11) ?? 12;
+  const strings = [...new Set([0, fifth, seventh, 12 + third, 12 + fifth, ...(low < 45 ? [24] : [])])].sort((a, b) => a - b).map((x) => low + x);
+  const played = up ? strings.slice(-4).reverse() : strings;
+  return played.map((note, i) => ({ note, late: i * STRUM, level: up ? 0.75 : 1 }));
+}
+
 /** El bajo y los acordes: signos que se tocan y se alargan. Donde cambia el acorde, lo que se alargaba se vuelve a tocar. */
 function pitched(lineOf: (bar: number) => string, bar: number, spans: readonly ChordSpan[], steps: number, velocity: number,
-  pitches: (sign: string, chord: number) => number[]): PatternNote[] {
+  pitches: (sign: string, chord: number) => Pitch[]): PatternNote[] {
   const notes: PatternNote[] = [];
   let sounding: PatternNote[] = [];
   let sign = '';
@@ -320,7 +386,8 @@ function pitched(lineOf: (bar: number) => string, bar: number, spans: readonly C
       continue;
     }
     chord = now;
-    sounding = pitches(sign, now).map((note) => ({ start: step, length: 1, note, fine: 0, velocity: velocity + (step % bar === 0 ? 0.08 : 0), pan: 0 }));
+    sounding = pitches(sign, now).map(({ note, late, level }) =>
+      ({ start: step + late, length: 1 - late, note, fine: 0, velocity: (velocity + (step % bar === 0 ? 0.08 : 0)) * level, pan: 0 }));
     notes.push(...sounding);
   }
   return notes;
@@ -331,7 +398,7 @@ function settle(line: string, complexity: number, dice: () => number): string {
   let out = false;
   return [...line].map((c) => {
     if (c === '-') return out ? '.' : c;
-    out = /[rofcl]/.test(c) && dice() >= complexity;
+    out = /[rofcldu]/.test(c) && dice() >= complexity;
     return out ? '.' : c.toUpperCase();
   }).join('');
 }
@@ -379,14 +446,15 @@ export function playSession(o: SessionOptions, roles: readonly Role[], spans: re
   function tune(role: 'bass' | 'chords'): PatternNote[] {
     const lines = linesOf(role).map((line, i) => settle(line, o.complexity, diceOf(role, 503 + i)));
     const lineOf = (b: number) => lines[closes(b)];
-    if (role === 'bass') return pitched(lineOf, bar, spans, steps, DEFAULT_VELOCITY, (sign, i) => [bassNote(sign, spans, i)]);
+    if (role === 'bass') return pitched(lineOf, bar, spans, steps, DEFAULT_VELOCITY, (sign, i) => together([bassNote(sign, spans, i)]));
     const voicings = voicingsOf(spans, style.power);
     return pitched(lineOf, bar, spans, steps, 0.68, (sign, i) => {
       const voices = voicings[i];
-      if (sign === 'C') return voices;
+      if (sign === 'C') return together(voices);
+      if (sign === 'D' || sign === 'U') return strummed(spans[i], sign === 'U');
       // Pasada la última nota del acorde, otra vez la primera, una octava arriba.
       const n = Number(sign);
-      return [voices[n % voices.length] + 12 * Math.floor(n / voices.length)];
+      return together([voices[n % voices.length] + 12 * Math.floor(n / voices.length)]);
     });
   }
 
@@ -399,7 +467,8 @@ export function playSession(o: SessionOptions, roles: readonly Role[], spans: re
       const late = step % 2 === 1 ? o.swing / 3 : 0;
       // Lo que se retrasa acaba donde acababa, y un redoble cabe en lo que queda del paso.
       const start = step + late + (n.start - step) * (1 - late);
-      return { ...n, start, length: n.length > 0 ? n.length - late : 0, velocity };
+      // Lo que se retrasa, sin contar lo que ya lleva dentro del paso.
+      return { ...n, start, length: n.length > 0 ? n.length - (start - n.start) : 0, velocity };
     })];
   }));
 }

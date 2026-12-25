@@ -19,7 +19,7 @@ const NEW_BPM = defaultProject().bpm;
 
 /** Los nombres propios no se traducen. */
 const STYLE_NAMES: Partial<Record<StyleId, string>> = {
-  house: 'House', techno: 'Techno', trance: 'Trance', dnb: 'Drum & bass', trap: 'Trap', lofi: 'Lo-fi', pop: 'Pop', rock: 'Rock', synthwave: 'Synthwave', reggaeton: 'Reggaeton',
+  house: 'House', techno: 'Techno', trance: 'Trance', dnb: 'Drum & bass', trap: 'Trap', lofi: 'Lo-fi', pop: 'Pop', rock: 'Rock', synthwave: 'Synthwave', reggaeton: 'Reggaeton', folk: 'Folk', rumba: 'Rumba', makina: 'Makina',
 };
 
 export interface SessionHost {

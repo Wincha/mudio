@@ -49,10 +49,10 @@ test('cada plantilla se abre con su ritmo y se oye', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-browser').click();
-  for (const name of ['House', 'Lo-fi', 'Acústico y voz']) {
+  for (const name of ['House', 'Techno', 'Makina', 'Reggaeton', 'Trap', 'Lo-fi', 'Acústico y voz']) {
     await page.locator('.file-bar').getByRole('button', { name: 'Nuevo desde una plantilla…' }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
-    await expect(page.locator('.channel')).toHaveCount(6);
+    await expect(page.locator('.channel')).not.toHaveCount(4);
     await expect(page.locator('#mode-pattern')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#play').click();
     await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-30);

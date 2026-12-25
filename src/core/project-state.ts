@@ -198,6 +198,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 80: el sonido General MIDI al que sustituye un preset (`program`), si viene de un archivo MIDI.
   (p) => p,
+  // 81: los clips que repiten su patrón hasta el final (`repeats`). Las versiones anteriores lo tocan una vez.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -239,7 +241,7 @@ interface PlacedState { track: number; start: number; length?: number; muted?: b
  * saber lo que ocupa sin cargarlo. `skip`, los segundos que se salta.
  */
 export type ClipState =
-  | PlacedState & { pattern: number; offset?: number; audio?: undefined }
+  | PlacedState & { pattern: number; offset?: number; repeats?: true; audio?: undefined }
   | PlacedState & { audio: number; seconds: number; skip?: number; take?: number; gain?: number; fadeIn?: number; fadeOut?: number; pattern?: undefined };
 
 /** Lo que hay en el playlist. */
@@ -263,7 +265,7 @@ export function packArrangement({ clips, mutedTracks, tracks, markers, lanes }: 
       return c.audio
         ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }),
           ...(c.gain !== undefined && { gain: c.gain }), ...(c.fadeIn && { fadeIn: c.fadeIn }), ...(c.fadeOut && { fadeOut: c.fadeOut }) }
-        : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }) };
+        : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }), ...(c.repeats && { repeats: true as const }) };
     }),
     mutedTracks: [...mutedTracks].sort((a, b) => a - b),
     tracks: [...tracks].sort(([a], [b]) => a - b).map(([track, look]) => ({ track, ...look })),
@@ -529,7 +531,7 @@ function readArrangement(p: Record<string, unknown>, patterns: ReadonlySet<numbe
       ...(c.length !== undefined && { length: number(c.length, 1, 1e5, 16) }),
       ...(c.muted === true && { muted: true }),
       ...(patterns.has(c.pattern as number)
-        ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }) }
+        ? { pattern: c.pattern as number, ...(Math.round(number(c.offset, 0, 1e5, 0)) > 0 && { offset: Math.round(number(c.offset, 0, 1e5, 0)) }), ...(c.repeats === true && { repeats: true as const }) }
         : { audio: c.audio as number, seconds: number(c.seconds, 0, 1e5, 0), ...(number(c.skip, 0, 1e5, 0) > 0 && { skip: number(c.skip, 0, 1e5, 0) }),
           ...(number(c.gain, 0, MAX_CLIP_GAIN, 1) !== 1 && { gain: number(c.gain, 0, MAX_CLIP_GAIN, 1) }),
           ...(number(c.fadeIn, 0, 1e5, 0) > 0 && { fadeIn: number(c.fadeIn, 0, 1e5, 0) }), ...(number(c.fadeOut, 0, 1e5, 0) > 0 && { fadeOut: number(c.fadeOut, 0, 1e5, 0) }),

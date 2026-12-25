@@ -1,7 +1,7 @@
 import { openMenu } from './popup.ts';
 import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
 import { isMod } from './keys.ts';
-import type { Arrangement, AudioClip, Clip, Pattern, Player, Song } from '../core/song.ts';
+import type { Arrangement, AudioClip, Clip, Pattern, PatternClip, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
@@ -75,8 +75,8 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
   return el;
 }
 
-/** Dibujo de las notas de un patrón: una banda por canal y, dentro, más arriba las más agudas. */
-export function preview(channels: Iterable<readonly PatternNote[]>, from: number, length: number): SVGSVGElement {
+/** Dibujo de las notas de un patrón: una banda por canal y, dentro, más arriba las más agudas. `turns`, lo que se ve de él y dónde. */
+export function preview(channels: Iterable<readonly PatternNote[]>, turns: { at: number; from: number; length: number }[], whole: number): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   let d = '';
@@ -85,26 +85,27 @@ export function preview(channels: Iterable<readonly PatternNote[]>, from: number
     const pitches = notes.map((n) => n.note);
     const high = Math.max(...pitches);
     const row = 0.9 / (high - Math.min(...pitches) + 1);
-    for (const n of notes) {
+    for (const { at, from, length } of turns) for (const n of notes) {
       if (n.start + n.length < from || n.start >= from + length) continue;
-      d += `M${n.start - from} ${band + (high - n.note) * row}h${n.length || 0.8}v${Math.max(0.1, row * 0.8)}h-${n.length || 0.8}z`;
+      d += `M${at + n.start - from} ${band + (high - n.note) * row}h${n.length || 0.8}v${Math.max(0.1, row * 0.8)}h-${n.length || 0.8}z`;
     }
     band++;
   }
-  svg.setAttribute('viewBox', `0 0 ${length} ${Math.max(1, band)}`);
+  svg.setAttribute('viewBox', `0 0 ${whole} ${Math.max(1, band)}`);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', d);
   return svg;
 }
 
-/** El dibujo de un clip de automatización, en lo que enseña de su patrón (de 0 a 1). */
-function curveView({ points }: Curve, from: number, to: number, width: number): SVGSVGElement {
+/** El dibujo de un clip de automatización, en lo que enseña de su patrón (de 0 a 1; más, si se repite). */
+function curveView({ points }: Curve, from: number, to: number, width: number, repeats?: boolean): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 1 1');
   svg.setAttribute('preserveAspectRatio', 'none');
   const parts = Math.max(8, Math.min(400, Math.round(width / 3)));
-  const d = Array.from({ length: parts + 1 }, (_, i) => `L${(i / parts).toFixed(4)} ${(1 - curveAt(points, Math.min(1, from + (to - from) * i / parts))).toFixed(3)}`).join('');
+  const place = (x: number) => (repeats ? x % 1 : Math.min(1, x));
+  const d = Array.from({ length: parts + 1 }, (_, i) => `L${(i / parts).toFixed(4)} ${(1 - curveAt(points, place(from + (to - from) * i / parts))).toFixed(3)}`).join('');
   svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', `M0 1${d}V1z`);
   return svg;
 }
@@ -138,6 +139,29 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
    * Los fundidos y el volumen de un clip de audio: lo que se queda fuera, oscurecido, y tres tiradores arriba. Los de las
    * esquinas se arrastran hacia dentro; el del centro, en vertical. Con doble clic, como de fábrica.
    */
+  /** En un clip que dura más que su patrón: dónde empieza cada vuelta, y el botón que lo repite o no. */
+  function turns(c: PatternClip, length: number): HTMLElement[] {
+    if (length <= song.naturalLength(c)) return [];
+    const lines = c.repeats ? song.turnsOf(c).slice(1).filter((_, __, all) => all.length * 4 < length * view.px).map((x) => {
+      const line = make('i', 'clip-turn');
+      line.style.left = `${(x.start - c.start) / length * 100}%`;
+      return line;
+    }) : [];
+    if (length * view.px < 48) return lines;
+    const button = make('button', 'clip-repeat');
+    button.type = 'button';
+    button.innerHTML = '<svg viewBox="0 0 16 16"><path d="M3.5 7.5A4.5 4.5 0 0 1 12 6M12.5 8.5A4.5 4.5 0 0 1 4 10M12.5 2.5V6H9M3.5 13.5V10H7"/></svg>';
+    tag(tag(button, 'label', 'playlist.repeats'), 'title', 'playlist.repeats');
+    button.setAttribute('aria-pressed', String(c.repeats === true));
+    // La pulsación no es para el clip.
+    button.onpointerdown = (e) => e.stopPropagation();
+    button.onclick = () => {
+      if (c.repeats) delete c.repeats;
+      else c.repeats = true;
+      song.edited();
+    };
+    return [...lines, button];
+  }
   function envelope(c: AudioClip, length: number): (HTMLElement | SVGSVGElement)[] {
     const [fadeIn, fadeOut] = song.fades(c);
     const { gain = 1 } = c;
@@ -223,8 +247,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       read: (c) => ({ start: c.start, length: song.clipLength(c), row: rowOf.get(c.track) ?? 0 }),
       set(c, { start, length, row }) {
         if (start !== undefined) c.start = start;
-        // Con su duración natural vuelve a seguir al patrón, o al sample, del que no puede pasar.
-        if (length !== undefined) c.length = c.audio?.clipStretches ? length : c.audio ? (length >= song.naturalLength(c) - 1e-6 ? undefined : length) : length === song.naturalLength(c) ? undefined : length;
+        if (length !== undefined) song.resize(c, length);
         if (row !== undefined) c.track = trackAt(row);
       },
       clone: (c) => ({ ...c }),
@@ -260,7 +283,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${song.fades(c)}`;
         }
         const { pattern } = c;
-        return `${place} ${c.offset} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
+        return `${place} ${c.offset} ${c.repeats} ${song.patternLength(pattern)} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
       },
       draw(c) {
         const length = song.clipLength(c);
@@ -274,8 +297,11 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
         } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px), ...envelope(c, length));
         else if (c.pattern.curve) {
           const whole = song.patternLength(c.pattern);
-          clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px));
-        } else clip.append(make('span', '', patternName(c.pattern)), preview([busiest(c.pattern)], c.offset ?? 0, length));
+          clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px, c.repeats), ...turns(c, length));
+        } else {
+          clip.append(make('span', '', patternName(c.pattern)),
+            preview([busiest(c.pattern)], song.turnsOf(c).map((x) => ({ at: x.start - c.start, from: x.offset ?? 0, length: x.length })), length), ...turns(c, length));
+        }
         clip.classList.toggle('audio', c.audio !== undefined);
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
         clip.classList.toggle('light', color.startsWith('#') && isLight(color));

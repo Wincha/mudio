@@ -231,6 +231,11 @@ button.preset-name { cursor: pointer; }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
 .clip-gain { position: absolute; right: 6px; bottom: 1px; font-size: 9px; font-weight: 600; }
 .clip svg.clip-fades { position: absolute; inset: 0; height: 100%; fill: var(--shade); pointer-events: none; }
+.clip-turn { position: absolute; top: 0; bottom: 0; width: 1px; background: currentColor; opacity: 0.4; pointer-events: none; }
+.clip-repeat { position: absolute; top: 1px; right: 9px; z-index: 1; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; opacity: 0.5; cursor: pointer; pointer-events: auto; }
+.clip-repeat[aria-pressed=true] { opacity: 1; background: var(--shade); }
+.clip-repeat::before { content: ''; position: absolute; inset: -4px -5px -8px; }
+.clip .clip-repeat svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .clip-handle { position: absolute; top: 0; z-index: 1; width: 9px; height: 9px; margin-left: -5px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--panel); opacity: 0.45; cursor: ew-resize; pointer-events: auto; touch-action: none; }
 .clip-handle::before { content: ''; position: absolute; inset: -5px -6px; }
 .clip-handle.fadeIn { margin-left: 1px; }

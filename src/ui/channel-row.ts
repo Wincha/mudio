@@ -71,7 +71,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     const roll = isRoll(channel.notes);
     steps.hidden = roll;
     overview.hidden = !roll;
-    if (roll) overview.replaceChildren(preview([channel.notes], first, buttons.length));
+    if (roll) overview.replaceChildren(preview([channel.notes], [{ at: 0, from: first, length: buttons.length }], buttons.length));
     if (channel.color) el.style.setProperty('--c', channel.color);
     else el.style.removeProperty('--c');
     const levels = new Map(channel.notes.map((n) => [stepOf(n), n.velocity]));

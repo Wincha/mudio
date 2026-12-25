@@ -140,6 +140,8 @@ interface Placed {
   length?: number;
   /** Pasos del patrón que se salta: los trozos de un clip cortado. */
   offset?: number;
+  /** Si dura más que su patrón, lo toca otra vez; si no, lo que sobra queda en silencio. Los de audio no lo usan. */
+  repeats?: true;
   /** Silenciado: está, pero no suena. */
   muted?: boolean;
 }
@@ -469,6 +471,8 @@ export class Song {
         // Duran lo de antes, aunque lo que les ha quedado sea más corto.
         clip.length ??= Math.max(1, length - (clip.offset ?? 0));
         let track = clip.track;
+        // Y dan las mismas vueltas.
+        if (clip.repeats) for (const pattern of [from, ...made]) pattern.length ??= length;
         for (const pattern of made) {
           const free = (t: number) => clips.every((c) => c.track !== t || c.start + this.clipLength(c) <= clip.start || c.start >= clip.start + clip.length!);
           do track++; while (track < 99 && !free(track));
@@ -700,6 +704,22 @@ export class Song {
     };
   }
 
+  /**
+   * Cambia lo que dura un clip, sin avisar. Con su duración natural vuelve a seguir al patrón, o al sample, del que no puede
+   * pasar. Un patrón que pasa de lo que dura empieza a repetirse; una curva, no: se queda donde acaba.
+   */
+  resize(clip: Clip, length: number): void {
+    const natural = this.naturalLength(clip);
+    if (clip.audio) {
+      clip.length = clip.audio.clipStretches || length < natural - 1e-6 ? length : undefined;
+      return;
+    }
+    const before = this.clipLength(clip);
+    if (length <= natural) delete clip.repeats;
+    else if (before <= natural && !clip.pattern.curve) clip.repeats = true;
+    if (length === natural) delete clip.length;
+    else clip.length = length;
+  }
   change(clip: Clip, to: Partial<Omit<PatternClip, 'pattern' | 'audio'>>): void {
     Object.assign(clip, to);
     this.update();
@@ -721,7 +741,7 @@ export class Song {
     const rest: Clip = clip.audio
       // En segundos: así, aunque cambie el tempo, sigue por el mismo sitio. Si llegaba al final, sigue llegando.
       ? { ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at) / (clip.audio.clipStretch ?? 1), ...(clip.length !== undefined && { length: length - by }) }
-      : { ...clip, start: at, offset: (clip.offset ?? 0) + by, length: length - by };
+      : { ...clip, start: at, offset: clip.repeats ? ((clip.offset ?? 0) + by) % this.patternLength(clip.pattern) : (clip.offset ?? 0) + by, length: length - by };
     clip.length = by;
     // Cada trozo se queda el fundido de su lado.
     if (rest.audio) delete rest.fadeIn;
@@ -880,6 +900,17 @@ export class Song {
     const left = Math.max(0, (clip.audio.clipSeconds ?? 0) - (clip.skip ?? 0) * (clip.audio.clipStretch ?? 1));
     return Math.max(1, stepAfter(this.tempoMap, secondsUntil(this.tempoMap, clip.start) + left) - clip.start);
   }
+  /** Lo que toca un clip de patrón: una vez, o vuelta a vuelta si se repite. */
+  turnsOf(clip: PatternClip): (PatternClip & { length: number })[] {
+    const length = this.clipLength(clip);
+    const whole = this.patternLength(clip.pattern);
+    const offset = clip.repeats ? (clip.offset ?? 0) % whole : clip.offset;
+    const first = whole - (offset ?? 0);
+    if (!clip.repeats || length <= first) return [{ ...clip, offset, length }];
+    const turns = [{ ...clip, offset, length: first }];
+    for (let at = first; at < length; at += whole) turns.push({ ...clip, start: clip.start + at, offset: 0, length: Math.min(whole, length - at) });
+    return turns;
+  }
   /** Qué parte de lo que suena de su sample toca un clip de audio, de 0 a 1. */
   shareOf(pad: Pad): [number, number] {
     const clip = { ...pad, track: 0, start: (pad as Clip).start ?? 0 } as Clip;
@@ -922,7 +953,7 @@ export class Song {
         const notes = p.notes.get(channel) ?? [];
         const text = writtenText(notes, p.words.get(channel), language);
         const places = this.clips.filter((c) => c.pattern === p && !c.muted && !this.mutedTracks.has(c.track))
-          .map((c) => ({ at: c.start - (c.offset ?? 0), from: c.offset ?? 0, to: (c.offset ?? 0) + this.clipLength(c) }));
+          .flatMap((c) => this.turnsOf(c as PatternClip)).map((c) => ({ at: c.start - (c.offset ?? 0), from: c.offset ?? 0, to: (c.offset ?? 0) + c.length }));
         return text && places.length > 0 ? lyricsOf(text, notes, language, places) : [];
       });
     }).sort((a, b) => a.step! - b.step!);
@@ -1165,7 +1196,7 @@ export class Song {
   private compile(resume: Resume = 'keep', notes = true): void {
     const { offset } = this;
     const heard = this.heardClips();
-    const clips = heard.filter(ofPattern).map((c) => ({ ...c, length: this.clipLength(c) }));
+    const clips = heard.filter(ofPattern).flatMap((c) => this.turnsOf(c));
     const whole = this.movesOf(clips);
     this.tempo = whole.get(mainTarget('tempo')) ?? [];
     const moves = this.mode === 'pattern' || this.live ? whole : inLoop(whole, this.from, this.length);

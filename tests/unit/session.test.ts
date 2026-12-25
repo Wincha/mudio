@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { chordsIn } from '../../src/core/chords.ts';
-import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, STYLE_IDS, styleChords, type Role, type SessionOptions } from '../../src/core/session.ts';
-import { synthPreset } from '../../src/core/synth-presets.ts';
+import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, soundOf, STYLE_IDS, styleChords, type Role, type SessionOptions } from '../../src/core/session.ts';
+import { synthPreset, type SynthPresetName } from '../../src/core/synth-presets.ts';
 
 const o = (change: Partial<SessionOptions> = {}): SessionOptions => ({ ...SESSION_DEFAULTS, human: 0, swing: 0, ...change });
 const play = (change: Partial<SessionOptions> = {}, roles: readonly Role[] = ROLES, steps = 64) => {
@@ -13,14 +13,17 @@ describe('los estilos', () => {
   test('cada línea dura un compás y solo lleva lo que se entiende', () => {
     for (const id of STYLE_IDS) {
       for (const role of ROLES) {
-        const allowed = role === 'bass' ? /^[ROFLrofl.-]{16}$/ : role === 'chords' ? /^[Cc0-7.-]{16}$/ : /^[Xxo~2-9.]{16}$/;
+        const allowed = role === 'bass' ? /^[ROFLrofl.-]{16}$/ : role === 'chords' ? /^[CcDdUu0-7.-]{16}$/ : /^[Xxo~2-9.]{16}$/;
         for (const line of SESSION_STYLES[id].lines[role]) expect(line, `${id} ${role}`).toMatch(allowed);
       }
     }
   });
 
   test('sus sonidos existen', () => {
-    for (const id of STYLE_IDS) for (const name of Object.values(SESSION_STYLES[id].sounds)) expect(name.startsWith(`${synthPreset(name).id}.`), name).toBe(true);
+    for (const id of STYLE_IDS) for (const role of ROLES) {
+      const name = soundOf(role, id);
+      if (!name.startsWith('kit:')) expect(name.startsWith(`${synthPreset(name as SynthPresetName).id}.`), name).toBe(true);
+    }
   });
 
   test('todos dan algo, dentro del patrón y sin dos notas iguales a la vez', () => {
@@ -98,6 +101,25 @@ test('un acorde que entra a mitad de una nota tenida la vuelve a tocar', () => {
   expect(bass!.slice(0, 2).map((n) => [n.start, n.length, n.note % 12])).toEqual([[0, 3, 0], [3, expect.any(Number), 7]]);
 });
 
+test('la guitarra rasguea: hacia abajo desde la más grave, y hacia arriba, solo las agudas y más flojo', () => {
+  const spans = chordsIn([{ step: 0, kind: 'chord', name: 'G' }, { step: 16, kind: 'chord', name: 'Am7' }], 0, 32);
+  const { chords } = playSession(o({ style: 'folk', complexity: 0, seed: 2 }), ['chords'], spans, 32);
+  const strum = (from: number) => chords!.filter((n) => n.start >= from && n.start < from + 1).sort((a, b) => a.start - b.start);
+  // El Sol de una guitarra: seis cuerdas, una detrás de otra.
+  const down = strum(0);
+  expect(down.map((n) => n.note)).toEqual([43, 50, 55, 59, 62, 67]);
+  expect(down[5].start).toBeGreaterThan(0.2);
+  expect(down[5].start).toBeLessThan(0.6);
+  // Acaban todas a la vez.
+  expect(new Set(down.map((n) => (n.start + n.length).toFixed(3))).size).toBe(1);
+  const up = chords!.find((n) => n.start % 1 === 0 && n.start > 0 && n.start < 16 && n.note === 67)!;
+  const rising = strum(up.start);
+  expect(rising.map((n) => n.note)).toEqual([67, 62, 59, 55]);
+  expect(rising[0].velocity).toBeLessThan(down[0].velocity);
+  // Con séptima, la lleva en medio.
+  expect(strum(16).map((n) => n.note)).toEqual([45, 52, 55, 60, 64]);
+});
+
 test('sin acordes en la canción, la progresión en su tónica, a uno por compás', () => {
   expect(styleChords(o({ progression: 'pop', root: 7 }), 64).map((c) => [c.name, c.start, c.end])).toEqual([['G', 0, 16], ['D', 16, 32], ['Em', 32, 48], ['C', 48, 64]]);
   expect(styleChords(o(), 128)).toHaveLength(8);
@@ -124,5 +146,5 @@ test('se propone el estilo del género de la canción o, si no dice ninguno, el 
   expect(guessStyle(74)).toBe('ballad');
   expect(guessStyle(125)).toBe('house');
   expect(guessStyle(125, 'Lo-Fi hip hop')).toBe('lofi');
-  expect(guessStyle(173, 'Rumba')).toBe('dnb');
+  expect(guessStyle(173, 'Bachata')).toBe('dnb');
 });

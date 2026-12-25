@@ -176,6 +176,7 @@ export const TOOLS: readonly ToolSpec[] = [
           start: { type: 'number', minimum: 0, description: 'In steps from the start of the song (16 per bar).' },
           length: { type: 'number', minimum: 1, description: 'In steps. Default: the rest of the pattern or of the sample.' },
           offset: { type: 'integer', minimum: 0, description: 'Steps of the pattern to skip: the clip plays it from there. Default 0.' },
+          repeats: { type: 'boolean', description: 'When length is longer than the pattern, play it again and again until the end of the clip; without it, the rest is silent. Default false.' },
           skip: { type: 'number', minimum: 0, description: 'Only for an audio clip: seconds of the sample to skip. Default 0.' },
           muted: { type: 'boolean', description: 'Placed but silent. Default false.' },
         },

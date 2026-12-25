@@ -111,10 +111,10 @@ describe('herramientas para un asistente de IA', () => {
     const song = after('set_playlist', { clips: [{ pattern: 1, track: 1, start: 0 }, { pattern: 2, track: 2, start: 16 }] }, out.state!);
     expect(song.clips).toEqual([{ pattern: 1, track: 0, start: 0 }, { pattern: 2, track: 1, start: 16 }]);
     // Un trozo del patrón, silenciado: se ve igual al leer el proyecto.
-    const part = after('set_playlist', { clips: [{ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true }], replace: false }, song);
-    expect(part.clips.at(-1)).toEqual({ pattern: 1, track: 2, start: 32, length: 8, offset: 4, muted: true });
+    const part = after('set_playlist', { clips: [{ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true, repeats: true }], replace: false }, song);
+    expect(part.clips.at(-1)).toEqual({ pattern: 1, track: 2, start: 32, length: 8, offset: 4, muted: true, repeats: true });
     const { result } = runTool('get_project', {}, context(part)) as { result: { playlist: object[] } };
-    expect(result.playlist.at(-1)).toEqual({ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true });
+    expect(result.playlist.at(-1)).toEqual({ pattern: 1, track: 3, start: 32, length: 8, offset: 4, muted: true, repeats: true });
   });
 
   it('set_playlist pone el sample de un canal de clip de audio, y no el de un instrumento', () => {

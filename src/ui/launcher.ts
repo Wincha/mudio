@@ -121,7 +121,7 @@ export function createLauncher(host: LauncherHost): LauncherView {
     if (look) el.append(name, wave(look, song.shareOf(pad), 90), note);
     else {
       const busiest = [...pad.pattern!.notes.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
-      el.append(name, preview([busiest], 0, song.patternLength(pad.pattern!)), note);
+      el.append(name, preview([busiest], [{ at: 0, from: 0, length: song.patternLength(pad.pattern!) }], song.patternLength(pad.pattern!)), note);
     }
     const press = () => change((l, at, now) => l.press(track, pad, now, at), true);
     el.onclick = () => {
