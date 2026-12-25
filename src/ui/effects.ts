@@ -146,7 +146,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, (param) => target(param)());
         const { context } = mixer.node;
-        const tuner = effect.id === 'tuner' ? tunerScope(effect, context) : undefined;
+        const tuner = effect.id === 'tuner' ? tunerScope(effect, context.sampleRate) : undefined;
         const paramKnob = (p: ParamSpec) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
           { ...tracks, own: track });
         const parametric = effect.id === 'parametric' ? parametricView({

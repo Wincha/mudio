@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-/** Lo que pone la ventana de escritorio en la página. */
+/** Lo que pone la ventana de escritorio en la página, donde no tiene motor de audio: suena la página. */
 const inside = () => {
   const asked: string[] = [];
   const webview = new EventTarget();
-  Object.assign(window, { asked, webview, __TAURI_INTERNALS__: { invoke: async (command: string) => void asked.push(command) } });
+  Object.assign(window, { asked, webview, __TAURI_INTERNALS__: { invoke: async (command: string) => {
+    if (command === 'audio_open') throw 'solo en Windows';
+    asked.push(command);
+  } } });
   Object.defineProperty(window, 'chrome', { value: { webview } });
 };
 type Desktop = { asked: string[]; webview: EventTarget };

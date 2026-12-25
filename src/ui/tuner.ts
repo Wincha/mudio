@@ -42,7 +42,7 @@ const signed = (cents: number) => `${cents >= 0.5 ? '+' : cents <= -0.5 ? '−' 
  * se desvía, en verde dentro del margen. Debajo, la frecuencia y el desvío en número. Con «Micro» escucha el micro en
  * vez de la pista, sin que suene.
  */
-export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { show(samples: Float32Array): void; close(): void } {
+export function tunerScope(effect: Effect, sampleRate: number): Control & { show(samples: Float32Array): void; close(): void } {
   const settings = () => readParams(effect.id, effect.params);
   const note = div('tuner-note');
   const zone = div('tuner-zone');
@@ -102,7 +102,7 @@ export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { s
     tag(status, 'text', 'tuner.asking');
     status.hidden = false;
     try {
-      const leave = await listenPitch(ctx as AudioContext, (hz) => { if (listening) paint(hz); });
+      const leave = await listenPitch((hz) => { if (listening) paint(hz); });
       if (!listening) return leave();
       release = leave;
       status.hidden = true;
@@ -110,8 +110,6 @@ export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { s
       if (listening) tag(status, 'text', 'tuner.denied');
     }
   };
-  // Solo donde se oye: un contexto sin conexión no tiene micro.
-  mic.hidden = !('createMediaStreamSource' in ctx);
   mic.onclick = () => (listening ? stopMic() : void startMic());
 
   const mono = new Float32Array(SCOPE);
@@ -122,7 +120,7 @@ export function tunerScope(effect: Effect, ctx: BaseAudioContext): Control & { s
     show(samples) {
       if (listening) return;
       for (let i = 0; i < SCOPE; i++) mono[i] = (samples[i] + samples[SCOPE + i]) / 2;
-      paint(detectPitch(mono, ctx.sampleRate)?.hz);
+      paint(detectPitch(mono, sampleRate)?.hz);
     },
     close: stopMic,
   };

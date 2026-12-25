@@ -1,3 +1,4 @@
+import type { AudioSystem } from '../engines/audio-system.ts';
 import type { Channel } from '../core/channel.ts';
 import { bands } from '../core/console.ts';
 import type { ProjectInfo } from '../core/project-state.ts';
@@ -15,6 +16,7 @@ import type { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import { createLyricsEditor, type LyricsHost } from './lyrics.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 import { noteName } from '../core/note-name.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -116,7 +118,7 @@ export interface VideoHost {
   /** El micro elegido, o vacío, el del sistema. */
   device(): string;
   /** Lo que suena, para la onda y el espectro. */
-  source: AudioNode;
+  system: Pick<AudioSystem, 'watch' | 'ctx'>;
 }
 
 /** Lo que pasa entre dos dibujos con la música parada, en ms. */
@@ -143,12 +145,8 @@ export function toggleVideo(host: VideoHost): void {
         const empty = view.appendChild(tag(document.createElement('p'), 'text', 'video.empty'));
         empty.className = 'video-empty';
         const g = canvas.getContext('2d')!;
-        const analyser = host.source.context.createAnalyser();
-        analyser.fftSize = 2048;
-        analyser.smoothingTimeConstant = 0.6;
-        host.source.connect(analyser);
-        const wave = new Float32Array(analyser.fftSize);
-        const spectrum = new Float32Array(analyser.frequencyBinCount);
+        const watcher = host.system.watch(0.6);
+        const { wave, spectrum } = watcher;
         const heights: number[] = [];
         const begun = performance.now();
         let frame = 0;
@@ -195,7 +193,7 @@ export function toggleVideo(host: VideoHost): void {
           score.reset();
           const mine = ++asked;
           try {
-            const leave = await listenPitch(host.source.context as AudioContext, (hz, late) => {
+            const leave = await listenPitch((hz, late) => {
               const channel = guide();
               if (!channel || !host.playing()) return;
               const at = lapStep(channel) - late / host.stepSeconds();
@@ -211,7 +209,7 @@ export function toggleVideo(host: VideoHost): void {
         };
         let painted = 0;
         const draw = () => {
-          frame = requestAnimationFrame(draw);
+          frame = nextFrame(draw);
           // Con la música parada solo se mueve lo que va por su cuenta: con unos pocos fotogramas basta.
           const now = performance.now();
           if (!host.playing() && now - painted < STILL) return;
@@ -229,9 +227,9 @@ export function toggleVideo(host: VideoHost): void {
             g.fillRect(0, 0, width, height);
             return;
           }
-          analyser.getFloatTimeDomainData(wave);
-          analyser.getFloatFrequencyData(spectrum);
-          bands(spectrum, analyser.context.sampleRate, 32, heights);
+          watcher.readWave();
+          watcher.readSpectrum();
+          bands(spectrum, host.system.ctx.sampleRate, 32, heights);
           const info = host.info();
           const lead = guide();
           sing.hidden = !lead;
@@ -257,8 +255,8 @@ export function toggleVideo(host: VideoHost): void {
         stop = () => {
           quiet();
           host.media.rest();
-          cancelAnimationFrame(frame);
-          host.source.disconnect(analyser);
+          dropFrame(frame);
+          watcher.close();
         };
         return view;
       },

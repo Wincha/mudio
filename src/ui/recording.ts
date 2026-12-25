@@ -1,3 +1,4 @@
+import type { AudioOutput } from '../engines/audio-system.ts';
 import type { Channel } from '../core/channel.ts';
 import { BACKS, RECORD_BARS, RECORD_SNAPS, RECORD_WHAT, type RecordOptions } from '../core/environment.ts';
 import type { TakeLoop } from '../core/audio-take.ts';
@@ -15,7 +16,7 @@ import { openMenu, openPopup } from './popup.ts';
 import { createSelect } from './select.ts';
 
 export interface RecordingHost {
-  ctx: AudioContext;
+  ctx: AudioOutput;
   heard: HeardClock;
   transport: Transport;
   song: Song;

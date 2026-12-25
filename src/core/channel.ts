@@ -1,3 +1,4 @@
+import type { Master } from '../engines/audio-system.ts';
 import { channelTables, type Follow, type FollowTable } from './followers.ts';
 import { channelGains, channelTarget, compileChannel, type Point } from './automation.ts';
 import {
@@ -162,19 +163,19 @@ export class Channel {
   private following?: ReturnType<typeof setInterval>;
 
   private constructor(
-    private readonly ctx: BaseAudioContext, public name: string,
+    private readonly ctx: { readonly currentTime: number }, public name: string,
     /** El sample tal como se cargó. */
     public source: SampleData,
     /** El que suena: el cargado, con sus efectos. */
     public sample: SampleData,
-    public fx: SampleFx, private readonly output: AudioNode, tuned?: readonly TunedNote[],
+    public fx: SampleFx, private readonly output: AudioNode | Master, tuned?: readonly TunedNote[],
   ) {
     this.tuning = tuned;
     this.made = { source, fx, tuned };
   }
 
   static async create(
-    ctx: BaseAudioContext, name: string, source: SampleData, output: AudioNode,
+    ctx: { readonly currentTime: number }, name: string, source: SampleData, output: AudioNode | Master,
     { fx = defaultSampleFx(), stretch, tuned, tempo = 130 }: Partial<Pick<ChannelSettings, 'fx' | 'stretch' | 'tuned'>> & { tempo?: number } = {},
   ): Promise<Channel> {
     const channel = new Channel(ctx, name, source, await renderSample(source, fx, tuned), fx, output, tuned);

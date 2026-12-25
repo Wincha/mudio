@@ -860,6 +860,7 @@ export const messages: Messages = {
   'audio.auto': 'Automàtic',
   'audio.now': 'Ara: {rate} kHz, memòria intermèdia de {buffer} ms i {latency} ms fins a la sortida. 32 bits en coma flotant.',
   'audio.tip': 'Una memòria intermèdia llarga evita talls, però es triga més a sentir cada tecla. El navegador la pren com a referència i decideix la real. Els bits de la sortida els posa el sistema; els d’un fitxer es trien en exportar. En mòbils i tauletes, l’automàtic és de 40 ms.',
+  'audio.tip.own': 'Una memòria intermèdia llarga evita talls, però es triga més a sentir cada tecla. L’automàtica és la més curta que admet la targeta. Els bits de la sortida els posa el sistema; els d’un fitxer es trien en exportar.',
   midi: 'Teclats i equips MIDI',
   'midi.tip': 'Toquen el canal triat, amb la seva força. El pedal aguanta les notes i la roda mou el to.',
   'midi.cable': 'Per cable',

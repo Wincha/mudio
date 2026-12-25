@@ -3,6 +3,7 @@ import { readParams, type Effect } from '../core/effects.ts';
 import { LiveLoudness } from '../core/loudness.ts';
 import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
+import { nextFrame } from './frames.ts';
 import { noteName, pitchOf } from '../core/note-name.ts';
 
 /** Lo más grave y lo más agudo que se pinta del espectro, en Hz. */
@@ -61,7 +62,7 @@ export function analyzerView(effect: Effect, rate: number): Control & { show(sam
       spectrum(samples, db);
       for (let i = 0; i < db.length; i++) shown[i] = db[i] >= shown[i] ? db[i] : shown[i] * smoothing + db[i] * (1 - smoothing);
     }
-    frame ||= requestAnimationFrame(draw);
+    frame ||= nextFrame(draw);
   }
 
   function draw(): void {
@@ -193,10 +194,10 @@ export function analyzerView(effect: Effect, rate: number): Control & { show(sam
       if (view === 3) tag(canvas, 'title', 'analyzer.reset');
       else canvas.removeAttribute('title');
     }
-    frame ||= requestAnimationFrame(draw);
+    frame ||= nextFrame(draw);
   };
   reading.textContent = '—';
   // Se pinta en cuanto tiene tamaño, y otra vez si cambia, aunque todavía no haya llegado nada.
-  new ResizeObserver(() => { frame ||= requestAnimationFrame(draw); }).observe(canvas);
+  new ResizeObserver(() => { frame ||= nextFrame(draw); }).observe(canvas);
   return { el, refresh, show };
 }

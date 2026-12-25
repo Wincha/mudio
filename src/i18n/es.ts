@@ -863,6 +863,7 @@ export const es = {
   'audio.auto': 'Automático',
   'audio.now': 'Ahora: {rate} kHz, búfer de {buffer} ms y {latency} ms hasta la salida. 32 bits en coma flotante.',
   'audio.tip': 'Un búfer largo evita cortes, pero se tarda más en oír cada tecla. El navegador lo toma como referencia y decide el real. Los bits de la salida los pone el sistema; los de un archivo se eligen al exportar. En móviles y tabletas, el automático es de 40 ms.',
+  'audio.tip.own': 'Un búfer largo evita cortes, pero se tarda más en oír cada tecla. El automático es el más corto que admite la tarjeta. Los bits de la salida los pone el sistema; los de un archivo se eligen al exportar.',
   midi: 'Teclados y equipos MIDI',
   'midi.tip': 'Tocan el canal elegido, con su fuerza. El pedal aguanta las notas y la rueda mueve el tono.',
   'midi.cable': 'Por cable',

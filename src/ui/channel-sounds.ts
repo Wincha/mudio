@@ -1,6 +1,7 @@
+import type { AudioSystem, Playing } from '../engines/audio-system.ts';
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { BANK_EXTENSION, encodeBank } from '../core/bank.ts';
-import { decodeSample, toAudioBuffer } from '../core/decode.ts';
+import { decodeSample } from '../core/decode.ts';
 import { isFont, isSfz } from '../core/folders.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
@@ -37,8 +38,7 @@ export interface Entry {
 }
 
 export interface ChannelSoundsHost {
-  ctx: AudioContext;
-  master: AudioNode;
+  system: AudioSystem;
   library: SampleLibrary;
   mixer: Mixer;
   devices: { names(): string[] };
@@ -59,7 +59,7 @@ export interface ChannelSoundsHost {
 
 /** Lo que pone sonido en los canales: cargar un sample, un preset o un instrumento, crear canales y oírlos antes. */
 export function createChannelSounds(host: ChannelSoundsHost) {
-  const { ctx, master, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, hint, report } = host;
+  const { system: { ctx, master, play }, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, hint, report } = host;
   /** No tiene ningún sample del usuario. */
   const silent = (channel: Channel) => library.idOf(channel.source) === EMPTY;
   const title = ({ name }: Sound) => name.replace(/\.[^.]+$/, '');
@@ -278,7 +278,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     if (file) await addMedia(soundOf(file));
   }
   // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
-  let heard: AudioBufferSourceNode | undefined;
+  let heard: Playing | undefined;
   let previews = 0;
   function stopPreview(): void {
     previews++;
@@ -292,12 +292,10 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     const sample = await decoding(sound, typeof source === 'string' ? library.get(source)
       : source().then(async (file) => decodeSample(ctx, await file.arrayBuffer())));
     if (mine !== previews) return;
-    heard = new AudioBufferSourceNode(ctx, { buffer: toAudioBuffer(sample) });
-    // Como sonaría en un canal nuevo, y por la pista Master.
-    const level = new GainNode(ctx, { gain: DEFAULT_VOLUME ** 2 });
-    heard.connect(level).connect(master);
-    heard.onended = () => level.disconnect();
-    heard.start();
+    // Como sonaría en un canal nuevo.
+    const playing = await play(sample, { gain: DEFAULT_VOLUME ** 2 });
+    if (mine === previews) heard = playing;
+    else playing.stop();
   }
 
   /** Carga en el canal elegido. Si ya suena a algo, pregunta antes. */

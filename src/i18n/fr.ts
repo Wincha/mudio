@@ -860,6 +860,7 @@ export const messages: Messages = {
   'audio.auto': 'Automatique',
   'audio.now': 'Actuellement : {rate} kHz, tampon de {buffer} ms et {latency} ms jusqu’à la sortie. 32 bits à virgule flottante.',
   'audio.tip': 'Un tampon long évite les coupures, mais chaque touche met plus de temps à s’entendre. Le navigateur s’en sert de repère et décide du tampon réel. Les bits de la sortie sont fixés par le système ; ceux d’un fichier se choisissent à l’export. Sur téléphone et tablette, l’automatique vaut 40 ms.',
+  'audio.tip.own': 'Un tampon long évite les coupures, mais chaque touche met plus de temps à s’entendre. L’automatique est le plus court que la carte accepte. Les bits de la sortie sont fixés par le système ; ceux d’un fichier se choisissent à l’export.',
   midi: 'Claviers et appareils MIDI',
   'midi.tip': 'Ils jouent le canal choisi, en suivant la force du jeu. La pédale tient les notes et la molette change la hauteur.',
   'midi.cable': 'Par câble',

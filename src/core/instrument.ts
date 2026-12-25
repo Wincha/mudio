@@ -1,3 +1,4 @@
+import type { Master } from '../engines/audio-system.ts';
 import { createWasm } from '../engines/worklet.ts';
 import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
 import type { FollowTable } from './followers.ts';
@@ -131,7 +132,8 @@ export function mergeParams(p: SamplerParams, c: ParamChanges): SamplerParams {
 }
 
 export async function createInstrument(
-  ctx: BaseAudioContext, sample: SampleData, changes: ParamChanges = {}, output: AudioNode = ctx.destination,
+  ctx: { readonly currentTime: number; readonly destination?: AudioNode }, sample: SampleData, changes: ParamChanges = {},
+  output: AudioNode | Master = ctx.destination!,
 ): Promise<Instrument> {
   let params = mergeParams(DEFAULTS, changes);
   let sequence: Sequence = { events: new Float64Array(), length: STEPS, offset: 0 };
@@ -157,7 +159,7 @@ export async function createInstrument(
     });
   };
   const envelope = () => (params.envelopeOn ? params.envelope : FLAT);
-  const engine = await createWasm(ctx, sample, output);
+  const engine = await createWasm(sample, output);
   sendParams();
   const sendShape = () => engine.setShape(shapeToDsp(params.shape));
   if (changes.shape) sendShape();

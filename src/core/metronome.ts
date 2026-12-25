@@ -1,3 +1,4 @@
+import type { Master } from '../engines/audio-system.ts';
 import { Channel } from './channel.ts';
 import { pack, type Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
@@ -25,7 +26,7 @@ export class Metronome {
     this.sync(0);
   }
 
-  static async create(ctx: BaseAudioContext, output: AudioNode): Promise<Metronome> {
+  static async create(ctx: { readonly currentTime: number }, output: Master): Promise<Metronome> {
     return new Metronome(await Channel.create(ctx, '', click(), output));
   }
 

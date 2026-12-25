@@ -64,7 +64,7 @@ export function moving<T extends Moving>(o: T): Moved<T> {
 export function show(el: HTMLElement, o: Moving, refresh: () => void): void {
   const id = o.target?.();
   if (id === undefined) delete el.dataset.target;
-  else el.dataset.target = id;
+  else if (el.dataset.target !== id) el.dataset.target = id;
   el.toggleAttribute('data-moves', id !== undefined && board?.moves(id) === true);
   el.toggleAttribute('data-follows', id !== undefined && follows(id));
   views.set(el, refresh);

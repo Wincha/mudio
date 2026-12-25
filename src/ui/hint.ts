@@ -3,6 +3,8 @@ import { tag } from '../i18n/index.ts';
 const PIXELS_PER_SECOND = 45;
 /** Milisegundos quieto en cada extremo, para poder leerlo. */
 const REST = 1200;
+/** Las veces que va y vuelve: moverse sin parar gasta, aunque solo sea eso. */
+const ROUNDS = 3;
 /** Lo que tiene que coincidir al final de dos textos para tratarlos como el mismo, con otro valor delante. */
 const SAME = 20;
 
@@ -41,7 +43,7 @@ export function showHint(text: string, short?: () => void): void {
     animation = line.animate([
       { transform: 'none' }, { transform: 'none', offset: REST / duration },
       { transform: end, offset: 1 - REST / duration }, { transform: end },
-    ], { duration, iterations: Infinity, direction: 'alternate' });
+    ], { duration, iterations: 2 * ROUNDS, direction: 'alternate' });
     if (going) animation.currentTime = going;
   });
 }

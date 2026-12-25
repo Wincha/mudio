@@ -1,8 +1,10 @@
 import { bands, clockText, VISUALIZERS } from '../core/console.ts';
 import type { Environment } from '../core/environment.ts';
 import type { Mixer } from '../core/mixer.ts';
+import type { AudioOutput, AudioSystem, Watcher } from '../engines/audio-system.ts';
 import { tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 import { openPopup } from './popup.ts';
 
 /** Cada cuánto se escribe el reloj mientras corre, en ms. */
@@ -52,31 +54,25 @@ const HALF = 25;
 const FALL = 1.5;
 
 /**
- * Visualizador de la salida general: espectro, onda o nada. La FFT la hace el `AnalyserNode` del navegador, y solo
- * cuando se dibuja. Solo se dibuja mientras suena algo; apagado, ni siquiera se conecta.
+ * Visualizador de la salida general: espectro, onda o nada. Solo se mira y se dibuja mientras suena algo; apagado, ni siquiera
+ * se conecta.
  */
-export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer: Mixer, env: Environment, changed: () => void) {
+export function createVisualizer(el: HTMLButtonElement, system: Pick<AudioSystem, 'watch' | 'ctx'>, mixer: Mixer, env: Environment, changed: () => void) {
   const canvas = el.appendChild(document.createElement('canvas'));
   const g = canvas.getContext('2d')!;
-  const analyser = source.context.createAnalyser();
-  analyser.fftSize = 2048;
-  analyser.smoothingTimeConstant = 0.7;
-  const spectrum = new Float32Array(analyser.frequencyBinCount);
-  const wave = new Float32Array(analyser.fftSize);
+  let watcher: Watcher | undefined;
   const heights: number[] = [];
   /** Lo dibujado: cada barra sube de golpe y cae despacio. */
   const shown: number[] = [];
   let drawn = 0;
-  let connected = false;
   let frame = 0;
   let heard = -Infinity;
 
   function connect(): void {
-    const on = env.console.visualizer !== 'off';
-    if (on !== connected) {
-      if (on) source.connect(analyser);
-      else source.disconnect(analyser);
-      connected = on;
+    if (env.console.visualizer !== 'off') watcher ??= system.watch(0.7);
+    else {
+      watcher?.close();
+      watcher = undefined;
     }
     el.dataset.mode = env.console.visualizer;
   }
@@ -84,7 +80,7 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
     frame = 0;
     // Con la mitad de fotogramas se ve igual de vivo.
     if (performance.now() - drawn < HALF && performance.now() - heard < 500) {
-      frame = requestAnimationFrame(draw);
+      frame = nextFrame(draw);
       return;
     }
     const ratio = devicePixelRatio || 1;
@@ -94,7 +90,7 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
     const mode = env.console.visualizer;
     // Tras un rato en silencio se deja en blanco.
     const live = performance.now() - heard < 500;
-    if (mode === 'off' || !live || w === 0) {
+    if (!watcher || !live || w === 0) {
       shown.length = 0;
       return;
     }
@@ -103,15 +99,16 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
     drawn = now;
     g.fillStyle = g.strokeStyle = getComputedStyle(canvas).color;
     if (mode === 'spectrum') {
-      analyser.getFloatFrequencyData(spectrum);
+      watcher.readSpectrum();
       const step = 4 * ratio;
-      bands(spectrum, analyser.context.sampleRate, Math.floor(w / step), heights);
+      bands(watcher.spectrum, system.ctx.sampleRate, Math.floor(w / step), heights);
       heights.forEach((x, i) => {
         const y = shown[i] = Math.max(x, (shown[i] ?? 0) - fall);
         if (y > 0) g.fillRect(i * step, h - y * h, step - ratio, y * h);
       });
     } else {
-      analyser.getFloatTimeDomainData(wave);
+      watcher.readWave();
+      const { wave } = watcher;
       g.lineWidth = 1.5 * ratio;
       g.beginPath();
       for (let x = 0; x <= w; x++) {
@@ -121,11 +118,11 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
       }
       g.stroke();
     }
-    frame = requestAnimationFrame(draw);
+    frame = nextFrame(draw);
   }
   mixer.onLevels(() => {
     heard = performance.now();
-    if (env.console.visualizer !== 'off') frame ||= requestAnimationFrame(draw);
+    if (env.console.visualizer !== 'off') frame ||= nextFrame(draw);
   });
   el.onclick = () => {
     const { visualizer } = env.console;
@@ -135,7 +132,7 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
   };
   function refresh(): void {
     connect();
-    cancelAnimationFrame(frame);
+    dropFrame(frame);
     drawn = 0;
     draw();
   }
@@ -144,7 +141,7 @@ export function createVisualizer(el: HTMLButtonElement, source: AudioNode, mixer
 }
 
 /** Lo que tarda en calcularse el audio, sobre lo que tiene. */
-export function createLoad(el: HTMLElement, mixer: Mixer): void {
+export function createLoad(el: HTMLElement, mixer: Mixer, ctx: AudioOutput): void {
   const history: number[] = [];
   /** La gráfica, si está abierta. */
   let draw: (() => void) | undefined;
@@ -163,7 +160,7 @@ export function createLoad(el: HTMLElement, mixer: Mixer): void {
   el.tabIndex = 0;
   const open = () => {
     const { left, bottom } = el.getBoundingClientRect();
-    const graph = loadGraph(mixer.node.context as AudioContext, history);
+    const graph = loadGraph(ctx, history);
     draw = () => {
       if (graph.el.isConnected) graph.draw();
       else draw = undefined;
@@ -179,7 +176,7 @@ export function createLoad(el: HTMLElement, mixer: Mixer): void {
 const HISTORY = 120;
 
 /** La carga del último minuto y lo que la rodea: frecuencia, retraso de salida y memoria. */
-function loadGraph(ctx: AudioContext, history: readonly number[]): { el: HTMLElement; draw(): void } {
+function loadGraph(ctx: AudioOutput, history: readonly number[]): { el: HTMLElement; draw(): void } {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${HISTORY - 1} 100`);

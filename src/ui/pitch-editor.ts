@@ -12,6 +12,7 @@ import { div, keyButton } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
 import { exactNote, NOTE_NAMES, noteName } from '../core/note-name.ts';
+import type { AudioSystem, Playing } from '../engines/audio-system.ts';
 import { openMenu } from './popup.ts';
 import { createSelect } from './select.ts';
 import { createTrial } from './trial.ts';
@@ -26,7 +27,7 @@ const [FAR, NEAR] = [10, 800];
 const ROWS = 14;
 
 export interface PitchEditorHost {
-  ctx: AudioContext;
+  play: AudioSystem['play'];
   hint(text: string): void;
   report(work: Promise<void>): void;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
@@ -53,7 +54,7 @@ function listen(x: Float32Array<ArrayBuffer>, rate: number): Promise<ReturnType<
 export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   findWindow('retune')?.close();
   if (host.key) Object.assign(options, { key: host.key.root, scale: host.key.scale });
-  const { ctx, hint } = host;
+  const { hint } = host;
   const { source, tuned: before } = channel;
   const { x, rate } = monoOf(source);
   const seconds = x.length / rate;
@@ -320,20 +321,18 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
 
   // ---- Escucharlo
 
-  let playing: { node: AudioBufferSourceNode; from: number; at: number } | undefined;
+  let playing: Playing | undefined;
   let playable: { notes: readonly TunedNote[]; sample: SampleData } | undefined;
   let turn = 0;
-  const playhead = () => Math.min(seconds, playing!.from + Math.max(0, ctx.currentTime - playing!.at));
+  const playhead = () => Math.min(seconds, playing!.position);
   function stop(): void {
     turn++;
     if (!playing) return;
-    playing.node.onended = null;
-    playing.node.stop();
-    playing.node.disconnect();
+    playing.stop();
     playing = undefined;
     refresh();
   }
-  /** Solo la voz, desde el cursor: sin los efectos del sample ni el mixer, para oír bien lo que se corrige. */
+  /** Solo la voz, desde el cursor: sin los efectos del sample ni los de su pista, para oír bien lo que se corrige. */
   async function play(): Promise<void> {
     stop();
     const mine = turn;
@@ -343,17 +342,10 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
       const sample = changesSound(channel.fx) ? await renderSample(source, defaultSampleFx(), now) : channel.sample;
       playable = { notes: now, sample };
     }
-    await ctx.resume();
     if (mine !== turn || closed) return;
-    const { channels, sampleRate } = playable.sample;
-    const buffer = ctx.createBuffer(channels.length, channels[0].length, sampleRate);
-    channels.forEach((pcm, c) => buffer.copyToChannel(pcm, c));
-    const node = new AudioBufferSourceNode(ctx, { buffer });
-    node.connect(ctx.destination);
-    node.onended = stop;
-    const from = cursor >= seconds - 0.01 ? 0 : cursor;
-    node.start(0, from);
-    playing = { node, from, at: ctx.currentTime };
+    const next = await host.play(playable.sample, { from: cursor >= seconds - 0.01 ? 0 : cursor, ended: stop });
+    if (mine !== turn || closed) return next.stop();
+    playing = next;
     refresh();
   }
 

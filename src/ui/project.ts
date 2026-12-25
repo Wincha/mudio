@@ -109,6 +109,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Proyectos abiertos o guardados hace poco, el último primero. */
   let recent: Recent[] = [];
   let storing = Promise.resolve();
+  let layoutTimer = 0;
   let lastStore = 0;
   /** Si lo último no se pudo guardar en el navegador. */
   let failing = false;
@@ -134,6 +135,8 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   function store(): void {
     const { state } = history;
     const mine = ++lastStore;
+    // Las ventanas van también en este.
+    clearTimeout(layoutTimer);
     delete document.documentElement.dataset.session;
     const session = sessionOf(state);
     const samples = samplesOf(state);
@@ -167,7 +170,6 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   }
 
   const withLayout = (state: string) => JSON.stringify({ ...(JSON.parse(state) as ProjectState), ...host.layout() });
-  let layoutTimer = 0;
   /** Se ha movido una ventana: la sesión lo guarda, sin que sea un cambio que deshacer. */
   function keepLayout(): void {
     // Hasta entonces, lo guardado no está al día.

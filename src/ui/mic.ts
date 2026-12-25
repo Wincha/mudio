@@ -1,45 +1,34 @@
 import { detectPitch } from '../core/pitch.ts';
+import type { AudioSystem } from '../engines/audio-system.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 
 /** Lo que se mira del micro de cada vez, en muestras. */
 const WINDOW = 4096;
+
+let system: Pick<AudioSystem, 'listen'> | undefined;
+/** El sonido del programa, que es quien tiene los micros. */
+export const useMic = (from: typeof system) => { system = from; };
 
 /**
  * Escucha el micro sin que suene y da, en cada fotograma, la frecuencia de lo que oye, o nada. `late`, los segundos que
  * hace que se cantó. Rechaza si no hay micro o no hay permiso. Devuelve cómo soltarlo.
  */
-export async function listenPitch(ctx: AudioContext, heard: (hz: number | undefined, late: number) => void, device = ''): Promise<() => void> {
-  // Tal cual llega: sin quitar eco ni ruido ni igualar el volumen, que cambian el tono.
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { ...(device && { deviceId: { exact: device } }), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-  });
-  const stop = () => stream.getTracks().forEach((track) => track.stop());
-  let source: MediaStreamAudioSourceNode;
-  try {
-    await ctx.resume();
-    source = ctx.createMediaStreamSource(stream);
-  } catch (e) {
-    // Hay navegadores que no juntan un micro con un contexto de otra frecuencia: que no se quede abierto.
-    stop();
-    throw e;
-  }
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = WINDOW;
-  source.connect(analyser);
+export async function listenPitch(heard: (hz: number | undefined, late: number) => void, device = ''): Promise<() => void> {
+  if (!system) throw new Error('Sin micro');
+  const ear = await system.listen(device, WINDOW);
   const samples = new Float32Array(WINDOW);
-  const { latency = 0 } = stream.getAudioTracks()[0].getSettings() as MediaTrackSettings & { latency?: number };
   // Lo que se mide es el centro de la ventana.
-  const late = latency + WINDOW / 2 / ctx.sampleRate;
+  const late = ear.latency + WINDOW / 2 / ear.sampleRate;
   let frame = 0;
   const look = () => {
-    analyser.getFloatTimeDomainData(samples);
-    heard(detectPitch(samples, ctx.sampleRate)?.hz, late);
-    frame = requestAnimationFrame(look);
+    ear.read(samples);
+    heard(detectPitch(samples, ear.sampleRate)?.hz, late);
+    frame = nextFrame(look);
   };
   look();
   return () => {
-    cancelAnimationFrame(frame);
-    source.disconnect();
-    stop();
+    dropFrame(frame);
+    ear.close();
   };
 }
 

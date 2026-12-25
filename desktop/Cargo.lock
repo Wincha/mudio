@@ -747,6 +747,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsp"
+version = "0.0.0"
+
+[[package]]
 name = "dtoa"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1886,12 +1890,14 @@ dependencies = [
 name = "mudio"
 version = "0.0.0"
 dependencies = [
+ "dsp",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "webview2-com",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

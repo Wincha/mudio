@@ -1,7 +1,9 @@
+import type { AudioOutput } from '../engines/audio-system.ts';
 import { t, tag } from '../i18n/index.ts';
 import type { Levels, Mixer } from '../core/mixer.ts';
 import { FLOOR, MeterChannel, toDb } from '../core/meter.ts';
 import { div } from './dom.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 
 // Por encima de 0 dB queda sitio para ver cuánto se pasa.
 const TOP = 6;
@@ -12,7 +14,7 @@ export const formatDb = (db: number) => (db <= FLOOR ? '−∞' : `${db > 0 ? '+
 
 /** Entrega cada nivel cuando se oye, no cuando se calcula, y llama a `draw` mientras conteste que algo se mueve. */
 export function followLevels(
-  ctx: AudioContext, mixer: Mixer, feed: (levels: Levels, now: number) => void, draw: (now: number) => boolean,
+  ctx: AudioOutput, mixer: Mixer, feed: (levels: Levels, now: number) => void, draw: (now: number) => boolean,
 ): () => void {
   let queue: Levels[] = [];
   let frame = 0;
@@ -23,18 +25,18 @@ export function followLevels(
     const ready = queue.filter(([time]) => time <= heard);
     queue = queue.slice(ready.length);
     for (const levels of ready) feed(levels, now);
-    if (draw(now) || (queue.length > 0 && ctx.state === 'running')) frame = requestAnimationFrame(step);
+    if (draw(now) || (queue.length > 0 && ctx.state === 'running')) frame = nextFrame(step);
   }
   const stop = mixer.onLevels((levels) => {
     queue.push(levels);
     // Con la página oculta no se dibuja: que no se acumulen.
     if (queue.length > 200) queue.shift();
-    frame ||= requestAnimationFrame(step);
+    frame ||= nextFrame(step);
   });
   step();
   return () => {
     stop();
-    cancelAnimationFrame(frame);
+    dropFrame(frame);
   };
 }
 
@@ -42,7 +44,7 @@ export function followLevels(
  * Medidor de la salida general.
  * Solo gasta mientras hay algo que mover.
  */
-export function createMeter(ctx: AudioContext, mixer: Mixer, hint: (text: string) => void): HTMLElement {
+export function createMeter(ctx: AudioOutput, mixer: Mixer, hint: (text: string) => void): HTMLElement {
   const el = div('meter');
   const scale = div('meter-scale');
   scale.setAttribute('role', 'meter');

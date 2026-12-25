@@ -88,7 +88,7 @@ export type Levels = [time: number, left: number, right: number, ...tracks: numb
 /** Lo que hace falta de quien toca: ver `Link`, en `engines/link.ts`. */
 export interface MixerNode {
   readonly link: { post(message: ToMixer): void; onReport(kind: number, numbers: ArrayLike<number>, samples: Float32Array<ArrayBuffer>): void };
-  readonly context: BaseAudioContext;
+  readonly context: { readonly sampleRate: number };
 }
 /** Los dos lados de un trozo de audio, uno detrás de otro. */
 const halves = (x: Float32Array<ArrayBuffer>): InputChunk['sides'] => [x.subarray(0, x.length / 2), x.subarray(x.length / 2)];

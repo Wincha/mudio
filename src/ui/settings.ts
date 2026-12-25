@@ -4,7 +4,7 @@ import {
 } from '../core/environment.ts';
 import { repository } from './agreement.ts';
 import type { Midi } from '../core/midi/midi.ts';
-import { createAudioSettings, type AudioOutput } from './audio-settings.ts';
+import { createAudioSettings, type AudioState } from './audio-settings.ts';
 import type { Linking } from './linking.ts';
 import { createMidiSettings } from './midi-settings.ts';
 import { createAssistantSettings, type Assistant } from './assistant.ts';
@@ -75,7 +75,7 @@ export interface SettingsHost {
   hint(text: string): void;
   /** Las carpetas han podido cambiar. */
   onChange(): void;
-  audio: AudioOutput;
+  audio: AudioState;
   midi: Midi;
   /** Para enlazar los mandos de los equipos con los de aquí. */
   linking: Linking;

@@ -4,6 +4,7 @@ import { BAND_TYPES, BANDS, bandOf, GAIN, response, usesGain, usesQ, Q_MAX, Q_MI
 import { t, tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import type { Control } from './drag-value.ts';
+import { nextFrame } from './frames.ts';
 import { isMod } from './keys.ts';
 import { onMenu } from './long-press.ts';
 import { openMenu } from './popup.ts';
@@ -148,7 +149,7 @@ export function parametricView({ effect, rate, change, control, hint }: Parametr
       // Sigue en su sitio, para que los demás no se muevan.
       control.el.classList.toggle('unused', (key === 'gain' && !usesGain(now.type)) || (key === 'q' && !usesQ(now.type)) || (key === 'freq' && now.type === 'off'));
     }
-    frame ||= requestAnimationFrame(draw);
+    frame ||= nextFrame(draw);
   }
 
   // --- dibujo ---
@@ -206,10 +207,10 @@ export function parametricView({ effect, rate, change, control, hint }: Parametr
       if (Math.abs(next - shown[i]) > 0.05) moved = true;
       shown[i] = next;
     }
-    if (moved) frame ||= requestAnimationFrame(draw);
+    if (moved) frame ||= nextFrame(draw);
   }
 
-  new ResizeObserver(() => { frame ||= requestAnimationFrame(draw); }).observe(canvas);
+  new ResizeObserver(() => { frame ||= nextFrame(draw); }).observe(canvas);
   choose(1);
   return { el, refresh, show };
 }

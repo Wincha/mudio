@@ -860,6 +860,7 @@ export const messages: Messages = {
   'audio.auto': 'Automatikoa',
   'audio.now': 'Orain: {rate} kHz, {buffer} ms-ko bufferra eta {latency} ms irteeraraino. 32 bit koma mugikorrean.',
   'audio.tip': 'Buffer luze batek etenak saihesten ditu, baina tekla bakoitza beranduago entzuten da. Nabigatzaileak erreferentzia gisa hartzen du eta benetakoa erabakitzen du. Irteerako bitak sistemak jartzen ditu; fitxategi batenak esportatzean aukeratzen dira. Mugikorretan eta tabletetan, automatikoa 40 ms-koa da.',
+  'audio.tip.own': 'Buffer luze batek etenak saihesten ditu, baina tekla bakoitza beranduago entzuten da. Automatikoa txartelak onartzen duen laburrena da. Irteerako bitak sistemak jartzen ditu; fitxategi batenak esportatzean aukeratzen dira.',
   midi: 'MIDI teklatuak eta ekipoak',
   'midi.tip': 'Aukeratutako kanala jotzen dute, sakatzearen indarrarekin. Pedalak notak eusten ditu eta gurpilak tonua mugitzen du.',
   'midi.cable': 'Kable bidez',

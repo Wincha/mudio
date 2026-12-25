@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { isRoll, stepOf, STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
+import { flash } from './flash.ts';
 import { isLight } from './forms.ts';
 import { isCompact } from './layout.ts';
 import { onMenu } from './long-press.ts';
@@ -174,16 +175,11 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   dropSound(el, events.drop);
 
   el.append(...controls.map((c) => c.el), name, select, cell);
-  // La luz, aparte y solo con opacidad: la mueve la tarjeta gráfica. Animar el color del botón obligaba a repintar cada
-  // canal en cada fotograma, y era lo que más gastaba al reproducir.
+  // La luz, aparte y solo con opacidad: cambiar el color del botón obligaría a repintar cada canal.
   const pilot = select.appendChild(document.createElement('i'));
   pilot.className = 'pilot';
-  let light: Animation | undefined;
-  const flash = () => {
-    light?.cancel();
-    light = pilot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in' });
-  };
-  channel.onLiveNote = flash;
+  const light = () => flash(pilot);
+  channel.onLiveNote = light;
   const setVisible = (count: number) => {
     if (count === buttons.length) return;
     while (buttons.length > count) buttons.pop()!.remove();
@@ -193,7 +189,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   setVisible(STEPS);
   return {
     scrollTo, setVisible,
-    flash,
+    flash: light,
     menu: (x, y) => events.menu(x, y),
     el,
     setSelected(selected) {

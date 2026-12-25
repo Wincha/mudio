@@ -29,7 +29,6 @@ import { Song, type Player } from '../core/song.ts';
 import { refreshCurves } from './curve-window.ts';
 import { Transport } from '../core/transport.ts';
 import { VERSION } from '../core/version.ts';
-import { createMaster } from '../engines/worklet.ts';
 import { onLanguage, setLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
@@ -86,6 +85,7 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 import { createJam, type JamView } from './jam.ts';
 import { isPlain, newJam } from '../core/jam.ts';
 import { createLauncher, type LauncherHost, type LauncherView } from './launcher.ts';
@@ -95,6 +95,7 @@ import { openTranscribe } from './transcribe.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
+import { useMic } from './mic.ts';
 import { closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, onReopen, openWindow, openWindows, parkWindows, setOpenWindows, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
 import { isMod, letterOf } from './keys.ts';
 
@@ -129,7 +130,9 @@ export async function startApp(): Promise<void> {
   $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
   const audio = await openAudio(env.audio);
-  const { ctx } = audio;
+  const { system } = audio;
+  const { ctx, master } = system;
+  useMic(system);
   const transport = new Transport(ctx);
   const song = new Song();
   /** Dónde empieza el patrón, si se ha elegido en la regla del piano roll. Como el de la canción, no va en el proyecto. */
@@ -139,10 +142,9 @@ export async function startApp(): Promise<void> {
     return s && Math.max(s.step, transport.positionAt(ctx.currentTime));
   };
 
-  const master = await createMaster(ctx);
   const mixer = new Mixer(master);
   // El micro o la entrada de la tarjeta, abiertos solo mientras alguna pista los escucha.
-  const audioInput = new AudioInput(ctx, master, (e) => {
+  const audioInput = new AudioInput(system, (e) => {
     console.error(e);
     hint(t('mixer.input.failed'));
   });
@@ -334,7 +336,7 @@ export async function startApp(): Promise<void> {
               : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
             others: entries.filter((e) => e !== entry).map((e) => ({ id: e.id, name: e.channel.name })),
             retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
-              : () => openPitchEditor(channel, { ctx, hint, report, hold: project.hold, key: song.key }),
+              : () => openPitchEditor(channel, { play: system.play, hint, report, hold: project.hold, key: song.key }),
             separate: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openSeparate(channel, { song, mixer, hint, report, hold: project.hold, insert: audioClips.insert, toPlaylist: audioClips.toPlaylist, alive: (c) => entries.some((e) => e.channel === c) }, x, y),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
@@ -760,7 +762,7 @@ export async function startApp(): Promise<void> {
   const {
     load, openPreset, replace, presetSample, bankOf, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
   } = createChannelSounds({
-    ctx, master, library, mixer, devices, entries, add, select, selected: () => selected, isEmpty, markSilent, hint, report,
+    system, library, mixer, devices, entries, add, select, selected: () => selected, isEmpty, markSilent, hint, report,
     addMedia: (sound) => audioClips.addMedia(sound),
   });
   const audioClips = createAudioClips({
@@ -909,11 +911,11 @@ export async function startApp(): Promise<void> {
     settings.refresh();
     report(saveEnvironment(env));
   });
-  const visualizer = createVisualizer($<HTMLButtonElement>('visualizer'), master, mixer, env, () => {
+  const visualizer = createVisualizer($<HTMLButtonElement>('visualizer'), system, mixer, env, () => {
     settings.refresh();
     report(saveEnvironment(env));
   });
-  createLoad($('cpu'), mixer);
+  createLoad($('cpu'), mixer, ctx);
   /** Dónde empieza lo que va a sonar, dentro de la vuelta. */
   const startIndex = () => {
     if (song.mode === 'song') return song.playFrom(song.start);
@@ -932,7 +934,7 @@ export async function startApp(): Promise<void> {
       seconds: (step) => lyricsHost.secondsOf(step + (song.mode === 'song' ? song.loopStart : 0)),
       channels: () => entries.map((e) => e.channel), playing: () => transport.playing,
       stepSeconds: () => 15 / applied, device: () => env.audio.input?.id ?? '',
-      source: master,
+      system,
     });
   }
   /** Lo que enseña el piano roll parado: dónde empezará el patrón, si no es al principio. */
@@ -973,7 +975,7 @@ export async function startApp(): Promise<void> {
     paused = undefined;
     heardStep = -Infinity;
     shown = from;
-    frame ||= requestAnimationFrame(showPosition);
+    frame ||= nextFrame(showPosition);
     play.setAttribute('aria-pressed', 'true');
     showFollows(true);
     awake();
@@ -989,7 +991,7 @@ export async function startApp(): Promise<void> {
     play.setAttribute('aria-pressed', 'false');
     showFollows(false);
     awake();
-    cancelAnimationFrame(frame);
+    dropFrame(frame);
     showPosition();
   }
   /** Sigue donde se dejó, o empieza. */
@@ -1034,7 +1036,7 @@ export async function startApp(): Promise<void> {
     // Hasta que suena el primer paso, el reloj se queda donde empieza.
     showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
     shown = heard;
-    if (transport.playing) frame = requestAnimationFrame(showPosition);
+    if (transport.playing) frame = nextFrame(showPosition);
   }
   play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
   $('stop').onclick = () => halt();

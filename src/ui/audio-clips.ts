@@ -1,3 +1,4 @@
+import type { AudioOutput } from '../engines/audio-system.ts';
 import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
 import { freezeChannel, freezeTrack, sungNotes, type Watch } from '../core/export.ts';
@@ -18,7 +19,7 @@ import { NO_STRETCH } from '../core/stretch.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
 export interface AudioClipsHost {
-  ctx: AudioContext;
+  ctx: AudioOutput;
   song: Song;
   mixer: Mixer;
   project: { touch(): void; hold(on: boolean): void };

@@ -142,7 +142,7 @@ button, input { font: inherit; color: inherit; }
 .name { width: 84px; height: 30px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .select { width: 10px; height: 30px; padding: 0; border: 2px solid var(--line); border-radius: min(5px, var(--control-radius)); background: none; cursor: pointer; }
 .select { position: relative; }
-.pilot { position: absolute; inset: -2px; border-radius: inherit; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; pointer-events: none; }
+.pilot { position: absolute; inset: -2px; border-radius: inherit; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; will-change: opacity; pointer-events: none; }
 .selected .select { border-color: var(--c); background: color-mix(in srgb, var(--c) 35%, #0000); }
 
 /* Pasos de 24 px, con 8 de separación entre tiempos. */

@@ -147,12 +147,12 @@ test('en el piano roll se graba solo con el metrónomo, sin que suenen los demá
   await expect(page.locator('#mode-pattern')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => level(page), { intervals: [10] }).toBeGreaterThan(-20);
   const flashes = await page.evaluate(async () => {
-    const light = document.querySelectorAll('.channel')[1].querySelector('.pilot')!;
+    const light = document.querySelectorAll('.channel')[1].querySelector<HTMLElement>('.pilot')!;
     let seen = 0;
     const until = performance.now() + 4200;
     while (performance.now() < until) {
       await new Promise(requestAnimationFrame);
-      seen += light.getAnimations().length;
+      seen += Number(light.style.opacity);
     }
     return seen;
   });

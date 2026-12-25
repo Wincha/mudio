@@ -113,6 +113,9 @@ struct Engine {
     scope: Vec<f32>,
     #[cfg(not(target_arch = "wasm32"))]
     pool: Option<pool::Pool>,
+    /// Si se les está pidiendo ayuda.
+    #[cfg(not(target_arch = "wasm32"))]
+    helped: bool,
 }
 
 struct Global(UnsafeCell<Option<Engine>>);
@@ -144,6 +147,8 @@ pub extern "C" fn init(out_rate: f64) {
         scope: vec![0.0; 2 * fx::SCOPE],
         #[cfg(not(target_arch = "wasm32"))]
         pool: None,
+        #[cfg(not(target_arch = "wasm32"))]
+        helped: false,
     };
     // SAFETY: igual que en `engine`.
     unsafe {
@@ -615,7 +620,7 @@ fn process(frame: f64, frames: usize) -> bool {
 /// Mezcla en una pista lo que suena en el canal.
 fn process_into(track: usize, frame: f64, frames: usize) {
     #[cfg(not(target_arch = "wasm32"))]
-    if engine().pool.is_some() {
+    if engine().helped {
         let e = engine();
         if let Some(Channel { done: ([l, r], true), .. }) = &e.channels[e.current] {
             e.mixer.add(track, &l[..frames], &r[..frames]);
@@ -640,7 +645,7 @@ fn process_all(frame: f64, frames: usize) {
         }
     }
     let e = engine();
-    let Some(pool) = &mut e.pool else { return };
+    let Some(pool) = e.pool.as_mut().filter(|_| e.helped) else { return };
     let each = Each(e.channels.as_mut_ptr());
     pool.run(e.channels.len(), &|i| {
         if let Some(c) = each.at(i) {
@@ -655,6 +660,14 @@ fn process_all(frame: f64, frames: usize) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn set_helpers(count: usize, start: fn()) {
     engine().pool = (count > 0).then(|| pool::Pool::new(count, start));
+    use_helpers(true);
+}
+
+/// Si se les pide ayuda en los próximos bloques. Suena igual; esperando despiertos gastan, y dormidos, no.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn use_helpers(on: bool) {
+    let e = engine();
+    e.helped = on && e.pool.is_some();
 }
 
 /// Un sample al que aplicarle sus efectos. No necesita `init`: se usa en una instancia aparte,

@@ -860,6 +860,7 @@ export const messages: Messages = {
   'audio.auto': 'Automático',
   'audio.now': 'Agora: {rate} kHz, buffer de {buffer} ms e {latency} ms até à saída. 32 bits em vírgula flutuante.',
   'audio.tip': 'Um buffer longo evita cortes, mas cada tecla demora mais a ouvir-se. O navegador toma-o como referência e decide o real. Os bits da saída são definidos pelo sistema; os de um ficheiro escolhem-se ao exportar. Em telemóveis e tablets, o automático é de 40 ms.',
+  'audio.tip.own': 'Um buffer longo evita cortes, mas cada tecla demora mais a ouvir-se. O automático é o mais curto que a placa aceita. Os bits da saída são definidos pelo sistema; os de um ficheiro escolhem-se ao exportar.',
   midi: 'Teclados e equipamentos MIDI',
   'midi.tip': 'Tocam o canal escolhido, com a sua força. O pedal segura as notas e a roda muda o tom.',
   'midi.cable': 'Por cabo',

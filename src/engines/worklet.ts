@@ -9,6 +9,7 @@ import wasmWorkletUrl from '../worklets/wasm.worklet.ts?worker&url';
 import masterUrl from '../worklets/master.worklet.ts?worker&url';
 import wasmUrl from '../wasm/dsp.wasm?url';
 import type { Engine } from './engine.ts';
+import type { Master } from './audio-system.ts';
 import { Link } from './link.ts';
 
 export interface WasmEngine extends Engine {
@@ -55,7 +56,7 @@ async function fetchDsp(): Promise<WasmOptions> {
 }
 
 /** El nodo del mezclador, con quien habla con él. Los canales que se creen con él como salida suenan dentro. */
-export type MasterNode = AudioWorkletNode & { readonly link: Link };
+export type MasterNode = AudioWorkletNode & Master;
 
 const linkTo = (node: AudioWorkletNode) => new Link(node.port, failure(node));
 
@@ -70,12 +71,13 @@ export async function createMaster(ctx: BaseAudioContext): Promise<MasterNode> {
   return Object.assign(node, { link: linkTo(node) });
 }
 
-export async function createWasm(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<WasmEngine> {
+export async function createWasm(sample: SampleData, output: AudioNode | Master): Promise<WasmEngine> {
   let link: Link;
   let leave = () => {};
   if ('link' in output) {
-    ({ link } = output as MasterNode);
+    ({ link } = output);
   } else {
+    const ctx = output.context;
     const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
     const node = new AudioWorkletNode(ctx, 'wasm-sampler', { numberOfInputs: 0, outputChannelCount: [2], processorOptions });
     node.connect(output);

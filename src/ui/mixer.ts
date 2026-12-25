@@ -1,3 +1,4 @@
+import type { AudioOutput } from '../engines/audio-system.ts';
 import { trackTarget } from '../core/automation.ts';
 import type { Channel } from '../core/channel.ts';
 import type { Compression } from '../core/codecs.ts';
@@ -11,6 +12,7 @@ import { dragValue, knob, type Control } from './drag-value.ts';
 import { createEffectList, type TrackNames } from './effects.ts';
 import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
+import { dropFrame, nextFrame } from './frames.ts';
 import { movingLed } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
@@ -21,7 +23,7 @@ import { CHAINS, chainEffects, type ChainGroup, type ChainId } from '../core/cha
 import { createSelect, type Choice } from './select.ts';
 
 export interface MixerHost {
-  ctx: AudioContext;
+  ctx: AudioOutput;
   channels(): Channel[];
   selected(): Channel | undefined;
   hint(text: string): void;
@@ -248,7 +250,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     const feed = (track: number, l: number, r: number) => {
       strips[track].sides[0].state.feed(l, now);
       strips[track].sides[1].state.feed(r, now);
+      if (moving.has(track)) return;
       moving.add(track);
+      strips[track].strip.classList.add('live');
     };
     feed(MASTER, left, right);
     for (let i = 0; i < rest.length; i += 3) feed(rest[i], rest[i + 1], rest[i + 2]);
@@ -260,7 +264,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
         cover.style.transform = `scaleY(${1 - place(level)})`;
         sounding ||= level > FLOOR;
       }
-      if (!sounding) moving.delete(track);
+      if (sounding) continue;
+      moving.delete(track);
+      strips[track].strip.classList.remove('live');
     }
     return moving.size > 0;
   });
@@ -279,7 +285,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     showTitle();
   };
   const later = () => {
-    frame ||= requestAnimationFrame(() => {
+    frame ||= nextFrame(() => {
       frame = 0;
       refresh();
     });
@@ -293,7 +299,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     current: () => current,
     destroy() {
       mixer.watch(false);
-      cancelAnimationFrame(frame);
+      dropFrame(frame);
       stopLevels();
       stopChanges();
     },

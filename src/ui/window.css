@@ -383,6 +383,8 @@ button.preset-name { cursor: pointer; }
 .strip-meter { display: flex; gap: 2px; }
 .strip-bar { position: relative; width: 6px; overflow: hidden; border-radius: 2px; background: linear-gradient(0deg, var(--accent) 72%, var(--hot) 86%, #ff4a3d 91%); }
 .strip-bar .meter-cover { transform-origin: 0 0; }
+/* Cada uno en su capa mientras se mueve: si no, en cada fotograma se repinta el mixer. Callados, no: son 126 pistas. */
+.strip.live .meter-cover { will-change: transform; }
 .strip-value { font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
 .strip.fx .strip-number::after { content: 'FX'; margin-left: 4px; padding: 0 3px; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: 9px; }
 

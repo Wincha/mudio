@@ -21,7 +21,7 @@ export class SampleLibrary {
   private readonly decoded = new Map<string, WeakRef<SampleData>>();
   private readonly keys = new WeakMap<SampleData, string>();
 
-  constructor(private readonly ctx: BaseAudioContext) {
+  constructor(private readonly ctx: Parameters<typeof decodeSample>[0]) {
     this.keys.set(SILENCE, EMPTY);
   }
 

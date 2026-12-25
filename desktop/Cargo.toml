@@ -18,9 +18,15 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 
 [target.'cfg(windows)'.dependencies]
+dsp = { path = "../crates/dsp" }
 # Las mismas versiones que lleva Tauri.
 webview2-com = "0.39"
-windows = "0.62"
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Devices_FunctionDiscovery", "Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage", "Win32_System_Performance", "Win32_System_Threading", "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [features]
 # Lleva la página dentro. Sin ella, la pide a `pnpm dev`.
@@ -32,3 +38,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Con `pnpm desktop` también tiene que sonar bien.
+[profile.dev.package.dsp]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false

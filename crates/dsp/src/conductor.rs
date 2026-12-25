@@ -608,10 +608,14 @@ impl Conductor {
 
     /// Un canal suelto, sin mixer: lo que suena se queda en la salida. Contesta si ha acabado de cerrarse.
     pub fn conduct_alone(&mut self, i: usize, frame: f64, frames: usize, now: f64) -> bool {
-        self.schedule(i, frame, frames);
+        // El nodo puede echar a andar antes de que llegue el mensaje que lo abre.
+        let open = self.parts.get(i).is_some_and(Option::is_some);
+        if open {
+            self.schedule(i, frame, frames);
+        }
         self.next = frame + frames as f64;
         self.clock.observe(self.next, now);
-        let Some(part) = self.parts.get(i).and_then(Option::as_ref) else { return true };
+        let Some(part) = self.parts.get(i).and_then(Option::as_ref) else { return false };
         part.select();
         crate::process(frame, frames);
         frame >= part.close
@@ -633,4 +637,17 @@ impl Conductor {
 /// El tramo que venga. Sin nada, la canción se para.
 fn read_segment(r: &mut Reader) -> Option<Segment> {
     (!r.0.is_empty()).then(|| Segment { time: r.next(), step: r.next(), step_seconds: r.next() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_canal_suelto_espera_callado_a_que_lo_abran() {
+        let mut c = Conductor::new(48000.0);
+        for i in 0..4 {
+            assert!(!c.conduct_alone(0, i as f64 * 128.0, 128, 0.0));
+        }
+    }
 }

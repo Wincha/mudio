@@ -11,6 +11,6 @@ export async function createEngine(
     case 'native': return createNative(ctx, sample, output);
     case 'tone': return createTone(ctx, sample, output);
     case 'worklet': return createTsWorklet(ctx, sample, output);
-    case 'wasm': return createWasm(ctx, sample, output);
+    case 'wasm': return createWasm(sample, output);
   }
 }

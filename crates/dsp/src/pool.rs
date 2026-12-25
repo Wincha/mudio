@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 /// Lo que se espera despierto: más que lo que hay entre dos bloques seguidos de un mismo pedido de la tarjeta.
 const AWAKE: Duration = Duration::from_micros(200);
 /// Lo más que se duerme sin que nadie llame.
-const NAP: Duration = Duration::from_millis(100);
+const NAP: Duration = Duration::from_secs(1);
 
 /// Lo que hay que hacer con cada trozo. Prestado: vale mientras dura el reparto.
 type Job<'a> = dyn Fn(usize) + Sync + 'a;
@@ -51,10 +51,10 @@ impl Pool {
         let helpers = (0..helpers).map(|_| {
             let asleep = Arc::new(AtomicBool::new(false));
             let (theirs, state) = (shared.clone(), asleep.clone());
-            let handle = thread::spawn(move || {
+            let handle = thread::Builder::new().name("ayudante".into()).spawn(move || {
                 start();
                 help(&theirs, &state);
-            });
+            }).expect("no hay sitio para otro hilo");
             Helper { thread: handle.thread().clone(), asleep, handle: Some(handle) }
         }).collect();
         Pool { shared, helpers }

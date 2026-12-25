@@ -860,6 +860,7 @@ export const messages: Messages = {
   'audio.auto': 'Automatic',
   'audio.now': 'Now: {rate} kHz, {buffer} ms buffer and {latency} ms to the output. 32-bit float.',
   'audio.tip': 'A long buffer prevents dropouts, but each key takes longer to be heard. The browser takes it as a guide and decides the real one. The output bit depth is set by the system; that of a file is chosen when exporting. On phones and tablets, automatic means 40 ms.',
+  'audio.tip.own': 'A long buffer prevents dropouts, but each key takes longer to be heard. The automatic one is the shortest your sound card allows. The output bit depth is set by the system; that of a file is chosen when exporting.',
   midi: 'MIDI keyboards and gear',
   'midi.tip': 'They play the selected channel, following how hard you press. The pedal holds notes and the wheel bends the pitch.',
   'midi.cable': 'By cable',

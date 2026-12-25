@@ -3,6 +3,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod audio;
 mod open;
 #[cfg(windows)]
 mod webview2;
@@ -25,6 +27,39 @@ fn ready(window: WebviewWindow, waiting: tauri::State<open::Waiting>) {
 #[tauri::command]
 fn close(window: WebviewWindow) {
     let _ = window.destroy();
+}
+
+/// Empieza a sonar por la tarjeta que se llame así, o por la del sistema, y dice a qué frecuencia. La memoria con la que se habla
+/// con el motor le llega a la página aparte. Donde no se puede, suena la página. `buffer`, en milisegundos.
+#[tauri::command]
+async fn audio_open(window: WebviewWindow, output: Option<String>, rate: Option<f64>, buffer: Option<f64>) -> Result<f64, String> {
+    #[cfg(windows)]
+    return webview2::open_audio(&window, output, rate, buffer).map_err(|e| e.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = (window, output, rate, buffer);
+        Err("solo en Windows".into())
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn audio_devices(input: bool) -> Vec<String> {
+    audio::devices(input)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn audio_output(audio: tauri::State<'_, audio::Audio>, name: Option<String>) -> Result<(), String> {
+    audio.set_device(name);
+    Ok(())
+}
+
+/// Abre un micro, o lo cierra si no se dice cuál. Vacío, el del sistema.
+#[cfg(windows)]
+#[tauri::command]
+async fn audio_input(audio: tauri::State<'_, audio::Audio>, name: Option<String>) -> Result<(), String> {
+    audio.set_input(name).map_err(|e| e.to_string())
 }
 
 /// Lo que es de esta aplicación. Lo demás se abre en el navegador.
@@ -72,7 +107,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // Abrir un segundo archivo lo lleva a la ventana que ya hay.
         .plugin(tauri_plugin_single_instance::init(|app, args, folder| {
             if let Some(window) = app.get_webview_window(WINDOW) {
@@ -82,8 +117,12 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .manage(open::Waiting::default())
-        .invoke_handler(tauri::generate_handler![ready, close])
+        .manage(open::Waiting::default());
+    #[cfg(windows)]
+    let app = app.manage(audio::Audio::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_devices, audio_output, audio_input]);
+    #[cfg(not(windows))]
+    let app = app.invoke_handler(tauri::generate_handler![ready, close, audio_open]);
+    app
         .setup(|app| {
             let window = create_window(app.handle())?;
             let args: Vec<String> = std::env::args().collect();
