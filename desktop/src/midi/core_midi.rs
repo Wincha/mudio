@@ -5,7 +5,6 @@ use super::{Heard, Port, Sent, Sink, messages};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::null;
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
 
 type Status = i32;
 /// Un cliente, un puerto o un extremo de un equipo.
@@ -204,19 +203,12 @@ fn check(what: &str, status: Status) -> Result<(), String> {
     if status == 0 { Ok(()) } else { Err(format!("CoreMIDI: {what} ({status})")) }
 }
 
-/// Se presenta a CoreMIDI. Su servicio se apaga con el último programa que lo usa, y si pilla en medio, no contesta: se insiste un poco.
+/// Se presenta a CoreMIDI. Si su servicio se está apagando en ese momento, que es al irse el último programa que lo usaba, da error, y
+/// insistir no sirve: este programa ya no lo tiene hasta que se abra otra vez.
 fn client(name: &Name, notify: Option<Notify>, context: *mut c_void) -> Result<Object, String> {
     let mut client = 0;
-    let mut status = 0;
-    for _ in 0..6 {
-        // SAFETY: escribe un número, y `context` vale para siempre.
-        status = unsafe { MIDIClientCreate(name.0, notify, context, &mut client) };
-        if status == 0 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    check("no abre", status).map(|()| client)
+    // SAFETY: escribe un número, y `context` vale para siempre.
+    check("no abre", unsafe { MIDIClientCreate(name.0, notify, context, &mut client) }).map(|()| client)
 }
 
 /// Vive mientras el programa.
@@ -270,6 +262,7 @@ fn packet(message: &[u8]) -> Packet {
 pub mod fake {
     use super::*;
     use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
 
     #[link(name = "CoreMIDI", kind = "framework")]
     unsafe extern "C" {
