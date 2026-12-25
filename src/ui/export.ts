@@ -1,4 +1,4 @@
-import { cropProject, ENDINGS, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { cropProject, ENDINGS, isSilent, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
 import { div } from './dom.ts';
@@ -195,11 +195,17 @@ export function createExport(host: ExportHost) {
         } else if (split === 'stems') {
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
+          const options = { pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal };
+          const first = ending === 'tail' ? 1 : 0;
+          const tell = (part: number) => (done: number) => { bar.value = (part + done) / (tracks.length + first); };
+          // Con su cola, duran lo que dure la mezcla: hay que calcularla antes.
+          const length = ending === 'tail' ? (await renderProject(state, host.sample, { ...options, progress: tell(0) })).channels[0].length : undefined;
           for (const [i, track] of tracks.entries()) {
             const audio = await renderProject(state, host.sample, {
-              pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, solo: track,
-              progress: (done) => { bar.value = (i + done) / tracks.length; },
+              ...options, solo: track, length, progress: tell(i + first),
             });
+            // Las que no suenan no se llevan, salvo que no suene ninguna.
+            if (audio.channels.every(isSilent) && (stems.length > 0 || i < tracks.length - 1)) continue;
             // Con su nombre, o el de lo que lleva, como en el mixer.
             const inside = state.channels.filter((c) => c.mixerTrack === track).map((c) => c.name).join(', ');
             const label = state.mixer.find((m) => m.track === track)?.name || inside || trackName(track);

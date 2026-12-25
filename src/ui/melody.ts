@@ -7,6 +7,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -31,7 +32,7 @@ export interface MelodyHost {
 
 /**
  * Generador de melodías sobre las notas del canal en el patrón elegido. Lo que se cambia se oye y se
- * ve al momento; «Aceptar» o cerrar lo deja, como un solo paso del historial, y «Cancelar» lo quita.
+ * ve al momento; «Aceptar» lo deja, como un solo paso del historial, y cancelar o cerrar lo quita.
  */
 export function openMelody(channel: Channel, host: MelodyHost): void {
   findWindow('melody')?.close();
@@ -54,6 +55,10 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
     generate();
   };
   const { hint } = host;
+  const trial = createTrial('melody', host.hold, () => {
+    channel.notes.splice(0, Infinity, ...original.map((n) => ({ ...n })));
+    channel.edited();
+  });
 
   type Numeric = { [K in keyof MelodyOptions]: MelodyOptions[K] extends number ? K : never }[keyof MelodyOptions];
   /** Un mando de 0 a 100 % sobre una opción de 0 a 1. */
@@ -123,21 +128,14 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
       div('line melody-line', amount('velocity', 'melody.velocity'), amount('pan', 'melody.pan'), amount('fine', 'melody.fine'),
         check('bipolar', 'melody.bipolar'), check('reset', 'melody.resetLevels'), seed('levelsSeed')));
     const foot = div('melody-foot',
-      keyButton('melody.defaults', () => set({ ...MELODY_DEFAULTS })),
-      keyButton('cancel', () => {
-        channel.notes.splice(0, Infinity, ...original.map((n) => ({ ...n })));
-        channel.edited();
-        findWindow('melody')?.close();
-      }),
-      keyButton('accept', () => findWindow('melody')?.close(), 'key primary'));
+      keyButton('melody.defaults', () => set({ ...MELODY_DEFAULTS })), ...trial.buttons());
     return div('tab-melody', notes, levels, foot);
   }
 
-  host.hold(true);
   openWindow({
     id: 'melody', of: channel, title: () => t('melody'), subtitle: () => channel.name, over: 'piano-roll',
     tabs: [{ id: 'melody', label: () => t('melody'), icon: '', createGui }],
-    onClose: () => host.hold(false),
+    onClose: trial.end,
   });
   generate();
 }

@@ -51,6 +51,8 @@ export interface ChannelWindowEvents {
   presetSample(): PresetSample | undefined;
   /** Que cante su letra una voz grabada. */
   sing(singer: Singer): void;
+  /** Lo que canta en el patrón elegido, tal como se escribe. */
+  words: { get(): string | undefined; set(words: string): void };
   /** De dónde sale lo que toca, si es un instrumento de samples. */
   bank: BankHost;
   devices: Devices;
@@ -193,7 +195,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
 
   const kindOf = () => (channel.midi ? 'device' : channel.visual ? 'visual' : channel.synth?.id);
   const kind = kindOf();
-  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset, events.bank, events.presetSample, events.sing) : undefined;
+  const synth = kind && kind !== 'device' && kind !== 'visual' ? createSynthUi(channel, kind, hint, events.openPreset, events.bank, events.presetSample, events.sing, events.words) : undefined;
   const presets = kind === 'device' || kind === 'visual' ? undefined : synth?.presets ?? createPresetBar({
     kind: SAMPLER, owner: channel, listed: true, title: () => channel.name, sample: events.presetSample, open: events.openPreset,
     factory: [{ presets: [{ name: 'preset.default', values: samplerValues(defaultSampleFx(), DEFAULTS) }] }],

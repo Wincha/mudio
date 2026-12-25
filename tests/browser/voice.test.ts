@@ -25,7 +25,8 @@ test('una voz canta la letra que se escribe, repartida en las notas, y se guarda
   await reload(page);
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel').nth(4).locator('.name').click();
-  await expect(text).toHaveValue('hola guita');
+  // Tal como se escribió, con lo que aún no tiene nota.
+  await expect(text).toHaveValue('Hola guitarra');
 
   // En otro idioma, la misma letra se parte de otra manera; y un preset no lo cambia.
   await text.fill('rose time');
@@ -35,6 +36,40 @@ test('una voz canta la letra que se escribe, repartida en las notas, y se guarda
   await expect(win.locator('.lyrics .dim')).toHaveText(/^2 sílabas/);
   await win.getByRole('button', { name: 'Preset siguiente' }).click();
   await expect(win.getByRole('button', { name: 'Idioma' })).toHaveText('English');
+});
+
+test('la letra escrita antes que las notas espera a que lleguen, con sus renglones, y sirve para el karaoke', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
+  const row = page.locator('.channel').nth(4);
+  await row.locator('.name').click();
+  const win = page.getByRole('dialog', { name: 'Voz', exact: true });
+  const text = win.getByRole('textbox', { name: 'Letra de este patrón' });
+  await text.fill('Hola, sol\nQue vienes');
+  await expect(win.locator('.lyrics .dim')).toHaveText(/^La letra ya está/);
+  await saved(page);
+  await reload(page);
+  await expect(page.locator('.channel')).toHaveCount(5);
+  for (const step of [0, 4, 8, 12, 14, 15]) await row.locator('.step').nth(step).click();
+  await row.locator('.name').click();
+  await expect(text).toHaveValue('Hola, sol\nQue vienes');
+  await expect(win.locator('.lyrics .dim')).toHaveText(/^6 sílabas para 6 notas/);
+  await page.keyboard.press('Escape');
+
+  // Con el patrón en la canción, el karaoke la trae con sus tiempos.
+  await page.locator('#open-playlist').click();
+  await page.getByRole('dialog', { name: 'Playlist' }).locator('.lanes').click({ position: { x: 5, y: 10 } });
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Karaoke', exact: true }).click();
+  await page.locator('.channel .name').nth(5).click();
+  const lyrics = page.locator('.tab-visual .lyrics');
+  await expect(lyrics.getByRole('button', { name: 'Marcar la letra' })).toBeDisabled();
+  await lyrics.getByRole('button', { name: 'Traer de la Voz' }).click();
+  await expect(lyrics.getByRole('textbox')).toHaveValue('Hola, sol\nQue vienes');
+  await expect(lyrics.locator('.lyrics-lines li')).toHaveCount(2);
+  await expect(lyrics.locator('.lyrics-lines b').first()).toHaveText('0:00.0');
 });
 
 test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({ page }) => {
@@ -104,15 +139,19 @@ test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo 
   // Se baja la primera vez, y aprenderla lleva unos segundos.
   await sing.click();
   await expect(names).toHaveText(['Kick', 'Clap', 'Hat', 'Snare', 'Voz', 'Voz (cantada)'], { timeout: 30_000 });
-  await expect(page.locator('.clip')).toHaveCount(1);
+  // Con el patrón que canta debajo, y en modo canción: al darle a reproducir suena todo.
+  await expect(page.locator('.clip')).toHaveCount(2);
+  await expect(page.locator('#mode-song')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#hint')).toContainText('ya está cantada');
+  // No cabe en la ayuda: sale entero en un aviso.
+  await expect(page.locator('.notice')).toContainText('vuelve a cantarla');
   // La sintética se calla.
   await expect(page.locator('.channel').nth(4).getByRole('button', { name: 'Canal encendido' })).toHaveAttribute('aria-pressed', 'false');
 
   await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('el mar azul');
   await sing.click();
   await expect(page.locator('.job')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.clip')).toHaveCount(1);
+  await expect(page.locator('.clip')).toHaveCount(2);
   await expect(names).toHaveCount(6);
 
   // En un idioma sin ninguna voz, no se ofrece.

@@ -2,9 +2,10 @@ import type { Channel } from '../core/channel.ts';
 import { FEEL, feel, GROOVES, grooveOf, type FeelOptions, type GrooveId } from '../core/groove.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { t, type Key } from '../i18n/index.ts';
-import { checkButton, div, keyButton } from './dom.ts';
+import { checkButton, div } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 /** Lo último que se eligió, hasta que se recarga la página. */
@@ -21,8 +22,8 @@ export interface FeelHost {
 }
 
 /**
- * Cuantizar en parte, dar groove y humanizar esas notas del canal. Se oye y se ve al momento; «Aceptar» o cerrar lo deja, como un
- * solo paso del historial, y «Cancelar» las devuelve a como estaban.
+ * Cuantizar en parte, dar groove y humanizar esas notas del canal. Se oye y se ve al momento; «Aceptar» lo deja, como un solo
+ * paso del historial, y cancelar o cerrar las devuelve a como estaban.
  */
 export function openFeel(channel: Channel, notes: readonly PatternNote[], snap: number, host: FeelHost): void {
   findWindow('feel')?.close();
@@ -48,6 +49,7 @@ export function openFeel(channel: Channel, notes: readonly PatternNote[], snap: 
     put(feel(original, options, groove()));
   };
   const { hint } = host;
+  const trial = createTrial('feel', host.hold, () => put(original));
   const percent = (id: 'strength' | 'amount' | 'timing' | 'force', label: Key, whole = 100) => use(labelled(label, knob({
     label, min: 0, max: 100, reset: Math.round(FEEL[id] * whole), hint,
     get: () => Math.round(options[id] * whole), change: (v) => set({ [id]: v / whole }), format: (v) => `${v} %`,
@@ -77,19 +79,13 @@ export function openFeel(channel: Channel, notes: readonly PatternNote[], snap: 
       box('feel.human', percent('timing', 'feel.timing', 200), percent('force', 'feel.force'), use(labelled('melody.seed', lcd({
         label: 'melody.seed', min: 1, max: 9999, reset: 1, hint, format: String, get: () => options.seed, change: (seed) => set({ seed }),
       }, 'lcd')))),
-      div('melody-foot',
-        keyButton('cancel', () => {
-          put(original);
-          findWindow('feel')?.close();
-        }),
-        keyButton('accept', () => findWindow('feel')?.close(), 'key primary')));
+      div('melody-foot', ...trial.buttons()));
   }
 
-  host.hold(true);
   openWindow({
     id: 'feel', of: channel, title: () => t('feel'), subtitle: () => channel.name, over: 'piano-roll',
     tabs: [{ id: 'feel', label: () => t('feel'), icon: '', createGui }],
-    onClose: () => host.hold(false),
+    onClose: trial.end,
   });
   set();
 }

@@ -15,6 +15,7 @@ import { onMenu } from './long-press.ts';
 import { noteName } from './piano.ts';
 import { openMenu } from './popup.ts';
 import { createSelect } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 import { isMod, letterOf } from './keys.ts';
 
@@ -47,8 +48,8 @@ function listen(x: Float32Array<ArrayBuffer>, rate: number): Promise<ReturnType<
 
 /**
  * Las notas que canta el sample del canal, cada una a su altura: se arrastran a otra, se llevan todas a una escala o se
- * les quita el vibrato. El canal lo toca ya corregido; «Aceptar» o cerrar lo deja como un solo paso del historial, y
- * «Cancelar» lo quita.
+ * les quita el vibrato. El canal lo toca ya corregido; «Aceptar» lo deja como un solo paso del historial, y
+ * cancelar o cerrar lo quita.
  */
 export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   findWindow('retune')?.close();
@@ -390,13 +391,10 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   controls.push({ el: correctButton, refresh: () => { correctButton.disabled = listenButton.disabled = notes.length === 0; } });
 
   const close = () => findWindow('retune')?.close();
+  const trial = createTrial('retune', host.hold, () => { channel.tuned = before; });
   const foot = div('melody-foot',
     keyButton('retune.reset', () => back(all())),
-    keyButton('cancel', () => {
-      channel.tuned = before;
-      close();
-    }),
-    keyButton('accept', close, 'key primary'));
+    ...trial.buttons());
   const createGui = () => div('tab-retune',
     div('line retune-line', key, scale, amount, correctButton, keep),
     scroll,
@@ -410,16 +408,15 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   resized.observe(scroll);
   // Con otro sample, estas notas ya no son de nadie.
   const left = channel.onChange(() => { if (channel.source !== source) close(); });
-  host.hold(true);
   openWindow({
     id: 'retune', of: channel, title: () => t('retune'), subtitle: () => channel.name,
     tabs: [{ id: 'retune', label: () => t('retune'), icon: '', createGui }],
-    onClose: () => {
+    onClose(gone) {
       closed = true;
       stop();
       left();
       resized.disconnect();
-      host.hold(false);
+      trial.end(gone || channel.source !== source);
     },
   });
   fit();

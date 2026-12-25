@@ -39,8 +39,10 @@ export interface RenderOptions {
   /** De 0 a 1. */
   progress?(done: number): void;
   signal?: AbortSignal;
-  /** Solo lo que pasa por esa pista del mixer, como con su «solo»: para sacar las pistas sueltas. Duran todas lo mismo. */
+  /** Solo lo que sale por esa pista del mixer: para sacar las pistas sueltas. Las demás suenan sin que se oigan, por si las escucha. */
   solo?: number;
+  /** Muestras que tiene que durar. Las pistas sueltas, todas las de la mezcla: si no, no cuadran al juntarlas. */
+  length?: number;
   /** Para el vídeo: lo que pintan los canales de vídeo y cuándo, antes de calcular el audio. */
   plan?(plan: VideoPlan): void;
 }
@@ -72,6 +74,7 @@ export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 
 
 /** Por debajo se da por silencio: -100 dB. */
 const SILENCE = 1e-5;
+export const isSilent = (x: Float32Array): boolean => x.every((v) => Math.abs(v) < SILENCE);
 /** Lo más que se espera a que acabe lo que suena, en segundos. */
 const LONGEST_TAIL = 120;
 /** Lo más que pueden retrasarla los efectos. */
@@ -337,7 +340,7 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
 }
 
 async function render(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, plan }: RenderOptions,
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan }: RenderOptions,
   Context: typeof OfflineAudioContext,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
@@ -377,7 +380,7 @@ async function render(
   mixer.bpm = state.bpm;
   mixer.samples = sampleOf;
   mixer.restore(state.mixer);
-  if (solo !== undefined) mixer.solo(solo);
+  if (solo !== undefined) mixer.isolate(solo);
   mixer.volume = state.volume;
   mixer.setAutomation(split.mixer, moves.length, 0);
   for (const s of segments) mixer.follow(s);
@@ -413,8 +416,8 @@ async function render(
   const buffer = await Promise.race([ctx.startRendering(), stopped]);
   const sides = [0, 1].map((c) => buffer.getChannelData(c));
   let end = to + late;
-  // Las pistas sueltas, todas igual de largas: si no, no cuadran al juntarlas.
-  if (ending === 'tail' && solo === undefined) {
+  if (length !== undefined) end = Math.min(total, from + late + length);
+  else if (ending === 'tail') {
     for (const x of sides) {
       let last = total - 1;
       while (last >= end && Math.abs(x[last]) < SILENCE) last--;

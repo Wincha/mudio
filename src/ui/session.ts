@@ -1,15 +1,20 @@
 import type { Channel } from '../core/channel.ts';
 import { NOTE_NAMES, PROGRESSIONS, type ChordSpan, type ProgressionId } from '../core/chords.ts';
-import type { PatternNote } from '../core/notes.ts';
-import { guessRole, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, styleChords, STYLE_IDS, styleOptions, type Role, type SessionOptions, type StyleId } from '../core/session.ts';
+import { STEPS, type PatternNote } from '../core/notes.ts';
+import { defaultProject } from '../core/project-state.ts';
+import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, styleChords, STYLE_IDS, styleOptions, type Role, type SessionOptions, type StyleId } from '../core/session.ts';
 import { t, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect, type Choice } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 /** Lo último que se eligió, hasta que se recarga la página. */
 let options: SessionOptions = { ...SESSION_DEFAULTS };
+/** Si se ha elegido un estilo. Mientras no, se propone el que más se parece a la canción. */
+let chosen = false;
+const NEW_BPM = defaultProject().bpm;
 
 /** Los nombres propios no se traducen. */
 const STYLE_NAMES: Partial<Record<StyleId, string>> = {
@@ -20,6 +25,8 @@ export interface SessionHost {
   /** De quién es lo que se edita: al irse, la ventana se cierra. */
   of: object;
   hint(text: string): void;
+  /** El tempo de la canción y el género que dice la información del proyecto, si dice alguno. */
+  about(): { bpm: number; genre: string };
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
   /** Los canales que pueden tocar, en el orden del rack. */
@@ -38,7 +45,8 @@ export interface SessionHost {
 
 /**
  * Músicos de sesión en el patrón elegido: quién toca, en qué estilo y con qué ganas. Lo que se cambia se oye y se ve al
- * momento; «Aceptar» o cerrar lo deja, como un solo paso del historial, y «Cancelar» devuelve las notas y quita los canales nuevos.
+ * momento; «Aceptar» lo deja, como un solo paso del historial, y cancelar o cerrar devuelve las notas y quita los canales nuevos.
+ * Si ya hay algo escrito, no se toca hasta que se cambia algo.
  */
 export function openSession(host: SessionHost): void {
   findWindow('session')?.close();
@@ -48,11 +56,18 @@ export function openSession(host: SessionHost): void {
   /** Los que ha puesto esta ventana, y para qué. */
   const hired = new Map<Channel, Role>();
   let open = true;
-  let cancelled = false;
   for (const channel of host.channels()) {
     const role = ROLES.find((r) => t(`session.${r}`) === channel.name) ?? guessRole(channel.name, channel.synth?.id);
     if (role && !band.has(role)) band.set(role, channel);
   }
+
+  // Lo que ya está escrito no se pisa por abrir la ventana: los compases que tenga, y se queda como está hasta que se pida algo.
+  const written = [...band.values()].filter((c) => c.notes.length > 0);
+  let untouched = written.length > 0;
+  if (untouched) options = { ...options, bars: Math.min(16, Math.max(...written.map((c) => c.length)) / STEPS) };
+  const { bpm, genre } = host.about();
+  // Con el tempo de un proyecto nuevo no se sabe nada.
+  if (!chosen && (genre || bpm !== NEW_BPM)) options = { ...options, ...styleOptions(guessStyle(bpm, genre)) };
 
   const controls: Control[] = [];
   const use = (c: Control) => {
@@ -63,6 +78,7 @@ export function openSession(host: SessionHost): void {
   const steps = () => host.length() ?? options.bars * 16;
   const songChords = () => host.chords(steps());
   function apply(): void {
+    untouched = false;
     const here = new Set(host.channels());
     for (const [role, channel] of band) if (!here.has(channel)) band.delete(role);
     const spans = songChords();
@@ -72,6 +88,7 @@ export function openSession(host: SessionHost): void {
   }
   const set = (change: Partial<SessionOptions>) => {
     const { style } = options;
+    if (change.style) chosen = true;
     options = { ...options, ...change };
     if (options.style !== style) for (const [channel, role] of hired) if (host.channels().includes(channel)) host.sound(channel, role, options.style);
     apply();
@@ -85,8 +102,7 @@ export function openSession(host: SessionHost): void {
   const copyOf = (channel: Channel): PatternNote[] => (before.get(channel) ?? []).map((n) => ({ ...n }));
   async function hire(role: Role): Promise<void> {
     const channel = await host.create(role, options.style);
-    if (cancelled) return host.remove(channel);
-    if (!open) return;
+    if (!open) return kept ? undefined : host.remove(channel);
     free(role);
     hired.set(channel, role);
     band.set(role, channel);
@@ -138,7 +154,7 @@ export function openSession(host: SessionHost): void {
       const chords = songChords();
       const { bpm } = SESSION_STYLES[options.style];
       about.textContent = [
-        t('session.tempo', { bpm }), chords.length > 0 ? t('session.following', { chords: chords.map((c) => c.name).join(' ') }) : t('session.tip'),
+        ...(untouched ? [t('session.untouched')] : []), t('session.tempo', { bpm }), chords.length > 0 ? t('session.following', { chords: chords.map((c) => c.name).join(' ') }) : t('session.tip'),
       ].join(' ');
     } });
     return div('tab-melody tab-session',
@@ -157,23 +173,23 @@ export function openSession(host: SessionHost): void {
       about,
       div('melody-foot',
         keyButton('session.all', () => host.report(hireAll())),
-        keyButton('cancel', () => {
-          cancelled = true;
-          for (const channel of hired.keys()) if (host.channels().includes(channel)) host.remove(channel);
-          for (const channel of host.channels()) if (before.has(channel)) channel.setNotes(copyOf(channel));
-          findWindow('session')?.close();
-        }),
-        keyButton('accept', () => findWindow('session')?.close(), 'key primary')));
+        ...trial.buttons()));
   }
 
-  host.hold(true);
+  let kept = true;
+  const trial = createTrial('session', host.hold, () => {
+    kept = false;
+    for (const channel of hired.keys()) if (host.channels().includes(channel)) host.remove(channel);
+    for (const channel of host.channels()) if (before.has(channel)) channel.setNotes(copyOf(channel));
+  });
   openWindow({
     id: 'session', of: host.of, title: () => t('session'),
     tabs: [{ id: 'session', label: () => t('session'), icon: '', createGui }],
-    onClose() {
+    onClose(gone) {
       open = false;
-      host.hold(false);
+      trial.end(gone);
     },
   });
-  apply();
+  if (untouched) for (const c of controls) c.refresh();
+  else apply();
 }

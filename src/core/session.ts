@@ -420,3 +420,10 @@ export function guessRole(name: string, synth?: SynthId): Role | undefined {
   if (synth === 'kick') return 'kick';
   return NAMES.find(([, words]) => words.test(name))?.[0] ?? (synth === 'guitar' ? 'chords' : undefined);
 }
+
+/** El estilo que más se parece a una canción: el de su género, si se llama como alguno, o el del tempo más cercano. */
+export function guessStyle(bpm: number, genre = ''): StyleId {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
+  const named = genre && STYLE_IDS.toSorted((a, b) => b.length - a.length).find((id) => plain(genre).includes(id));
+  return named || STYLE_IDS.reduce((best, id) => (Math.abs(SESSION_STYLES[id].bpm - bpm) < Math.abs(SESSION_STYLES[best].bpm - bpm) ? id : best));
+}

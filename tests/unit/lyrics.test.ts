@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatLrc, lyricsAt, mark, mergeText, parseLrc, readLyrics, shiftLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
+import { formatLrc, lyricsAt, lyricsOf, mark, mergeText, parseLrc, readLyrics, shiftLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { describeChange } from '../../src/core/change-names.ts';
 
@@ -87,4 +87,17 @@ test('al meter o quitar tiempo, la letra se mueve con la canción', () => {
   // Lo de dentro se va; una palabra que caía ahí, a donde se corta.
   expect(shiftLyrics(lines, 16, -16)).toEqual([{ text: 'a', step: 0 }, { text: 'b c', step: 14, words: [14, 16] }, { text: 'd', step: 24 }, { text: 'suelta' }]);
   expect(shiftLyrics(lines, 0, -16).map((l) => l.text)).toEqual(['d', 'suelta']);
+});
+
+test('la letra de un canal de voz sirve de letra de la canción: cada palabra, donde se canta', () => {
+  const notes = [0, 2, 4, 8, 10, 12, 14, 16].map((start) => ({ start }));
+  const words = 'Hola - sol,\nque vienes ya mismo';
+  // Dos veces en la canción, y la segunda empieza a medias.
+  expect(lyricsOf(words, [...notes, { start: 0 }], 'es', [{ at: 32, from: 0, to: 32 }, { at: 60, from: 4, to: 14 }])).toEqual([
+    { step: 32, text: 'Hola sol,', words: [32, 40] }, { step: 42, text: 'que vienes ya', words: [42, 44, 48] },
+    { step: 70, text: 'que vienes ya', words: [70, 72, 76] },
+  ]);
+  // Sin renglones, de ocho en ocho palabras.
+  const long = lyricsOf(Array(10).fill('sol').join(' '), Array.from({ length: 10 }, (_, start) => ({ start })), 'es', [{ at: 0, from: 0, to: 16 }]);
+  expect(long.map((l) => [l.step, l.words!.length])).toEqual([[0, 8], [8, 2]]);
 });

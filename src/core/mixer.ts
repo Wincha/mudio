@@ -526,6 +526,21 @@ export class Mixer {
     this.changed();
   }
 
+  /**
+   * Deja que se oiga solo lo que sale por una pista, con las que le llegan y las que la llevan fuera, como con `solo`. Pero las
+   * demás siguen sonando sin salir a ningún sitio: puede que un compresor o un modulador de esta las escuche. No se deshace.
+   */
+  isolate(track: number): void {
+    const out = this.reach(track);
+    const linked = this.tracks.map((_, i) => out.has(i) || this.reach(i).has(track));
+    this.tracks.forEach((t, i) => {
+      if (linked[i] || t.sends.every((s) => !linked[s.track])) return;
+      // Entre ellas se siguen mandando lo suyo: a la que se escucha puede llegarle de otra.
+      t.sends = t.sends.filter((s) => !linked[s.track]);
+      this.sendSends(i);
+    });
+  }
+
   get state(): TrackState[] {
     return this.tracks.flatMap((t, track) => (isFresh(t, track) ? [] : [this.trackState(track)]));
   }

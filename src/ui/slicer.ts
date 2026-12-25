@@ -6,6 +6,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 type Mode = typeof SLICE_MODES[number];
@@ -26,8 +27,8 @@ export interface SlicerHost {
 
 /**
  * Trocea el sample del canal: cada nota desde C5 toca un trozo y, si se quiere, escribe todos en el patrón, cada uno
- * donde suena en el sample, para quedarse con los que se quieran. Se oye y se ve al momento; «Aceptar» o cerrar lo
- * deja como un solo paso del historial, y «Cancelar» lo quita.
+ * donde suena en el sample, para quedarse con los que se quieran. Se oye y se ve al momento; «Aceptar» lo deja
+ * como un solo paso del historial, y cancelar o cerrar lo quita.
  */
 export function openSlicer(channel: Channel, host: SlicerHost): void {
   findWindow('slicer')?.close();
@@ -126,24 +127,20 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
     channel.setParams({ slices });
     channel.setNotes(before.notes.map((n) => ({ ...n })));
   };
+  const trial = createTrial('slicer', host.hold, () => restore(before.slices));
   const foot = div('melody-foot',
     keyButton('slicer.remove', () => {
       restore([]);
+      trial.keep();
       close();
-    }),
-    keyButton('cancel', () => {
-      restore(before.slices);
-      close();
-    }),
-    keyButton('accept', close, 'key primary'));
+    }), ...trial.buttons());
   const createGui = () => div('tab-slicer', view, count, div('line slicer-line', mode, sensitivity, minimum, every, parts, write),
     tag(div('dim slicer-tip'), 'text', 'slicer.tip'), foot);
 
-  host.hold(true);
   openWindow({
     id: 'slicer', of: channel, title: () => t('slicer'), subtitle: () => channel.name, over: 'piano-roll',
     tabs: [{ id: 'slicer', label: () => t('slicer'), icon: '', createGui }],
-    onClose: () => host.hold(false),
+    onClose: trial.end,
   });
   slice();
 }

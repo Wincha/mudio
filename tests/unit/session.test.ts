@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { chordsIn } from '../../src/core/chords.ts';
-import { guessRole, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, STYLE_IDS, styleChords, type Role, type SessionOptions } from '../../src/core/session.ts';
+import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, STYLE_IDS, styleChords, type Role, type SessionOptions } from '../../src/core/session.ts';
 import { synthPreset } from '../../src/core/synth-presets.ts';
 
 const o = (change: Partial<SessionOptions> = {}): SessionOptions => ({ ...SESSION_DEFAULTS, human: 0, swing: 0, ...change });
@@ -118,4 +118,11 @@ test('por el nombre del canal o por su instrumento se sabe qué toca', () => {
   const names = { Kick: 'kick', 'Bombo 2': 'kick', Snare: 'snare', Caja: 'snare', Clap: 'clap', Hat: 'hat', 'Open Hat': 'open', 'Charles abierto': 'open', Shaker: 'perc', 'Reese Bass': 'bass', Bajo: 'bass', Pad: 'chords', Acordes: 'chords', Lead: undefined };
   for (const [name, role] of Object.entries(names)) expect(guessRole(name), name).toBe(role);
   expect([guessRole('Pum', 'kick'), guessRole('Una', 'guitar'), guessRole('3 Osc', 'trio')]).toEqual(['kick', 'chords', undefined]);
+});
+
+test('se propone el estilo del género de la canción o, si no dice ninguno, el del tempo más cercano', () => {
+  expect(guessStyle(74)).toBe('ballad');
+  expect(guessStyle(125)).toBe('house');
+  expect(guessStyle(125, 'Lo-Fi hip hop')).toBe('lofi');
+  expect(guessStyle(173, 'Rumba')).toBe('dnb');
 });

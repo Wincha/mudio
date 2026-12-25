@@ -23,13 +23,15 @@ export interface PatternsHost {
   remove(channel: Channel): void;
   /** El nombre completo de un mando. */
   describe(id: string): string;
+  /** El tempo y el género de la canción. */
+  about(): { bpm: number; genre: string };
   showPlaylist(): void;
   hint(text: string): void;
   report(work: Promise<void>): void;
 }
 
 /** Lo que se hace con los patrones: sus menús, sus acordes, los músicos de sesión y los clips de automatización. */
-export function createPatterns({ song, knobs, project, channels, newChannel, setPreset, remove, describe, showPlaylist, hint, report }: PatternsHost) {
+export function createPatterns({ song, knobs, project, channels, newChannel, setPreset, remove, describe, about, showPlaylist, hint, report }: PatternsHost) {
   /** Los acordes de la canción en el patrón elegido: los de donde se toca por primera vez. */
   function patternChords(steps = song.patternLength(song.current)): ChordSpan[] {
     const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
@@ -54,7 +56,7 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
       channel.volume = volumeOf(role, style) ?? DEFAULT_VOLUME;
     };
     openSession({ of: song,
-      hint, hold: project.hold, sound,
+      hint, hold: project.hold, sound, about,
       channels: () => channels().filter((c) => !c.visual),
       length: () => song.current.length,
       chords: patternChords,

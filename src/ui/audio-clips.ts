@@ -6,6 +6,7 @@ import { scoresOf } from '../core/singer.ts';
 import { octavesFor, sing, type Singer } from '../core/singers.ts';
 import { runJob } from './jobs.ts';
 import { MASTER, type Mixer } from '../core/mixer.ts';
+import { STEPS } from '../core/notes.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import type { Song } from '../core/song.ts';
 import type { SampleData } from '../core/types.ts';
@@ -38,6 +39,8 @@ export interface AudioClipsHost {
   /** Lo que tarda en llegar lo que entra por el micro, en segundos. */
   latency(): number;
   showPlaylist(): void;
+  /** Modo canción, con el playlist a la vista. */
+  arranged(): void;
 }
 
 /** Lo que acaba en un clip de audio del playlist: un sonido soltado, un canal, el micro grabado y lo pasado a audio. */
@@ -165,8 +168,10 @@ export function createAudioClips(host: AudioClipsHost) {
     const state = host.capture();
     const at = host.channels().indexOf(channel);
     const { id } = state.channels[at];
+    const pattern = song.current;
     const found = (state.clips.length > 0 && sungNotes(state, id)) || sungNotes(state, id, song.current.id);
     if (!found) throw new Error(t('singer.nothing', { name: channel.name }));
+    if (!found.notes.some((n) => n.text)) throw new Error(t('singer.noWords', { name: channel.name }));
     // En la canción si está en ella; si no, el patrón, donde se empieza a oír.
     const inSong = state.clips.length > 0 && sungNotes(state, id) !== undefined;
     const move = 12 * octavesFor(found.notes.map((n) => n.note), singer);
@@ -185,14 +190,21 @@ export function createAudioClips(host: AudioClipsHost) {
       copy.mixerTrack = before?.mixerTrack ?? channel.mixerTrack;
       copy.volume = before?.volume ?? channel.volume;
       copy.stretch = { ...NO_STRETCH, mode: 'voice', bpm: state.bpm };
-      const start = found.step + (inSong ? 0 : song.start);
       if (before) host.remove(before);
-      placeFree(copy, start);
+      let start = 0;
+      if (!inSong) {
+        // El patrón que canta, también a la canción, al final de lo que haya: si no, se oiría la voz sola.
+        const end = Math.max(song.start, ...song.clips.map((c) => c.start + song.clipLength(c)));
+        start = song.start + Math.ceil((end - song.start) / STEPS) * STEPS;
+        song.place(pattern, Math.min(99, song.freeTrack(start, song.patternLength(pattern))), start);
+      }
+      placeFree(copy, start + found.step);
       channel.muted = true;
     } finally {
       project.hold(false);
     }
-    host.showPlaylist();
+    // La voz solo está en la canción: con darle a reproducir, se oye.
+    host.arranged();
     hint(t('singer.done', { name: channel.name }));
   }
 

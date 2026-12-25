@@ -17,6 +17,7 @@ import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts
 import type { SampleData } from './types.ts';
 import { STRAIGHT, type ChannelTime } from './song.ts';
 import { NO_NOTE_FX, type NoteFx } from './note-fx.ts';
+import { LANGUAGES, type Language } from './languages.ts';
 import { LiveArp } from './live-arp.ts';
 import { LiveEcho } from './live-echo.ts';
 import { CLIP_STRIDE, NO_CLIPS, sameEvents, type ClipSequence } from './audio-clip.ts';
@@ -486,6 +487,8 @@ export class Channel {
     this.hears = channel;
     this.changed();
   }
+  /** En qué idioma canta. Si no canta, nada. */
+  get language(): Language | undefined { return this.synth?.id === 'voice' ? LANGUAGES[this.synth.params.language ?? 0] : undefined; }
   get receives(): number | undefined { return this.from; }
   set receives(id: number | undefined) {
     this.from = id;

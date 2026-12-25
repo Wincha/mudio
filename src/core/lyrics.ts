@@ -1,4 +1,6 @@
 /** La letra de la canción, para el karaoke: líneas con su sitio, y el formato LRC. Puro. */
+import type { Language } from './languages.ts';
+import { splitText } from './speech.ts';
 
 export interface LyricLine {
   text: string;
@@ -53,6 +55,38 @@ export function lyricsAt(lines: readonly LyricLine[], step: number): LyricsNow {
   const [from, to] = [marks[k], marks[k + 1] ?? end];
   const share = to > from ? Math.min(1, (step - from) / (to - from)) : 1;
   return { now: line, sung: (starts[k] + (starts[k + 1] - starts[k]) * share) / line.text.length, next, wait };
+}
+
+/** Las palabras de una línea que no traiga renglones. */
+const WORDS = 8;
+
+/**
+ * Lo que canta un canal de voz, como letra de la canción: cada palabra, donde empieza su nota. `places`, dónde suena su patrón:
+ * el paso de la canción en que está su principio, y qué pasos de él se oyen.
+ */
+export function lyricsOf(
+  text: string, notes: readonly { start: number }[], language: Language, places: readonly { at: number; from: number; to: number }[],
+): LyricLine[] {
+  const moments = [...new Set(notes.map((n) => n.start))].sort((a, b) => a - b);
+  const rows = text.split('\n').map((row) => row.split(/\s+/).filter(Boolean));
+  const lines: { text: string; words: number[] }[] = [];
+  let next = 0;
+  for (const row of rows.length > 1 ? rows : [...Array(Math.ceil(rows[0].length / WORDS)).keys()].map((i) => rows[0].slice(i * WORDS, (i + 1) * WORDS))) {
+    const line: { text: string[]; words: number[] } = { text: [], words: [] };
+    for (const word of row) {
+      if (next >= moments.length) break;
+      // Un guion suelto solo sostiene: no se lee.
+      if (word !== '-') {
+        line.text.push(word);
+        line.words.push(moments[next]);
+      }
+      next += word === '-' ? 1 : splitText(word, language).length;
+    }
+    if (line.text.length > 0) lines.push({ text: line.text.join(' '), words: line.words });
+  }
+  return places.flatMap(({ at, from, to }) => lines.filter(({ words }) => words[0] >= from && words[0] < to).map((l): LyricLine =>
+    ({ step: at + l.words[0], text: l.text, ...(l.words.length > 1 && { words: l.words.map((w) => at + w) }) })))
+    .sort((a, b) => a.step! - b.step!);
 }
 
 /** El texto entero ha cambiado: lo que sigue igual, o se ha corregido en su sitio, conserva sus tiempos. */

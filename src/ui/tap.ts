@@ -1,7 +1,8 @@
 import { TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { tapTempo } from '../core/tempo-detect.ts';
 import { t, tag } from '../i18n/index.ts';
-import { div, keyButton } from './dom.ts';
+import { div } from './dom.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 export interface TapHost {
@@ -41,19 +42,14 @@ export function openTap(host: TapHost): void {
   };
   pad.onkeyup = (e) => e.stopPropagation();
   show();
-  host.hold(true);
+  const trial = createTrial('tap', host.hold, () => host.set(before));
   openWindow({
     id: 'tap', title: () => t('tap'),
     tabs: [{
       id: 'tap', label: () => t('tap'), icon: '',
-      createGui: () => div('tab-tap', pad, div('melody-foot',
-        keyButton('cancel', () => {
-          host.set(before);
-          findWindow('tap')?.close();
-        }),
-        keyButton('accept', () => findWindow('tap')?.close(), 'key primary'))),
+      createGui: () => div('tab-tap', pad, div('melody-foot', ...trial.buttons())),
     }],
-    onClose: () => host.hold(false),
+    onClose: trial.end,
   });
   // El menú que la abre aún tiene que devolver el foco.
   requestAnimationFrame(() => pad.focus());

@@ -54,7 +54,7 @@ import { patternName, trackName } from './names.ts';
 import { createSettings } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
-import { showError, showHint as hint } from './hint.ts';
+import { showDone, showError, showHint as hint } from './hint.ts';
 import { goOffline, keepAwake } from './install.ts';
 import { openWelcome, toggleShortcuts } from './welcome.ts';
 import { createDock } from './dock.ts';
@@ -281,7 +281,8 @@ export async function startApp(): Promise<void> {
     const { channel } = entry;
     toggleChannelWindow(windowOf(entry), channel, {
       hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound), openPreset: (preset) => openPreset(entry, preset),
-      presetSample: () => presetSample(channel), bank: bankOf(entry), sing: (singer) => report(audioClips.singChannel(channel, singer)), devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
+      presetSample: () => presetSample(channel), bank: bankOf(entry), sing: (singer) => report(audioClips.singChannel(channel, singer)),
+      words: { get: () => song.wordsOf(channel), set: (words) => song.write(channel, words) }, devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
       others: () => entries.map((e) => e.channel).filter((c) => c !== channel),
     });
   }
@@ -440,6 +441,7 @@ export async function startApp(): Promise<void> {
     secondsOf: (step) => secondsUntil(songMap(), step),
     stepOf: (seconds) => stepAfter(songMap(), seconds),
     info: () => info, name: () => project.name || t('file.untitled'),
+    sung: () => song.sung(),
   };
   function capture(): ProjectState {
     return {
@@ -455,12 +457,13 @@ export async function startApp(): Promise<void> {
         const { params, ...settings } = channel.settings;
         return { id, sample: library.idOf(channel.source), ...settings, params: { ...params, ...packCut(params) } };
       }),
-      patterns: song.patterns.map(({ id, name, color, notes, lanes, length, curve }) => ({
+      patterns: song.patterns.map(({ id, name, color, notes, words, lanes, length, curve }) => ({
         id, name, color, ...(curve && { curve }), ...(lanes.size > 0 && { lanes: packLanes(lanes) }), ...(length !== undefined && { length }),
         notes: Object.fromEntries(entries.flatMap(({ id, channel }) => {
           const own = notes.get(channel);
           return own?.length ? [[id, own.map(packNote)]] : [];
         })),
+        ...(words.size > 0 && { words: Object.fromEntries(entries.flatMap(({ id, channel }) => (words.has(channel) ? [[id, words.get(channel)!]] : []))) }),
       })),
       lastPattern: song.lastPattern,
       ...packArrangement(song.arrangement),
@@ -714,7 +717,7 @@ export async function startApp(): Promise<void> {
     addMedia: (sound) => audioClips.addMedia(sound),
   });
   const audioClips = createAudioClips({
-    ctx, song, mixer, project, hint, report, capture,
+    ctx, song, mixer, project, hint: showDone, report, capture,
     channels: () => entries.map((e) => e.channel),
     remove(channel) {
       const entry = entries.find((e) => e.channel === channel);
@@ -726,7 +729,7 @@ export async function startApp(): Promise<void> {
     },
     insertMedia,
     sample: (id) => library.get(id), opened: () => opened, latency: () => audioInput.latency + mixer.latency / ctx.sampleRate,
-    showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
+    showPlaylist: () => { if (!playlist) $('open-playlist').click(); }, arranged,
   });
   $('add').onclick = () => {
     const { left, bottom } = $('add').getBoundingClientRect();
@@ -1049,6 +1052,7 @@ export async function startApp(): Promise<void> {
 
   const { patternChords, editCurve, addCurve, patternMenu } = createPatterns({
     song, knobs, project, channels: () => entries.map((e) => e.channel), newChannel, setPreset, describe, hint, report,
+    about: () => ({ bpm: transport.bpm, genre: info.genre ?? '' }),
     remove(channel) {
       const entry = entries.find((e) => e.channel === channel);
       if (entry) remove(entry);
@@ -1337,7 +1341,7 @@ export async function startApp(): Promise<void> {
     b.onclick = () => { if (frontWindow() !== id) open.click(); };
   }
 
-  const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint, report });
+  const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint: showDone, report });
   recording = createRecording({
     tape,
     ctx, heard: heardClock, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),

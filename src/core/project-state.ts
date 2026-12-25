@@ -191,6 +191,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 77: caída de tono, saturación, corte de graves y salida del de tres osciladores.
   (p) => p,
+  // 78: la letra de cada canal de voz tal como se escribió (`words`), y no solo sus sílabas.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -216,6 +218,8 @@ export interface PatternState {
   color?: string;
   /** Por identificador de canal. Los canales sin notas no están. */
   notes: Record<string, PackedNote[]>;
+  /** La letra de los canales de voz, como se escribió. */
+  words?: Record<string, string>;
   /** Por identificador de mando. */
   lanes?: PackedLanes;
   /** Duración fijada a mano, en pasos. Sin ella, automática. */
@@ -372,9 +376,10 @@ export const unpackNote = ([start, length, note, fine, velocity, pan, chance = 1
 
 /** Pone en la canción los patrones y el playlist de un proyecto. `channels`, en el orden de los suyos. */
 export function restoreSong(song: Song, state: ProjectState, channels: readonly Player[], pattern: number): void {
-  const patterns = state.patterns.map(({ id, name, color, notes, lanes, length, curve }): Pattern => ({
+  const patterns = state.patterns.map(({ id, name, color, notes, words, lanes, length, curve }): Pattern => ({
     id, name, color, length, ...(curve && { curve }), lanes: unpackLanes(lanes ?? {}),
     notes: new Map(channels.map((channel, i) => [channel, (notes[state.channels[i].id] ?? []).map(unpackNote)])),
+    words: new Map(channels.flatMap((channel, i): [Player, string][] => (words?.[state.channels[i].id] ? [[channel, words[state.channels[i].id]]] : []))),
   }));
   const find = (id: number) => patterns.find((p) => p.id === id);
   song.bpm = state.bpm;
@@ -463,12 +468,15 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
   });
   const channelIds = new Set(channels.map((c) => String(c.id)));
   const patterns = list(p.patterns).map((raw): PatternState => {
-    const { id: key, name, color: tint, notes, lanes, length } = object(raw);
+    const { id: key, name, color: tint, notes, words, lanes, length } = object(raw);
+    const written = Object.entries(object(words ?? {})).filter((w): w is [string, string] => channelIds.has(w[0]) && typeof w[1] === 'string' && w[1] !== '')
+      .map(([channel, w]) => [channel, w.slice(0, MAX_LYRICS)]);
     const moves = readLanes(lanes);
     const fixed = typeof length === 'number' && Number.isInteger(length) && length >= 1 && length <= MAX_STEPS;
     return {
       ...(Object.keys(moves).length > 0 && { lanes: moves }),
       ...(fixed && { length }),
+      ...(written.length > 0 && { words: Object.fromEntries(written) as Record<string, string> }),
       ...(readCurve(object(raw).curve) && { curve: readCurve(object(raw).curve) }),
       // Antes el nombre automático se guardaba escrito, en español.
       id: id(key), name: name === `Patrón ${String(key)}` ? '' : text(name), color: color(tint),
@@ -569,6 +577,9 @@ function id(x: unknown): number {
   if (!Number.isSafeInteger(x) || (x as number) < 1) throw new Error('El proyecto está dañado');
   return x as number;
 }
+
+/** Lo más largo que se guarda de lo que canta un canal en un patrón. */
+const MAX_LYRICS = 20_000;
 
 /** Lo que llega el tono general, en centésimas, hacia arriba y hacia abajo. */
 export const MAIN_PITCH = 1200;

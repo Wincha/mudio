@@ -33,7 +33,8 @@ export interface WindowSpec {
   first?: string;
   /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
   over?: string;
-  onClose?(): void;
+  /** `gone`: se cierra porque lo que edita (`of`) se ha ido del proyecto. */
+  onClose?(gone: boolean): void;
   /** Lo que edita mientras está abierta: si se va del proyecto, se cierra. */
   of?: object;
   /** Con qué nombre se guarda en el proyecto que está abierta, para volver a abrirla. Sin él, no se guarda. */
@@ -47,7 +48,7 @@ export interface WindowHandle {
   rescue(): boolean;
   /** La trae aunque solo la tape otra. */
   raise(): void;
-  close(): void;
+  close(gone?: boolean): void;
 }
 
 /** Dónde estaba cada ventana al cerrarla. Va con el proyecto. */
@@ -196,7 +197,7 @@ export function closeFront(): void {
 
 /** Cierra las que estén editando eso. */
 export function closeWindowsOf(what: object): void {
-  for (const w of [...open.values()]) if (w.of === what) w.close();
+  for (const w of [...open.values()]) if (w.of === what) w.close(true);
 }
 
 /** Aparta las ventanas que hayan quedado debajo de lo que hay a la izquierda del espacio de trabajo. */
@@ -449,7 +450,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       position.raise();
       return true;
     },
-    close() {
+    close(gone = false) {
       if (closed) return;
       closed = true;
       removeEventListener('resize', refit);
@@ -459,11 +460,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
       spec.presets?.destroy();
-      spec.onClose?.();
+      spec.onClose?.(gone);
       changed();
     },
   };
-  close.onclick = handle.close;
+  close.onclick = () => handle.close();
 
   refresh();
   position.raise();

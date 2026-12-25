@@ -93,9 +93,33 @@ export function syllablesOf(word: string, language: Language = 'es'): string[] {
   return [0, ...cuts].map((from, i) => letters.slice(from, cuts[i] ?? letters.length).join(''));
 }
 
+/** Lo que canta una nota que sostiene la vocal de esa sílaba. Con su símbolo: lo que se sostiene en «love» no es lo que se escribe. */
+const hold = (syllable: string, language: Language) => `-${phonemesOf(syllable, language).find((p) => SUNG.has(p)) ?? 'a'}${HOLD}`;
+
+/** Las sílabas de un texto y de qué letras sale cada una. Un guion suelto, «so - le», sostiene la de antes una nota más. */
+function piecesOf(text: string, language: Language): { syllable: string; from: number; to: number }[] {
+  const out: { syllable: string; from: number; to: number }[] = [];
+  for (const { 0: word, index } of text.matchAll(/[\p{L}\p{M}'’]+|(?<=^|\s)-(?=\s|$)/gu)) {
+    if (word === '-') {
+      const last = out.at(-1);
+      if (last) out.push({ syllable: hold(last.syllable, language), from: index, to: index + 1 });
+      continue;
+    }
+    const parts = syllablesOf(word.replace(/['’]/g, ''), language);
+    // Si al leerla cambia de largo, la palabra entera va con la primera.
+    const exact = parts.join('').length === word.length;
+    let at = index;
+    parts.forEach((s, i) => {
+      const to = exact ? at + s.length : index + word.length;
+      out.push({ syllable: (i === 0 ? s : `-${s}`).slice(0, MAX_SYLLABLE), from: at, to });
+      at = to;
+    });
+  }
+  return out;
+}
+
 /** Un texto entero en sílabas, con su guion las que no empiezan palabra. */
-export const splitText = (text: string, language: Language = 'es'): string[] => text.split(/[^\p{L}\p{M}'’]+/u).filter(Boolean)
-  .flatMap((word) => syllablesOf(word.replace(/['’]/g, ''), language).map((s, i) => (i === 0 ? s : `-${s}`).slice(0, MAX_SYLLABLE)));
+export const splitText = (text: string, language: Language = 'es'): string[] => piecesOf(text, language).map((p) => p.syllable);
 
 const SIMPLE: Record<string, Phoneme[]> = {
   a: ['a'], á: ['a'], à: ['a'], â: ['a'], ã: ['a'], e: ['e'], é: ['e'], ê: ['e'], è: ['ɛ'], í: ['i'], ï: ['i'], o: ['o'], ó: ['o'], ô: ['o'], õ: ['o'], ò: ['ɔ'], ú: ['u'], ü: ['u'],
@@ -151,17 +175,59 @@ export function spread(starts: readonly number[], text: string, language: Langua
   const syllables = splitText(text, language);
   if (syllables.length === 0) return starts.map(() => undefined);
   const moments = [...new Set(starts)].sort((a, b) => a - b);
-  // Con su símbolo: lo que se sostiene en «love» no es lo que se escribe.
-  const held = phonemesOf(syllables.at(-1)!, language).find((p) => SUNG.has(p)) ?? 'a';
-  return starts.map((start) => syllables[moments.indexOf(start)] ?? `-${held}${HOLD}`);
+  const held = hold(syllables.at(-1)!, language);
+  return starts.map((start) => syllables[moments.indexOf(start)] ?? held);
+}
+
+type Sung = readonly { start: number; text?: string }[];
+
+/** Las sílabas que cantan esas notas, sin las del final que solo sostienen. */
+function sungBy(notes: Sung): string[] {
+  const seen = new Set<number>();
+  const all = [...notes].sort((a, b) => a.start - b.start).flatMap((n) => {
+    if (!n.text || seen.has(n.start)) return [];
+    seen.add(n.start);
+    return [n.text];
+  });
+  return all.slice(0, all.findLastIndex((s) => !s.endsWith(HOLD)) + 1);
 }
 
 /** Lo que cantan esas notas, para volver a enseñarlo como texto. */
-export function joinText(notes: readonly { start: number; text?: string }[]): string {
-  const seen = new Set<number>();
-  return [...notes].sort((a, b) => a.start - b.start).flatMap((n) => {
-    if (!n.text || n.text.endsWith(HOLD) || seen.has(n.start)) return [];
-    seen.add(n.start);
-    return [n.text];
-  }).join(' ').replace(/ -/g, '');
+export const joinText = (notes: Sung): string => sungBy(notes)
+  .reduce((text, s, i, all) => {
+    if (s.endsWith(HOLD)) return `${text} -`;
+    const inside = s.startsWith('-') && !all[i - 1]?.endsWith(HOLD);
+    return inside ? text + s.slice(1) : `${text} ${s.replace(/^-/, '')}`;
+  }, '').trim();
+
+/**
+ * La letra que cantan esas notas, tal como se escribió (`words`): con sus renglones, sus mayúsculas y lo que aún no tenga nota.
+ * Si se han quitado o repetido notas, con eso cambiado; y si no se parece a lo escrito, lo que se canta.
+ */
+export function writtenText(notes: Sung, words: string | undefined, language: Language = 'es'): string {
+  if (!words) return joinText(notes);
+  const sung = sungBy(notes);
+  const pieces = piecesOf(words, language);
+  const gone: typeof pieces = [];
+  let at = 0;
+  for (const p of pieces) {
+    if (at === sung.length) break;
+    if (p.syllable === sung[at]) at++;
+    else gone.push(p);
+  }
+  if (at < sung.length) {
+    // Lo escrito, y detrás lo que se haya copiado.
+    const more = gone.length === 0 ? sung.slice(at) : undefined;
+    return more ? `${words.trimEnd()}\n${joinText(more.map((text, start) => ({ start, text })))}` : joinText(notes);
+  }
+  return gone.reduceRight((text, { from, to }) => text.slice(0, from) + text.slice(to), words).replace(/[^\S\n]{2,}/g, ' ');
+}
+
+/** Si a la letra escrita le quedan sílabas sin nota y han llegado notas sin letra, la vuelve a repartir en todas. */
+export function fillText(notes: { start: number; text?: string }[], words: string, language: Language = 'es'): void {
+  if (notes.every((n) => n.text)) return;
+  const written = writtenText(notes, words, language);
+  if (splitText(written, language).length <= sungBy(notes).length) return;
+  const said = spread(notes.map((n) => n.start), written, language);
+  notes.forEach((n, i) => { n.text = said[i]; });
 }

@@ -22,6 +22,8 @@ export interface LyricsHost {
   /** Segundos de la canción en ese paso, con sus cambios de tempo, y al revés. */
   secondsOf(step: number): number;
   stepOf(seconds: number): number;
+  /** La letra de lo que cantan los canales de voz, con sus tiempos. Sin ninguno que cante, ninguna línea. */
+  sung(): LyricLine[];
   info(): ProjectInfo;
   name(): string;
 }
@@ -82,6 +84,11 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
     at = { line: 0, word: 0 };
     host.set(lines);
   }));
+  /** De los canales de voz, si alguno canta. */
+  const voice = key('lyrics.fromVoice', () => {
+    at = { line: 0, word: 0 };
+    host.set(host.sung());
+  });
   const save = key('lyrics.export', () => {
     const { title, author } = host.info();
     const lrc = formatLrc(host.get(), host.secondsOf, { title, author });
@@ -103,7 +110,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
   const list = document.createElement('ol');
   list.className = 'lyrics-lines';
   tag(list, 'label', 'lyrics.lines');
-  el.append(text, row(tap, wordsLabel), list, row(open, save, clear));
+  el.append(text, row(tap, wordsLabel), list, row(open, voice, save, clear));
 
   const clock = (step: number) => {
     const tenths = Math.round(host.secondsOf(step) * 10);
@@ -139,6 +146,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
     }));
     list.hidden = lines.length === 0;
     for (const b of [tap, save, clear]) b.disabled = lines.length === 0;
+    voice.hidden = host.sung().length === 0;
     save.disabled ||= !lines.some((l) => l.step !== undefined);
     singing = undefined;
     point();
@@ -151,7 +159,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
     [...list.children].forEach((item, k) => item.toggleAttribute('data-next', k === i));
     const word = byWord ? lines[i]?.text.split(' ')[at.word] : undefined;
     label = word ?? lines[i]?.text ?? '';
-    tag(tap, 'text', label ? 'lyrics.tap' : 'lyrics.tapEnd', { text: label.length > 28 ? `${label.slice(0, 27)}…` : label });
+    tag(tap, 'text', label ? 'lyrics.tap' : lines.length > 0 ? 'lyrics.tapEnd' : 'lyrics.tapNone', { text: label.length > 28 ? `${label.slice(0, 27)}…` : label });
   }
   let label = '';
 

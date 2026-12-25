@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { LANGUAGES, type Language } from '../../src/core/languages.ts';
-import { joinText, MAX_WORDS, phonemesOf, PHONEMES, SLOT, splitText, spread, syllablesOf, wordTable } from '../../src/core/speech.ts';
+import { fillText, joinText, MAX_WORDS, phonemesOf, PHONEMES, SLOT, splitText, spread, syllablesOf, wordTable, writtenText } from '../../src/core/speech.ts';
 
 test('separa en sílabas como en castellano', () => {
   const cases = {
@@ -79,4 +79,39 @@ test('lo que sobra sigue con la vocal que se canta, no con la que se escribe, y 
     expect(table[0]).toBe(2);
     expect(table[SLOT]).toBe(2);
   }
+});
+
+test('un guion suelto sostiene la sílaba de antes una nota más, y vuelve a leerse', () => {
+  const said = spread([0, 4, 8, 12], 'so - le');
+  expect(said).toEqual(['so', '-o~', 'le', '-e~']);
+  expect(joinText(said.map((text, start) => ({ start, text })))).toBe('so - le');
+  expect(splitText('- a')).toEqual(['a']);
+});
+
+test('la letra se enseña como se escribió: con renglones, mayúsculas y lo que aún no tiene nota', () => {
+  const words = 'Hola, sol\nque vienes ya';
+  const notes = (starts: number[], text = words) => spread(starts, text).map((text, i) => ({ start: starts[i], text }));
+  expect(writtenText([], words)).toBe(words);
+  expect(writtenText(notes([0, 1, 2]), words)).toBe(words);
+  expect(writtenText(notes([0, 1, 2, 3, 4, 5, 6, 7, 8]), words)).toBe(words);
+  // Sin letra escrita, la que cantan.
+  expect(writtenText(notes([0, 1, 2]), undefined)).toBe('hola sol');
+  // Al quitar una nota se va su sílaba; al copiar un trozo, va detrás.
+  const all = notes([0, 1, 2, 3, 4, 5, 6]);
+  expect(writtenText(all.toSpliced(2, 1), words)).toBe('Hola, \nque vienes ya');
+  expect(writtenText([...all, { start: 8, text: 'ho' }, { start: 9, text: '-la' }], words)).toBe(`${words}\nhola`);
+  expect(writtenText(notes([0, 1], 'otra cosa'), words)).toBe('otra');
+});
+
+test('la letra escrita antes que las notas se reparte en cuanto llegan, y lo que ya tenía la suya no se toca', () => {
+  const notes: { start: number; text?: string }[] = [{ start: 0 }];
+  fillText(notes, 'Hola sol');
+  expect(notes).toEqual([{ start: 0, text: 'ho' }]);
+  notes.push({ start: 4 }, { start: 8 }, { start: 12 });
+  fillText(notes, 'Hola sol');
+  expect(notes.map((n) => n.text)).toEqual(['ho', '-la', 'sol', '-o~']);
+  // Copiadas, con su letra: se quedan como están.
+  const copied = [...notes, { start: 16, text: 'ho' }, { start: 20 }];
+  fillText(copied, 'Hola sol');
+  expect(copied.map((n) => n.text)).toEqual(['ho', '-la', 'sol', '-o~', 'ho', undefined]);
 });

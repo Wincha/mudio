@@ -29,6 +29,12 @@ test('el generador escribe una melodía en el piano roll, cambia con la semilla,
   await generator(page).getByRole('button', { name: 'Cancelar' }).click();
   await expect(generator(page)).toBeHidden();
   await expect.poll(() => notes(page)).toBe('');
+
+  // Cerrarlo tampoco la deja: solo aceptar.
+  await page.getByRole('button', { name: 'Generar una melodía' }).click();
+  await expect.poll(() => notes(page)).not.toBe('');
+  await generator(page).getByRole('button', { name: 'Cerrar' }).click();
+  await expect.poll(() => notes(page)).toBe('');
 });
 
 test('aceptar deja la melodía, y todo lo que se movió en el generador se deshace de una vez', async ({ page }) => {

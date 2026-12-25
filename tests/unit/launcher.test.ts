@@ -5,7 +5,7 @@ import { stepNote, type PatternNote } from '../../src/core/notes.ts';
 import { Song, type Clip, type Pattern, type Player } from '../../src/core/song.ts';
 import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
 
-const pattern = (id: number): Pattern => ({ id, name: `P${id}`, notes: new Map(), lanes: new Map() });
+const pattern = (id: number): Pattern => ({ id, name: `P${id}`, notes: new Map(), words: new Map(), lanes: new Map() });
 const [a, b, c] = [1, 2, 3].map((id) => ({ pattern: pattern(id) }));
 const sixteen = () => 16;
 const brief = (clips: readonly Clip[]) => clips.map((x) => [x.pattern?.id, x.track, x.start, x.length]);

@@ -12,8 +12,8 @@ let frame = 0;
 const STAY = 5000;
 let timer = 0;
 
-/** Enseña un texto en el panel de ayuda. Si no cabe, va y vuelve solo. */
-export function showHint(text: string): void {
+/** Enseña un texto en el panel de ayuda. Si no cabe, va y vuelve solo. `short`, lo que hay que hacer si no cabe. */
+export function showHint(text: string, short?: () => void): void {
   const el = document.getElementById('hint')!;
   const line = el.firstElementChild as HTMLElement;
   const before = line.textContent;
@@ -32,6 +32,7 @@ export function showHint(text: string): void {
     const { paddingLeft, paddingRight } = getComputedStyle(el);
     const extra = line.offsetWidth - (el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
     if (extra <= 0) return;
+    short?.();
     // Con el movimiento reducido se queda quieto: entero está en el título.
     el.title = matchMedia('(prefers-reduced-motion: reduce)').matches ? text : '';
     if (el.title) return;
@@ -80,6 +81,14 @@ function notify(text: string, ...more: HTMLElement[]): () => void {
 export function showError(text: string): void {
   showHint(text);
   leaving = window.setTimeout(notify(text), ERROR_STAYS);
+}
+
+/** Cuenta cómo ha acabado algo que se ha pedido. Si no cabe entero en la ayuda, sale también en un aviso, el tiempo de leerlo. */
+export function showDone(text: string): void {
+  showHint(text, () => {
+    const gone = notify(text);
+    leaving = window.setTimeout(gone, 3000 + 60 * text.length);
+  });
 }
 
 /** Algo que se ofrece, sin prisa: se queda hasta que se elige o se cierra. */

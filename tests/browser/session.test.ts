@@ -60,6 +60,24 @@ test('cambia el estilo, se quita a uno, y aceptar es un solo paso del historial 
   await expect.poll(() => on(page, 'Snare')).toEqual([4, 7, 12, 15]);
 });
 
+test('lo que ya está escrito no se toca por abrir a los músicos, y cerrar con la equis lo devuelve', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  for (const step of [1, 6]) await row(page, 'Kick').locator('.step').nth(step).click();
+  await page.locator('#pattern').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Músicos de sesión…' }).click();
+  await expect(session(page)).toContainText('sigue igual');
+  expect(await on(page, 'Kick')).toEqual([2, 7]);
+  await expect(session(page).getByRole('slider', { name: 'Compases' })).toHaveAttribute('aria-valuenow', '1');
+
+  await player(page, 'Estilo').click();
+  await page.getByRole('menuitemcheckbox', { name: 'Techno' }).click();
+  await expect.poll(() => on(page, 'Kick')).toEqual(expect.arrayContaining([1, 5, 9, 13]));
+  await expect(session(page)).not.toContainText('sigue igual');
+  await session(page).getByRole('button', { name: 'Cerrar' }).click();
+  await expect.poll(() => on(page, 'Kick')).toEqual([2, 7]);
+});
+
 test('aceptar es un solo paso de deshacer', async ({ page }) => {
   await open(page);
   await session(page).getByRole('button', { name: 'Traer a los que faltan' }).click();

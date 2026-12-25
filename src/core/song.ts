@@ -1,6 +1,9 @@
 import { mainTarget, parseTarget, splitLanes, valueAt, type Lanes, type Point } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { MAX_STEPS, noteEvent, patternLength, STEPS, type PatternNote } from './notes.ts';
+import type { Language } from './languages.ts';
+import { lyricsOf, type LyricLine } from './lyrics.ts';
+import { fillText, writtenText } from './speech.ts';
 import { pack, type NoteEvent } from './step-sequencer.ts';
 import { NO_NOTE_FX, NOTE_FX_KNOBS, noteFxEvents, type NoteFx } from './note-fx.ts';
 import type { SongKey } from './song-key.ts';
@@ -18,6 +21,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   /** El de sus mandos grabados. Sin él, no tiene. */
   id?: number;
   time?: ChannelTime;
+  /** En qué idioma canta. Si no canta, nada. */
+  readonly language?: Language;
   noteFx?: NoteFx;
   /** El canal del que toca también las notas, por su `id`. */
   receives?: number;
@@ -98,6 +103,8 @@ export interface Pattern {
   /** Como `#rrggbb`. */
   color?: string;
   readonly notes: Map<Player, PatternNote[]>;
+  /** Lo que canta cada canal de voz, tal como se escribió: con sus renglones, sus mayúsculas y lo que aún no tenga nota. */
+  readonly words: Map<Player, string>;
   /** Los movimientos de los mandos. Tras cambiarlos hay que llamar a `edited`. */
   readonly lanes: Lanes;
   /** Duración fijada a mano, en pasos. Sin ella, llega hasta el compás de lo último que tiene. */
@@ -381,13 +388,20 @@ export class Song {
   addChannel(channel: Player): void {
     this.channels.add(channel);
     channel.showNotes(this.notesOf(this.current, channel));
-    channel.onNotesChange = () => this.update();
+    channel.onNotesChange = () => {
+      const words = channel.language && this.current.words.get(channel);
+      if (words) fillText(this.notesOf(this.current, channel), words, channel.language);
+      this.update();
+    };
     this.update();
   }
 
   removeChannel(channel: Player): void {
     this.channels.delete(channel);
-    for (const p of this.patterns) p.notes.delete(channel);
+    for (const p of this.patterns) {
+      p.notes.delete(channel);
+      p.words.delete(channel);
+    }
     this.dropClips((c) => c.audio === channel);
     this.placed.delete(channel);
     this.update();
@@ -407,6 +421,7 @@ export class Song {
     pattern.length = from.length;
     pattern.curve = from.curve;
     for (const [channel, notes] of from.notes) pattern.notes.set(channel, notes.map((n) => ({ ...n })));
+    for (const [channel, words] of from.words) pattern.words.set(channel, words);
     for (const [id, points] of from.lanes) pattern.lanes.set(id, [...points]);
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, pattern);
     this.update();
@@ -444,6 +459,8 @@ export class Song {
       Object.assign(pattern, nameOf(channel), from.length !== undefined && { length: from.length });
       pattern.notes.set(channel, from.notes.get(channel)!);
       from.notes.delete(channel);
+      if (from.words.has(channel)) pattern.words.set(channel, from.words.get(channel)!);
+      from.words.delete(channel);
       return pattern;
     });
     this.patterns.splice(this.patterns.indexOf(from) + 1, 0, ...made);
@@ -884,7 +901,31 @@ export class Song {
   }
 
   private newPattern(): Pattern {
-    return { id: ++this.created, name: '', notes: new Map(), lanes: new Map() };
+    return { id: ++this.created, name: '', notes: new Map(), words: new Map(), lanes: new Map() };
+  }
+
+  /** La letra de un canal en el patrón elegido, como se escribió. */
+  wordsOf(channel: Player): string | undefined { return this.current.words.get(channel); }
+  /** La cambia, sin repartirla en las notas. */
+  write(channel: Player, words: string): void {
+    if (words) this.current.words.set(channel, words);
+    else this.current.words.delete(channel);
+    this.onChange();
+  }
+
+  /** La letra de la canción, según lo que cantan los canales de voz en los patrones del playlist, y dónde. */
+  sung(): LyricLine[] {
+    return [...this.channels].flatMap(({ language }, i) => {
+      const channel = [...this.channels][i];
+      if (!language) return [];
+      return this.patterns.flatMap((p) => {
+        const notes = p.notes.get(channel) ?? [];
+        const text = writtenText(notes, p.words.get(channel), language);
+        const places = this.clips.filter((c) => c.pattern === p && !c.muted && !this.mutedTracks.has(c.track))
+          .map((c) => ({ at: c.start - (c.offset ?? 0), from: c.offset ?? 0, to: (c.offset ?? 0) + this.clipLength(c) }));
+        return text && places.length > 0 ? lyricsOf(text, notes, language, places) : [];
+      });
+    }).sort((a, b) => a.step! - b.step!);
   }
 
   private notesOf(pattern: Pattern, channel: Player): PatternNote[] {

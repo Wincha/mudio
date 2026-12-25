@@ -14,7 +14,7 @@ import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
 import { singersOf, type Singer } from '../core/singers.ts';
-import { joinText, splitText, spread } from '../core/speech.ts';
+import { splitText, spread, writtenText } from '../core/speech.ts';
 import { AUDIO_EXTENSIONS, browse, isSfz, walk } from '../core/folders.ts';
 import type { SampleData } from '../core/types.ts';
 import { wavePath } from './waveform.ts';
@@ -142,7 +142,7 @@ export const keepLanguage = (channel: Channel, params: SynthParams): SynthParams
   ('language' in params ? { ...params, language: channel.synth?.params.language ?? 0 } : params);
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined, sing: (singer: Singer) => void): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined, sing: (singer: Singer) => void, words: { get(): string | undefined; set(words: string): void }): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);
@@ -251,12 +251,13 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     const info = div('dim');
     const read = () => READ[channel.synth?.params.language ?? 0];
     const show = () => {
-      if (document.activeElement !== text) text.value = joinText(channel.notes);
+      if (document.activeElement !== text) text.value = writtenText(channel.notes, words.get(), read());
       text.placeholder = t('voice.placeholder');
       const notes = new Set(channel.notes.map((n) => n.start)).size;
-      info.textContent = t(notes === 0 ? 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value, read()).length });
+      info.textContent = t(notes === 0 ? text.value ? 'voice.waiting' : 'voice.noNotes' : 'voice.count', { notes, syllables: splitText(text.value, read()).length });
     };
     const spell = () => {
+      words.set(text.value);
       const said = spread(channel.notes.map((n) => n.start), text.value, read());
       channel.notes.forEach((n, i) => {
         if (said[i]) n.text = said[i];
@@ -270,7 +271,7 @@ export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open
     const pick = labelled('language', createSelect('language', READ.map((l, value) => ({ value, label: 'language' as const, name: LANGUAGES[l] })),
       () => channel.synth?.params.language ?? 0, (value) => {
         channel.setSynth({ language: value });
-        if (channel.notes.some((n) => n.text)) spell();
+        if (text.value) spell();
         offer();
       }));
     use(pick);

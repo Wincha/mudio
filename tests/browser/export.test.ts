@@ -269,6 +269,44 @@ test('las pistas sueltas: cada archivo solo lleva lo que pasa por su pista, y to
   expect(r).toEqual({ kick: [0.25, 0], clap: [0, 0.5], same: true });
 });
 
+test('en una pista suelta se sigue oyendo lo que le hacen las demás: la cadena lateral, y la cola de sus efectos', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample, createEffect } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150;
+    const [kick, pad] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(pad, { volume: 1, mixerTrack: 2 });
+    const note = (start: number) => [start, 0, 60, 0, 0.78, 0] as [number, number, number, number, number, number];
+    state.patterns[0].notes = { [kick.id]: [note(8)], [pad.id]: [note(0)] };
+    const sample = async (id: string) => synthSample((i) => (id === 'kit:Kick' ? 0.9 : 0.2) * Math.sin(i / 38), id === 'kit:Kick' ? 0.3 : 1.6);
+    const compressor = createEffect('compressor');
+    // Escucha al bombo, que va por otro grupo.
+    Object.assign(compressor.params, { sidechain: 3, threshold: -40, ratio: 20, attack: 0.001, release: 0.05 });
+    const track = (track: number, more: object) => ({ track, name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 0.8 }], effects: [], ...more });
+    state.mixer = [track(1, { sends: [{ track: 3, level: 0.8 }] }), track(2, { effects: [{ slot: 0, ...compressor }] }), track(3, {})];
+    const loud = (x: Float32Array, from: number, to: number) => {
+      let peak = 0;
+      for (let i = Math.round(from * 48000); i < to * 48000; i++) peak = Math.max(peak, Math.abs(x[i] ?? 0));
+      return peak;
+    };
+    const options = { pattern: 1, ending: 'tail', sampleRate: 48000 } as const;
+    const alone = (await renderProject(state, sample, { ...options, solo: 2 })).channels[0];
+    const mix = (await renderProject(state, sample, options)).channels[0];
+    const delay = createEffect('delay');
+    Object.assign(delay.params, { time: 4, feedback: 60 });
+    state.mixer = [track(1, { effects: [{ slot: 0, ...delay }] }), track(2, {})];
+    const whole = (await renderProject(state, sample, options)).channels[0];
+    const echoes = (await renderProject(state, sample, { ...options, solo: 1, length: whole.length })).channels[0];
+    return { drop: loud(alone, 0.9, 1) / loud(alone, 0.4, 0.7), kick: loud(alone, 1.62, 2), mix: loud(mix, 0.9, 1), tail: loud(echoes, 1.7, 3), same: echoes.length === whole.length };
+  });
+  // Con el bombo baja, aunque el bombo no salga.
+  expect(r.drop).toBeLessThan(0.5);
+  expect(r.mix).toBeGreaterThan(0.2);
+  expect([r.same, r.tail > 0.05]).toEqual([true, true]);
+});
+
 test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y todos igual de largos', async ({ page }) => {
   // Cuatro exportaciones seguidas.
   test.slow();
@@ -288,15 +326,15 @@ test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y to
   const file = await download;
   expect(file.suggestedFilename()).toBe('Sin título - Patrón 1.zip');
   const inside = openZip(new Uint8Array(await readFile(await file.path())));
-  expect([...inside.keys()]).toEqual(['001 Kick.wav', '002 Clap.wav', '003 Hat.wav', '004 Snare.wav']);
+  // Las que no suenan no se llevan.
+  expect([...inside.keys()]).toEqual(['001 Kick.wav', '002 Clap.wav']);
   const files = await Promise.all([...inside.values()].map(async (read) => [...new Uint8Array(await read())]));
   const heard = await page.evaluate(async (files) => Promise.all(files.map(async (f) => {
     const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer);
     return [audio.length, Math.max(...audio.getChannelData(0)) > 0.1];
   })), files);
   expect(new Set(heard.map(([length]) => length)).size).toBe(1);
-  // Solo suenan las pistas del Kick y del Clap.
-  expect(heard.map(([, loud]) => loud)).toEqual([true, true, false, false]);
+  expect(heard.map(([, loud]) => loud)).toEqual([true, true]);
 });
 
 test('con canales de vídeo se exporta un WebM que el navegador abre, con el audio o sin él', async ({ page, browserName }) => {

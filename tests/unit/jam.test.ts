@@ -5,7 +5,7 @@ import { stepNote } from '../../src/core/notes.ts';
 import type { Pattern } from '../../src/core/song.ts';
 
 const channel = (id: number, visual = false) => ({ id, ...(visual && { visual: {} }) }) as Channel;
-const pattern = (id: number): Pattern => ({ id, name: '', notes: new Map(), lanes: new Map() });
+const pattern = (id: number): Pattern => ({ id, name: '', notes: new Map(), words: new Map(), lanes: new Map() });
 const note = (start: number, length = 0, n = 60) => ({ ...stepNote(start), length, note: n });
 
 describe('modo JAM', () => {

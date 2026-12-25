@@ -5,6 +5,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import { div, keyButton } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
 import { createSelect } from './select.ts';
+import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
 /** Lo último que se eligió, hasta que se recarga la página. */
@@ -20,7 +21,7 @@ export interface FillHost {
 
 /**
  * Relleno avanzado de los pasos de un canal en el patrón elegido. Lo que se cambia se oye y se ve al momento;
- * «Aceptar» o cerrar lo deja, como un solo paso del historial, y «Cancelar» devuelve los pasos de antes.
+ * «Aceptar» lo deja, como un solo paso del historial, y cancelar o cerrar devuelve los pasos de antes.
  */
 export function openFill(channel: Channel, host: FillHost): void {
   findWindow('fill')?.close();
@@ -40,6 +41,7 @@ export function openFill(channel: Channel, host: FillHost): void {
     apply();
   };
   const { hint } = host;
+  const trial = createTrial('fill', host.hold, () => channel.setNotes(original));
   const count = (id: 'length' | 'every' | 'hits' | 'shift', label: Key, min: number, max: () => number) => {
     const c = labelled(label, lcd({
       label, min, max: MAX_FILL, reset: FILL_DEFAULTS[id], hint, format: String,
@@ -80,12 +82,7 @@ export function openFill(channel: Channel, host: FillHost): void {
     const note = tag(document.createElement('p'), 'text', 'fill.tip');
     note.className = 'dim';
     const foot = div('melody-foot',
-      keyButton('melody.defaults', () => set({ ...FILL_DEFAULTS, manual: undefined })),
-      keyButton('cancel', () => {
-        channel.setNotes(original);
-        findWindow('fill')?.close();
-      }),
-      keyButton('accept', () => findWindow('fill')?.close(), 'key primary'));
+      keyButton('melody.defaults', () => set({ ...FILL_DEFAULTS, manual: undefined })), ...trial.buttons());
     return div('tab-melody tab-fill',
       div('line melody-line', mode, use(count('length', 'fill.length', 1, () => MAX_FILL)), use(count('every', 'fill.every', 1, () => options.length)),
         use(count('hits', 'fill.hits', 0, () => options.length)), use(count('shift', 'fill.shift', 0, () => options.length - 1)),
@@ -93,11 +90,10 @@ export function openFill(channel: Channel, host: FillHost): void {
       steps, note, foot);
   }
 
-  host.hold(true);
   openWindow({
     id: 'fill', of: channel, title: () => t('fill'), subtitle: () => channel.name,
     tabs: [{ id: 'fill', label: () => t('fill'), icon: '', createGui }],
-    onClose: () => host.hold(false),
+    onClose: trial.end,
   });
   apply();
 }
