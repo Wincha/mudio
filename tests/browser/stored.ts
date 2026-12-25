@@ -26,3 +26,9 @@ export async function reload(page: Page): Promise<void> {
   await page.waitForFunction(() => document.querySelector('.channel'));
   await page.evaluate(() => { for (const b of document.querySelectorAll<HTMLElement>('.window .window-title > .window-button:last-child')) b.click(); });
 }
+
+/** Pone el ajuste del playlist en «Tiempo»: de fábrica va por compases. */
+export async function snapToBeats(page: Page): Promise<void> {
+  await page.locator('.playlist').getByRole('button', { name: 'Ajuste' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Tiempo', exact: true }).click();
+}

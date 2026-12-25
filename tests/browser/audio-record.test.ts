@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { snapToBeats } from './stored.ts';
 
 test.use({
   launchOptions: async ({ browserName }, use) => use(browserName === 'chromium' ? {
@@ -96,6 +97,7 @@ test('grabar en bucle deja una toma por vuelta: se cortan juntas y se elige cuá
   await chooseInput(page);
   await page.getByRole('button', { name: 'Playlist' }).click();
   const playlist = page.getByRole('dialog', { name: 'Playlist' });
+  await snapToBeats(page);
   const lanes = (await playlist.locator('.lanes').boundingBox())!;
   const ruler = (await playlist.locator('.ruler').boundingBox())!;
   const [px, row] = await playlist.locator('.lanes').evaluate((e) => ['--px', '--row'].map((v) => Number(getComputedStyle(e).getPropertyValue(v))));

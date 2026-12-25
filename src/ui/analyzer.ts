@@ -3,7 +3,7 @@ import { readParams, type Effect } from '../core/effects.ts';
 import { LiveLoudness } from '../core/loudness.ts';
 import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
-import { noteName } from './piano.ts';
+import { noteName, pitchOf } from '../core/note-name.ts';
 
 /** Lo más grave y lo más agudo que se pinta del espectro, en Hz. */
 const LOWEST = 20;
@@ -12,7 +12,7 @@ const HIGHEST = 20000;
 const READING = 150;
 
 /** La nota (con C5 = 60) más cercana a una frecuencia. */
-const noteOf = (hz: number) => noteName(Math.round(69 + 12 * Math.log2(hz / 440)));
+const noteOf = (hz: number) => noteName(Math.round(pitchOf(hz)));
 
 /**
  * La ventana del analizador: el espectro, la onda o el estéreo de lo que pasa por su ranura y, debajo, lo que se lee

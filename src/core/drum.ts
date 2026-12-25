@@ -9,7 +9,7 @@ const hertz = (min: number, max: number) => ({ min, max, unit: 'hertz', exp: tru
 export const DRUM_PARAMS: readonly SynthSpec[] = [
   { id: 'body', label: 'level', ...percent, reset: 0.6 },
   { id: 'shape', label: 'shape', ...list(KICK_SHAPES), reset: 0 },
-  { id: 'freq', label: 'freq', ...hertz(30, 4000), reset: 190 },
+  { id: 'freq', label: 'freq', min: 30, max: 4000, unit: 'pitch', exp: true, reset: 190 },
   { id: 'ratio', label: 'ratio', min: 1, max: 4, step: 0.01, unit: 'ratio', reset: 1.6 },
   { id: 'second', label: 'second', ...percent, reset: 0.4 },
   { id: 'sweep', label: 'sweep', min: 0, max: 60, step: 0.5, unit: 'semitones', reset: 8 },

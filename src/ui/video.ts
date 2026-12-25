@@ -15,7 +15,7 @@ import type { MediaFiles } from './media.ts';
 import type { LyricLine } from '../core/lyrics.ts';
 import { createLyricsEditor, type LyricsHost } from './lyrics.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
 

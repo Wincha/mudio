@@ -2,6 +2,7 @@ import { fitToChords, type ChordSpan } from '../core/chords.ts';
 import type { Channel } from '../core/channel.ts';
 import { CONTOURS, generateMelody, GRIDS, MELODY_DEFAULTS, SCALES, type MelodyOptions, type ScaleId } from '../core/melody.ts';
 import type { SongKey } from '../core/song-key.ts';
+import { NOTE_NAMES } from '../core/note-name.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
@@ -10,7 +11,6 @@ import { createSelect } from './select.ts';
 import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
 
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const GRID_NAMES = ['1/32', '1/16', '1/8', '1/8', '1/4'];
 const MAX_SEED = 9999;
 export const DICE = '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 5.5h0M10.5 5.5h0M8 8h0M5.5 10.5h0M10.5 10.5h0" stroke-width="2.2"/></svg>';
@@ -114,7 +114,7 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
       div('line melody-line',
         count('octave', 'melody.octave', 0, 9),
         count('range', 'melody.range', 1, 4, (v) => t('melody.octaves', { n: v })),
-        select('melody.root', NAMES.map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })), () => options.root, (root) => set({ root })),
+        select('melody.root', NOTE_NAMES.map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })), () => options.root, (root) => set({ root })),
         select('melody.scale', (Object.keys(SCALES) as ScaleId[]).map((value) => ({ value, label: `scale.${value}` as const })), () => options.scale, (scale) => set({ scale })),
         count('bars', 'melody.bars', 1, 8),
         select('melody.grid', GRIDS.map((value, i) => ({ value: value as number, label: (i === 2 ? 'melody.triplet' : 'melody.name') as Key, args: { name: GRID_NAMES[i] } })), () => options.grid, (grid) => set({ grid }))),

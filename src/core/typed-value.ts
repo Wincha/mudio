@@ -28,11 +28,14 @@ export function typedValue(text: string, { min, max, format }: Typed, now: numbe
   const all = Array.from({ length: max - min + 1 }, (_, i) => ({ at: min + i, text: plain(format(min + i)) }));
   const same = all.find((x) => x.text === wanted);
   if (same) return same.at;
+  // Una nota: «C2», en un mando que la enseña detrás de los Hz.
+  const note = all.find((x) => x.text.split('·')[1] === wanted);
+  if (note) return note.at;
   const typed = read(wanted);
   if (!typed) return undefined;
   const clamp = (value: number) => Math.min(max, Math.max(min, Math.round(value)));
   let shown = all.flatMap((x) => {
-    const own = read(x.text);
+    const own = read(x.text.split('·')[0]);
     return own ? [{ ...x, value: own.number * (own.scale ?? 1), scale: own.scale ?? 1 }] : [];
   });
   // El lado: «30 izq».

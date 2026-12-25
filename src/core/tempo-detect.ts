@@ -5,11 +5,22 @@ const HOP = 0.005;
 const [SLOWEST, FASTEST] = [60, 200];
 /** Lo que se escucha como mucho, desde el principio: con dos minutos sobra. */
 const LONGEST = 120;
+/** Lo que tiene que cuadrar, frente al mejor, el tempo con el que un sonido dura compases justos. */
+const LOOP = 0.6;
 
 export interface Detected {
   bpm: number;
   /** De 0 a 1, lo que se repite de verdad. Un pad, casi nada. */
   sure: number;
+}
+
+/** El tempo, de 80 a 160, con el que dura compases justos. De un sonido demasiado corto, nada. */
+export function loopTempo(seconds: number): number | undefined {
+  if (seconds < 1) return undefined;
+  let bpm = 240 / seconds;
+  while (bpm < 80) bpm *= 2;
+  while (bpm >= 160) bpm /= 2;
+  return bpm;
 }
 
 /** Nada si no hay golpes en los que fijarse. */
@@ -58,15 +69,23 @@ export function detectTempo(x: Float32Array, rate: number): Detected | undefined
     return cache.get(k)!;
   };
   let best = { score: -Infinity, lag: 0, sure: 0 };
-  for (let bpm = SLOWEST; bpm <= FASTEST; bpm += 0.25) {
+  const score = (bpm: number) => {
     const lag = 60 / bpm / perHop;
     const parts = [1, 2, 4].filter((n) => lag * n < frames * 0.75);
-    if (parts.length === 0) continue;
+    if (parts.length === 0) return undefined;
     const sure = parts.reduce((sum, n) => sum + at(lag * n), 0) / parts.length;
     const usual = Math.exp(-0.5 * (Math.log2(bpm / 120) / 0.8) ** 2);
-    const score = sure * (0.6 + 0.4 * usual);
-    if (score > best.score) best = { score, lag, sure };
-  }
+    return { score: sure * (0.6 + 0.4 * usual), lag, sure };
+  };
+  const pick = (from: typeof best, bpm: number) => {
+    const now = score(bpm);
+    return now && now.score > from.score ? now : from;
+  };
+  for (let bpm = SLOWEST; bpm <= FASTEST; bpm += 0.25) best = pick(best, bpm);
+  // Un bombo a contratiempo (cada tres pasos) se repite más que el propio pulso: si con otro tempo dura compases justos, es ese.
+  const exact = loopTempo(x.length / rate) ?? 0;
+  const whole = [exact / 2, exact, exact * 2].filter((b) => b >= SLOWEST && b <= FASTEST).reduce(pick, { ...best, score: -Infinity });
+  if (whole.score > LOOP * best.score) best = whole;
   if (best.sure < 0.05) return undefined;
   // Más fino cuanto más lejos se mire: el error se reparte entre los tiempos.
   let { lag } = best;
@@ -87,8 +106,8 @@ export function detectTempo(x: Float32Array, rate: number): Detected | undefined
   const beats = Math.round((seconds * bpm) / 60 / 4) * 4;
   if (beats >= 4 && Math.abs((beats * 60) / seconds / bpm - 1) < 0.01) bpm = (beats * 60) / seconds;
   // Casi siempre es un número redondo.
-  const whole = Math.round(bpm);
-  return { bpm: Math.abs(bpm - whole) < 0.12 ? whole : Math.round(bpm * 100) / 100, sure: Math.min(1, best.sure) };
+  const round = Math.round(bpm);
+  return { bpm: Math.abs(bpm - round) < 0.12 ? round : Math.round(bpm * 100) / 100, sure: Math.min(1, best.sure) };
 }
 
 /** Entre dos golpes de más de esto, se empieza de nuevo. */

@@ -1,6 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { DEFAULT_VOLUME } from '../core/channel.ts';
 import { chordsIn, type ChordSpan } from '../core/chords.ts';
+import { patternBars } from '../core/markers.ts';
 import type { Knobs } from '../core/knobs.ts';
 import { soundOf as sessionSound, volumeOf, type ChannelSound, type Role, type StyleId } from '../core/session.ts';
 import type { Clip, Pattern, Song } from '../core/song.ts';
@@ -32,10 +33,14 @@ export interface PatternsHost {
 
 /** Lo que se hace con los patrones: sus menús, sus acordes, los músicos de sesión y los clips de automatización. */
 export function createPatterns({ song, knobs, project, channels, newChannel, setPreset, remove, describe, about, showPlaylist, hint, report }: PatternsHost) {
+  /** Dónde empieza el patrón elegido la primera vez que se toca en la canción. */
+  function patternStart(): number {
+    const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
+    return first ? first.start - (first.offset ?? 0) : 0;
+  }
   /** Los acordes de la canción en el patrón elegido: los de donde se toca por primera vez. */
   function patternChords(steps = song.patternLength(song.current)): ChordSpan[] {
-    const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
-    const from = first?.pattern ? first.start - (first.offset ?? 0) : 0;
+    const from = patternStart();
     return chordsIn(song.markers, from, from + steps);
   }
   const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
@@ -113,5 +118,7 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
     ]]);
   }
 
-  return { patternChords, editCurve, addCurve, patternMenu };
+  /** Y sus compases. */
+  const bars = (until: number) => patternBars(song.markers, Math.max(0, patternStart()), until);
+  return { patternChords, patternBars: bars, editCurve, addCurve, patternMenu };
 }

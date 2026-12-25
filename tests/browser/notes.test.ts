@@ -236,3 +236,17 @@ test('el teclado del piano roll suena y la ventana sigue al canal elegido', asyn
   await expect(win).toContainText('Hat');
   await expect(win.locator('.note')).toHaveCount(0);
 });
+
+test('al pasar a otro canal, el piano roll va a sus notas si no se ve ninguna', async ({ page }) => {
+  const { win, at } = await openRoll(page, 0);
+  await page.mouse.click(...await at(0.5, 60));
+  await expect(win.locator('.note')).toHaveCount(1);
+  const scroll = win.locator('.timeline');
+  await scroll.evaluate((el) => { el.scrollTop = 0; });
+  await row(page, 2).locator('.select').dispatchEvent('click');
+  // Sin notas, la vista no se mueve.
+  await expect(win).toContainText('Hat');
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0);
+  await row(page, 0).locator('.select').dispatchEvent('click');
+  await expect(win.locator('.note')).toBeInViewport();
+});

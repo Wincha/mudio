@@ -209,7 +209,7 @@ pre { white-space: pre-wrap; }
 .menu button:focus { background: var(--accent); color: var(--on-accent); outline: none; }
 .menu button:disabled { color: var(--dim); opacity: 0.6; }
 .menu [aria-checked=true] { position: relative; }
-.menu [aria-checked=true]::before { content: '✓'; position: absolute; left: 8px; }
+.menu [aria-checked=true]::before { content: '✓' / ''; position: absolute; left: 8px; }
 .menu .menu-fold { padding-left: 12px; font-weight: 600; }
 .menu-fold::after { content: '›'; margin-left: auto; }
 .menu-fold[aria-expanded=true]::after { transform: rotate(90deg); }

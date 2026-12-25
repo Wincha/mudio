@@ -151,11 +151,11 @@ test('con «Cortarse a sí mismo» cada paso apaga el anterior', async ({ page }
   expect(r).toEqual({ off: [0.25, 0.5], on: [0.25, 0.25] });
 });
 
-test('el clic derecho devuelve mandos, deslizadores, nodos y asas a su valor de fábrica', async ({ page }) => {
+test('el doble clic en un mando y el clic derecho en nodos y asas devuelven su valor de fábrica', async ({ page }) => {
   const volume = row(page, 0).getByRole('slider', { name: 'Volumen' });
   await volume.focus();
   await page.keyboard.press('ArrowUp');
-  await volume.click({ button: 'right' });
+  await volume.dblclick();
   await expect(volume).toHaveAttribute('aria-valuenow', '78');
 
   await row(page, 0).locator('.name').click();

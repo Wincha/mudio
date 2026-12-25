@@ -1,4 +1,3 @@
-import { STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import { onLongPress, SLACK } from './long-press.ts';
@@ -44,7 +43,8 @@ export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZ
   /** Al arrastrar desde un hueco se repite uno detrás de otro; si no, se mueve el recién creado. */
   repeat?: boolean;
   /** Duraciones de la barra: 1 equivale a `unit` pasos. */
-  lengths: { label: Key; unit: number };
+  /** `unit`, en pasos; `bar`, el compás de donde esté. */
+  lengths: { label: Key; unit: number | 'bar' };
   /** Se comparte entre ventanas: se puede copiar de un canal a otro. */
   clipboard: { items: T[] };
   /** Filas que se mueven con Ctrl y las flechas. */
@@ -118,7 +118,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   const { model } = o;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const timeline = createTimeline(view, { ...o, rowHeight: coarse ? o.rowHeight.touch : o.rowHeight.mouse, onZoom: o.refresh });
-  const { scroll, lanes, playhead, at, grid } = timeline;
+  const { scroll, lanes, playhead, at, grid, unit, barAt } = timeline;
   const fling = createFling(scroll);
   const selection = new Set<T>();
   /** El último que se tocó: lleva el tirador. */
@@ -142,7 +142,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   let spot: { step: number; row: number } | undefined;
   const rowHeight = () => lanes.offsetHeight / o.rows;
   function moveCursor(step: number, row: number): void {
-    spot = { step: Math.min(o.end === Infinity ? step : o.end - view.snap, Math.max(0, step)), row: Math.min(o.rows - 1, Math.max(0, row)) };
+    spot = { step: Math.min(o.end === Infinity ? step : o.end - unit(step), Math.max(0, step)), row: Math.min(o.rows - 1, Math.max(0, row)) };
     showCursor();
     const [x, y, high] = [spot.step * view.px, spot.row * rowHeight(), rowHeight()];
     const [wide, tall] = [scroll.clientWidth - timeline.heads.offsetWidth, scroll.clientHeight - timeline.ruler.offsetHeight];
@@ -152,7 +152,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   }
   function showCursor(): void {
     cursor.hidden = !spot;
-    if (spot) cursor.style.cssText = `--start:${spot.step};--length:${view.snap};--track:${spot.row}`;
+    if (spot) cursor.style.cssText = `--start:${spot.step};--length:${unit(spot.step)};--track:${spot.row}`;
   }
   const hideCursor = () => {
     spot = undefined;
@@ -168,27 +168,32 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
       moveCursor(p.start, p.row);
     } else moveCursor(grid(scroll.scrollLeft / view.px, Math.ceil), Math.floor((scroll.scrollTop + scroll.clientHeight / 2) / rowHeight()));
   }
+  /** Dónde empieza lo elegido. */
+  const from = () => Math.min(...[...places().values()].map((p) => p.start));
   function onCursorKey(e: KeyboardEvent): boolean {
     if (e.target !== lanes || isMod(e)) return false;
     const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (by && e.altKey && by[0] !== 0 && selection.size > 0) {
-      resize((length) => length + by[0] * view.snap);
+      resize((length) => length + by[0] * unit(from()));
       return true;
     }
     if (by && e.shiftKey && by[0] !== 0 && selection.size > 0) {
-      shift(places(), by[0] * view.snap, 0);
+      shift(places(), by[0] * unit(by[0] < 0 ? from() - 1e-6 : from()), 0);
       return true;
     }
     if (e.altKey || e.shiftKey) return false;
     if (by) {
       if (!spot) placeCursor();
       // De una fila a otra, sin dejar la rejilla.
-      else moveCursor(grid(spot.step, Math.round) + by[0] * view.snap, spot.row + by[1]);
+      else moveCursor(grid(spot.step, Math.round) + by[0] * unit(by[0] < 0 ? spot.step - 1e-6 : spot.step), spot.row + by[1]);
       return true;
     }
     if (e.key === 'PageUp' || e.key === 'PageDown') {
       if (!spot) placeCursor();
-      else moveCursor(spot.step + (e.key === 'PageUp' ? -STEPS : STEPS), spot.row);
+      else {
+        const [start, end] = barAt(spot.step);
+        moveCursor(e.key === 'PageDown' ? spot.step + end - start : spot.step - start + barAt(Math.max(0, start - 1e-6))[0], spot.row);
+      }
       return true;
     }
     if (e.key === 'Escape' && spot) {
@@ -240,16 +245,21 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
 
   const bar = div('item-bar');
   bar.hidden = true;
+  const lengthUnit = () => {
+    if (o.lengths.unit !== 'bar') return o.lengths.unit;
+    const [start, end] = barAt(anchor ? model.read(anchor).start : 0);
+    return end - start;
+  };
   const presets = LENGTHS.map(([text, units]) => {
-    const b = button(o.lengths.label, text, () => resize(() => units * o.lengths.unit));
+    const b = button(o.lengths.label, text, () => resize(() => units * lengthUnit()));
     // Su nombre es el número: la etiqueta del grupo ya dice de qué.
     b.removeAttribute('data-t-label');
     b.setAttribute('aria-label', text);
-    return { b, length: units * o.lengths.unit };
+    return { b, get length() { return units * lengthUnit(); } };
   });
   bar.append(tag(document.createElement('span'), 'text', o.lengths.label),
-    button('length.shorter', '−', () => resize((length) => length - view.snap)),
-    button('length.longer', '+', () => resize((length) => length + view.snap)),
+    button('length.shorter', '−', () => resize((length) => length - unit(from()))),
+    button('length.longer', '+', () => resize((length) => length + unit(from()))),
     ...presets.map((p) => p.b),
     button('duplicate', ICONS.duplicate, duplicate), button('remove', ICONS.remove, () => remove(selection)));
 
@@ -313,8 +323,9 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   function duplicate(): void {
     const all = [...places().values()];
     if (all.length === 0) return;
-    const span = Math.max(...all.map((p) => p.start + p.length)) - Math.min(...all.map((p) => p.start));
-    const by = Math.ceil(span / view.snap - 1e-9) * view.snap;
+    const start = Math.min(...all.map((p) => p.start));
+    const span = Math.max(...all.map((p) => p.start + p.length)) - start;
+    const by = Math.ceil(span / unit(start) - 1e-9) * unit(start);
     insert([...selection].map((item) => {
       const copy = model.clone(item);
       model.set(copy, { start: model.read(copy).start + by });
@@ -327,9 +338,9 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     const { clipboard } = o;
     if (clipboard.items.length === 0) return;
     const all = clipboard.items.map((item) => model.read(item));
-    const from = Math.floor(Math.min(...all.map((p) => p.start)) / STEPS);
-    const to = Math.ceil(Math.max(...all.map((p) => p.start + p.length)) / STEPS - 1e-9);
-    for (const item of clipboard.items) model.set(item, { start: model.read(item).start + (to - from) * STEPS });
+    const [first] = barAt(Math.min(...all.map((p) => p.start)));
+    const [, end] = barAt(Math.max(...all.map((p) => p.start + p.length)) - 1e-6);
+    for (const item of clipboard.items) model.set(item, { start: model.read(item).start + end - first });
     insert(clipboard.items.map((item) => model.clone(item)));
   }
 
@@ -416,13 +427,14 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     } else if (drag.kind === 'move') {
       const was = drag.from.get(drag.item)!;
       // Sin moverse a otro sitio de la rejilla, conserva su posición exacta.
-      const by = Math.round((step - drag.step) / view.snap) * view.snap;
-      const to = by === 0 ? was.start : Math.round((was.start + by) / view.snap) * view.snap;
+      const size = unit(was.start);
+      const by = Math.round((step - drag.step) / size) * size;
+      const to = by === 0 ? was.start : grid(was.start + by, Math.round);
       shift(drag.from, to - was.start, row - drag.row);
       o.moving?.(drag.item, e);
     } else if (drag.kind === 'resize') {
       const was = drag.from.get(drag.item)!;
-      const by = Math.max(view.snap, grid(step - drag.grab, Math.round) - was.start) - was.length;
+      const by = Math.max(unit(was.start), grid(step - drag.grab, Math.round) - was.start) - was.length;
       stretch(drag.from, (length) => length + by);
       o.picked?.(drag.item);
     } else if (drag.kind === 'paint') {

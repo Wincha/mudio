@@ -1,11 +1,8 @@
 import type { Channel } from '../core/channel.ts';
+import { noteName } from '../core/note-name.ts';
 import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
-
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-/** La nota MIDI 60 es C5. */
-export const noteName = (n: number) => `${NAMES[n % 12]}${Math.floor(n / 12)}`;
 
 const WHITE = 16;
 const KEYS_HEIGHT = 76;
@@ -43,7 +40,7 @@ export function createPiano(channel: Channel, hint: (text: string) => void, zone
   let whites = 0;
   const keys = Array.from({ length: 128 }, (_, note) => {
     const key = document.createElement('div');
-    const black = NAMES[note % 12].includes('#');
+    const black = noteName(note).includes('#');
     key.className = black ? 'black' : 'white';
     key.dataset.note = String(note);
     key.style.left = `${whites * WHITE - (black ? 5 : 0)}px`;

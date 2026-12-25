@@ -7,7 +7,7 @@ import { div } from './dom.ts';
 import { pickAny } from './files.ts';
 import { followTuning, tunerScope, tuningKnob } from './tuner.ts';
 import { formatPan } from './channel-controls.ts';
-import { noteName } from './piano.ts';
+import { exactNote, hertzOf, noteName, pitchOf } from '../core/note-name.ts';
 import { presetsOf } from '../core/effect-presets.ts';
 import { toSteps } from '../core/envelope.ts';
 import { presetTarget, type PresetFile } from '../core/preset-file.ts';
@@ -41,6 +41,8 @@ const FORMAT: Record<Unit, (value: number) => string> = {
   percent: (v) => `${Math.round(v * 100)} %`,
   seconds: (v) => (v < 1 ? `${v < 0.01 ? short(v * 1000) : Math.round(v * 1000)} ms` : `${short(v)} s`),
   hertz: (v) => (v < 1000 ? `${v < 10 ? short(v) : Math.round(v)} Hz` : `${short(v / 1000)} kHz`),
+  // Lo que da una nota: con cuál es y lo que se aparta de ella.
+  pitch: (v) => `${FORMAT.hertz(v)} · ${exactNote(pitchOf(v))}`,
   decibels: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`,
   steps: (v) => t('unit.steps', { n: v }),
   grid: (v) => t('unit.steps', { n: v }),
@@ -328,10 +330,11 @@ function paramControl(p: ParamSpec, effect: Effect, change: (value: number) => v
 export function specKnob(p: Omit<Spec, 'id'>, label: Key, get: () => number, change: (value: number) => void, hint: Hint, className?: string, target?: () => string | undefined,
   preset?: () => number | undefined): Control {
   const last = positionsOf(p);
-  // Un preset puede tener un valor entre dos posiciones: al llegar a la suya, es el del preset.
+  // Un preset puede tener un valor entre dos posiciones, y una nota también: al llegar a la suya, es el justo.
   const at = (v: number) => {
-    const own = preset?.();
-    return own !== undefined && positionOf(p, own) === v ? own : valueAt(p, v);
+    const value = valueAt(p, v);
+    const near = [preset?.(), p.unit === 'pitch' ? hertzOf(Math.round(pitchOf(value))) : undefined];
+    return near.find((x) => x !== undefined && positionOf(p, x) === v) ?? value;
   };
   return withValue({
     label, min: 0, max: last, reset: positionOf(p, p.reset), step: Math.max(1, Math.round(last / 200)), hint,

@@ -5,7 +5,7 @@ import { tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import type { Control, ValueOptions } from './drag-value.ts';
 import { listenPitch, MIC_ICON } from './mic.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 
 /** Lo que enseña la aguja a cada lado, en centésimas. */
 const SPAN = 50;

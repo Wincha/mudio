@@ -1,7 +1,7 @@
 import { DEFAULT_VELOCITY, STEP_NOTE, stepOf, type PatternNote } from '../core/notes.ts';
 import { t, type Key } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 
 /** Algo que se puede ajustar en cada nota. */
 export interface NoteValue {

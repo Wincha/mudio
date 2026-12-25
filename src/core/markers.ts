@@ -70,6 +70,36 @@ export function barsUntil(markers: readonly Marker[], until: number): Bar[] {
   return out;
 }
 
+/** Un trozo con el mismo compás de punta a punta, en pasos: lo que dura uno y lo que dura un tiempo. */
+export interface MeterZone { start: number; end: number; bar: number; beat: number }
+
+/** Las zonas de unos compases hasta `until`: una nueva donde cambian o donde uno se queda corto. */
+export function meterZones(bars: readonly Bar[], until: number): MeterZone[] {
+  const zones: MeterZone[] = [];
+  for (const each of bars) {
+    const [bar, beat] = [barSteps(each), beatSteps(each)];
+    const last = zones.at(-1);
+    if (last?.bar === bar && last.beat === beat && (each.step - last.start) % bar === 0) continue;
+    if (last) last.end = each.step;
+    zones.push({ start: each.step, end: until, bar, beat });
+  }
+  return zones;
+}
+
+/** Dónde empieza y dónde acaba el compás en que cae ese paso. */
+export function barAround(bars: (until: number) => readonly Bar[], step: number): [number, number] {
+  const upTo = (to: number) => bars(to + 1e-6).at(-1)!;
+  const own = upTo(Math.max(0, step));
+  return [own.step, upTo(own.step + barSteps(own)).step];
+}
+
+/** Los compases de un patrón que suena desde ese paso de la canción, contados desde su principio. */
+export function patternBars(markers: readonly Marker[], from: number, until: number): Bar[] {
+  const all = barsUntil(markers, from + until);
+  const first = Math.max(0, all.findLastIndex((b) => b.step <= from));
+  return all.slice(first).map((b, i) => ({ ...b, step: Math.max(0, b.step - from), bar: i + 1 }));
+}
+
 /** Si hay algún cambio de compás. Sin ellos, todo va de 4 en 4. */
 export const hasMeter = (markers: readonly Marker[]) => markers.some((m) => m.kind === 'meter');
 

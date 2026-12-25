@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { random } from '../../src/core/melody.ts';
-import { detectTempo, tapTempo } from '../../src/core/tempo-detect.ts';
+import { detectTempo, loopTempo, tapTempo } from '../../src/core/tempo-detect.ts';
 
 const RATE = 22050;
 /** Un ritmo: bombo en cada tiempo, caja en el dos y el cuatro y charles a corcheas, con un bajo sostenido debajo. */
@@ -53,4 +53,45 @@ test('marcar el tempo a golpes: la media de los últimos, y una pausa empieza de
   expect(tapTempo([0, 0.52, 0.99, 1.5, 2.01])).toBeCloseTo(120, -0.5);
   expect(tapTempo([0, 0.3, 0.6, 10, 10.6, 11.2])).toBeCloseTo(100);
   expect(tapTempo([0, 5])).toBeUndefined();
+});
+
+/** Un compás de 16 pasos por pieza: `x`, golpe. Con los charles sin fuerza, manda el dibujo del bombo. */
+function loop(bpm: number, bars: number, kick: string, snare: string, hat: string): Float32Array {
+  const step = 15 / bpm;
+  const x = new Float32Array(Math.round(bars * 16 * step * RATE));
+  const next = random(3);
+  const lay = (steps: string, level: number, decay: number, noise: boolean) => {
+    for (let i = 0; i < bars * 16; i++) {
+      if (steps[i % steps.length] !== 'x') continue;
+      const from = Math.round(i * step * RATE);
+      for (let k = from; k < Math.min(x.length, from + decay * 5 * RATE); k++) {
+        const t = (k - from) / RATE;
+        x[k] += level * Math.exp(-t / decay) * (noise ? next() * 2 - 1 : Math.sin(2 * Math.PI * 60 * t));
+      }
+    }
+  };
+  lay(kick, 0.8, 0.08, false);
+  lay(snare, 0.5, 0.05, true);
+  lay(hat, 0.1, 0.015, true);
+  return x;
+}
+
+test('un bucle justo con golpes a contratiempo no se confunde con el tempo de su dibujo', () => {
+  for (const [bpm, bars] of [[90, 4], [90, 2], [86, 4], [94, 4], [140, 4], [120, 2]] as const) {
+    for (const [kick, snare, hat] of [
+      ['x..x..x...x.....', '....x.......x...', 'x.x.x.x.x.x.x.x.'], ['x.....x..x......', '....x.......x...', 'x..x..x..x..x.x.'],
+      ['x..x..x..x..x...', '....x.......x...', '................'], ['x.....x...x..x..', '....x.......x..x', 'x.x.x.x.x.x.x.x.'],
+    ]) {
+      const found = detectTempo(loop(bpm, bars, kick, snare, hat), RATE)!.bpm;
+      const same = [bpm, bpm * 2, bpm / 2].some((b) => Math.abs(found - b) < 0.3);
+      expect(same, `${bpm} ${bars} ${kick}: ${found}`).toBe(true);
+    }
+  }
+});
+
+test('lo que puede medir un bucle, si dura compases justos', () => {
+  expect(loopTempo((16 * 60) / 90)).toBeCloseTo(90);
+  expect(loopTempo((8 * 60) / 140)).toBeCloseTo(140);
+  expect(loopTempo((4 * 60) / 174)).toBeCloseTo(87);
+  expect(loopTempo(0.3)).toBeUndefined();
 });

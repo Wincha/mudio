@@ -19,7 +19,7 @@ import type { SampleData } from '../core/types.ts';
 
 const TRACKS = 100;
 
-const view: View = { px: 4, snap: 4, left: 0, top: 0 };
+const view: View = { px: 4, snap: STEPS, left: 0, top: 0 };
 const clipboard: { items: Clip[] } = { items: [] };
 
 /** Lo que hace pulsar un clip: lo de siempre, silenciarlo o cortarlo. Se recuerda hasta recargar, como el zoom. */
@@ -213,10 +213,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, marks, renumber, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
+  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
     rows: TRACKS, follow, bars: (until) => barsUntil(song.markers, until), rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
-    edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: STEPS }, clipboard,
+    edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: 'bar' }, clipboard,
     model: {
       items: () => (shown.length === TRACKS ? song.clips : song.clips.filter((c) => rowOf.has(c.track))),
       read: (c) => ({ start: c.start, length: song.clipLength(c), row: rowOf.get(c.track) ?? 0 }),
@@ -521,16 +521,9 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
 
     const end = song.clips.reduce((m, c) => Math.max(m, c.start + song.clipLength(c)), 0);
     setBars(Math.max(64, Math.ceil(end / STEPS / 16) * 16 + 16));
-    // Los compases se numeran de nuevo solo si cambia alguno.
-    const meters = JSON.stringify(song.markers.filter((m) => m.kind === 'meter'));
-    if (meters !== meterText) {
-      meterText = meters;
-      renumber();
-    }
     markers?.refresh();
     draw();
   }
-  let meterText = '[]';
 
   dropSound(lanes, (sound, e) => {
     const { step, row } = at(e);

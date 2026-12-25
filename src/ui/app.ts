@@ -1051,7 +1051,7 @@ export async function startApp(): Promise<void> {
   }
   modes.song.onclick = () => setMode('song');
 
-  const { patternChords, editCurve, addCurve, patternMenu } = createPatterns({
+  const { patternChords, patternBars, editCurve, addCurve, patternMenu } = createPatterns({
     song, knobs, project, channels: () => entries.map((e) => e.channel), newChannel, setPreset, describe, hint, report,
     about: () => ({ bpm: transport.bpm, genre: info.genre ?? '' }),
     remove(channel) {
@@ -1126,7 +1126,7 @@ export async function startApp(): Promise<void> {
             if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords, key: song.key });
           };
           roll = createPianoRoll(selected!.channel, {
-            hint, chords: patternChords, song, hold: project.hold,
+            hint, chords: patternChords, bars: patternBars, song, hold: project.hold,
             channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
             ghosts: {
               get: () => env.ghosts,

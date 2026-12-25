@@ -11,7 +11,7 @@ const stage = (n: number, reset: { freq: number; drive: number }): SynthSpec[] =
 
 /** Los parámetros del bombo, en el orden y las unidades que espera el motor (`kick.rs`). */
 export const KICK_PARAMS: readonly SynthSpec[] = [
-  { id: 'freq', label: 'freq', ...hertz(20, 200), reset: 50 },
+  { id: 'freq', label: 'freq', min: 20, max: 200, unit: 'pitch', exp: true, reset: 50 },
   { id: 'sweep', label: 'sweep', min: 0, max: 96, step: 0.5, unit: 'semitones', reset: 36 },
   { id: 'drop', label: 'time', ...seconds(0.005, 2), reset: 0.12 },
   { id: 'curve', label: 'curve', ...percent, reset: 0.4 },

@@ -48,7 +48,7 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
   const cut = () => ({ start: channel.params.start, end: Math.min(channel.params.end, x.length / rate) });
   const sliceOptions = (): SliceOptions => (options.mode === 'transients'
     ? { mode: 'transients', sensitivity: options.sensitivity / 100, minimum: options.minimum / 1000 }
-    : options.mode === 'beats' ? { mode: 'beats', steps: options.steps, tempo: host.tempo() } : { mode: 'equal', parts: options.parts });
+    : options.mode === 'beats' ? { mode: 'beats', steps: options.steps, tempo: host.tempo() * channel.clipStretch } : { mode: 'equal', parts: options.parts });
 
   function draw(): void {
     const box = view.getBoundingClientRect();
@@ -81,7 +81,8 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
     const slices = sliceSample(x, rate, sliceOptions(), cut());
     channel.setParams({ slices });
     if (options.write) {
-      const stepSeconds = 15 / host.tempo();
+      // Los trozos van en segundos del sample; en el patrón, donde suenan una vez estirado.
+      const stepSeconds = 15 / host.tempo() / channel.clipStretch;
       channel.setNotes(sliceSteps(slices, cut().end, stepSeconds, cut().start)
         .map(({ step, length, note }): PatternNote => ({ ...stepNote(step), length, note })));
     } else {

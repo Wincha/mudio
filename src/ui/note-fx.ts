@@ -4,7 +4,7 @@ import { t, tag, type Key } from '../i18n/index.ts';
 import { formatPan, type Hint } from './channel-controls.ts';
 import { div } from './dom.ts';
 import { knob, labelled, lcd, type Control } from './drag-value.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 import { createSelect } from './select.ts';
 
 /** El nombre de cada mando de lo que hace un canal con sus notas, por su identificador (`time.swing`, `arp.gate`…). */

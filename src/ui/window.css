@@ -94,6 +94,9 @@ button.preset-name { cursor: pointer; }
 .fx-group .control > span { text-align: center; white-space: normal; line-height: 1.15; }
 .fx-group .option { width: 36px; height: 36px; }
 .fx-group .select-box { width: 100%; height: 36px; padding: 0 7px; gap: 2px; font-size: 11px; }
+/* Con frases por opciones: que se lean enteras. */
+.fx-group.wide .control { width: auto; }
+.fx-group.wide .select-box { width: max-content; min-width: 190px; padding: 0 12px; font-size: 12px; }
 .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 8px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .check .option { flex: none; }
@@ -205,11 +208,13 @@ button.preset-name { cursor: pointer; }
 .head.off { opacity: 0.6; }
 .head.tinted { box-shadow: inset 3px 0 0 var(--tint); }
 .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Línea por tiempo, por compás y por pista; cada cuatro compases cambia el tono. */
-.lanes { --bar: calc(var(--px) * 16px); --bar-color: color-mix(in srgb, var(--ink) 30%, var(--line)); position: relative; width: var(--width); overflow: hidden; touch-action: none; background:
+.lanes { --bar-color: color-mix(in srgb, var(--ink) 30%, var(--line)); position: relative; isolation: isolate; width: var(--width); overflow: hidden; touch-action: none; }
+/* Línea por tiempo, por compás y por pista; cada cuatro compases cambia el tono. Un trozo por cada compás distinto, debajo de todo. */
+.meters { display: contents; }
+.meters i { --bar: calc(var(--px) * var(--bar-steps) * 1px); --beat: calc(var(--px) * var(--beat-steps) * 1px); position: absolute; z-index: -1; left: calc(var(--start) * var(--px) * 1px); top: 0; bottom: 0; width: calc(var(--length) * var(--px) * 1px); pointer-events: none; background:
   repeating-linear-gradient(#0000 0 calc(var(--row) * 1px - 1px), var(--line) 0 calc(var(--row) * 1px)),
   repeating-linear-gradient(90deg, var(--bar-color) 0 1px, #0000 0 var(--bar)),
-  repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, #0000) 0 1px, #0000 0 calc(var(--bar) / 4)),
+  repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, #0000) 0 1px, #0000 0 var(--beat)),
   repeating-linear-gradient(90deg, var(--lane) 0 calc(var(--bar) * 4), var(--lane-alt) 0 calc(var(--bar) * 8)); }
 .layer { display: contents; }
 .clip { position: absolute; left: calc(var(--start) * var(--px) * 1px); top: calc(var(--track) * var(--row) * 1px); width: calc(var(--length) * var(--px) * 1px - 1px); height: calc(var(--row) * 1px - 1px);
@@ -254,10 +259,11 @@ button.preset-name { cursor: pointer; }
 }
 .playhead { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--hot); pointer-events: none; will-change: transform; }
 
-.roll .lanes { outline: none; background:
+.roll .lanes { outline: none; }
+.roll .meters i { background:
   repeating-linear-gradient(90deg, var(--bar-color) 0 1px, #0000 0 var(--bar)),
-  repeating-linear-gradient(90deg, var(--line) 0 1px, #0000 0 calc(var(--bar) / 4)),
-  repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, #0000) 0 1px, #0000 0 calc(var(--bar) / 16)), var(--stripes); }
+  repeating-linear-gradient(90deg, var(--line) 0 1px, #0000 0 var(--beat)),
+  repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, #0000) 0 1px, #0000 0 calc(var(--px) * 1px)), var(--stripes); }
 .roll .heads { background: #dfe6e9; }
 .piano-key { box-sizing: border-box; height: calc(var(--row) * 1px); padding-right: 4px; border-bottom: 1px solid #9aa5ab; background: #dfe6e9; color: #39444a; font-size: 10px; line-height: calc(var(--row) * 1px - 1px); text-align: right; cursor: pointer; touch-action: none; }
 .piano-key.black { width: 62%; border-bottom-color: #14191c; background: #23292d; }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { snapToBeats } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -14,6 +15,7 @@ async function openPlaylist(page: Page) {
   await page.getByRole('button', { name: 'Playlist' }).click();
   const lanes = playlist(page).locator('.lanes');
   await expect(lanes).toBeVisible();
+  await snapToBeats(page);
   const box = (await lanes.boundingBox())!;
   const px = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
   const row = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--row')));

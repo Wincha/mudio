@@ -1,3 +1,4 @@
+import { barAround, barsUntil, meterZones, type Bar } from '../core/markers.ts';
 import { STEPS } from '../core/notes.ts';
 import { tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
@@ -25,10 +26,8 @@ export interface Timeline {
   playhead: HTMLElement;
   /** Desplegable del ajuste. */
   snap: HTMLElement;
-  /** Compases que se ven. */
+  /** Compases de 16 pasos que se ven. Si han cambiado de sitio, se numeran de nuevo. */
   setBars(count: number): void;
-  /** Vuelve a numerar los compases: han cambiado. */
-  renumber(): void;
   setPosition(step: number): void;
   /** Al nivel de zoom siguiente o anterior. El punto `clientX`, si no el centro, no se mueve. */
   zoom(by: 1 | -1, clientX?: number): void;
@@ -38,6 +37,10 @@ export interface Timeline {
   at(e: MouseEvent): { step: number; row: number };
   /** Ajusta a la rejilla, redondeando como se diga. */
   grid(step: number, how: (x: number) => number): number;
+  /** Lo que mide la rejilla en ese paso: con el ajuste en «Compás», lo que dure el de ahí. */
+  unit(step: number): number;
+  /** Dónde empieza y dónde acaba el compás en que cae ese paso. */
+  barAt(step: number): [number, number];
 }
 
 export interface TimelineOptions {
@@ -45,20 +48,23 @@ export interface TimelineOptions {
   rowHeight: number;
   zooms: number[];
   snaps: Choice<number>[];
-  /** Dónde empieza cada compás antes de ese paso, con su número. Sin ella, cada 16 pasos. */
-  bars?: (until: number) => readonly { step: number; bar: number }[];
+  /** Los compases que empiezan antes de ese paso. Sin ella, cada 16 pasos. */
+  bars?: (until: number) => readonly Bar[];
   /** El zoom ha cambiado. */
   onZoom?(): void;
 }
 
 /** Rejilla con regla arriba, cabeceras a la izquierda y zoom: la base del playlist y del piano roll. */
-export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars: barsOf, onZoom }: TimelineOptions): Timeline {
+export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars: barsOf = (until) => barsUntil([], until), onZoom }: TimelineOptions): Timeline {
   const scroll = div('timeline');
   const ruler = div('ruler');
   const marks = div('marks');
   const heads = div('heads');
   const lanes = div('lanes');
   const playhead = div('playhead');
+  /** Las líneas de fondo: un trozo por cada compás distinto. */
+  const meters = div('meters');
+  lanes.append(meters);
   scroll.append(div('corner'), ruler, heads, lanes);
   const refreshBars = matchMedia('(pointer: coarse)').matches ? addScrollBars(scroll) : () => {};
   scroll.style.setProperty('--row', String(rowHeight));
@@ -69,6 +75,7 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
     createSelect('snap', snaps, () => view.snap, (v) => { view.snap = v; }).el);
 
   let bars = 0;
+  let zones = '';
   let position = 0;
   let shownAt = '';
   function setPosition(step: number): void {
@@ -85,7 +92,12 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
     scroll.style.setProperty('--px', String(view.px));
     scroll.style.setProperty('--width', `${bars * STEPS * view.px}px`);
     const every = view.px < 2 ? 4 : 1;
-    const starts = barsOf?.(bars * STEPS) ?? Array.from({ length: bars }, (_, i) => ({ step: i * STEPS, bar: i + 1 }));
+    const starts = barsOf(bars * STEPS);
+    meters.replaceChildren(...meterZones(starts, bars * STEPS).map(({ start, end, bar, beat }) => {
+      const zone = document.createElement('i');
+      zone.style.cssText = `--start:${start};--length:${end - start};--bar-steps:${bar};--beat-steps:${beat}`;
+      return zone;
+    }));
     ruler.replaceChildren(...starts.filter(({ bar }) => (bar - 1) % every === 0).map(({ step, bar }) => {
       const number = document.createElement('span');
       if ((bar - 1) % 4 === 0) number.className = 'strong';
@@ -115,15 +127,18 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
     e.preventDefault();
     if (e.deltaY !== 0) zoom(e.deltaY < 0 ? 1 : -1, e.clientX);
   }, { passive: false });
+  const barAt = (step: number) => barAround(barsOf, step);
   const { left, top } = view;
   scroll.addEventListener('scroll', () => Object.assign(view, { left: scroll.scrollLeft, top: scroll.scrollTop }));
   // El desplazamiento no se puede poner hasta que esté en pantalla.
   requestAnimationFrame(() => scroll.scrollTo(left, top));
 
   return {
-    scroll, ruler, marks, heads, lanes, playhead, snap, setPosition, zoom, zoomTo, renumber: layout,
+    scroll, ruler, marks, heads, lanes, playhead, snap, setPosition, zoom, zoomTo, barAt,
     setBars(count) {
-      if (count === bars) return;
+      const now = JSON.stringify(meterZones(barsOf(count * STEPS), count * STEPS));
+      if (now === zones) return;
+      zones = now;
       bars = count;
       layout();
     },
@@ -134,6 +149,15 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
         row: Math.max(0, Math.min(rows - 1, Math.floor((e.clientY - box.top) / rowHeight))),
       };
     },
-    grid: (step, how) => Math.max(0, how(step / view.snap) * view.snap),
+    grid(step, how) {
+      if (view.snap !== STEPS) return Math.max(0, how(step / view.snap) * view.snap);
+      const [start, end] = barAt(step);
+      return how((step - start) / (end - start)) <= 0 ? start : end;
+    },
+    unit(step) {
+      if (view.snap !== STEPS) return view.snap;
+      const [start, end] = barAt(step);
+      return end - start;
+    },
   };
 }

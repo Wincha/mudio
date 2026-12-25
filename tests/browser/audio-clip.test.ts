@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { reload, saved } from './stored.ts';
+import { reload, saved, snapToBeats } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -30,6 +30,7 @@ function wav(seconds: number): number[] {
 
 test('un sonido soltado en el playlist es un clip de audio en su sitio, se corta, se deshace y vuelve al recargar', async ({ page }) => {
   await page.getByRole('button', { name: 'Playlist' }).click();
+  await snapToBeats(page);
   const [x, y] = await at(page, 17, 2);
   await playlist(page).locator('.lanes').evaluate((el, { bytes, x, y }) => {
     const data = new DataTransfer();

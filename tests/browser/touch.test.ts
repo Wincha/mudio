@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { snapToBeats } from './stored.ts';
 
 test.use({ hasTouch: true });
 test.skip(({ browserName }) => browserName !== 'chromium', 'solo Chromium deja simular un dedo que se queda quieto');
@@ -92,7 +93,10 @@ for (const { name, button, root, item, px } of [
     const bar = (page: Page) => page.locator(`${root} .item-bar`);
     const zoom = (page: Page) => page.locator(`${root} .timeline`).evaluate((e) => Number(e.style.getPropertyValue('--px')));
 
-    test.beforeEach(async ({ page }) => { await page.locator(button).click(); });
+    test.beforeEach(async ({ page }) => {
+      await page.locator(button).click();
+      if (name === 'playlist') await snapToBeats(page);
+    });
 
     test('el tirador y la barra cambian la duración', async ({ page }) => {
       const [x, y] = await cell(page.locator(`${root} .lanes`), 250, 110);

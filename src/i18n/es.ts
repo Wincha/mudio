@@ -2020,6 +2020,7 @@ export const es = {
   'preset.kick.k808': '808',
   'preset.kick.k808Long': '808 largo',
   'preset.kick.k808Trap': '808 trap',
+  'preset.kick.k808Punch': '808 con golpe',
   'preset.kick.k909': '909',
   'preset.kick.k909Short': '909 corto',
   'preset.kick.k909Drive': '909 saturado',

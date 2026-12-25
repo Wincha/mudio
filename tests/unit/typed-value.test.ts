@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { paramsOf, positionOf, positionsOf, valueAt } from '../../src/core/effects.ts';
+import { KICK_PARAMS } from '../../src/core/kick.ts';
+import { exactNote, hertzOf, pitchOf } from '../../src/core/note-name.ts';
 import { typedValue, type Typed } from '../../src/core/typed-value.ts';
 
 const percent: Typed = { min: 0, max: 100, format: (v) => `${v} %` };
@@ -32,6 +34,15 @@ describe('escribir el valor de un mando', () => {
     expect(typedValue('300 ms', time, 500)).toBe(30);
     expect(typedValue('300', time, 500)).toBe(30);
     expect(typedValue('2', time, 500)).toBe(200);
+  });
+
+  it('entiende la nota de un mando que la enseña', () => {
+    const kick = KICK_PARAMS.find((p) => p.id === 'freq')!;
+    const range: Typed = { min: 0, max: positionsOf(kick), format: (v) => { const hz = valueAt(kick, v); return `${Math.round(hz)} Hz · ${exactNote(pitchOf(hz))}`; } };
+    const near = Math.round(range.max * Math.log(hertzOf(24) / 20) / Math.log(10));
+    const exact: Typed = { ...range, format: (v) => (v === near ? '33 Hz · C2' : range.format(v)) };
+    expect(typedValue('c2', exact, 500)).toBe(near);
+    expect(valueAt(kick, typedValue('50', exact, 0)!)).toBeCloseTo(50, 0);
   });
 
   it('entiende el lado, y el signo de lo que se lee con palabras', () => {

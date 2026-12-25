@@ -1,9 +1,9 @@
 import type { Marker } from './markers.ts';
+import { NOTE_NAMES } from './note-name.ts';
 import { DEFAULT_VELOCITY, type PatternNote } from './notes.ts';
 
 /** Los acordes de la canción: cómo se escriben, qué notas tienen y dónde caen en un patrón. Puro. */
 
-export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 const FLATS: Record<string, number> = { Db: 1, Eb: 3, Gb: 6, Ab: 8, Bb: 10, Cb: 11, Fb: 4 };
 /** Lo que va detrás de la nota, y sus intervalos en semitonos. */
 export const CHORD_TYPES = {

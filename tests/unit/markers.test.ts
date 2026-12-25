@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { barsUntil, loopRegion, nextMarker, readMarkers, type Marker } from '../../src/core/markers.ts';
+import { barAround, barsUntil, loopRegion, meterZones, nextMarker, patternBars, readMarkers, type Marker } from '../../src/core/markers.ts';
 import { Song, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
@@ -99,4 +99,26 @@ test('con cambios de compás, el metrónomo acentúa el primer tiempo de cada co
   expect(s.clicks()!.map((c) => [c.start, c.accent])).toEqual([[0, true], [4, false], [8, false], [12, true]]);
   s.mode = 'pattern';
   expect(s.clicks()).toBeUndefined();
+});
+
+test('las líneas de fondo van por zonas: una nueva donde cambia el compás o se queda corto', () => {
+  const meter = (step: number, beats: number, unit = 4): Marker => ({ step, kind: 'meter', name: '', beats, unit });
+  const zones = (markers: Marker[], until: number) => meterZones(barsUntil(markers, until), until);
+  expect(zones([], 64)).toEqual([{ start: 0, end: 64, bar: 16, beat: 4 }]);
+  expect(zones([meter(0, 3)], 60)).toEqual([{ start: 0, end: 60, bar: 12, beat: 4 }]);
+  expect(zones([meter(24, 6, 8)], 60)).toEqual([{ start: 0, end: 24, bar: 16, beat: 4 }, { start: 24, end: 60, bar: 12, beat: 2 }]);
+  // Dos veces el mismo, a contratiempo: también empieza de nuevo.
+  expect(zones([meter(0, 4), meter(8, 4)], 40)).toEqual([{ start: 0, end: 8, bar: 16, beat: 4 }, { start: 8, end: 40, bar: 16, beat: 4 }]);
+});
+
+test('el compás de alrededor de un paso, y los de un patrón por donde suena en la canción', () => {
+  const markers: Marker[] = [{ step: 32, kind: 'meter', name: '', beats: 3, unit: 4 }];
+  const bars = (until: number) => barsUntil(markers, until);
+  expect([0, 15.9, 16, 32, 43.5, 44, 1000].map((step) => barAround(bars, step))).toEqual([[0, 16], [0, 16], [16, 32], [32, 44], [32, 44], [44, 56], [992, 1004]]);
+  // Un compás que se queda corto acaba donde empieza el siguiente.
+  expect(barAround((until) => barsUntil([{ step: 24, kind: 'meter', name: '', beats: 3, unit: 4 }], until), 20)).toEqual([16, 24]);
+  const own = (from: number, until: number) => patternBars(markers, from, until).map((b) => [b.step, b.bar, b.beats]);
+  expect(own(32, 30)).toEqual([[0, 1, 3], [12, 2, 3], [24, 3, 3]]);
+  expect(own(0, 20)).toEqual([[0, 1, 4], [16, 2, 4]]);
+  expect(own(8, 40)).toEqual([[0, 1, 4], [8, 2, 4], [24, 3, 3], [36, 4, 3]]);
 });

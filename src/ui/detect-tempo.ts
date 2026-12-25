@@ -1,7 +1,7 @@
 import type { Channel } from '../core/channel.ts';
 import { NO_STRETCH } from '../core/stretch.ts';
 import { TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
-import { detectTempo } from '../core/tempo-detect.ts';
+import { detectTempo, loopTempo } from '../core/tempo-detect.ts';
 import { monoOf } from '../core/types.ts';
 import { t } from '../i18n/index.ts';
 import { openMenu } from './popup.ts';
@@ -11,11 +11,16 @@ export function openDetectTempo(channel: Channel, { hint, setBpm }: { hint(text:
   // El cargado, sin estirar.
   const { x: whole, rate } = monoOf(channel.source);
   const { start, end } = channel.params;
-  const found = detectTempo(whole.subarray(Math.round(start * rate), Math.min(whole.length, Math.round(end * rate))), rate);
+  const heard = whole.subarray(Math.round(start * rate), Math.min(whole.length, Math.round(end * rate)));
+  const found = detectTempo(heard, rate);
   if (!found) return hint(t('detect.nothing', { name: channel.name }));
   const { bpm } = found;
   // El mismo pulso se puede contar al doble o a la mitad.
-  const all = [bpm, bpm * 2, bpm / 2].map((v) => Math.round(v * 100) / 100).filter((v) => v >= TEMPO_MIN && v <= TEMPO_MAX);
+  const pulses = [bpm, bpm * 2, bpm / 2];
+  // Y el tempo con el que dura compases justos, por si es un bucle y el pulso engaña.
+  const loop = loopTempo(heard.length / rate) ?? bpm;
+  if (!pulses.some((v) => Math.abs(v / loop - 1) < 0.01)) pulses.push(loop);
+  const all = pulses.map((v) => Math.round(v * 100) / 100).filter((v) => v >= TEMPO_MIN && v <= TEMPO_MAX);
   openMenu(x, y, `${channel.name}: ${bpm} BPM`, [[
     { title: t('detect.song'), items: all.map((v) => ({ label: `${Math.round(v)} BPM`, run: () => setBpm(Math.round(v)) })) },
     { title: t('detect.stretch'), items: all.map((v) => ({ label: `${v} BPM`, checked: channel.stretch?.bpm === v, run: () => { channel.stretch = { ...NO_STRETCH, mode: 'music', ...channel.stretch, bpm: v }; } })) },

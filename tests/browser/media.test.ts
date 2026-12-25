@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { reload, saved } from './stored.ts';
+import { reload, saved, snapToBeats } from './stored.ts';
 
 const playlist = (page: Page) => page.getByRole('dialog', { name: 'Playlist' });
 const viewer = (page: Page) => page.getByRole('dialog', { name: 'Vídeo', exact: true });
@@ -55,6 +55,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.getByRole('button', { name: 'Playlist' }).click();
+  await snapToBeats(page);
 });
 
 test('una foto soltada en el playlist se ve en su clip, se alarga lo que se quiera, se deshace y vuelve al recargar', async ({ page }) => {

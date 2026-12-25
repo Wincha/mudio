@@ -89,7 +89,7 @@ export function createSampleFx(channel: Channel, hint: (text: string) => void): 
       div('fx-row', group(pogo), group(dial('boost'), clip(), dial('eq')), group(dial('cut'), dial('res'))),
       div('fx-row', group(dial('reverb'), room()), group(dial('stereo')), group(dial('ring'), dial('ringFreq')))),
     stretch: div('fx-page',
-      div('fx-row', group(mode())),
+      div('fx-row', div('fx-group wide', mode())),
       div('checks', follow()),
       div('fx-row', group(tempo), group(stretchKnob('time'), stretchKnob('shift')))),
   };

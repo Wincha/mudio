@@ -1,4 +1,5 @@
 import type { Channel } from '../core/channel.ts';
+import type { Bar } from '../core/markers.ts';
 import { chordNotes, fitToChords, inChord, type ChordSpan } from '../core/chords.ts';
 import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
 import { openFeel } from './feel.ts';
@@ -8,7 +9,7 @@ import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/no
 import { t, tag } from '../i18n/index.ts';
 import { createGridEditor } from './grid-editor.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 import { noteAction } from './video.ts';
 import { openMenu, type MenuGroup } from './popup.ts';
 import { createSelect } from './select.ts';
@@ -39,6 +40,8 @@ export interface RollHost {
   seek(step: number): void;
   /** Los acordes de la canción en el patrón que se edita. */
   chords(): readonly ChordSpan[];
+  /** Los compases del patrón hasta ese paso: los de la canción donde suena por primera vez. */
+  bars(until: number): readonly Bar[];
   /** De donde sale su tonalidad, que se elige aquí. */
   song: { key: SongKey | undefined };
 }
@@ -90,7 +93,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   });
   values.append(picker.el, valuesArea);
   const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, at, grid } = createGridEditor<PatternNote>(view, {
-    rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow,
+    rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow, bars: host.bars,
     snaps: [
       { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
       ...[2, 3, 4].map((n) => ({ value: 1 / n, label: 'snap.fraction' as const, args: { n: `1/${n}` } })),
@@ -450,7 +453,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     for (const el of heads.children as HTMLCollectionOf<HTMLElement>) el.classList.toggle('out', key !== undefined && !inKey(key, Number(el.dataset.note)));
   }
 
+  /** Lo que sale de la canción: sus compases, su tonalidad y sus acordes. */
   function drawGuides(): void {
+    setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     drawKey();
     drawChords();
   }
@@ -462,7 +467,6 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     slideButton.hidden = channel.visual !== undefined || channel.midi !== undefined;
     labelKeys();
     drawGuides();
-    setBars(Math.min(MAX_STEPS / STEPS, Math.max(16, channel.length / STEPS + 4)));
     draw();
     drawGhosts();
     stems.replaceChildren(...channel.notes.map((n) => {
@@ -518,6 +522,18 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     const stops = [channel.onChange(refresh), ...others.map((c) => c.onChange(drawGhosts))];
     stop = () => { for (const s of stops) s(); };
     refresh();
+    requestAnimationFrame(look);
+  }
+  /** Lleva la vista a las notas del canal si no se ve ninguna; la primera vez, siempre. */
+  function look(): void {
+    const high = lanes.offsetHeight / ROWS;
+    if (high === 0) return;
+    const row = (note: number) => (ROWS - 0.5 - note) * high - scroll.scrollTop;
+    const notes = channel.notes.map((n) => n.note);
+    if (view.centred && (notes.length === 0 || notes.some((n) => row(n) > 0 && row(n) < scroll.clientHeight - ruler.offsetHeight))) return;
+    view.centred = true;
+    const middle = notes.length > 0 ? (Math.min(...notes) + Math.max(...notes)) / 2 : 60;
+    scroll.scrollTop += row(middle) - scroll.clientHeight / 2;
   }
   // La regla dice dónde empieza a sonar el patrón, como la del playlist en la canción.
   ruler.onpointerdown = (e) => {
@@ -532,12 +548,6 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   ruler.onpointerleave = () => host.hint('');
 
   show(start);
-  if (!view.centred) {
-    view.centred = true;
-    const notes = channel.notes.map((n) => n.note);
-    const middle = notes.length > 0 ? (Math.min(...notes) + Math.max(...notes)) / 2 : 60;
-    requestAnimationFrame(() => { scroll.scrollTop = (ROWS - 0.5 - middle) * (lanes.offsetHeight / ROWS) - scroll.clientHeight / 2; });
-  }
   return {
     drawGuides, pressed, released,
     el, show,

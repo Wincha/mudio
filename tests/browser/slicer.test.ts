@@ -58,3 +58,32 @@ test('el troceador escribe los trozos en el patrón al momento, cambia con el mo
   await page.locator('.channel .name').nth(4).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Trocear…' })).toBeDisabled();
 });
+
+test('con el sample estirado, los trozos caen en el patrón donde se oyen', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.channel .name').first().click();
+  const channel = page.locator('.window:has(.window-controls)');
+  await channel.getByRole('tab', { name: 'Estirar' }).click();
+  await channel.getByRole('button', { name: 'Modo' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Voz o un instrumento' }).click();
+  // Dura el doble.
+  await channel.getByRole('slider', { name: 'Duración' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('200');
+  await page.keyboard.press('Enter');
+  await expect(channel.getByRole('slider', { name: 'Duración' })).toHaveAttribute('aria-valuetext', '200 %');
+  await channel.getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('#open-roll').click();
+  await page.locator('.channel .name').first().click({ button: 'right' });
+  const open = page.getByRole('menuitem', { name: 'Trocear…' });
+  await open.click();
+  const win = page.getByRole('dialog', { name: /^Troceador/ });
+  await win.getByRole('button', { name: 'Trocear', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Al tempo' }).click();
+  // Cada paso, a 130, son 0,115 s de lo que se oye: medio segundo largo de sample da el doble de trozos.
+  const starts = await page.locator('.roll .note').evaluateAll((all) => all.map((n) => Number((n as HTMLElement).dataset.start)).sort((a, b) => a - b));
+  expect(starts.length).toBeGreaterThan(1);
+  const gap = starts[1] - starts[0];
+  expect(Math.abs(gap - Math.round(gap))).toBeLessThan(1e-3);
+  starts.forEach((s, i) => expect(s).toBeCloseTo(i * gap, 3));
+});

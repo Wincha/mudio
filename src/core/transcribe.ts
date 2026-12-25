@@ -1,5 +1,6 @@
 import { fft } from './analyzer.ts';
-import { chordNotes, NOTE_NAMES, parseChord, type ChordSpan } from './chords.ts';
+import { chordNotes, parseChord, type ChordSpan } from './chords.ts';
+import { NOTE_NAMES, pitchOf } from './note-name.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE, type PatternNote } from './notes.ts';
 import { detectPitch } from './pitch.ts';
 import { sliceSample } from './slicer.ts';
@@ -74,7 +75,7 @@ export function melodyTrack(source: Float32Array, sourceRate: number): { spans: 
     const from = i * hop + (hop >> 1) - (WINDOW >> 1);
     for (let k = 0; k < WINDOW; k++) frame[k] = x[from + k] ?? 0;
     const heard = detectPitch(frame, rate);
-    return heard && 69 + 12 * Math.log2(heard.hz / 440);
+    return heard && pitchOf(heard.hz);
   });
   // Una mirada suelta que se equivoca de octava no cuenta: vale la del medio de cinco.
   const steady = pitches.map((p, i) => {
@@ -174,7 +175,7 @@ function chroma(x: Float32Array, rate: number, from: number, to: number): Float6
   fft(re, im);
   const all = new Float64Array(12);
   for (let k = 1; k < CHORD_WINDOW / 2; k++) {
-    const pitch = 69 + 12 * Math.log2((k * rate) / CHORD_WINDOW / 440);
+    const pitch = pitchOf((k * rate) / CHORD_WINDOW);
     if (pitch < LOW || pitch > HIGH) continue;
     const near = Math.round(pitch);
     // Lo de entre dos notas dice poco de ninguna. Con la raíz, una nota fuerte no tapa a las otras.
@@ -208,7 +209,7 @@ export function heardChords(source: Float32Array, sourceRate: number, stepSecond
     const all = chroma(x, rate, Math.round(from * rate), Math.round(to * rate));
     const total = Math.hypot(...all) || 1;
     const under = detectPitch(low.y.subarray(Math.round(from * low.rate), Math.round(to * low.rate)), low.rate);
-    const bass = under && (Math.round(69 + 12 * Math.log2(under.hz / 440)) + 120) % 12;
+    const bass = under && (Math.round(pitchOf(under.hz)) + 120) % 12;
     return NOTE_NAMES.flatMap((name, root) => HEARD_TYPES.map((type) => {
       const { intervals } = parseChord(name + type)!;
       const fits = intervals.reduce((s, i) => s + all[(root + i) % 12], 0) / Math.sqrt(3) / total;

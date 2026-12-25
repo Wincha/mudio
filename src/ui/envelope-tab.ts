@@ -9,7 +9,8 @@ import type { Hint } from './channel-controls.ts';
 import { div } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { createEnvelopeGraph, timeText, toKnob, toTime, type EnvelopeSource } from './envelope-graph.ts';
-import { createPiano, followsMain, noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
+import { createPiano, followsMain } from './piano.ts';
 import { paramLabel, synthControl } from './synth.ts';
 import type { WindowTab } from './window.ts';
 

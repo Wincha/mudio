@@ -11,6 +11,7 @@ import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { parseChord } from './chords.ts';
 import type { Marker } from './markers.ts';
+import { noteName } from './note-name.ts';
 import { channelTarget, MAIN_PARAMS, mainTarget } from './automation.ts';
 import { MAX_CURVE_POINTS } from './curve.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
@@ -22,7 +23,6 @@ import { markOf, synthPresets } from './synth-presets.ts';
 
 /** Pistas del playlist. */
 const PLAYLIST_TRACKS = 100;
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 export interface AssistantContext {
@@ -98,8 +98,6 @@ export function parseNote(value: unknown): number {
   const midi = match ? FLAT[match[1].toUpperCase()] + (match[2] === '#' ? 1 : match[2] === 'b' ? -1 : 0) + Number(match[3]) * 12 : NaN;
   return midi >= 0 && midi <= 127 ? midi : fail(`note must be a MIDI number from 0 to 127 or a name like C5 or F#4, not ${JSON.stringify(value)}`);
 }
-
-const noteName = (n: number) => `${NAMES[n % 12]}${Math.floor(n / 12)}`;
 
 const instrumentOf = (c: ChannelState) => c.synth?.id ?? (c.midi ? 'midi' : 'sample');
 

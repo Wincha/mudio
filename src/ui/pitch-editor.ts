@@ -1,5 +1,4 @@
 import type { Channel } from '../core/channel.ts';
-import { NOTE_NAMES } from '../core/chords.ts';
 import { SCALES, type ScaleId } from '../core/melody.ts';
 import type { SongKey } from '../core/song-key.ts';
 import { changesTune, correctAll, joinNotes, listenNotes, moveNotes, splitNote, type TunedNote } from '../core/retune.ts';
@@ -12,7 +11,7 @@ import type { ListenJob } from '../worklets/listen.worker.ts';
 import { div, keyButton } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
-import { noteName } from './piano.ts';
+import { exactNote, NOTE_NAMES, noteName } from '../core/note-name.ts';
 import { openMenu } from './popup.ts';
 import { createSelect } from './select.ts';
 import { createTrial } from './trial.ts';
@@ -183,14 +182,9 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
     if (!heard) tag(status, 'text', 'retune.listening');
     else if (notes.length === 0) tag(status, 'text', 'retune.nothing');
     else if (chosen.size === 1 && n) {
-      tag(status, 'text', 'retune.note', { from: exact(n.pitch), to: exact(n.to) });
+      tag(status, 'text', 'retune.note', { from: exactNote(n.pitch), to: exactNote(n.to) });
     } else tag(status, 'text', chosen.size > 0 ? 'retune.chosen' : 'retune.count', { n: String(chosen.size || notes.length) });
   }
-  /** La nota y lo que se desvía de ella, en centésimas. */
-  const exact = (pitch: number) => {
-    const cents = Math.round((pitch - Math.round(pitch)) * 100);
-    return `${noteName(Math.round(pitch))}${cents === 0 ? '' : ` ${cents > 0 ? '+' : '−'}${Math.abs(cents)}`}`;
-  };
   const refresh = () => {
     for (const c of controls) c.refresh();
     describe();

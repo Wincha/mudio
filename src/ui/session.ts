@@ -1,5 +1,6 @@
 import type { Channel } from '../core/channel.ts';
-import { NOTE_NAMES, PROGRESSIONS, type ChordSpan, type ProgressionId } from '../core/chords.ts';
+import { PROGRESSIONS, type ChordSpan, type ProgressionId } from '../core/chords.ts';
+import { NOTE_NAMES } from '../core/note-name.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { defaultProject } from '../core/project-state.ts';
 import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, styleChords, STYLE_IDS, styleOptions, type Role, type SessionOptions, type StyleId } from '../core/session.ts';

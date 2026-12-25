@@ -1,6 +1,11 @@
+import { hertzOf } from './note-name.ts';
+
 /** Formas y modos, por el número que tienen en `synth-spec.ts`. */
 const [TRIANGLE, SQUARE] = [1, 2];
 const [SOFT, HARD, TUBE] = [0, 1, 2, 3];
+
+/** El Do más grave que se oye bien: los 808 largos hacen de bajo, así que C5 tiene que sonar a Do. */
+const DO = hertzOf(24);
 
 /** Los presets de fábrica del bombo, por estilos. Lo que no dicen queda como de fábrica. */
 export const KICK_PRESETS = {
@@ -59,13 +64,14 @@ export const KICK_PRESETS = {
   },
   machines: {
     k808: { freq: 50, sweep: 12, drop: 0.02, curve: 0.2, hold: 0.01, decay: 0.6, length: 1, click: 0.1, clickFreq: 1500, clickTime: 0.003, noise: 0, drive1: 0, output: 1 },
-    k808Long: { freq: 47, sweep: 12, drop: 0.02, curve: 0.2, hold: 0.06, decay: 2.2, length: 2.5, click: 0.1, clickFreq: 1500, clickTime: 0.003, noise: 0, drive1: 2, output: 1 },
-    k808Trap: { freq: 41, sweep: 24, drop: 0.05, curve: 0.3, hold: 0.1, decay: 1.2, length: 1.4, click: 0.3, clickFreq: 2000, noise: 0, boost1: 4, boostFreq1: 80, drive1: 14, driveShape1: TUBE, tone: 7000, toneTail: 1600, toneTime: 0.2, clip: 4, output: 1 },
+    k808Long: { freq: DO, sweep: 12, drop: 0.02, curve: 0.2, hold: 0.06, decay: 2.2, length: 2.5, click: 0.1, clickFreq: 1500, clickTime: 0.003, noise: 0, drive1: 2, output: 1 },
+    k808Trap: { freq: DO, sweep: 24, drop: 0.05, curve: 0.3, hold: 0.1, decay: 1.2, length: 1.4, click: 0.3, clickFreq: 2000, noise: 0, boost1: 4, boostFreq1: 80, drive1: 14, driveShape1: TUBE, tone: 7000, toneTail: 1600, toneTime: 0.2, clip: 4, output: 1 },
     k909: { freq: 49, sweep: 28, drop: 0.09, curve: 0.3, shape: TRIANGLE, hold: 0.02, decay: 0.38, click: 0.25, clickFreq: 3200, clickTime: 0.003, noise: 0.15, noiseFreq: 3500, noiseTime: 0.012, drive1: 0, tone: 8000, toneTail: 900, toneTime: 0.05, output: 1 },
     k909Short: { freq: 55, sweep: 26, drop: 0.06, curve: 0.3, shape: TRIANGLE, hold: 0.02, decay: 0.2, click: 0.45, clickFreq: 3800, clickTime: 0.003, noise: 0.25, noiseFreq: 4500, noiseTime: 0.012, drive1: 3, tone: 11000, toneTail: 1200, toneTime: 0.04, output: 1 },
     k909Drive: { freq: 48, sweep: 29, drop: 0.11, curve: 0.25, shape: TRIANGLE, hold: 0.05, decay: 0.36, click: 0.3, clickFreq: 2800, clickTime: 0.004, noise: 0.15, noiseFreq: 3500, noiseTime: 0.015, boost1: 4, boostFreq1: 120, drive1: 18, driveShape1: SOFT, lowCut: 28, tone: 7000, toneTail: 1500, toneTime: 0.15, clip: 5, output: 1 },
     k707: { freq: 64, sweep: 18, drop: 0.035, curve: 0.2, hold: 0.03, decay: 0.15, click: 0.3, clickFreq: 2400, clickTime: 0.004, noise: 0.1, noiseFreq: 3000, noiseTime: 0.01, drive1: 4, tone: 7000, toneTail: 1500, toneTime: 0.03, output: 0.5 },
     k606: { freq: 61, sweep: 9, drop: 0.03, curve: 0.1, hold: 0.005, decay: 0.2, click: 0.18, clickFreq: 1200, clickTime: 0.003, noise: 0, drive1: 0, output: 0.5 },
     k78: { freq: 72, sweep: 4, drop: 0.02, curve: 0, hold: 0, decay: 0.17, click: 0.06, clickFreq: 800, clickTime: 0.004, noise: 0, drive1: 0, tone: 2000, output: 1 },
+    k808Punch: { freq: 41, sweep: 24, drop: 0.05, curve: 0.3, hold: 0.1, decay: 1.2, length: 1.4, click: 0.3, clickFreq: 2000, noise: 0, boost1: 4, boostFreq1: 80, drive1: 14, driveShape1: TUBE, tone: 7000, toneTail: 1600, toneTime: 0.2, clip: 4, output: 1 },
   },
 } as const satisfies Record<string, Record<string, Readonly<Record<string, number>>>>;

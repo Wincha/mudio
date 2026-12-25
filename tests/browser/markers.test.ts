@@ -64,6 +64,36 @@ test('un cambio de compás renumera la regla desde ahí', async ({ page }) => {
   expect(lefts).toEqual([['1', 0], ['2', 16 * px], ['3', 28 * px], ['4', 40 * px]]);
 });
 
+test('en 3/4, las líneas, el ajuste a compás y lo que se pega van al compás de la canción, también en el piano roll', async ({ page }) => {
+  await page.locator('#open-roll').click();
+  const roll = page.getByRole('dialog', { name: /^Piano roll/ });
+  const zones = (where: ReturnType<typeof playlist>) => where.locator('.meters i').evaluateAll((all) => all.map((e) =>
+    ['--start', '--bar-steps', '--beat-steps'].map((x) => Number((e as HTMLElement).style.getPropertyValue(x)))));
+  await expect.poll(() => zones(roll)).toEqual([[0, 16, 4]]);
+  const { at, lane } = await openRuler(page);
+  await menuAt(page, at(0), 'Cambiar el compás');
+  await page.getByRole('menuitemcheckbox', { name: '3/4' }).click();
+  await expect.poll(() => zones(playlist(page))).toEqual([[0, 12, 4]]);
+  await expect.poll(() => zones(roll)).toEqual([[0, 12, 4]]);
+  // Con el ajuste en «Compás», como de fábrica, un clip cae donde empieza el suyo.
+  await expect(playlist(page).getByRole('button', { name: 'Ajuste' })).toHaveText('Compás');
+  await page.mouse.click(...lane(29, 5));
+  const starts = () => playlist(page).locator('.clip').evaluateAll((all) => all.map((e) => Number((e as HTMLElement).style.getPropertyValue('--start'))));
+  await expect.poll(starts).toEqual([24]);
+  await playlist(page).getByRole('button', { name: 'Cerrar' }).click();
+
+  // Lo copiado se pega en el compás siguiente: el 2 empieza en el paso 12.
+  const lanes = roll.locator('.lanes');
+  const box = (await lanes.boundingBox())!;
+  const top = await roll.locator('.timeline').evaluate((e) => e.getBoundingClientRect().top + 60);
+  const px = await lanes.evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
+  await page.mouse.click(box.x + 1.5 * px, top);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => roll.locator('.note').evaluateAll((all) => all.map((e) => Number((e as HTMLElement).style.getPropertyValue('--start'))).sort((a, b) => a - b))).toEqual([1, 13]);
+});
+
 test('con un bucle, la canción da vueltas solo por su parte', async ({ page }) => {
   await page.locator('#bpm').fill('400');
   const { at, lane } = await openRuler(page);

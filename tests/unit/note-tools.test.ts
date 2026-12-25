@@ -23,6 +23,8 @@ describe('herramientas del piano roll', () => {
   });
 
   it('trocear parte cada nota en trozos de ese tamaño, con lo que sobra más corto; un paso del rack se queda', () => {
+    // Un paso del rack cuenta como uno: más fino que eso, se parte.
+    expect(chop([n(4, 62, 0)], 0.5).map((x) => [x.start, x.length])).toEqual([[4, 0.5], [4.5, 0.5]]);
     const out = chop([n(0, 60, 2.5), n(4, 62, 0)], 1);
     expect(out.map((x) => [x.start, x.length, x.note])).toEqual([[0, 1, 60], [1, 1, 60], [2, 0.5, 60], [4, 0, 62]]);
     expect(out[1]).toMatchObject({ velocity: 0.5, pan: 0.2 });

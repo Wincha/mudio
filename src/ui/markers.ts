@@ -1,4 +1,5 @@
-import { NOTE_NAMES, parseChord, progression, PROGRESSIONS, type ProgressionId } from '../core/chords.ts';
+import { parseChord, progression, PROGRESSIONS, type ProgressionId } from '../core/chords.ts';
+import { NOTE_NAMES } from '../core/note-name.ts';
 import { STEPS } from '../core/notes.ts';
 import { loopRegion, type Marker, type MarkerKind } from '../core/markers.ts';
 import type { Song } from '../core/song.ts';

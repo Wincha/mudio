@@ -2017,6 +2017,7 @@ export const messages: Messages = {
   'preset.kick.k808': '808',
   'preset.kick.k808Long': 'Long 808',
   'preset.kick.k808Trap': 'Trap 808',
+  'preset.kick.k808Punch': 'Punchy 808',
   'preset.kick.k909': '909',
   'preset.kick.k909Short': 'Short 909',
   'preset.kick.k909Drive': 'Driven 909',

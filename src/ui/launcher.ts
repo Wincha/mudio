@@ -5,7 +5,7 @@ import { checkButton, div, keyButton } from './dom.ts';
 import { labelled } from './drag-value.ts';
 import { isLight } from './forms.ts';
 import { patternName } from './names.ts';
-import { noteName } from './piano.ts';
+import { noteName } from '../core/note-name.ts';
 import { preview, wave, type AudioLook } from './playlist.ts';
 import { createSelect } from './select.ts';
 import { patternTint } from './theme.ts';

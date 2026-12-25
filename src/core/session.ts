@@ -105,7 +105,7 @@ export const SESSION_STYLES = {
       bass: ['R-----..R-R-r-..', 'R------R--O-..l-', 'R-----r---R---l.'],
       chords: ['C---------------', '0-1-2-1-0-1-3-2-', 'C-----....c-----'],
     },
-    sounds: { kick: 'kick.k808Trap', bass: 'trio.sub', chords: 'wave.bells' }, chordsVolume: 0.68,
+    sounds: { kick: 'kick.k808Punch', bass: 'trio.sub', chords: 'wave.bells' }, chordsVolume: 0.68,
   },
   lofi: {
     bpm: 82, swing: 0.7, progression: 'jazz',

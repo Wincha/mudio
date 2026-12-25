@@ -26,13 +26,14 @@ export function legato(all: PatternNote[]): void {
   }
 }
 
-/** Parte cada nota en trozos de `size` pasos. Un paso del rack no dura: se queda como está. */
+/** Parte cada nota en trozos de `size` pasos. Un paso del rack no dura: cuenta como uno entero. */
 export function chop(notes: readonly PatternNote[], size: number): PatternNote[] {
   return notes.flatMap((n) => {
-    if (n.length <= 0) return [n];
+    const length = n.length || 1;
+    if (size >= length) return [n];
     const pieces: PatternNote[] = [];
-    for (let at = 0; at < n.length - SAME; at += size) {
-      pieces.push({ ...n, start: n.start + at, length: Math.min(size, n.length - at) });
+    for (let at = 0; at < length - SAME; at += size) {
+      pieces.push({ ...n, start: n.start + at, length: Math.min(size, length - at) });
     }
     return pieces;
   });
