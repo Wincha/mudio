@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { environmentHas } from './stored.ts';
+import { environmentHas, MOD } from './stored.ts';
 
 const names = (page: Page) => page.locator('.channel .name').allTextContents();
 const shortcuts = (page: Page) => page.getByRole('dialog', { name: 'Atajos de teclado' });
@@ -98,7 +98,7 @@ test('la ventana de atajos sale con «?», y los nuevos funcionan', async ({ pag
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.keyboard.press('?');
-  await expect(shortcuts(page)).toContainText('Ctrl+Mayús+S');
+  await expect(shortcuts(page)).toContainText(`${MOD}+Mayús+S`);
   await page.keyboard.press('?');
   await expect(shortcuts(page)).toHaveCount(0);
   await page.keyboard.press('F4');

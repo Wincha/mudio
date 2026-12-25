@@ -1,5 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Como se enseña la tecla de los atajos en este equipo. */
+export const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl';
+
 /** Espera a que el entorno guardado en el navegador contenga ese texto: recargar antes lo perdería. */
 export async function environmentHas(page: Page, text: string): Promise<void> {
   await expect.poll(() => page.evaluate(() => new Promise<string>((resolve, reject) => {

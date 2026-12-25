@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { MOD } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -114,7 +115,7 @@ test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se 
   }, { timeout: 12_000, intervals: [300] }).toBeLessThan(0);
   // Un texto que cabe se queda quieto y entero.
   await page.locator('#undo').hover();
-  await expect(page.locator('#hint')).toHaveText('Deshacer (Ctrl+Z)');
+  await expect(page.locator('#hint')).toHaveText(`Deshacer (${MOD}+Z)`);
   expect(await hidden()).toBeLessThan(0);
 });
 

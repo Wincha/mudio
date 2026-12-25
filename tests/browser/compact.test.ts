@@ -383,6 +383,42 @@ test.describe('tableta apaisada, con el dedo', () => {
     });
   }
 
+  test('la ayuda no tapa los botones de la consola, ni un aviso a la ayuda', async ({ page }) => {
+    const box = (selector: string) => page.locator(selector).evaluate((el) => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+    await page.locator('.channel [role=slider]').first().press('ArrowUp');
+    await expect(page.locator('#hint')).toBeVisible();
+    const help = await box('#hint');
+    const covered = await page.locator('#console button').evaluateAll((all, help) => all.filter((el) => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return el.checkVisibility() && left < help.right && right > help.left && top < help.bottom && bottom > help.top;
+    }).map((el) => el.ariaLabel), help);
+    expect(covered).toEqual([]);
+
+    await page.evaluate(() => { Reflect.deleteProperty(window, 'showOpenFilePicker'); });
+    const chooser = page.waitForEvent('filechooser');
+    await page.keyboard.press('Control+o');
+    await (await chooser).setFiles({ name: 'roto.mudio', mimeType: '', buffer: Buffer.from('nada') });
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('#hint')).toBeVisible();
+    expect((await box('.notice')).bottom).toBeLessThanOrEqual((await box('#hint')).top);
+  });
+
+  for (const [open, frame] of [['#open-roll', '.roll'], ['#open-playlist', '.playlist']]) {
+    test(`${frame}: aprovecha el alto de la pantalla y cabe entero`, async ({ page }) => {
+      for (const height of [820, 768]) {
+        await page.setViewportSize({ width: 1180, height });
+        await page.locator(open).click();
+        expect((await page.locator(frame).boundingBox())!.height).toBeGreaterThan(height / 2);
+        const all = (await page.locator('.window').boundingBox())!;
+        expect(all.y + all.height).toBeLessThanOrEqual(height);
+        await page.locator('.window').getByRole('button', { name: 'Cerrar', exact: true }).click();
+      }
+    });
+  }
+
   test('una ventana que se queda fuera al estrecharse la pantalla vuelve a caber', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.locator('.channel .name').first().click();

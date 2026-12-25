@@ -18,10 +18,12 @@
 [data-touch] .tempo input { box-sizing: border-box; height: 38px; }
 [data-touch] :is(.clock, .pattern-box) { height: 38px; }
 [data-touch] .pattern-box button { width: 32px; }
-/* La ayuda, encima de la consola y solo mientras dice algo. Espera un poco: un toque no la enciende. */
-[data-touch] .hint { position: absolute; z-index: 1; left: 45%; right: 8px; bottom: 5px; width: auto; min-width: 0; height: 38px; line-height: 38px; pointer-events: none;
+/* La ayuda, solo mientras dice algo. Espera un poco: un toque no la enciende. Con ventanas, abajo: arriba taparía los
+   botones que las abren. */
+[data-touch] .hint { contain: none; position: fixed; z-index: 930000; left: 50%; bottom: 16px; width: max-content; min-width: 0; max-width: min(640px, 100vw - 24px); height: 38px; padding: 0 16px; line-height: 38px; transform: translateX(-50%); pointer-events: none;
   background: var(--ink); color: var(--panel); box-shadow: 0 2px 10px var(--shade); opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
 [data-touch] .hint.shown { opacity: 1; visibility: visible; transition-delay: .25s; }
+[data-touch] :is(.notice, .jobs, .link-bar) { bottom: 62px; }
 
 /* --- rack --- */
 [data-touch] .rack-title { height: 40px; }
@@ -80,6 +82,9 @@
 [data-touch] :is(.folder-list, .midi-list) li { min-height: 44px; }
 
 /* --- piano roll, playlist y mixer --- */
+/* Con filas y herramientas más altas, se vería poco. */
+[data-touch] .roll { height: clamp(372px, 100vh - 270px, 560px); }
+[data-touch] .playlist { height: clamp(340px, 100vh - 270px, 480px); }
 [data-touch] .record-panel :is(.primary, .capsule button, .key) { min-height: 40px; }
 [data-touch] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
 [data-touch] .timeline-tools .select-box { height: 36px; }

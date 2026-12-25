@@ -75,7 +75,8 @@ html { touch-action: manipulation; }
 [data-compact=tall] .clock small { display: none; }
 [data-compact=tall] .pattern-box button { width: 32px; }
 
-[data-compact] .hint { bottom: 8px; }
+/* La ayuda, encima de la consola. */
+[data-compact] .hint { position: absolute; z-index: 1; left: 45%; right: 8px; bottom: 8px; width: auto; max-width: none; padding: 0 10px; transform: none; }
 [data-compact=tall] .hint { left: 8px; }
 [data-compact] .notice { bottom: 72px; }
 [data-compact] .jobs { bottom: 72px; }
