@@ -3,7 +3,8 @@ MODIFIED: cut into sentences, labelled sound by sound and re-encoded; when they 
 
 es-woman: LibriVox recordings by the reader Joyfull ("Job", Reina-Valera, and "Cuentos ingenuos", by Felipe Trigo).
 es-man: LibriVox recordings by the reader Epachuko ("Fábulas y verdades", by Rafael Pombo).
-Both in the public domain, https://librivox.org. No credit is required; it is given here with thanks.
+it-man: LibriVox recordings by the reader Filippo Gioachin ("Cuore", by Edmondo De Amicis).
+All three in the public domain, https://librivox.org. No credit is required; it is given here with thanks.
 
 en-woman, en-man: CMU ARCTIC recordings (cmu_us_slt_arctic and cmu_us_jmk_arctic, http://festvox.org/cmu_arctic/).
 The notice of the original recordings follows.

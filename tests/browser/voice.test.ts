@@ -164,6 +164,6 @@ test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo 
 
   // En un idioma sin ninguna voz, no se ofrece.
   await win.getByRole('button', { name: 'Idioma' }).click();
-  await page.getByRole('menuitemcheckbox', { name: '日本語' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Français' }).click();
   await expect(sing).toBeHidden();
 });

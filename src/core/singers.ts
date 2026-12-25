@@ -10,7 +10,7 @@ export interface Singer {
   /** Va en el nombre de su archivo. */
   id: string;
   woman: boolean;
-  /** Los idiomas que canta: el suyo, y los que se dicen con casi los mismos sonidos. */
+  /** Los idiomas que canta: el suyo, y los que se entienden con sus sonidos, aunque tenga acento. */
   languages: readonly Language[];
   /** La nota a la que habla: cerca de ella es donde mejor canta. */
   note: number;
@@ -19,11 +19,12 @@ export interface Singer {
 
 /** Las de `src/voices`. De dónde sale cada una y con qué licencia, en `public/voices-notice.txt`. */
 export const SINGERS: readonly Singer[] = [
-  // El gallego y el euskera se dicen con casi los mismos sonidos, y no hay grabaciones libres suyas.
-  { id: 'es-woman', woman: true, languages: ['es', 'gl', 'eu'], note: 56, url: new URL('../voices/es-woman.mdvoice', import.meta.url) },
+  // Los demás idiomas, medidos con un reconocedor de fonemas: se quedan los que se entienden al menos como la voz inglesa de hombre.
+  { id: 'es-woman', woman: true, languages: ['es', 'gl', 'eu', 'ca', 'it', 'pt', 'ja'], note: 56, url: new URL('../voices/es-woman.mdvoice', import.meta.url) },
   { id: 'es-man', woman: false, languages: ['es', 'gl', 'eu'], note: 45, url: new URL('../voices/es-man.mdvoice', import.meta.url) },
   { id: 'en-woman', woman: true, languages: ['en'], note: 53, url: new URL('../voices/en-woman.mdvoice', import.meta.url) },
   { id: 'en-man', woman: false, languages: ['en'], note: 46, url: new URL('../voices/en-man.mdvoice', import.meta.url) },
+  { id: 'it-man', woman: false, languages: ['it', 'pt'], note: 52, url: new URL('../voices/it-man.mdvoice', import.meta.url) },
 ];
 
 /** Las que cantan en ese idioma. */
