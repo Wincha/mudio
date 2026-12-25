@@ -17,6 +17,9 @@ export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: 
     ['Alt+F8', 'browser'], ['F8', 'playlist'], ['F6', 'rack'], ['F7', 'roll'], ['F9', 'mixer'], ['F10', 'jam'], ['Ctrl+K', 'graph'],
     ['−', 'pattern.previous'], ['+', 'pattern.next'], ['F4', 'pattern.new'],
   ] },
+  { title: 'launcher', items: [
+    ['1…4 Q…R A…F Z…V', 'shortcuts.jam'], ['1…0 Q…P A…L Z…M', 'shortcuts.launcher'], ['Alt+R', 'shortcuts.jamRecord'],
+  ] },
   { title: 'roll', items: [
     ['Ctrl+A', 'shortcuts.all'], ['Ctrl+C Ctrl+X Ctrl+V', 'shortcuts.clipboard'], ['Supr', 'shortcuts.delete'], ['Shift+↑ Shift+↓', 'shortcuts.semitone'], ['Ctrl+↑ Ctrl+↓', 'shortcuts.octave'],
     ['Ctrl+Q', 'roll.quantize'], ['Ctrl+L', 'roll.legato'], ['Ctrl+G', 'roll.glue'], ['Ctrl+B', 'roll.duplicate'],

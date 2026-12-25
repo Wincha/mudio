@@ -1,6 +1,7 @@
 import type { Effect } from '../core/effects.ts';
-import { effectTarget } from '../core/automation.ts';
+import { effectTarget, parseTarget } from '../core/automation.ts';
 import { canFollow, type Follow } from '../core/followers.ts';
+import type { Knobs } from '../core/knobs.ts';
 import type { Mixer } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { div, keyButton } from './dom.ts';
@@ -14,6 +15,22 @@ export function connectFollows(mixer: Mixer, name: (id: string) => string): void
   follows = (id) => mixer.follows.some((f) => f.target === id);
 }
 export let follows: (id: string) => boolean = () => false;
+
+/** Mientras suena, los mandos que siguen a un modulador se mueven también en pantalla. Se llama otra vez si cambia lo que siguen. */
+export function watchFollows(mixer: Mixer, knobs: Knobs): (playing: boolean) => void {
+  let stop: (() => void)[] = [];
+  return (playing) => {
+    for (const s of stop) s();
+    stop = [];
+    if (!playing) return;
+    for (const [source, mine] of Map.groupBy(mixer.follows, (f) => f.source)) {
+      const place = parseTarget(source);
+      if (!place || !('track' in place) || place.slot === undefined || !mixer.tracks[place.track].effects[place.slot]?.on) continue;
+      stop.push(mixer.onMeter(place.track, place.slot, (value) => { for (const { target, from, to } of mine) knobs.follow(target, from + (to - from) * value); }),
+        () => { for (const { target } of mine) knobs.follow(target); });
+    }
+  };
+}
 
 let stopPicking: (() => void) | undefined;
 /** Espera a que se toque un mando que pueda seguir a algo; mientras tanto, tocarlo es elegirlo y no moverlo. */

@@ -20,13 +20,15 @@ pub struct Controller {
     /// Parada la canción, el LFO sigue solo, al último tempo que conoció.
     step_frames: f64,
     free: f64,
+    /// El último valor que ha dado, para enseñar moverse lo que mueve.
+    given: f32,
 }
 
 impl Controller {
     pub fn new(rate: f64) -> Self {
         Controller {
             rate, base: 0.0, follow: 1.0, attack: 0.005, release: 0.15, depth: 0.0, cycle: 16.0, shape: 0, offset: 0.0, peak: 0.0, level: 0.0,
-            step_frames: rate / 8.0, free: 0.0,
+            step_frames: rate / 8.0, free: 0.0, given: 0.0,
         }
     }
 }
@@ -62,7 +64,12 @@ impl Effect for Controller {
         }
         let lfo = if self.depth == 0.0 { 0.0 } else { wave(self.shape, self.free) };
         self.free += frames as f64 / (self.cycle * self.step_frames);
-        Some((self.base + self.follow * self.level + 0.5 * self.depth * (1.0 + lfo)).clamp(0.0, 1.0) as f32)
+        self.given = (self.base + self.follow * self.level + 0.5 * self.depth * (1.0 + lfo)).clamp(0.0, 1.0) as f32;
+        Some(self.given)
+    }
+
+    fn meter(&mut self) -> f32 {
+        self.given
     }
 
     fn reset(&mut self) {
@@ -122,6 +129,7 @@ mod tests {
         let before = c.control(Clock::STOPPED, 6000).unwrap();
         let after = c.control(Clock::STOPPED, 6000).unwrap();
         assert!(before != after);
+        assert_eq!(c.meter(), after);
         // Medio recorrido, sobre la base.
         let mut c = of(&[(0, 0.2), (1, 0.0), (4, 0.4), (5, 5.0), (6, 1.0)]);
         assert!((read(&mut c, 4.0) - 0.6).abs() < 1e-3 && (read(&mut c, 12.0) - 0.2).abs() < 1e-3);

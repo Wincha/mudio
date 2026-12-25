@@ -1,4 +1,5 @@
 import type { Links } from '../core/midi/links.ts';
+import { noteName } from '../core/note-name.ts';
 import { t, tag } from '../i18n/index.ts';
 import { showDone } from './hint.ts';
 
@@ -92,13 +93,13 @@ export function createLinking({ links, describe }: LinkingHost) {
     start,
     stop: () => stop?.(),
     /** Los que hay, para verlos y quitarlos. */
-    rows: () => links.list.map(({ channel, control, target }) => {
+    rows: () => links.list.map(({ channel, control, note, target }) => {
       const name = document.createElement('span');
       name.className = 'link-name';
       name.textContent = name.title = describe(target);
       const from = document.createElement('span');
       from.className = 'dim';
-      from.textContent = t('links.control', { n: control, channel: channel + 1 });
+      from.textContent = note === undefined ? t('links.control', { n: control!, channel: channel + 1 }) : t('links.note', { note: noteName(note), channel: channel + 1 });
       const remove = button('window-button', () => links.remove(target));
       remove.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
       tag(tag(remove, 'label', 'links.remove', { name: describe(target) }), 'title', 'links.remove', { name: describe(target) });

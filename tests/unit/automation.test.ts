@@ -6,6 +6,7 @@ import {
 import { createEffect } from '../../src/core/effects.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { defaultProject, readProject, restoreSong } from '../../src/core/project-state.ts';
+import { Mixer } from '../../src/core/mixer.ts';
 import { Song, type Player } from '../../src/core/song.ts';
 import { createSynth, SYNTHS } from '../../src/core/synth.ts';
 
@@ -70,6 +71,16 @@ function take(points: Point[] = []) {
   const recorder = new KnobRecorder({ lanes, index: (step) => step % 16, length: () => 16 });
   return { recorder, points: () => lanes.get('x') };
 }
+
+test('encender y apagar un efecto también se graba, sin perder su mezcla', () => {
+  const tracks = new Mixer({ port: { onmessage: null, postMessage() {} } } as unknown as AudioWorkletNode);
+  tracks.setEffect(1, 1, 'delay');
+  tracks.changeEffect(1, 1, { on: false, mix: 0.5 });
+  const wet = (lanes: Lanes) => commands(compileMixer(tracks.tracks, 150, lanes));
+  expect(wet(new Map([['t1.fx1.on', [[2, 1], [6, 0]]], ['t1.fx1.mix', [[4, 1]]]]))).toEqual([[0, OPS.wet, 11, 0, 0], [2, OPS.wet, 11, 0.5, 0], [4, OPS.wet, 11, 1, 0], [6, OPS.wet, 11, 0, 0]]);
+  // Apagado, moverle la mezcla no lo enciende.
+  expect(wet(new Map([['t1.fx1.mix', [[4, 1]]]]))).toEqual([[0, OPS.wet, 11, 0, 0], [4, OPS.wet, 11, 0, 0]]);
+});
 
 test('grabar un mando: apunta cómo estaba, cada movimiento, y borra lo que había debajo', () => {
   const a = take();

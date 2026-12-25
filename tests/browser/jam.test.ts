@@ -97,6 +97,32 @@ test('lo que se toca con los sonidos se graba en un patrón que da vueltas, y se
   await expect(page.locator('.channel').nth(3).locator('.step[aria-pressed=true]')).toHaveCount(0);
 });
 
+test('los mandos que se mueven al grabar dan la vuelta con el patrón, y se quitan con ella', async ({ page }) => {
+  await open(page);
+  await choose(page, 'La vuelta dura', '1 compás');
+  // Con el JAM a la vista, el botón de grabar de siempre graba una vuelta suya.
+  await win(page).getByRole('button', { name: 'Grabar', exact: true }).click();
+  await expect(pad(page, 3)).toHaveClass(/recording/);
+  const volume = page.locator('.channel').first().getByRole('slider', { name: 'Volumen' });
+  const before = (await volume.getAttribute('aria-valuenow'))!;
+  await page.waitForTimeout(300);
+  await volume.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  const undo = win(page).getByRole('button', { name: 'Deshacer vuelta' });
+  await expect(undo).toBeEnabled();
+  await page.keyboard.press('Alt+R');
+  await expect(pad(page, 3)).not.toHaveClass(/recording/);
+  await expect(volume).toHaveAttribute('data-moves', '');
+  await page.locator('#stop').click();
+  // El valor fijo no cambia: lo lleva el patrón.
+  await expect(volume).toHaveAttribute('aria-valuenow', before);
+  await page.locator('#pattern').click();
+  await page.getByRole('menuitemcheckbox', { name: 'Jam 1' }).click();
+  await expect(volume).toHaveAttribute('data-moves', '');
+  await undo.click();
+  await expect(volume).not.toHaveAttribute('data-moves', '');
+});
+
 test('un patrón mantenido mientras se graba queda en la vuelta', async ({ page }) => {
   await open(page);
   await choose(page, 'La vuelta dura', '1 compás');

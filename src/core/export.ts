@@ -32,6 +32,8 @@ export type Ending = (typeof ENDINGS)[number];
 /** Cómo seguir y cancelar un cálculo. */
 export type Watch = Pick<RenderOptions, 'signal' | 'progress'>;
 export interface RenderOptions {
+  /** Lo más alto que ha llegado a la salida, antes de su limitador: por encima de 1, ha tenido que bajarlo. */
+  onPeak?: (peak: number) => void;
   /** El patrón de ese identificador; sin él, la canción entera. */
   pattern?: number;
   ending: Ending;
@@ -340,7 +342,7 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
 }
 
 async function render(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan }: RenderOptions,
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak }: RenderOptions,
   Context: typeof OfflineAudioContext,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
@@ -385,6 +387,8 @@ async function render(
   mixer.setAutomation(split.mixer, moves.length, 0);
   for (const s of segments) mixer.follow(s);
   if (progress) mixer.onLevels(([time]) => progress(Math.min(1, time * sampleRate / total)));
+  let peak = 0;
+  if (onPeak) mixer.onLevels(([, l, r]) => { peak = Math.max(peak, l, r); });
   const channels = await Promise.all(playing.map(async ({ id, settings, sequence, clips, own, sample }) => {
     const channel = await Channel.create(ctx, settings.name, sample, master, { stretch: settings.stretch, tempo: state.bpm });
     channel.id = id;
@@ -423,6 +427,11 @@ async function render(
       while (last >= end && Math.abs(x[last]) < SILENCE) last--;
       end = Math.max(end, last + 1);
     }
+  }
+  if (onPeak) {
+    // Los últimos avisos del hilo de audio pueden llegar detrás del final.
+    await new Promise((done) => setTimeout(done));
+    onPeak(peak);
   }
   // Copiado: lo del marco se va con él.
   return { sampleRate, channels: sides.map((x) => new Float32Array(x.subarray(from + late, end))) };

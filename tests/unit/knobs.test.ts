@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { channelTarget, effectTarget, trackTarget } from '../../src/core/automation.ts';
 import { handleOf, Knobs } from '../../src/core/knobs.ts';
+import { Launcher } from '../../src/core/launcher.ts';
 import { Mixer } from '../../src/core/mixer.ts';
 import type { Channel } from '../../src/core/channel.ts';
 import { Song, type Player } from '../../src/core/song.ts';
@@ -26,6 +27,9 @@ test('cada mando se lee y se pone de 0 a 1, esté o no en pantalla', () => {
   expect([of(channelTarget(4, 'pan')), of(channelTarget(3, 'synth.nada')), of(channelTarget(3, 'nada')), of('x'), of(effectTarget(1, 0, 'mix'))])
     .toEqual([undefined, undefined, undefined, undefined, undefined]);
   mixer.setEffect(1, 0, 'delay');
+  of(effectTarget(1, 0, 'on'))!.set(0);
+  expect([of(effectTarget(1, 0, 'on'))!.get(), mixer.tracks[1].effects[0]!.on]).toEqual([0, false]);
+  of(effectTarget(1, 0, 'on'))!.set(1);
   of(effectTarget(1, 0, 'mix'))!.set(0.25);
   of(effectTarget(1, 0, 'feedback'))!.set(1);
   of(trackTarget(1, 'volume'))!.set(0.8);
@@ -158,4 +162,60 @@ test('lo que hay de antes es lo que se oía, no el valor fijo', () => {
   knobs.finish();
   // Sonaba el del patrón.
   expect([song.lanes.get('a'), values.a]).toEqual([[[0, 0.5], [4, 0.7]], 0.2]);
+});
+
+test('en directo, lo que se mueve queda apuntado con lo tocado, y el mando se queda donde se deja', () => {
+  const { song, values, knobs, at } = setup();
+  // Lo de antes de empezar no cuenta.
+  knobs.move('b', 0.5);
+  knobs.release('b');
+  const live = song.live = new Launcher();
+  at(4);
+  knobs.move('a', 0.8);
+  at(6);
+  knobs.move('a', 0.9);
+  at(8);
+  knobs.release('a');
+  expect([values.a, song.current.lanes.size, song.lanes.size]).toEqual([0.9, 0, 0]);
+  at(20);
+  knobs.move('a', 0.1);
+  knobs.release('a');
+  expect(values.a).toBe(0.1);
+  expect([...live.moves]).toEqual([['a', [[0, 0.2], [4, 0.8], [6, 0.9], [20, 0.1]]]]);
+  song.live = undefined;
+  knobs.move('a', 0.3);
+  knobs.release('a');
+  expect(live.moves.get('a')).toHaveLength(4);
+});
+
+test('grabando una vuelta en directo, los mandos van a su patrón y dan la vuelta con él', () => {
+  const { song, values, knobs, at } = setup();
+  const live = song.live = new Launcher();
+  const take = song.addPattern();
+  const laps: number[] = [];
+  knobs.record(32, { lanes: take.lanes, index: (step) => (step - 32) % 16, length: () => 16, onWrite: (step) => laps.push(step) });
+  at(36);
+  knobs.move('a', 0.8);
+  at(40);
+  knobs.release('a');
+  at(50);
+  knobs.move('a', 0.5);
+  knobs.finish();
+  expect(take.lanes.get('a')).toEqual([[0, 0.2], [2, 0.5], [4, 0.8]]);
+  expect([values.a, live.moves.size, laps]).toEqual([0.2, 0, [36, 50]]);
+});
+
+test('el que sigue a un modulador se ve moverse, sin cambiar su valor ni lo que se graba, y en la mano manda ella', () => {
+  const { values, knobs } = setup();
+  const seen: string[][] = [];
+  knobs.onShown = (ids) => seen.push(ids);
+  knobs.follow('a', 0.7);
+  knobs.follow('a', 0.7004);
+  expect([knobs.movingTo('a'), values.a, knobs.valueOf('a'), seen]).toEqual([0.7, 0.2, 0.2, [['a']]]);
+  knobs.move('a', 0.4);
+  expect(knobs.movingTo('a')).toBe(undefined);
+  knobs.release('a');
+  expect(knobs.movingTo('a')).toBe(0.7);
+  knobs.follow('a');
+  expect([knobs.movingTo('a'), values.a]).toEqual([undefined, 0.4]);
 });

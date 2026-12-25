@@ -334,7 +334,7 @@ html { touch-action: manipulation; }
 [data-compact] .jam-tools .select-box { width: 100%; min-width: 0; height: 34px; }
 [data-compact] .jam-grid { order: -1; flex: 1; gap: 6px; grid-auto-rows: minmax(64px, 1fr); }
 [data-compact] .jam-pad { height: auto; padding: 7px 8px; font-size: 12px; }
-[data-compact] .jam-pad kbd { display: none; }
+[data-compact] :is(.jam-pad, .pad) kbd { display: none; }
 [data-compact] .jam-foot { gap: 6px; }
 [data-compact] .jam-edit { padding: 8px; }
 [data-compact] .jam-foot .key { flex: 1 1 auto; height: 40px; padding: 0 10px; }

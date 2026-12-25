@@ -1,16 +1,19 @@
+import type { Lanes } from '../core/automation.ts';
 import type { Channel } from '../core/channel.ts';
 import {
   BANK, BANKS, ENTRIES, everyOfPad, firstBank, GROUPS, isPlain, JAM_BARS, JAM_PADS, jamPads, layer, modeOfPad, newJam, placeHit, trackOfPad, unroll,
   type Jam, type JamPad, type Plays,
 } from '../core/jam.ts';
+import type { Knobs } from '../core/knobs.ts';
 import { entry, Launcher, padKey, padsOf, PRESS_MODES, type PressMode } from '../core/launcher.ts';
+import { orderTarget, type Order } from '../core/midi/links.ts';
 import { DEFAULT_VELOCITY, stepNote, type PatternNote } from '../core/notes.ts';
 import type { Pattern } from '../core/song.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { div, keyButton } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { isLight } from './forms.ts';
-import { REACH, toPlaylist, type LauncherHost, type LauncherView } from './launcher.ts';
+import { keepButton, REACH, type LauncherHost, type LauncherView, type Performance } from './launcher.ts';
 import { patternName } from './names.ts';
 import { openMenu } from './popup.ts';
 import { createSelect, type Choice } from './select.ts';
@@ -43,6 +46,7 @@ let lastBank: number | undefined;
 export interface JamHost extends LauncherHost {
   channels(): Channel[];
   colorOf(channel: Channel): string;
+  knobs: Knobs;
   /** El paso del transporte que se oía a esa hora de la página. */
   heardAt(time: number): number;
   /** Mientras, los cambios del proyecto son un solo paso que deshacer. */
@@ -56,6 +60,9 @@ export interface JamHost extends LauncherHost {
 export interface JamView extends LauncherView {
   /** Una nota de un equipo MIDI: pulsar y soltar. Dice si era de un botón. */
   note(note: number, on: boolean, time: number, velocity?: number): boolean;
+  /** Empieza a grabar una vuelta, o acaba. */
+  record(): void;
+  showBank(bank: number): void;
   destroy(): void;
 }
 
@@ -67,6 +74,8 @@ interface Take {
   /** Hasta dónde se han recogido los patrones que han sonado. */
   seen: number;
   added: { lap: number; channel: Channel; note: PatternNote }[];
+  /** Cómo estaban los mandos del patrón antes de cada vuelta en la que se movió alguno. */
+  moved: { lap: number; before: Lanes }[];
   /** Lo que aún no se puede poner: sonaría otra vez en esta vuelta. */
   waiting: { at: number; channel: Channel; note: PatternNote }[];
   /** Si no sonaba nada al empezar. */
@@ -84,7 +93,7 @@ export function createJam(host: JamHost): JamView {
   let take: Take | undefined;
   /** Lo último grabado, para poder quitarle vueltas. */
   let last: Take | undefined;
-  let done: { launcher: Launcher; end: number } | undefined;
+  let done: Performance | undefined;
   /** Lo que se ha lanzado con el transporte parado, mientras arranca. */
   let starting: Launcher | undefined;
   /** Quién pulsa cada botón: un dedo, una tecla, un equipo. */
@@ -263,12 +272,13 @@ export function createJam(host: JamHost): JamView {
     const pattern = song.addPattern();
     pattern.name = t('jam.take', { n: song.patterns.filter((p) => p.name.startsWith(t('jam.take', { n: '' }).trim())).length + 1 });
     song.setLength(pattern, jam().bars * STEPS);
-    take = { pattern, from: 0, length: jam().bars * STEPS, seen: 0, added: [], waiting: [], alone, begun: false };
+    take = { pattern, from: 0, length: jam().bars * STEPS, seen: 0, added: [], moved: [], waiting: [], alone, begun: false };
     refresh();
     const i = plays.findIndex((p) => p?.pad?.pattern === pattern);
     launch((l, now) => {
       const { at } = l === starting ? { at: 0 } : entry(now, STEPS, steps(REACH), 0);
       Object.assign(take!, { from: at, seen: at, begun: true });
+      recordKnobs(take!);
       l.launch(i < 0 ? JAM_PADS + GROUPS : trackOfPad(jam(), i), { pattern }, at);
     });
     if (i >= 0) showBank(Math.floor(i / BANK));
@@ -276,8 +286,19 @@ export function createJam(host: JamHost): JamView {
     hint(t('jam.recording', { name: pattern.name }));
     tick();
   }
+  /** Los mandos que se muevan, al patrón: dan la vuelta con él. */
+  function recordKnobs({ pattern: { lanes }, from, length, moved }: Take): void {
+    host.knobs.record(from, {
+      lanes, index: (step) => (step - from) % length, length: () => length,
+      onWrite(step) {
+        const lap = Math.floor((step - from) / length);
+        if (moved.at(-1)?.lap !== lap) moved.push({ lap, before: new Map([...lanes].map(([id, points]) => [id, [...points]])) });
+      },
+    });
+  }
   function stopRecord(): void {
     if (!take) return;
+    host.knobs.finish();
     for (const i of [...sounding.keys()]) if (sounding.get(i)!.timer === undefined && take) {
       const s = sounding.get(i)!;
       record(s.channel, s.note, s.velocity, s.since, performance.now());
@@ -290,11 +311,17 @@ export function createJam(host: JamHost): JamView {
     hint(t('jam.recorded', { name: last.pattern.name }));
     tick();
   }
+  const recorded = (t: Take | undefined) => t !== undefined && t.added.length + t.moved.length > 0;
   /** Quita lo grabado en la última vuelta en la que se grabó algo. */
   function undoLap(): void {
     const from = take ?? last;
-    if (!from || from.added.length === 0) return;
-    const lap = Math.max(...from.added.map((a) => a.lap));
+    if (!from || !recorded(from)) return;
+    const lap = Math.max(from.moved.at(-1)?.lap ?? 0, ...from.added.map((a) => a.lap));
+    if (from.moved.at(-1)?.lap === lap) {
+      const { lanes } = from.pattern;
+      lanes.clear();
+      for (const [id, points] of from.moved.pop()!.before) lanes.set(id, points);
+    }
     for (const { channel, note } of from.added.filter((a) => a.lap === lap)) {
       from.pattern.notes.set(channel, (from.pattern.notes.get(channel) ?? []).filter((n) => n !== note));
     }
@@ -371,6 +398,7 @@ export function createJam(host: JamHost): JamView {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = 'ABCD'[i];
+    b.dataset.target = orderTarget(`bank${i + 1}` as Order);
     b.onclick = () => {
       showBank(i);
       b.blur();
@@ -386,15 +414,9 @@ export function createJam(host: JamHost): JamView {
   tag(editButton, 'title', 'jam.edit.tip');
   const stop = keyButton('launcher.stopAll', stopAll);
   tag(stop, 'title', 'jam.stop.tip');
-  const keep = keyButton('launcher.keep', () => {
-    if (song.live) host.halt();
-    if (!done) return;
-    const made = toPlaylist(song, done.launcher, done.end);
-    done = undefined;
-    song.nameArrangement(made, t('launcher.performance'));
-    hint(t('launcher.kept', { name: made.name }));
-  });
-  tag(keep, 'title', 'launcher.keep.tip');
+  stop.dataset.target = orderTarget('silence');
+  recordButton.dataset.target = orderTarget('record');
+  const keep = keepButton(host, () => done, () => { done = undefined; });
 
   // Lo de un botón, al editar.
   const own = () => (editing === undefined ? {} : jam().pads[editing] ?? {});
@@ -544,7 +566,7 @@ export function createJam(host: JamHost): JamView {
     });
     banks.forEach((b, i) => b.classList.toggle('busy', busy.has(i)));
     recordButton.setAttribute('aria-pressed', String(take !== undefined));
-    const none = !(take ?? last)?.added.length;
+    const none = !recorded(take ?? last);
     if (undo.disabled !== none) undo.disabled = none;
     if (keep.disabled !== !done) keep.disabled = !done;
   }
@@ -565,7 +587,7 @@ export function createJam(host: JamHost): JamView {
 
   refresh();
   return {
-    el, refresh, tick,
+    el, refresh, tick, record: toggleRecord, showBank, silence: stopAll,
     hit: () => false,
     note(note, on, time, velocity = 1) {
       const place = note - FIRST_NOTE;

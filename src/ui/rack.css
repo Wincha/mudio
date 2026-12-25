@@ -55,6 +55,9 @@ button, input { font: inherit; color: inherit; }
 .jobs { position: fixed; z-index: 940000; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); }
 .jobs:empty { display: none; }
 .job { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px var(--shade); font-size: 13px; }
+.job .tape { display: flex; align-items: center; gap: 10px; grid-row: 1 / 3; }
+.job .tape::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--record); }
+.job .tape time { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .job progress { grid-row: 2; width: 100%; height: 6px; accent-color: var(--accent); }
 .job .key { grid-row: 1 / 3; grid-column: 2; padding: 4px 12px; }
 .author { margin-right: -6px; color: var(--dim); font-size: 10px; white-space: nowrap; }

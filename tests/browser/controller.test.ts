@@ -58,6 +58,11 @@ test('se elige el mando tocándolo, se quita, y se guarda con el proyecto', asyn
   await expect(win.locator('.follow-list li')).toContainText('Clap');
   await expect(volume).toHaveAttribute('data-follows', '');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // Mientras suena, se ve por dónde va: sin nada que lo mueva, abajo del todo. Al parar, vuelve a su sitio.
+  await page.locator('#play').click();
+  await expect(volume).toHaveAttribute('aria-valuenow', '0');
+  await page.locator('#stop').click();
+  await expect(volume).toHaveAttribute('aria-valuetext', before!);
   await saved(page);
   await reload(page);
   await expect(page.locator('.channel')).toHaveCount(4);

@@ -87,16 +87,16 @@ export function movingSelect(label: Key, choices: Choice<number>[] | (() => Choi
   return { el, refresh };
 }
 
-/** Piloto que enciende y apaga algo. `muted` dice si está apagado. */
-export function movingLed(el: HTMLElement, muted: () => boolean, change: (muted: boolean) => void, target: () => string): Control {
-  const o = moving({ min: 0, max: 1, get: () => Number(muted()), change: (v) => change(v === 1), target });
+/** Piloto que enciende y apaga algo. `muted` dice si está apagado; `lit`, si en su mando 1 es encendido, y no callado. */
+export function movingLed(el: HTMLElement, muted: () => boolean, change: (muted: boolean) => void, target: () => string | undefined, lit = false): Control {
+  const o = moving({ min: 0, max: 1, get: () => Number(muted() !== lit), change: (v) => change((v >= 0.5) !== lit), target });
   el.onclick = () => {
     o.change(1 - o.get());
     o.release();
   };
   const refresh = () => {
     show(el, o, refresh);
-    el.setAttribute('aria-pressed', String(o.get() === 0));
+    el.setAttribute('aria-pressed', String(o.get() === Number(lit)));
   };
   refresh();
   return { el, refresh };

@@ -727,6 +727,8 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .pad span { position: relative; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pad i { display: none; position: absolute; right: 5px; bottom: 3px; font-style: normal; font-size: 10px; }
 .launcher[data-notes] .pad i { display: block; }
+.pad kbd { position: absolute; right: 5px; bottom: 3px; border: 0; padding: 0; background: none; color: inherit; font: 600 10px/1 var(--font); opacity: 0.6; }
+.launcher[data-notes] .pad kbd { display: none; }
 .pad svg { display: block; width: 100%; height: 18px; margin-top: 3px; fill: currentColor; opacity: 0.6; }
 .pad:is([data-state=playing], [data-state=leaving]) { background: var(--tint); color: var(--on-accent); border-color: var(--ink); }
 .pad:is([data-state=queued], [data-state=leaving]) { animation: pad-waits 0.5s steps(2, jump-none) infinite; }

@@ -1,3 +1,4 @@
+import { amplify, gainTo, measure } from '../core/loudness.ts';
 import type { Score } from '../core/singer.ts';
 import type { SampleData } from '../core/types.ts';
 import wasmUrl from '../wasm/dsp.wasm?url';
@@ -32,6 +33,8 @@ const port = self as unknown as {
   postMessage(message: SingNews, transfer?: Transferable[]): void;
 };
 
+/** A lo que queda, en LUFS: como se graba una voz solista. Más bajo se perdería en la mezcla. */
+const LEVEL = -16;
 /** Aprender la voz es casi todo el trabajo. */
 const LEARNT = 0.8;
 
@@ -77,7 +80,9 @@ port.onmessage = async ({ data: { bank, scores, style } }) => {
       }
       sung.forEach((v, i) => { sum[i] += v; });
     });
-    port.postMessage({ sung: { sampleRate, channels: [sum] } }, [sum.buffer]);
+    const plain = { sampleRate, channels: [sum] };
+    const sung = amplify(plain, gainTo(LEVEL, measure(plain)));
+    port.postMessage({ sung }, sung.channels.map((x) => x.buffer as ArrayBuffer));
   } catch (e) {
     port.postMessage({ error: (e as Error).message });
   }

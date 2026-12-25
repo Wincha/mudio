@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
+import { environmentHas, reload } from './stored.ts';
 
 async function open(page: Page) {
   await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Teclado');`);
@@ -19,7 +20,7 @@ test('un mando del teclado se enlaza tocando el de mudio, lo mueve, se guarda y 
   await open(page);
   await midi(page).getByRole('button', { name: 'Enlazar mandos' }).click();
   await expect(page.getByRole('dialog', { name: 'Configuración' })).toHaveCount(0);
-  await expect(bar(page)).toContainText('Toca el mando de mudio');
+  await expect(bar(page)).toContainText('Toca el mando o el botón de mudio');
   await volume(page).click();
   await expect(bar(page)).toContainText('«Kick · Volumen»');
   await expect(volume(page)).toHaveAttribute('data-chosen');
@@ -134,4 +135,56 @@ test('el volumen general, el swing y los mandos de tiempo y de notas de un canal
   // Los mandos se quedan como estaban.
   await expect(main).toHaveAttribute('aria-valuenow', '100');
   await expect(swing).toHaveAttribute('aria-valuenow', '100');
+});
+
+test('un pad enciende un efecto y un botón reproduce: lo de la canción va con ella, y las órdenes, con el programa', async ({ page }) => {
+  await open(page);
+  await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('#open-mixer').click();
+  await page.locator('.strip').nth(1).locator('.strip-name').click();
+  await page.locator('.slot-name').first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'Delay', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delay', exact: true }).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('#settings').click();
+  await midi(page).getByRole('button', { name: 'Enlazar mandos' }).click();
+  const led = page.locator('.slot').first().locator('.led');
+  await led.click();
+  await expect(bar(page)).toContainText('Delay · Activo');
+  await expect(led).toHaveAttribute('aria-pressed', 'true');
+  // Enlazar el pad ya es pulsarlo: apagado.
+  await send(page, 0x99, 40, 100);
+  await send(page, 0x89, 40, 0);
+  await expect(led).toHaveAttribute('aria-pressed', 'false');
+  const play = page.locator('#play');
+  await play.click();
+  await expect(bar(page)).toContainText('«Reproducir');
+  await send(page, 0xb0, 30, 127);
+  await send(page, 0xb0, 30, 0);
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await bar(page).getByRole('button', { name: 'Terminar' }).click();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await send(page, 0xb0, 30, 127);
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await send(page, 0xb0, 30, 0);
+  // Mantenido, solo mientras se pulsa.
+  await page.waitForTimeout(900);
+  await send(page, 0x99, 40, 100);
+  await expect(led).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(400);
+  await send(page, 0x89, 40, 0);
+  await expect(led).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#stop').click();
+
+  await environmentHas(page, 'do.play');
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
+  await reload(page);
+  await page.locator('#settings').click();
+  await expect(page.locator('.midi-device')).toHaveCount(1);
+  await expect(page.locator('.link-name')).toHaveText([/Delay · Activo$/, /^Reproducir/]);
+  await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('#open-browser').click();
+  await page.locator('.file-bar').getByRole('button', { name: 'Nuevo', exact: true }).click();
+  await page.getByRole('button', { name: 'Descartar' }).click();
+  await page.locator('#settings').click();
+  await expect(page.locator('.link-name')).toHaveText([/^Reproducir/]);
 });

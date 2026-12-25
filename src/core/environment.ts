@@ -1,6 +1,7 @@
 import { isLanguage, type Language } from '../i18n/index.ts';
 import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
+import { readLinks, type Link } from './midi/links.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
@@ -42,6 +43,8 @@ export interface MidiOptions {
   cable: boolean;
   /** Si se les manda el tempo mientras suena. */
   clock: boolean;
+  /** Las órdenes enlazadas a un equipo: reproducir, grabar… Los mandos enlazados van con cada canción. */
+  links: Link[];
 }
 
 /** Ajuste de lo que se graba, en pasos. 0, libre. */
@@ -161,6 +164,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 18: si la bienvenida sigue pendiente. Sin ello, no.
   (p) => p,
+  // 19: las órdenes enlazadas a un equipo MIDI (`links`).
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -222,8 +227,8 @@ function readAudio(raw: unknown): AudioOptions {
 }
 
 function readMidi(raw: unknown): MidiOptions {
-  const { cable, clock } = (raw ?? {}) as Partial<MidiOptions>;
-  return { cable: cable === true, clock: clock === true };
+  const { cable, clock, links } = (raw ?? {}) as Partial<MidiOptions>;
+  return { cable: cable === true, clock: clock === true, links: readLinks(links, true) };
 }
 
 function readRecord(raw: unknown): RecordOptions {

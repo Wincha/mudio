@@ -40,6 +40,8 @@ export interface RecordingHost {
   /** Todo lo que cambie mientras tanto se deshace de una vez. */
   hold(on: boolean): void;
   hint(text: string): void;
+  /** Se ha pedido grabar mientras se lanza en directo, que ya queda apuntado. */
+  live(): void;
 }
 
 /** Una grabación de la entrada en marcha. */
@@ -113,7 +115,7 @@ export function createRecording(host: RecordingHost) {
   }
 
   async function start(inRoll: boolean): Promise<void> {
-    if (song.live) return host.hint(t('launcher.noRecord'));
+    if (song.live) return host.live();
     const channel = host.selected();
     const withAudio = !inRoll && options.what === 'audio';
     const withNotes = !withAudio && (inRoll || options.what !== 'knobs');
@@ -265,7 +267,6 @@ export function createRecording(host: RecordingHost) {
     tape.onclick = () => {
       close();
       host.tape.toggle();
-      button.classList.toggle('taping', host.tape.on);
     };
     begin.onclick = () => {
       close();

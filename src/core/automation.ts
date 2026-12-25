@@ -31,8 +31,11 @@ export const mainTarget = (param: MainParam) => `main.${param}`;
 export const channelTarget = (channel: number, param: string) => `c${channel}.${param}`;
 /** `param`: `volume`, `pan`, `separation` o `muted`. */
 export const trackTarget = (track: number, param: string) => `t${track}.${param}`;
-/** `param`: `mix` o un parámetro del efecto. */
+/** `param`: `on` (si está encendido), `mix` o un parámetro del efecto. */
 export const effectTarget = (track: number, slot: number, param: string) => `t${track}.fx${slot}.${param}`;
+
+/** Los que solo están encendidos o apagados. */
+export const isSwitch = (id: string) => /\.(?:muted|on)$/.test(id);
 
 export function parseTarget(id: string): Target | undefined {
   const main = /^main\.(\w+)$/.exec(id)?.[1];
@@ -173,12 +176,24 @@ export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: 
     else byTrack.set(track, new Map([[param, points]]));
   };
   const effects: (() => void)[] = [];
+  /** De cada efecto, su mezcla y si está encendido, que acaban en la misma orden. */
+  const wets = new Map<Effect, Map<string, readonly Point[]>>();
   for (const [id, points] of lanes) {
     const target = parseTarget(id);
     if (!target || !('track' in target) || !tracks[target.track]) continue;
     const { track, slot, param } = target;
     if (slot === undefined) add(track, param, points);
-    else effects.push(() => compileEffect(out, tracks[track].effects[slot], track * SLOTS + slot, param, points, bpm));
+    else if (param === 'mix' || param === 'on') {
+      const effect = tracks[track].effects[slot];
+      if (!effect) continue;
+      const own = wets.get(effect);
+      if (own) own.set(param, points);
+      else {
+        const both = new Map([[param, points]]);
+        wets.set(effect, both);
+        effects.push(() => together(both, { mix: effect.mix, on: Number(effect.on) }, (step, { mix, on }) => out.push([step, OPS.wet, track * SLOTS + slot, on >= 0.5 ? mix : 0, 0])));
+      }
+    } else effects.push(() => compileEffect(out, tracks[track].effects[slot], track * SLOTS + slot, param, points, bpm));
   }
   for (const [track, own] of byTrack) {
     const t = tracks[track];
@@ -194,10 +209,6 @@ export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: 
 function compileEffect(out: Command[], effect: Effect | undefined, place: number, param: string, points: readonly Point[], bpm: number): void {
   if (!effect) return;
   const one = new Map([[param, points]]);
-  if (param === 'mix') {
-    together(one, { mix: effect.mix }, (step, { mix }) => out.push([step, OPS.wet, place, effect.on ? mix : 0, 0]));
-    return;
-  }
   const params = paramsOf(effect.id);
   const index = params.findIndex((p) => p.id === param);
   if (index < 0) return;
@@ -224,6 +235,8 @@ export interface KnobTake {
   readonly lanes: Lanes;
   index(step: number): number;
   length(): number;
+  /** Antes de cada movimiento, con el paso del transporte. */
+  onWrite?(step: number): void;
 }
 
 /** Separación mínima entre dos eventos, en pasos. */
@@ -239,6 +252,7 @@ export class KnobRecorder {
   write(id: string, value: number, at: number, before: number): void {
     // El reloj de lo que se oye puede retroceder un pelo.
     const step = round(Math.max(at, this.held.get(id)?.last ?? at), 1e3);
+    this.o.onWrite?.(step);
     if (!this.o.lanes.get(id)?.length) this.o.lanes.set(id, [[0, round(before, 1e4)]]);
     this.advance(id, step);
     const held = { last: step, value: round(value, 1e4) };

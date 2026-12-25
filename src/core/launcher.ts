@@ -1,4 +1,5 @@
-import type { AudioClip, Clip, Pattern, PatternClip } from './song.ts';
+import type { Lanes } from './automation.ts';
+import type { Arrangement, AudioClip, Clip, Pattern, PatternClip, Song } from './song.ts';
 
 /**
  * Lanzador: patrones y clips de audio que entran y salen en directo, en vueltas, a compás. Una pista toca uno cada vez. Lo tocado queda
@@ -42,6 +43,8 @@ const BEAT = 4;
 
 export class Launcher {
   private turns: Turn[] = [];
+  /** Los mandos que se han movido mientras tanto, en los mismos pasos. Los apunta `Knobs`. */
+  readonly moves: Lanes = new Map();
 
   /** Lanza eso en su pista en el paso `at`: lo que suene en ella acaba ahí. */
   launch(track: number, pad: Pad, at: number, { mode, lap = Infinity, phase = at }: Press = {}): void {
@@ -172,6 +175,21 @@ const padOf = (c: Clip): Pad => (c.audio ? { audio: c.audio, ...(c.skip && { ski
 export function padsOf(clips: readonly Clip[], patterns: readonly Pattern[]): Pad[] {
   const audio = new Map(clips.filter((c) => c.audio).map(padOf).map((p) => [padKey(p), p]));
   return [...patterns.map((pattern) => ({ pattern })), ...audio.values()];
+}
+
+/** Lo tocado, con los mandos que se movieron, como una disposición nueva: lo que había en el playlist se queda en la suya. */
+export function toPlaylist(song: Song, launcher: Launcher, end: number): Arrangement {
+  // Antes de cambiar de disposición: lo que suena sale de ella.
+  const clips = launcher.clips(padsOf(song.arrangements.flatMap((a) => a.clips), song.patterns), 0, end, song.padLength)
+    .map((c) => (c.start + song.clipLength(c) > end ? { ...c, length: end - c.start } : c));
+  const made = song.addArrangement();
+  song.clips.push(...clips);
+  for (const [id, points] of launcher.moves) {
+    const heard = points.filter(([step]) => step < end);
+    if (heard.some(([step]) => step > 0)) made.lanes.set(id, heard);
+  }
+  song.edited();
+  return made;
 }
 
 /** Las filas del lanzador: cada pista del playlist con lo suyo, en el orden en que sale. Los patrones que no están en él, cada uno en una libre. */

@@ -1,4 +1,4 @@
-import { connectFollows } from './follows.ts';
+import { connectFollows, watchFollows } from './follows.ts';
 import { createPatterns } from './patterns.ts';
 import { createTape } from './tape.ts';
 import { playsSample } from '../core/synth.ts';
@@ -8,7 +8,7 @@ import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/env
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { HeardClock } from '../core/live-clock.ts';
 import { createKit } from '../core/kit.ts';
-import { Links } from '../core/midi/links.ts';
+import { Links, orderOf, type Order } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { MidiSender } from '../core/midi/sender.ts';
 import { Midi } from '../core/midi/midi.ts';
@@ -115,6 +115,9 @@ function isTyping(e: KeyboardEvent): boolean {
 /** Si el foco está en una casilla: el espacio es suyo, que no tiene otra tecla. */
 const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['checkbox', 'radio'].includes(e.target.type);
 
+/** Lo que se puede pedir desde un equipo MIDI, menos los bancos del JAM, que llevan letra. */
+const ORDER_NAMES = { play: 'play', stop: 'stop', record: 'record', silence: 'launcher.stopAll', previous: 'pattern.previous', next: 'pattern.next' } as const;
+
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
 /** Monta la aplicación. */
@@ -213,7 +216,10 @@ export async function startApp(): Promise<void> {
     repaint(both);
     project.touch();
   });
-  mixer.onFollows = (own) => { for (const { id, channel } of entries) channel.setFollows(own.get(id) ?? []); };
+  mixer.onFollows = (own) => {
+    for (const { id, channel } of entries) channel.setFollows(own.get(id) ?? []);
+    showFollows(transport.playing);
+  };
   mixer.onRename = rename;
   /** El tempo que tienen los canales y el mixer: el que suena ahora, con sus cambios. */
   let applied = transport.bpm;
@@ -244,8 +250,11 @@ export async function startApp(): Promise<void> {
   mixer.onLatency = () => { heardClock.late = mixer.latency / ctx.sampleRate; };
   const knobs = new Knobs({ song, now: () => transport.positionAt(heardClock.at()), handle: (id) => handleOf(id, mixer, channelOf, song, tempoHandle) });
   connectKnobs(knobs);
+  const showFollows = watchFollows(mixer, knobs);
   /** El nombre completo de un mando, con lo que lleva delante. */
   function describe(id: string): string {
+    const order = orderOf(id);
+    if (order) return order.startsWith('bank') ? t('order.bank', { name: 'ABCD'[Number(order.slice(4)) - 1] }) : t(ORDER_NAMES[order as keyof typeof ORDER_NAMES]);
     const target = parseTarget(id);
     if (!target) return id;
     const { param } = target;
@@ -262,7 +271,7 @@ export async function startApp(): Promise<void> {
     const name = trackName(track, mixer.tracks[track].name);
     if (slot === undefined) return `${name} · ${{ volume: t('volume'), pan: t('pan'), separation: t('mixer.separation'), muted: t('on') }[param] ?? param}`;
     const effect = mixer.tracks[track].effects[slot];
-    const own = param === 'mix' ? t('effect.mix') : effect && paramsOf(effect.id).some((p) => p.id === param) ? `${t(`param.${nameOfParam(param as ParamId)}`)}${/^(?:type|freq|gain|q)(\d)$/.exec(param)?.[1].padStart(2, ' ') ?? ''}` : param;
+    const own = param === 'mix' ? t('effect.mix') : param === 'on' ? t('on') : effect && paramsOf(effect.id).some((p) => p.id === param) ? `${t(`param.${nameOfParam(param as ParamId)}`)}${/^(?:type|freq|gain|q)(\d)$/.exec(param)?.[1].padStart(2, ' ') ?? ''}` : param;
     return `${name} · ${effect ? t(`effect.${effect.id}`) : slot + 1} · ${own}`;
   }
 
@@ -476,7 +485,7 @@ export async function startApp(): Promise<void> {
         others: song.arrangements.filter((a) => a !== song.arrangement).map((a) => ({ name: a.name, ...packArrangement(a) })),
       } }),
       mixer: mixer.state,
-      links: links.list,
+      links: links.list.filter((l) => !orderOf(l.target)),
       ...(mixer.follows.length > 0 && { follows: [...mixer.follows] }),
       ...(!isPlain(jam) && { jam }),
       ...(song.key && { key: song.key }),
@@ -513,7 +522,7 @@ export async function startApp(): Promise<void> {
     mainVolume.refresh();
     setPitch(state.pitch);
     mainPitch.refresh();
-    links.list = state.links;
+    links.list = [...state.links, ...env.midi.links];
     mixer.follows = state.follows ?? [];
     jam = state.jam ?? newJam();
     jamView?.refresh();
@@ -620,7 +629,28 @@ export async function startApp(): Promise<void> {
     clearTimeout(resting.get(id));
     resting.set(id, setTimeout(() => knobs.release(id), SETTLED));
   };
+  links.valueOf = (id) => knobs.valueOf(id);
+  /** Lo que se pide desde un equipo: lo mismo que con su botón. */
+  const orders: Record<Order, () => void> = {
+    play: () => $('play').click(), stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
+    // Con el JAM a la vista, graba una vuelta suya. Si no, se empieza sin preguntar cómo.
+    record: () => (jamView?.el.checkVisibility() ? jamView.record() : recording?.toggle()),
+    silence: () => {
+      const view = jamView ?? launcher;
+      if (view) view.silence();
+      else if (song.live) halt();
+      entries.forEach(({ channel }) => channel.silence());
+    },
+    bank1: () => jamView?.showBank(0), bank2: () => jamView?.showBank(1), bank3: () => jamView?.showBank(2), bank4: () => jamView?.showBank(3),
+  };
+  links.onOrder = (order) => orders[order]();
   links.onChange = () => {
+    // Las órdenes son del programa: valen en todas las canciones.
+    const mine = links.list.filter((l) => orderOf(l.target));
+    if (JSON.stringify(mine) !== JSON.stringify(env.midi.links)) {
+      env.midi.links = mine;
+      report(saveEnvironment(env));
+    }
     project.touch();
     settings.refresh();
   };
@@ -632,10 +662,11 @@ export async function startApp(): Promise<void> {
       wake();
       hint(t('midi.click'));
     }
+    if (links.receive(message, time)) return;
     if (message.type === 'on' && launcher?.hit(message.note)) return;
     if (message.type === 'on' && jamView?.note(message.note, true, time, message.velocity / 127)) return;
     if (message.type === 'off' && jamView?.note(message.note, false, time)) return;
-    if (!links.receive(message)) player.receive(message, time);
+    player.receive(message, time);
   };
   midi.onLost = () => player.reset();
   midi.onChange = () => {
@@ -662,6 +693,7 @@ export async function startApp(): Promise<void> {
   function environmentChanged(): void {
     listen();
     sender.clock = env.midi.clock;
+    links.list = [...links.list.filter((l) => !orderOf(l.target)), ...env.midi.links];
     clock.refresh();
     visualizer.refresh();
     browser?.refresh();
@@ -941,6 +973,7 @@ export async function startApp(): Promise<void> {
     shown = from;
     frame ||= requestAnimationFrame(showPosition);
     play.setAttribute('aria-pressed', 'true');
+    showFollows(true);
     awake();
   }
   /** Para. Con `at`, en pausa ahí; si no, vuelve al principio. */
@@ -952,6 +985,7 @@ export async function startApp(): Promise<void> {
     song.live = undefined;
     paused = at;
     play.setAttribute('aria-pressed', 'false');
+    showFollows(false);
     awake();
     cancelAnimationFrame(frame);
     showPosition();
@@ -1301,7 +1335,7 @@ export async function startApp(): Promise<void> {
   /** Los botones del JAM. Van con el proyecto. */
   let jam = newJam();
   const launching: LauncherHost = {
-    song, hint, report, halt: () => halt(), audio: lookOf,
+    song, hint, report, halt: () => halt(), songMode: () => setMode('song'), audio: lookOf,
     now: () => transport.positionAt(ctx.currentTime), heard: () => heardPosition(), stepSeconds: () => 15 / transport.bpm,
     async play(live) {
       await ctx.resume();
@@ -1316,7 +1350,7 @@ export async function startApp(): Promise<void> {
         id: 'jam', label: () => t('jam'), icon: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="currentColor"/></svg>',
         createGui() {
           jamView = createJam({
-            ...launching,
+            ...launching, knobs,
             channels: () => entries.map((e) => e.channel), colorOf: (channel) => colorOf(entries.find((e) => e.channel === channel)!),
             heardAt: (time) => transport.positionAt(heardClock.at(time)), hold: project.hold,
             click: (on) => { metronome.on = on || env.record.metronome; },
@@ -1338,7 +1372,10 @@ export async function startApp(): Promise<void> {
           launcher = createLauncher(launching);
           return launcher.el;
         },
-        destroyGui: () => { launcher = undefined; },
+        destroyGui() {
+          launcher?.destroy();
+          launcher = undefined;
+        },
       }],
     });
   }
@@ -1378,10 +1415,13 @@ export async function startApp(): Promise<void> {
     };
   }
 
-  const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint: showDone, report });
+  const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint: showDone, report,
+    changed: () => $('record').classList.toggle('taping', tape.on) });
   recording = createRecording({
     tape,
     ctx, heard: heardClock, transport, song, metronome, knobs, options: env.record, hint, openEvents: () => toggleEvents(true),
+    // Con el JAM a la vista, graba una vuelta suya.
+    live: () => (jamView?.el.checkVisibility() ? jamView.record() : showDone(t('launcher.noRecord'))),
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
     has: (channel) => entries.some((e) => e.channel === channel),

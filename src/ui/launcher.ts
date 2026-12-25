@@ -1,5 +1,6 @@
-import { boundary, Launcher, launchTracks, padKey, padsOf, QUANTA, sceneAt, type LaunchTrack, type Pad } from '../core/launcher.ts';
-import type { Arrangement, Player, Song } from '../core/song.ts';
+import { boundary, Launcher, launchTracks, padKey, QUANTA, sceneAt, toPlaylist, type LaunchTrack, type Pad } from '../core/launcher.ts';
+import { orderTarget } from '../core/midi/links.ts';
+import type { Player, Song } from '../core/song.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
 import { labelled } from './drag-value.ts';
@@ -9,6 +10,7 @@ import { noteName } from '../core/note-name.ts';
 import { preview, wave, type AudioLook } from './playlist.ts';
 import { createSelect } from './select.ts';
 import { patternTint } from './theme.ts';
+import { frontWindow } from './window.ts';
 
 /** Las pistas del playlist. */
 const TRACKS = 100;
@@ -22,6 +24,9 @@ const QUANTUM_NAMES: Record<(typeof QUANTA)[number], { label: Key; n: number }> 
 let every: number = 16;
 /** La nota del primer botón: donde empiezan los pads de los equipos. */
 const FIRST_PAD = 36;
+/** Las teclas del ordenador, por orden, de arriba abajo. Por su sitio, no por su letra. */
+const KEYS = [...'1234567890QWERTYUIOPASDFGHJKLZXCVBNM'];
+const CODES = KEYS.map((k) => (/\d/.test(k) ? `Digit${k}` : `Key${k}`));
 /** Si las notas de un equipo MIDI lanzan. */
 let played = false;
 
@@ -37,6 +42,7 @@ export interface LauncherHost {
   /** Arranca el transporte desde cero con lo que se lance en él. */
   play(launcher: Launcher): Promise<void>;
   halt(): void;
+  songMode(): void;
   /** Cómo se ve un canal con sus clips de audio. */
   audio(player: Player): AudioLook;
 }
@@ -47,42 +53,43 @@ export interface LauncherView {
   refresh(): void;
   /** Una vez por fotograma mientras suena. */
   tick(): void;
+  /** Calla todo lo que suena, a compás. */
+  silence(): void;
   /** Ha llegado esa nota de un equipo MIDI. Devuelve si era de un botón. */
   hit(note: number): boolean;
+  destroy(): void;
 }
 
-/** Lo tocado, como una disposición nueva: lo que había en el playlist se queda en la suya. */
-export function toPlaylist(song: Song, launcher: Launcher, end: number): Arrangement {
-  // Antes de cambiar de disposición: lo que suena sale de ella.
-  const clips = launcher.clips(padsOf(song.arrangements.flatMap((a) => a.clips), song.patterns), 0, end, song.padLength)
-    .map((c) => (c.start + song.clipLength(c) > end ? { ...c, length: end - c.start } : c));
-  const made = song.addArrangement();
-  song.clips.push(...clips);
-  song.edited();
-  return made;
+export interface Performance { launcher: Launcher; end: number }
+/** El botón que pasa lo último tocado al playlist, en modo canción, para oírlo con el botón de reproducir. */
+export function keepButton({ song, hint, halt, songMode }: LauncherHost, get: () => Performance | undefined, kept: () => void): HTMLButtonElement {
+  return tag(keyButton('launcher.keep', () => {
+    if (song.live) halt();
+    const done = get();
+    if (!done) return;
+    kept();
+    const made = toPlaylist(song, done.launcher, done.end);
+    song.nameArrangement(made, t('launcher.performance'));
+    songMode();
+    hint(t('launcher.kept', { name: made.name }));
+  }), 'title', 'launcher.keep.tip');
 }
 
 /** Los patrones y los clips de audio como botones, uno por pista a la vez, que entran y salen a compás. */
 export function createLauncher(host: LauncherHost): LauncherView {
-  const { song, hint } = host;
+  const { song } = host;
   /** Lo último que se tocó, para llevarlo al playlist, y hasta dónde. */
-  let done: { launcher: Launcher; end: number } | undefined;
+  let done: Performance | undefined;
   const pads: { track: number; pad: Pad; el: HTMLElement; press(): void; shown?: string }[] = [];
   const rows = div('launch-rows');
   const scenes = div('launch-scenes');
-  const keep = keyButton('launcher.keep', () => {
-    if (song.live) host.halt();
-    if (!done) return;
-    const made = toPlaylist(song, done.launcher, done.end);
-    done = undefined;
-    song.nameArrangement(made, t('launcher.performance'));
-    hint(t('launcher.kept', { name: made.name }));
-  });
-  tag(keep, 'title', 'launcher.keep.tip');
+  const keep = keepButton(host, () => done, () => { done = undefined; });
   const quantum = labelled('launcher.every', createSelect('launcher.every', QUANTA.map((value) => (
     { value: value as number, label: QUANTUM_NAMES[value].label, args: { n: QUANTUM_NAMES[value].n } })), () => every, (value) => { every = value; }));
   quantum.refresh();
-  const stopAll = keyButton('launcher.stopAll', () => change((l, at) => l.stopAll(at)));
+  const silence = () => change((l, at) => l.stopAll(at));
+  const stopAll = keyButton('launcher.stopAll', silence);
+  stopAll.dataset.target = orderTarget('silence');
 
   /** Hace algo con lo que suena, en el siguiente compás. Parado, arranca y entra ya. */
   function change(what: (launcher: Launcher, at: number, now: number) => void, starts = false): void {
@@ -118,10 +125,12 @@ export function createLauncher(host: LauncherHost): LauncherView {
     name.textContent = look ? look.name : patternName(pad.pattern!);
     const note = document.createElement('i');
     note.textContent = FIRST_PAD + pads.length <= 127 ? noteName(FIRST_PAD + pads.length) : '';
-    if (look) el.append(name, wave(look, song.shareOf(pad), 90), note);
+    const key = document.createElement('kbd');
+    key.textContent = KEYS[pads.length] ?? '';
+    if (look) el.append(name, wave(look, song.shareOf(pad), 90), note, key);
     else {
       const busiest = [...pad.pattern!.notes.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
-      el.append(name, preview([busiest], [{ at: 0, from: 0, length: song.patternLength(pad.pattern!) }], song.patternLength(pad.pattern!)), note);
+      el.append(name, preview([busiest], [{ at: 0, from: 0, length: song.patternLength(pad.pattern!) }], song.patternLength(pad.pattern!)), note, key);
     }
     const press = () => change((l, at, now) => l.press(track, pad, now, at), true);
     el.onclick = () => {
@@ -197,13 +206,24 @@ export function createLauncher(host: LauncherHost): LauncherView {
     if (keep.disabled !== !done) keep.disabled = !done;
   }
 
+  const onKey = (e: KeyboardEvent) => {
+    const pad = pads[CODES.indexOf(e.code)];
+    // Con el playlist delante, las letras son sus herramientas.
+    if (!pad || e.ctrlKey || e.metaKey || e.altKey || frontWindow() === 'playlist' || !el.checkVisibility()) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return;
+    e.stopImmediatePropagation();
+    if (!e.repeat) pad.press();
+  };
+  addEventListener('keydown', onKey, true);
+
   const about = tag(document.createElement('p'), 'text', 'launcher.tip');
   about.className = 'dim';
   const el = div('launcher', div('line launch-tools', quantum.el, stopAll, keep, devices.el), scenes, rows, about);
   el.toggleAttribute('data-notes', played);
   refresh();
   return {
-    el, refresh, tick,
+    el, refresh, tick, silence,
+    destroy: () => removeEventListener('keydown', onKey, true),
     hit(note) {
       const pad = played ? pads[note - FIRST_PAD] : undefined;
       pad?.press();

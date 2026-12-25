@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CLIP_STRIDE, type ClipSequence } from '../../src/core/audio-clip.ts';
-import { boundary, entry, Launcher, launchTracks, sceneAt } from '../../src/core/launcher.ts';
+import { boundary, entry, Launcher, launchTracks, sceneAt, toPlaylist } from '../../src/core/launcher.ts';
 import { stepNote, type PatternNote } from '../../src/core/notes.ts';
 import { Song, type Clip, type Pattern, type Player } from '../../src/core/song.ts';
 import { STRIDE, type Sequence } from '../../src/core/step-sequencer.ts';
@@ -196,4 +196,18 @@ test('al soltar, el canal de lo que callaba recibe un corte, salvo que otro lo e
   s.live.press(1, { pattern: second }, 0, 0);
   s.launched();
   expect(clips?.events.length ?? 0).toBe(0);
+});
+
+test('lo tocado pasa a una disposición nueva con los mandos que se movieron, hasta donde se oyó', () => {
+  const { s, first } = song();
+  s.lanes.set('c1.volume', [[0, 0.3]]);
+  const live = new Launcher();
+  live.press(0, { pattern: first }, 0, 0);
+  live.moves.set('t1.volume', [[0, 0.5], [8, 0.7], [60, 1]]);
+  live.moves.set('t2.volume', [[50, 1]]);
+  const before = s.arrangement;
+  const made = toPlaylist(s, live, 40);
+  expect([made === s.arrangement, before.lanes.size]).toEqual([true, 1]);
+  expect(s.clips.map((c) => [c.start, s.clipLength(c)])).toEqual([[0, 16], [16, 16], [32, 8]]);
+  expect([...s.lanes]).toEqual([['t1.volume', [[0, 0.5], [8, 0.7]]]]);
 });

@@ -25,18 +25,18 @@
         <button id="mode-pattern" type="button" aria-pressed="true" data-t="pattern" data-t-label="mode.pattern" data-t-title="mode.pattern.tip" data-keys="L"></button>
         <button id="mode-song" type="button" aria-pressed="false" data-t="song" data-t-label="mode.song" data-t-title="mode.song.tip" data-keys="L"></button>
       </div>
-      <button id="play" class="key" type="button" aria-pressed="false" data-t-label="play" data-t-title="play.tip" data-keys="Ctrl+Space"></button>
-      <button id="stop" class="key" type="button" data-t-label="stop" data-t-title="stop.tip" data-keys="Space"></button>
-      <button id="record" class="key" type="button" aria-pressed="false" aria-haspopup="dialog" data-t-label="record" data-t-title="record.tip" data-keys="Alt+R"></button>
+      <button id="play" data-target="do.play" class="key" type="button" aria-pressed="false" data-t-label="play" data-t-title="play.tip" data-keys="Ctrl+Space"></button>
+      <button id="stop" data-target="do.stop" class="key" type="button" data-t-label="stop" data-t-title="stop.tip" data-keys="Space"></button>
+      <button id="record" data-target="do.record" class="key" type="button" aria-pressed="false" aria-haspopup="dialog" data-t-label="record" data-t-title="record.tip" data-keys="Alt+R"></button>
       <button id="metronome" class="key icon" type="button" aria-pressed="false" data-t-label="metronome" data-t-title="metronome" data-keys="Ctrl+M"><svg viewBox="0 0 24 24"><path d="M8.5 3h7L20 21H4zM5.5 15h13M12 15l6-10"/></svg></button>
       <label class="tempo" data-t-title="tempo.tip"><input id="bpm" type="number" min="10" max="522" value="130" autocomplete="off" /> BPM</label>
       <button id="clock" class="clock" type="button" data-t-label="clock" data-t-title="clock.tip"></button>
       <button id="visualizer" class="visualizer" type="button" data-t-label="visualizer" data-t-title="visualizer.tip"></button>
       <output id="cpu" class="cpu" data-t-label="cpu" data-t-title="cpu.tip"><small data-t="cpu.short"></small></output>
       <div class="pattern-box" role="group" data-t-label="pattern">
-        <button id="pattern-previous" type="button" data-t-label="pattern.previous" data-t-title="pattern.previous">‹</button>
+        <button id="pattern-previous" data-target="do.previous" type="button" data-t-label="pattern.previous" data-t-title="pattern.previous">‹</button>
         <button id="pattern" type="button" data-t-title="pattern.tip"></button>
-        <button id="pattern-next" type="button" data-t-label="pattern.next" data-t-title="pattern.next">›</button>
+        <button id="pattern-next" data-target="do.next" type="button" data-t-label="pattern.next" data-t-title="pattern.next">›</button>
         <button id="pattern-add" type="button" data-t-label="pattern.new" data-t-title="pattern.new" data-keys="F4">+</button>
       </div>
       <button id="open-browser" class="key icon" type="button" aria-pressed="false" data-t-label="browser" data-t-title="browser.tip" data-keys="Alt+F8"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z"/></svg></button>

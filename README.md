@@ -132,10 +132,12 @@ Mezclar y masterizar.
   > **JAM mode** (console button, `F10`, or its tab on phones): sixteen big pads with four banks, like a sampler. Patterns are in bank A and each channel's sound in bank B, and all of them can play together. Play with several fingers, the mouse, the keys from `1` to `V`, or the pads of a MIDI device.
   - **Cómo se pulsan**, en general o botón a botón: pulsar y pulsar (suena en bucle hasta que lo tocas otra vez), mantener (al soltar para), una vez, o volver a empezar. También cada cuánto entran (al momento o a compás; si llegas un poco tarde, entra ya en su sitio), qué toca cada uno, su nota y su grupo: los de un grupo se callan entre ellos.
     > **How they respond**, globally or pad by pad: press on, press off (loops until you press again), hold (stops on release), once, or restart. Also how they come in (right away or on the bar; if you are slightly late, it comes in at once and in place), what each one plays, its note and its group: pads in a group cut each other.
-  - **Grabar en bucle**: «Grabar» abre un patrón que da vueltas y suma, capa a capa, los sonidos que tocas y los patrones que lanzas y sueltas. «Deshacer vuelta» quita lo último. Al acabar queda como un patrón más, con su botón, y todo lo tocado se puede pasar al playlist.
-    > **Loop recording**: "Record" opens a looping pattern that adds, layer by layer, the sounds you play and the patterns you launch and release. "Undo lap" removes the last layer. When you finish it stays as one more pattern with its own pad, and the whole performance can go to the playlist.
-- **Lanzador por pistas**, en la otra pestaña del JAM (o desde el playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Con «Pads MIDI», los lanzan las notas de un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
-  > **Track launcher**, in the other JAM tab (or from the playlist): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. With "MIDI pads", notes from a device launch them. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
+  - **Grabar en bucle**: «Grabar» abre un patrón que da vueltas y suma, capa a capa, los sonidos que tocas y los patrones que lanzas y sueltas. «Deshacer vuelta» quita lo último. También los mandos que muevas, que dan la vuelta con él. Al acabar queda como un patrón más, con su botón.
+    > **Loop recording**: "Record" opens a looping pattern that adds, layer by layer, the sounds you play and the patterns you launch and release. "Undo lap" removes the last layer. It also takes the knobs you move, looping with it. When you finish it stays as one more pattern with its own pad.
+  - **Todo queda apuntado**: «Pasar al playlist» lleva lo que has lanzado y los mandos que has movido a una disposición nueva, para seguir desde ahí o exportarlo.
+    > **Everything is kept**: "Send to playlist" takes what you launched and the knobs you moved to a new arrangement, ready to work on or export.
+- **Lanzador por pistas**, en la otra pestaña del JAM (o desde el playlist): cada pista enseña sus patrones y sus clips de audio como botones, que entran y salen a compás, uno por pista a la vez. Cada uno tiene su tecla (del `1` a la `M`, por orden) y, con «Pads MIDI», su nota en un equipo. Los marcadores lanzan todo lo que suena en su sitio, y lo tocado pasa al playlist en una disposición nueva.
+  > **Track launcher**, in the other JAM tab (or from the playlist): each track shows its patterns and audio clips as pads that come in and out on the bar, one per track at a time. Each has its own key (from `1` to `M`, in order) and, with "MIDI pads", its note on a device. Markers launch everything that plays at their place, and your performance goes to the playlist as a new arrangement.
 - **Clips de audio**: suelta un sonido en una pista del playlist, o usa «Poner en el playlist» en el menú de un canal. Se ve su onda, se cortan y se acortan, y suenan desde cualquier punto de la canción. Pueden seguir el tempo sin cambiar de tono (ver «Estirar»); lo que grabas y lo que pasas a audio lo hacen solos.
   > **Audio clips**: drop a sound on a playlist track, or use "Place in the playlist" in a channel's menu. They show their waveform, can be cut and shortened, and play from any point of the song. They can follow the tempo without changing pitch (see "Stretch"); what you record or render to audio does so by itself.
   - Cada clip de audio tiene su **volumen y sus fundidos** de entrada y salida: se arrastran con los tiradores de arriba, y con doble clic vuelven a como estaban.
@@ -236,8 +238,8 @@ Mezclar y masterizar.
   > **Mastering**: exciter (body below, air on top), clean clipper with ceiling, tape (three speeds, low bump and wow), a four-band dynamic EQ that acts only when a frequency goes over, and the parametric EQ can also work on the middle or the sides alone.
 - **Cadenas** de efectos ya hechas, en el panel del mixer: para masterizar (natural, plataformas, discoteca, cálida, a todo volumen, casete, voz hablada) y para una voz, una batería, un bajo, una guitarra o un fondo. Lo fuerte se remata con la ganancia del limitador, mirando los LUFS del analizador que llevan al final.
   > Ready-made effect **chains**, in the mixer panel: for mastering (natural, streaming, club, warm, loud, cassette, spoken voice) and for a vocal, drums, bass, guitar or pad. Finish the loudness with the limiter gain, watching the LUFS in the analyzer at the end of the chain.
-- **Modulador**: un efecto que no toca el sonido y mueve otros mandos (de canales, de instrumentos o del mixer) con lo que suena por su pista, con un LFO al compás o con los dos. Se elige el mando tocándolo, y de dónde a dónde va.
-  > **Modulator**: an effect that leaves the sound alone and moves other controls (channels, instruments or mixer) with the level of its track, a tempo-synced LFO, or both. Click the control to pick it, and set its range.
+- **Modulador**: un efecto que no toca el sonido y mueve otros mandos (de canales, de instrumentos o del mixer) con lo que suena por su pista, con un LFO al compás o con los dos. Se elige el mando tocándolo, y de dónde a dónde va. Mientras suena, se ve moverse.
+  > **Modulator**: an effect that leaves the sound alone and moves other controls (channels, instruments or mixer) with the level of its track, a tempo-synced LFO, or both. Click the control to pick it, and set its range. You can see it move as it plays.
 - **Puerta de ruido**, también con cadena lateral (un fondo que solo suena con cada golpe de otra pista), **de-esser** para las eses de la voz y **limitador** con techo para el final del Master.
   > **Noise gate**, also with sidechain (a pad that only plays with each hit of another track), **de-esser** for vocal sibilance and a **limiter** with ceiling for the end of the master.
 - Compresores, puerta, de-esser y limitador enseñan en su ventana cuánto bajan la señal mientras suena.
@@ -282,8 +284,8 @@ Mezclar y masterizar.
   > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
 - **Escribir paso a paso**: con el botón del piano roll, cada nota o acorde que tocas se pone en la rejilla y se avanza al soltarlo.
   > **Step entry**: with the piano roll button, every note or chord you play goes onto the grid, moving on as you let go.
-- **Grabar lo que suena a un archivo** (panel de grabar): todo lo que sale, tal como se oye, en un wav de 24 bits. Para un directo con el lanzador o unos mandos movidos a mano.
-  > **Record the output to a file** (record panel): everything you hear, as a 24-bit wav. For a live set with the launcher, or knobs moved by hand.
+- **Grabar lo que suena a un archivo** (panel de grabar): todo lo que sale, tal como se oye, en un wav de 24 bits. Para un directo con el lanzador o unos mandos movidos a mano. El tiempo va a la vista, con su botón para guardar.
+  > **Record the output to a file** (record panel): everything you hear, as a 24-bit wav. For a live set with the launcher, or knobs moved by hand. The time stays in view, with a button to save.
 - **Recuperar lo tocado**: ¿ha salido bien y no estabas grabando? En el panel de grabar, o con `Alt` + `Mayús` + `R`, eliges entre tus últimas cinco tomas y se convierte en notas. Si sonaba el patrón, en su sitio del compás.
   > **Recover what you played**: did it come out great and you were not recording? From the record panel, or with `Alt` + `Shift` + `R`, pick one of your last five takes and it becomes notes. If the pattern was playing, in its place in the bar.
 - **Pasar un canal a audio**: en el menú del canal. Lo que toca queda como clip de audio en el playlist, con sus notas, su arpegio y sus mandos ya dentro, y el canal original se silencia. Gasta menos y se puede cortar. También una pista entera del mixer, en su menú: con sus efectos dentro.
@@ -306,8 +308,8 @@ Mezclar y masterizar.
   > **Song ranges**: hold Shift and drag on the ruler to select one, and it loops. Export just that part, duplicate it, insert as much empty time or remove it (Ctrl+Del): clips, automation, markers, chords and lyrics move along. The ruler menu does the same with a single bar.
 - **Menú de cada mando** (clic derecho, o mantener pulsado): escribir el valor («440», «1,5 kHz», «30 izq»), volver al del preset o al de fábrica, automatizarlo con un clip o enlazarlo con uno de tu equipo MIDI. `Intro` escribe el valor sin abrir el menú.
   > **A menu on every knob** (right-click, or press and hold): type the value ("440", "1.5 kHz", "30 left"), go back to the preset's or the default one, automate it with a clip or link it to your MIDI controller. `Enter` types the value without opening the menu.
-- **Enlazar mandos**: tocas uno de mudio, mueves uno del teclado MIDI y quedan unidos.
-  > **Link knobs**: touch a mudio knob, move one on your MIDI controller, and they're linked.
+- **Enlazar mandos, botones y pads**: tocas uno de mudio, mueves uno del teclado MIDI y quedan unidos. También reproducir, parar, grabar, callar todo, cambiar de patrón, los bancos del JAM, y encender canales, pistas y efectos: un toque los cambia, y mantenido, solo mientras lo pulsas.
+  > **Link knobs, buttons and pads**: touch one in mudio, move one on your MIDI controller, and they're linked. Play, stop, record, stop all, switching patterns, the JAM banks, and turning channels, tracks and effects on or off can be linked too: a tap toggles them, and holding keeps them only while pressed.
 
 ### Archivos
 > Files
@@ -322,8 +324,8 @@ Mezclar y masterizar.
   > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
 - **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits), FLAC (16 o 24) o MP3 (320, 192 o 128 kbps), más deprisa que en tiempo real. Con «Compartir» se manda a otra aplicación (WhatsApp, correo…) si el aparato lo permite.
   > **Export** the song or a pattern to WAV (16, 24 or 32-bit), FLAC (16 or 24-bit) or MP3 (320, 192 or 128 kbps), faster than real time. "Share" sends it to another app (WhatsApp, email…) if the device allows it.
-  - Mide la **sonoridad** (LUFS) y el pico real de lo exportado y, si quieres, lo lleva a un nivel: −9 para bailar, −14 para plataformas, −16 para pódcast o −23 para televisión, sin pasar de −1 dBTP.
-    > It measures the **loudness** (LUFS) and true peak of the export and, if you like, takes it to a target: −9 for clubs, −14 for streaming, −16 for podcasts or −23 for broadcast, never above −1 dBTP.
+  - Mide la **sonoridad** (LUFS) y el pico real de lo exportado y, si quieres, lo lleva a un nivel: −9 para bailar, −14 para plataformas, −16 para pódcast o −23 para televisión, sin pasar de −1 dBTP. Si el limitador de la salida ha tenido que trabajar, te lo dice.
+    > It measures the **loudness** (LUFS) and true peak of the export and, if you like, takes it to a target: −9 for clubs, −14 for streaming, −16 for podcasts or −23 for broadcast, never above −1 dBTP. If the output limiter had to step in, it tells you.
 - **Fotos y vídeos**: suéltalos en el playlist (o «+» › Vídeo › Foto o vídeo) y se montan como los demás clips: moverlos, cortarlos, silenciarlos. Con fundidos, movimiento de cámara, encaje, escala, posición, opacidad, brillo, contraste, saturación, desenfoque y filtros. Si el vídeo tiene sonido, va en su propio canal, con sus efectos. Se guardan dentro del proyecto y salen en el vídeo exportado.
   > **Photos and videos**: drop them on the playlist (or "+" › Video › Photo or video) and edit them like any clip: move, cut, mute. With fades, camera motion, fit, scale, position, opacity, brightness, contrast, saturation, blur and filters. If the video has sound, it goes to its own channel, with its effects. They are stored inside the project and show in the exported video.
 - **Karaoke**: un canal de vídeo con la letra de la canción, que se va iluminando, con la línea siguiente debajo y cuenta atrás tras los silencios. Se escribe o se pega, y se coloca pulsando un botón al ritmo, línea a línea o palabra a palabra. Abre y guarda `.lrc`, y sale en el vídeo exportado. Si eliges qué canal lleva la melodía, «Puntuar» escucha el micro y te da una nota de 0 a 100, en la octava en la que cantes.
@@ -431,7 +433,7 @@ Mezclar y masterizar.
 | Empezar o terminar de grabar | `Alt` + `R` |
 | Metrónomo | `Ctrl` + `M` |
 | Retocar los mandos grabados | «Ver los eventos grabados», en el panel de grabar, y dibujar encima |
-| Enlazar un mando con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve el otro |
+| Enlazar un mando o un botón con uno del teclado | «Enlazar mandos», en Configuración: toca el de mudio y mueve o pulsa el otro |
 | Tocar un sintetizador externo | Añadir canal → «Equipo MIDI», y elegir la salida, el canal y el programa |
 | Ver un vídeo de la música | Añadir canal → «Visualizador», escribir sus acciones en el piano roll y «Ver el vídeo» |
 | Que el equipo siga el tempo | «Mandar el tempo a los equipos», en Configuración |
@@ -443,7 +445,7 @@ Mezclar y masterizar.
 > | Start or stop recording | `Alt` + `R` |
 > | Metronome | `Ctrl` + `M` |
 > | Edit recorded knob moves | "Show recorded events", in the record panel, and draw over them |
-> | Link a knob to one on the keyboard | "Link knobs", in Settings: touch mudio's knob and move the other one |
+> | Link a knob or button to one on the keyboard | "Link knobs", in Settings: touch mudio's and move or press the other one |
 > | Play an external synth | Add channel → "MIDI device", then pick the output, channel and program |
 > | Watch the music as a video | Add channel → "Visualizer", write its actions in the piano roll and "Watch the video" |
 > | Make the device follow the tempo | "Send the tempo to the devices", in Settings |

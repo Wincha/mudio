@@ -43,6 +43,8 @@ const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/we
 const SOUND = 192000;
 /** Todo en un archivo, o un archivo por pista del mixer, juntos en un zip. */
 type Split = 'mix' | 'stems';
+/** Lo que baja el limitador sin que se note, en dB. */
+const AUDIBLE = 1;
 /** Los LUFS a los que se puede llevar: nada, música para bailar, la red, voz y televisión. */
 const LEVELS = [0, -9, -14, -16, -23] as const;
 const clean = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_');
@@ -196,6 +198,8 @@ export function createExport(host: ExportHost) {
       let written = false;
       /** Lo que suena de fuerte lo que se ha exportado. */
       let loud: Loudness | undefined;
+      /** Lo que se ha pasado del techo la mezcla, en dB, y lo ha bajado el limitador. */
+      let over = 0;
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
         if (canSave()) to = await pickDestination(kind, name);
@@ -240,7 +244,7 @@ export function createExport(host: ExportHost) {
           file = await zip(stems, 'store');
         } else {
           let audio = await renderProject(state, host.sample, {
-            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done; },
+            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
           });
           bar.removeAttribute('value');
           loud = await listen(audio);
@@ -261,6 +265,7 @@ export function createExport(host: ExportHost) {
         const db = (x: number) => x.toFixed(1).replace('-', '−');
         say([t('export.done', { file: to?.name ?? name + kind.extension }),
           ...(loud && Number.isFinite(loud.integrated) ? [t(level !== 0 && loud.integrated < level - 0.2 ? 'export.limited' : 'export.loudness', { lufs: db(loud.integrated), peak: db(loud.peak) })] : []),
+          ...(over > AUDIBLE ? [t('export.over', { db: db(over) })] : []),
           ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : [])].join(' '));
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {

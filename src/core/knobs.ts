@@ -1,6 +1,7 @@
-import { atFraction, fractionOf, KnobRecorder, parseTarget, valueAt, type Lanes } from './automation.ts';
+import { atFraction, fractionOf, KnobRecorder, parseTarget, valueAt, type KnobTake, type Lanes } from './automation.ts';
 import type { Channel } from './channel.ts';
 import { paramsOf, positionsOf, type Unit } from './effects.ts';
+import type { Launcher } from './launcher.ts';
 import { MAX_VOLUME, type Mixer } from './mixer.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
 import { TIME_KNOBS, type Song } from './song.ts';
@@ -84,6 +85,7 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
   }
   const effect = t.effects[slot];
   if (!effect) return undefined;
+  if (param === 'on') return handle(() => effect.on, (on) => mixer.changeEffect(track, slot, { on }), Number, isOn);
   if (param === 'mix') return handle(() => effect.mix, (mix) => mixer.changeEffect(track, slot, { mix }), same, same);
   const p = paramsOf(effect.id).find((x) => x.id === param);
   return p && handle(() => effect.params[p.id] ?? p.reset, (v) => mixer.changeEffect(track, slot, { params: { [p.id]: v } }),
@@ -107,9 +109,13 @@ export class Knobs {
   onMove: (id: string) => void = () => {};
   private lanes: Lanes = new Map();
   private values = new Map<string, number>();
+  /** Donde están los que siguen a un modulador. */
+  private readonly followed = new Map<string, number>();
   /** Los que están en la mano: lo que se oía antes de cogerlos, y cómo dejarlos como estaban. */
   private readonly held = new Map<string, { heard: number; restore?: () => void }>();
   private recorder?: KnobRecorder;
+  /** Lo que se mueve mientras se lanza en directo, sin estar grabando: se apunta con lo tocado. */
+  private live?: { launcher: Launcher; recorder: KnobRecorder };
   private from = 0;
 
   constructor(private readonly host: KnobsHost) {
@@ -123,6 +129,16 @@ export class Knobs {
     };
   }
 
+  /** Quien apunta lo que se mueve ahora, si alguien lo hace. */
+  private get writer(): KnobRecorder | undefined {
+    const { live } = this.host.song;
+    if (this.recorder || !live) return this.recorder;
+    if (this.live?.launcher !== live) {
+      this.live = { launcher: live, recorder: new KnobRecorder({ lanes: live.moves, index: (step) => step, length: () => Infinity }) };
+    }
+    return this.live.recorder;
+  }
+
   get recording(): boolean { return this.recorder !== undefined; }
 
   /** Si se mueve solo en lo que suena. */
@@ -134,8 +150,18 @@ export class Knobs {
   scaleOf(id: string): Scale | undefined { return this.host.handle(id)?.scale; }
   /** El que tiene puesto, sin contar lo que se mueva solo. */
   fixedOf(id: string): number | undefined { return this.host.handle(id)?.get(); }
-  /** Solo el movimiento, si ahora lo lleva él. */
-  movingTo(id: string): number | undefined { return this.values.get(id); }
+  /** Solo el movimiento, si ahora lo lleva él o un modulador al que sigue. */
+  movingTo(id: string): number | undefined { return (this.held.has(id) ? undefined : this.followed.get(id)) ?? this.values.get(id); }
+
+  /** Dónde lo tiene ahora el modulador al que sigue. Sin nada, vuelve a su sitio. */
+  follow(id: string, value?: number): void {
+    // Lo que no se nota en un mando no se vuelve a pintar.
+    const at = value === undefined ? undefined : Math.round(value * 200) / 200;
+    if (at === this.followed.get(id)) return;
+    if (at === undefined) this.followed.delete(id);
+    else this.followed.set(id, at);
+    this.onShown([id]);
+  }
 
   /** Lo mueve el usuario. `set` lo pone; sin él, se busca. Hay que acabar con `release`. */
   move(id: string, value: number, set = () => this.host.handle(id)?.set(value)): void {
@@ -151,27 +177,27 @@ export class Knobs {
       this.onMove(id);
     }
     set();
-    this.recorder?.write(id, value, Math.max(this.from, now()), hand.heard);
+    this.writer?.write(id, value, Math.max(this.from, now()), hand.heard);
   }
 
   release(id: string): void {
     const hand = this.held.get(id);
     if (!hand) return;
     this.held.delete(id);
-    this.recorder?.release(id, Math.max(this.from, this.host.now()));
+    this.writer?.release(id, Math.max(this.from, this.host.now()));
     this.host.song.suspend(id, false);
     // Lo que se ha movido ya está en los eventos: el valor fijo no cambia.
     if (this.recorder) hand.restore?.();
     this.onShown([id]);
   }
 
-  /** Empieza a apuntar lo que se mueva, desde ese paso del transporte. */
-  record(from: number): void {
+  /** Empieza a apuntar lo que se mueva, desde ese paso del transporte: en lo que se esté editando o en `take`. */
+  record(from: number, take?: KnobTake): void {
     const { song } = this.host;
     // Uno que se mueve ya de antes cuenta desde aquí, y se queda como esté ahora.
     for (const id of [...this.held.keys()]) this.release(id);
     this.from = from;
-    this.recorder = new KnobRecorder({ get lanes() { return song.editedLanes; }, index: (step) => song.indexAt(step), length: () => song.length });
+    this.recorder = new KnobRecorder(take ?? { get lanes() { return song.editedLanes; }, index: (step) => song.indexAt(step), length: () => song.length });
   }
 
   /** Una vez por fotograma mientras se graba. */
@@ -181,6 +207,7 @@ export class Knobs {
     if (!this.recorder) return;
     for (const id of [...this.held.keys()]) this.release(id);
     this.recorder = undefined;
+    this.from = 0;
     this.host.song.edited();
   }
 

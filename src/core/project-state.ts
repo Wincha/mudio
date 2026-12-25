@@ -200,6 +200,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 81: los clips que repiten su patrón hasta el final (`repeats`). Las versiones anteriores lo tocan una vez.
   (p) => p,
+  // 82: encender y apagar un efecto (`on`) como un mando más, y enlaces con notas (`note`). Las versiones anteriores se los saltan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

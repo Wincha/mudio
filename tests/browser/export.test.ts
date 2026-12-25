@@ -190,6 +190,25 @@ test('se exporta desde el navegador, y el archivo se puede abrir', async ({ page
   await expect(win(page).getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
 });
 
+test('si el limitador de la salida ha tenido que trabajar, lo exportado lo dice', async ({ page }) => {
+  await page.goto('/bench.html');
+  const peaks = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    const [kick] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 0 });
+    state.patterns[0].notes = { [kick.id]: [[0, 0, 60, 0, 0.78, 0]] };
+    const run = async (level: number) => {
+      let peak = 0;
+      await renderProject(state, async () => synthSample(() => level, 0.5), { pattern: 1, ending: 'tail', sampleRate: 48000, onPeak: (x: number) => { peak = x; } });
+      return peak;
+    };
+    return [await run(0.5), await run(2)];
+  });
+  expect(peaks[0]).toBeCloseTo(0.5, 2);
+  expect(peaks[1]).toBeCloseTo(2, 1);
+});
+
 test('con selector de archivos escribe donde se elige; si se cancela, no deja un archivo vacío', async ({ page }) => {
   await page.addInitScript(() => {
     const log: string[] = [];

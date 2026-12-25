@@ -15,7 +15,7 @@ import type { Mixer } from '../core/mixer.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { effectTarget } from '../core/automation.ts';
 import { knob, labelled, type Control, type ValueOptions } from './drag-value.ts';
-import { moving, movingSelect, show as showTarget } from './knobs.ts';
+import { moving, movingLed, movingSelect, show as showTarget } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { trackName } from './names.ts';
 import { parametricView } from './parametric.ts';
@@ -70,20 +70,20 @@ function button(className: string): HTMLButtonElement {
 }
 
 /** Encender, apagar y mezcla: lo común a todos, en la lista y en la ventana. `find` da el efecto o nada. */
-function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix?: number }) => void, hint: Hint, target: () => string | undefined, className = '') {
+function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix?: number }) => void, hint: Hint, target: (param: 'on' | 'mix') => string | undefined, className = '') {
   const led = button('led');
   tag(tag(led, 'label', 'effect.on'), 'title', 'effect.on');
-  led.onclick = () => change({ on: !find()?.on });
+  const on = movingLed(led, () => !find()?.on, (off) => change({ on: !off }), () => target('on'), true);
   const mix: ValueOptions = {
     label: 'effect.mix', min: 0, max: 100, reset: 100, hint, format: (v) => `${v} %`,
-    get: () => Math.round((find()?.mix ?? 1) * 100), change: (v) => change({ mix: v / 100 }), target,
+    get: () => Math.round((find()?.mix ?? 1) * 100), change: (v) => change({ mix: v / 100 }), target: () => target('mix'),
   };
   const dial = knob(mix, className);
   return {
     led, dial, mix,
     refresh() {
       const effect = find();
-      led.setAttribute('aria-pressed', String(effect?.on ?? false));
+      on.refresh();
       if (!effect) return;
       mix.reset = EFFECTS[effect.id].mix * 100;
       dial.refresh();
@@ -144,7 +144,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       id, label: () => t(`effect.${effect.id}`), icon: '',
       createGui() {
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
-        const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, target('mix'));
+        const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, (param) => target(param)());
         const { context } = mixer.node;
         const tuner = effect.id === 'tuner' ? tunerScope(effect, context) : undefined;
         const paramKnob = (p: ParamSpec) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
@@ -391,7 +391,7 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
   const rows = Array.from({ length: SLOTS }, (_, slot) => {
     const find = () => mixer.tracks[track].effects[slot];
     const { led, dial, refresh: refreshCommon } = common(find, (to) => mixer.changeEffect(track, slot, to), hint,
-      () => (find() ? effectTarget(track, slot, 'mix') : undefined));
+      (param) => (find() ? effectTarget(track, slot, param) : undefined));
     const name = button('slot-name');
     const grip = button('slot-grip');
     tag(tag(grip, 'label', 'effect.move'), 'title', 'effect.move');

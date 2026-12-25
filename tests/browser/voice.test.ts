@@ -148,6 +148,11 @@ test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo 
   // La sintética se calla.
   await expect(page.locator('.channel').nth(4).getByRole('button', { name: 'Canal encendido' })).toHaveAttribute('aria-pressed', 'false');
 
+  // Al nivel de una voz solista: no queda enterrada en la mezcla.
+  await page.locator('#play').click();
+  await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-12);
+  await page.locator('#stop').click();
+
   await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('el mar azul');
   await sing.click();
   await expect(page.locator('.job')).toHaveCount(0, { timeout: 30_000 });

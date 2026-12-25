@@ -58,12 +58,37 @@ test('los patrones entran y salen a compás, y lo tocado pasa al playlist en su 
   expect(of(1).length).toBeGreaterThanOrEqual(1);
 });
 
+test('las teclas lanzan los botones, y los mandos que se mueven pasan al playlist con lo tocado', async ({ page }) => {
+  await open(page);
+  await expect(pad(page, 'Patrón 1').locator('kbd')).toHaveText('1');
+  await page.keyboard.press('1');
+  await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', 'playing');
+  const volume = page.locator('.channel').first().getByRole('slider', { name: 'Volumen' });
+  await page.waitForTimeout(500);
+  await volume.focus();
+  const before = Number(await volume.getAttribute('aria-valuenow'));
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(1200);
+  // En directo, el mando se queda donde se deja.
+  await expect(volume).toHaveAttribute('aria-valuenow', String(before - 5));
+  await expect(volume).not.toHaveAttribute('data-moves', '');
+  await win(page).getByRole('button', { name: 'Pasar al playlist' }).click();
+  await expect(page.getByRole('button', { name: 'Disposición' })).toHaveText('En directo');
+  await expect(volume).toHaveAttribute('data-moves', '');
+  // Con el playlist delante, las letras y los números son suyos.
+  await page.getByRole('dialog', { name: 'Playlist' }).locator('.window-title').click({ position: { x: 60, y: 8 } });
+  await page.keyboard.press('1');
+  await page.waitForTimeout(200);
+  await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('mientras se lanza no se graba, parar lo calla todo, y reproducir vuelve a lo de siempre', async ({ page }) => {
   await open(page);
   await pad(page, 'Patrón 1').click();
   await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', 'playing');
   await page.keyboard.press('Alt+R');
   await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#hint')).toContainText('En directo ya queda todo apuntado');
   await page.locator('#stop').click();
   await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', '');
   await page.locator('#play').click();
