@@ -19,13 +19,13 @@ async function open(page: Page) {
 /**
  * Toca una melodía: nota, fuerza, cuándo y cuánto, en pasos desde ahora. Con `start`, lo pulsa justo antes. Cada
  * nota lleva la hora a la que se toca, como las de un teclado de verdad: con la máquina cargada, los temporizadores
- * de la página se retrasan.
+ * de la página se retrasan. Con `since`, desde esa hora.
  */
-const play = async (page: Page, notes: [number, number, number, number][], start?: Locator) => page.evaluate(async ([notes, button]) => {
+const play = async (page: Page, notes: [number, number, number, number][], start?: Locator, since?: number) => page.evaluate(async ([notes, button, since]) => {
   const { fakeMidi } = window as unknown as { fakeMidi: FakeMidi };
   const step = 15000 / Number((document.getElementById('bpm') as HTMLInputElement).value);
   (button as HTMLElement | null)?.click();
-  const from = performance.now();
+  const from = since ?? performance.now();
   const at = (steps: number) => new Promise((done) => setTimeout(done, from + steps * step - performance.now()));
   await Promise.all(notes.map(async ([note, velocity, start, length]) => {
     await at(start);
@@ -33,7 +33,21 @@ const play = async (page: Page, notes: [number, number, number, number][], start
     await at(start + length);
     fakeMidi.playAt('Teclado', from + (start + length) * step, 0x80, note, 0);
   }));
-}, [notes, start ? await start.elementHandle() : null] as const);
+}, [notes, start ? await start.elementHandle() : null, since] as const);
+
+/** Pulsa «play» y espera a que se oiga el cuarto paso o uno posterior. Contesta cuál es, y su hora. */
+const heardStep = (page: Page) => page.evaluate(() => new Promise<{ step: number; time: number }>((done) => {
+  const steps = [...document.querySelector('.channel')!.querySelectorAll('.step')];
+  // En cuanto se marca, no en el fotograma siguiente: con el equipo cargado, puede tardar.
+  const seen = new MutationObserver(() => {
+    const step = steps.findIndex((s) => s.classList.contains('now'));
+    if (step < 4) return;
+    seen.disconnect();
+    done({ step, time: performance.now() });
+  });
+  for (const s of steps) seen.observe(s, { attributeFilter: ['class'] });
+  document.getElementById('play')!.click();
+}));
 
 /** Las notas que enseña el piano roll. */
 async function notes(page: Page) {
@@ -217,15 +231,16 @@ test('lo que se toca sin grabar se recupera: en el patrón si está libre, y si 
 test('lo tocado mientras sonaba el patrón se recupera en su sitio, y con varias tomas se elige', async ({ page }) => {
   await open(page);
   await play(page, [[72, 100, 0, 1]]);
-  await play(page, [[60, 100, 4, 1], [62, 100, 6, 1]], page.locator('#play'));
+  // Se toca a la vez que se oye un paso: lo que tarde en arrancar el sonido no cuenta.
+  const { step, time } = await heardStep(page);
+  await play(page, [[60, 100, 0, 1], [62, 100, 2, 1]], undefined, time);
   await page.locator('#stop').click();
   await page.keyboard.press('Alt+Shift+R');
   await expect(page.getByRole('menuitem', { name: /^\d notas · hace/ })).toHaveCount(2);
   await page.getByRole('menuitem', { name: /^2 notas/ }).click();
-  // Con lo que tarda en oírse, cae un poco antes de donde se tocó.
   const taken = await notes(page);
   expect(taken.map((n) => n.note)).toEqual([60, 62]);
   expect(taken[1].start - taken[0].start).toBeCloseTo(2, 1);
-  expect(taken[0].start).toBeGreaterThanOrEqual(2);
-  expect(taken[0].start).toBeLessThanOrEqual(4);
+  expect(taken[0].start).toBeGreaterThan(step - 0.1);
+  expect(taken[0].start).toBeLessThan(step + 1);
 });
