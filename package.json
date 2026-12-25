@@ -2,7 +2,7 @@
   "name": "mudio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.147.2",
+  "version": "0.147.3",
   "type": "module",
   "dependencies": {
     "tone": "^15.1.22"

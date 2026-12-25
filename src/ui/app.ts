@@ -60,7 +60,7 @@ import { connectDesktop } from './desktop.ts';
 import { goOffline, keepAwake } from './install.ts';
 import { openWelcome, toggleShortcuts } from './welcome.ts';
 import { createDock } from './dock.ts';
-import { isCompact, onLayout } from './layout.ts';
+import { isCompact, isTouch, onLayout } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { pickPreset, refreshPresets, usePresets } from './presets.ts';
@@ -864,6 +864,10 @@ export async function startApp(): Promise<void> {
       if (placed) rack.place(rack.left, rack.top);
       else rack.place(area.left + scrollX + 24, area.top + scrollY + 16);
       placed = true;
+      if (isTouch()) {
+        rack.uncover();
+        uncoverWindows();
+      }
     }
     graph?.refresh();
   }
@@ -891,6 +895,7 @@ export async function startApp(): Promise<void> {
       if (isCompact() || left === edge) return;
       // El rack se mueve con el espacio de trabajo: así vuelve a su sitio al cerrar el panel.
       if (placed) rack.place(rack.left + left - edge, rack.top);
+      if (isTouch()) rack.uncover();
       edge = left;
       uncoverWindows();
     },

@@ -17,6 +17,8 @@ let current: Layout;
 
 function update(): void {
   const compact = narrow.matches || (low.matches && touch.matches);
+  // Lo que se pulsa, más grande (touch.css): con el dedo, también con sitio para ventanas, y en una pantalla pequeña.
+  document.documentElement.toggleAttribute('data-touch', compact || touch.matches);
   const next: Layout = !compact ? undefined : low.matches ? 'short' : phone.matches ? 'tall' : 'wide';
   if (next === current) return;
   current = next;
@@ -30,4 +32,6 @@ update();
 
 /** Si se ve una cosa cada vez, en lugar de ventanas sueltas. */
 export const isCompact = () => current !== undefined;
+/** Si se maneja con el dedo. */
+export const isTouch = () => touch.matches;
 export const onLayout = (listener: () => void) => void listeners.add(listener);

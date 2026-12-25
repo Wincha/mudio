@@ -12,10 +12,13 @@ html { background: var(--background); accent-color: var(--accent); }
 body { margin: 0; min-width: min-content; min-height: 100vh; min-height: 100dvh; color: var(--ink); font: 14px/1.4 var(--font); }
 /* Sin `position`: el rack y las ventanas se colocan en coordenadas de página. */
 #workspace { min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); }
-/* Navegador de archivos: el espacio de trabajo le deja sitio. Por encima de las ventanas, por debajo de los menús. */
-#browser { position: absolute; z-index: 800000; top: 48px; left: 0; width: 248px; box-sizing: border-box; height: calc(100vh - 48px); height: calc(100dvh - 48px); border-right: 1px solid var(--edge); background: var(--img-panel), var(--panel); }
+/* Navegador de archivos: el espacio de trabajo le deja sitio, y las ventanas se ajustan al que queda (`--room`), o la página
+   se saldría por la derecha y una tableta la encogería entera. Por encima de las ventanas, por debajo de los menús. */
+:root { --browser: 248px; --room: 100vw; }
+[data-browser]:not([data-compact]) { --room: calc(100vw - var(--browser)); }
+#browser { position: absolute; z-index: 800000; top: 48px; left: 0; width: var(--browser); box-sizing: border-box; height: calc(100vh - 48px); height: calc(100dvh - 48px); border-right: 1px solid var(--edge); background: var(--img-panel), var(--panel); }
 #browser[hidden], [data-compact] #browser { display: none; }
-[data-browser]:not([data-compact]) #workspace { margin-left: 248px; }
+[data-browser]:not([data-compact]) #workspace { margin-left: var(--browser); }
 :is(#open-browser, #open-rack)[aria-pressed=true] { color: var(--accent); }
 #workspace.drop .rack { outline: 2px solid var(--accent); }
 /* Fijo a la pantalla: una ventana puede alargar la página más allá del espacio de trabajo. El color de detrás
@@ -24,10 +27,6 @@ body:has(#workspace) { background: var(--background); }
 #workspace::before { content: ''; position: fixed; z-index: -1; inset: 0; background: var(--img-background), var(--background); }
 .bench { max-width: 800px; margin: 24px auto; padding: 0 16px; }
 button, input { font: inherit; color: inherit; }
-/* Al escribir donde la letra es más pequeña, un iPhone o un iPad amplía la página, y no la devuelve a su sitio. */
-@media (pointer: coarse) {
-  input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea, select { font-size: 16px !important; }
-}
 :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
 
 .rack { position: absolute; width: max-content; box-sizing: border-box; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--img-panel), var(--panel); user-select: none;

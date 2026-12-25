@@ -1,6 +1,6 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
-import { isCompact, onLayout } from './layout.ts';
+import { isCompact, isTouch, onLayout } from './layout.ts';
 import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
 import type { OpenWindow, Place } from '../core/project-state.ts';
 
@@ -432,8 +432,8 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       const put = () => {
         position.put(w.left, w.top);
         if (!reachable(el.offsetWidth)) placeDefault();
-        // Solo si hay algo que la tape: puede asomar por el borde de la pantalla.
-        if (workspace().left > 0) handle.uncover();
+        // Solo si hay algo que la tape: con el ratón puede asomar por el borde de la pantalla.
+        if (workspace().left > 0 || isTouch()) handle.uncover();
       };
       const { left, top } = position;
       if (w.width > 0) put();
@@ -461,10 +461,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       wide = undefined;
       if (was) handle.restore({ id: spec.id, ...was, tab: showing });
     },
-    uncover() {
-      const { left } = workspace();
-      if (!unplaced && position.left < left) position.place(left, position.top);
-    },
+    uncover: () => { if (!unplaced) position.uncover(); },
     raise() {
       if (handle.rescue()) return;
       position.raise();
@@ -516,7 +513,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     void content?.then(() => {
       if (!closed && position.left === left && position.top === top) placeDefault();
     });
-  }
+  } else if (isTouch()) void content?.then(() => { if (!closed) handle.uncover(); });
   const was = parked.get(spec.keep?.() ?? '');
   if (was) {
     parked.delete(was.id);

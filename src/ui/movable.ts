@@ -1,3 +1,5 @@
+import { isTouch } from './layout.ts';
+
 /** Lo que tiene que asomar del título para poder cogerlo. */
 export const GRIP = 80;
 // Distancia a la que un borde tira de la ventana.
@@ -12,6 +14,8 @@ export interface Movable {
   place(left: number, top: number): void;
   /** Igual, pero sin corregir nada. */
   put(left: number, top: number): void;
+  /** La aparta de lo que hay a la izquierda del espacio de trabajo y, con el dedo, también del borde derecho. */
+  uncover(): void;
   raise(): void;
 }
 
@@ -43,6 +47,12 @@ export function makeMovable(el: HTMLElement, title: HTMLElement, moved?: () => v
     put(Math.max(w.left + GRIP - el.offsetWidth, Math.min(w.right - GRIP, x)),
       Math.max(w.top, Math.min(w.bottom - title.offsetHeight, y)));
   };
+  const uncover = () => {
+    // Con el dedo la página no se desplaza de lado (touch.css): lo que quepa se ve entero.
+    const last = isTouch() ? scrollX + document.documentElement.clientWidth - el.offsetWidth : Infinity;
+    const x = Math.max(workspace().left, Math.min(left, last));
+    if (x !== left) place(x, top);
+  };
   const raise = () => { el.style.zIndex = String(++front); };
 
   let grab: { x: number; y: number } | undefined;
@@ -63,5 +73,5 @@ export function makeMovable(el: HTMLElement, title: HTMLElement, moved?: () => v
   });
   el.addEventListener('pointerdown', raise, true);
 
-  return { get left() { return left; }, get top() { return top; }, place, put, raise };
+  return { get left() { return left; }, get top() { return top; }, place, put, uncover, raise };
 }

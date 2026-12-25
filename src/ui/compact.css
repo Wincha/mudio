@@ -39,19 +39,18 @@ html { touch-action: manipulation; }
 #dock svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 /* --- consola --- */
-[data-compact] .console { position: relative; gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
+[data-compact] .console { gap: 8px; height: auto; padding: 7px 8px 9px; box-shadow: none; }
 [data-compact] :is(#metronome, #open-browser, #open-playlist, #open-rack, #open-roll, #open-mixer, #open-jam, #settings, #visualizer, #cpu, .author, .meter-max, .meter-tick) { display: none; }
-[data-compact] .console .key { width: 44px; height: 38px; }
-[data-compact] .capsule button { flex: 1; min-width: 0; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-compact] .capsule.history button { width: 38px; padding: 9px; }
-[data-compact] .capsule.history svg { height: 16px; }
+[data-compact] .console .key { width: 44px; }
+[data-compact] .capsule button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-compact] .capsule.history button { width: 38px; }
 /* Donde hay una sola línea, quien cede sitio es el nombre del patrón. */
 [data-compact]:not([data-compact=tall]) .capsule:not(.history) button { flex: none; }
 /* El «BPM» de al lado no cabe. A 16 px, el iPhone no amplía la página al escribir. */
 [data-compact] .tempo { font-size: 0; }
-[data-compact] .tempo input { width: 52px; height: 38px; box-sizing: border-box; padding: 0; font-size: 16px; -moz-appearance: textfield; appearance: textfield; }
+[data-compact] .tempo input { width: 52px; padding: 0; font-size: 16px; -moz-appearance: textfield; appearance: textfield; }
 [data-compact] .tempo input::-webkit-inner-spin-button { display: none; }
-[data-compact] .pattern-box { flex: 1; min-width: 0; height: 38px; }
+[data-compact] .pattern-box { flex: 1; min-width: 0; }
 [data-compact] .pattern-box button { flex: none; width: 38px; font-size: 16px; }
 [data-compact] .pattern-box #pattern { flex: 1; width: 0; font-size: 14px; }
 /* El nivel, una línea al pie de la consola. */
@@ -62,7 +61,7 @@ html { touch-action: manipulation; }
 [data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
 [data-compact=tall] .tempo { grid-area: bpm; }
 [data-compact] #stop { display: none; }
-[data-compact] :is(#play, #record) { width: 44px; height: 38px; }
+[data-compact] :is(#play, #record) { width: 44px; }
 @media (min-width: 350px) {
   [data-compact=tall] .console { grid-template-columns: 84px 48px minmax(0, 1fr) auto auto auto; }
 }
@@ -71,19 +70,15 @@ html { touch-action: manipulation; }
 [data-compact=tall] .history { grid-area: undo; }
 [data-compact=tall] .pattern-box { grid-area: pattern; }
 [data-compact=tall] .capsule.history button { width: auto; padding: 9px 4px; }
-[data-compact] .clock { height: 38px; }
 /* Sin centésimas: mientras suena no se leen. */
 [data-compact=tall] .clock { grid-area: clock; min-width: 0; padding: 0; font-size: 13px; text-align: center; }
 [data-compact=tall] .clock small { display: none; }
 [data-compact=tall] .pattern-box button { width: 32px; }
 
-/* La ayuda, encima de la consola y solo mientras dice algo. Espera un poco: un toque no la enciende. */
-[data-compact] .hint { position: absolute; z-index: 1; left: 8px; right: 8px; bottom: 8px; width: auto; min-width: 0; height: 38px; line-height: 38px; pointer-events: none;
-  background: var(--ink); color: var(--panel); box-shadow: 0 2px 10px var(--shade); opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
+[data-compact] .hint { bottom: 8px; }
+[data-compact=tall] .hint { left: 8px; }
 [data-compact] .notice { bottom: 72px; }
 [data-compact] .jobs { bottom: 72px; }
-[data-compact] .hint.shown { opacity: 1; visibility: visible; transition-delay: .25s; }
-[data-compact]:is([data-compact=wide], [data-compact=short]) .hint { left: 45%; }
 
 /* --- rack --- */
 [data-compact] .rack { position: static; display: flex; flex-direction: column; width: auto; min-height: 100%; border: 0; border-radius: 0; box-shadow: none; }
@@ -91,12 +86,8 @@ html { touch-action: manipulation; }
 [data-compact] .channels { flex: 1; }
 [data-compact] .channel { width: auto; padding: 6px 12px; scroll-margin-bottom: 52px; }
 [data-compact] .channel .track { display: none; }
-[data-compact] .channel .name { width: 96px; height: 36px; user-select: none; -webkit-touch-callout: none; }
-[data-compact] .channel .led { width: 28px; height: 36px; }
-/* La raya es fina: se acierta también al lado. */
-[data-compact] .select::after { content: ''; position: absolute; inset: -6px -8px; }
-[data-compact] .channel .knob { width: 30px; height: 30px; }
-[data-compact] .steps-cell { flex: 1; width: auto; min-width: 0; height: 40px; }
+[data-compact] .channel .name { width: 96px; }
+[data-compact] .steps-cell { flex: 1; width: auto; min-width: 0; }
 /* En vertical se desplaza el rack; de lado se pintan pasos. */
 [data-compact] .steps { touch-action: pan-y; height: 100%; }
 [data-compact] .step { flex: 1; width: auto; min-width: 0; height: 100%; }
@@ -126,35 +117,23 @@ html { touch-action: manipulation; }
 [data-compact=tall] .bar-line[data-from="12"] { top: 50%; bottom: auto; }
 
 [data-compact] .foot { position: sticky; z-index: 3; bottom: 0; gap: 8px; border-radius: 0; padding: 6px 12px; background: var(--img-panel), var(--title); }
-[data-compact] #add { flex: none; width: 48px; height: 38px; font-size: 20px; }
+[data-compact] #add { flex: none; }
 [data-compact] #open-graph { flex: none; width: 44px; height: 38px; padding: 9px; border: 1px solid #0000; border-radius: var(--control-radius); background: none; color: var(--dim); }
 [data-compact] #open-graph[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 [data-compact] #open-graph svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; }
-[data-compact] .step-scroll { flex: 1; width: auto; min-width: 0; height: 38px; }
-[data-compact] .step-scroll button { flex: none; width: 34px; height: 38px; padding: 10px 8px; }
-[data-compact] .track-bar { background-size: 100% 10px; }
-[data-compact] .thumb { top: 14px; height: 10px; border-radius: 5px; }
+[data-compact] .step-scroll { flex: 1; width: auto; min-width: 0; }
 /* Sitio para poder subir el de los últimos canales por encima del pie. */
 [data-compact] .channels:has(.graph) { padding-bottom: 232px; }
 [data-compact] .graph { scroll-margin-bottom: 56px; }
 [data-compact=short] .channels:has(.graph) { padding-bottom: 160px; }
 [data-compact=short] .graph-area { height: 110px; background: repeating-linear-gradient(#0000 0 28px, var(--line) 28px 29px); }
 [data-compact] .graph-column { flex: 1; width: auto; }
-[data-compact] .graph-tabs button { flex: 1 1 auto; padding: 10px 2px; overflow: hidden; text-overflow: ellipsis; }
 
 /* --- ventanas --- */
-[data-compact] .window-title { flex: none; height: 36px; cursor: default; white-space: nowrap; }
+[data-compact] .window-title { flex: none; cursor: default; white-space: nowrap; }
 [data-compact] .window-title span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-[data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
 [data-compact] .window-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-[data-compact] .presets { flex: 0 0 min(210px, 52vw); height: 32px; }
-[data-compact] .slots-files { width: 44px; height: 36px; padding: 9px 13px; }
-[data-compact] .preset-step { width: 38px; padding: 9px 11px; }
-[data-compact] .window-controls .led { width: 36px; height: 36px; }
-[data-compact] .window-controls .lcd { height: 32px; line-height: 32px; }
-[data-compact] .window-page .select-box { min-height: 34px; }
-[data-compact] .browser-query { min-height: 38px; }
-[data-compact] .window-title .preset-name { line-height: 32px; }
+[data-compact] .presets { flex: 0 0 min(210px, 52vw); }
 [data-compact] :is(.window-button.minimise, .window-button.maximise) { display: none; }
 /* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
 [data-compact=short] .window:not(:has(.effect, .presets)) .window-title { display: none; }
@@ -174,12 +153,8 @@ html { touch-action: manipulation; }
 @media (max-width: 720px) { .columns.sample-columns { grid-template-columns: minmax(0, 1fr); } }
 [data-compact] .export { width: auto; max-width: 480px; }
 [data-compact] .info { width: auto; max-width: 480px; }
-[data-compact] .export :is(.select-box, .key) { height: 40px; }
-[data-compact] .fx-head { height: 44px; }
-[data-compact] .fx-head .key { min-height: 32px; white-space: nowrap; }
 [data-compact=tall] .fx-tab { padding: 0 11px; }
 [data-compact] .fx-group { border: 0; }
-[data-compact] .check { min-height: 38px; }
 [data-compact] .fx-page.off { display: none; }
 [data-compact] .fx-row { flex-wrap: wrap; gap: 14px 0; }
 [data-compact] .envelope-box { width: auto; }
@@ -193,10 +168,7 @@ html { touch-action: manipulation; }
 [data-compact] :is(.settings, .box) .line { flex-wrap: wrap; }
 [data-compact=tall] .knobs.line { flex-wrap: nowrap; }
 [data-compact] .box h3 { max-width: 100%; box-sizing: border-box; }
-[data-compact] :is(.settings .key, .box > .key, .box .line > .key) { min-height: 38px; white-space: normal; }
-[data-compact] .file-button { display: grid; place-items: center; }
 [data-compact] .settings .select-box { min-width: 0; max-width: 100%; height: 38px; }
-[data-compact] .settings input[type=checkbox] { flex: none; width: 20px; height: 20px; }
 [data-compact] .settings label.line { flex-wrap: nowrap; }
 /* Sin ratón no hay ayuda que diga qué es cada icono: llevan su nombre. */
 [data-compact] .browser { height: auto; }
@@ -206,10 +178,6 @@ html { touch-action: manipulation; }
 [data-compact] .file-bar .key[hidden] { display: none; }
 [data-compact] .file-bar svg { margin: 0; }
 [data-compact] .file-bar span { display: block; max-width: 100%; font-size: 10px; line-height: 12px; text-align: center; overflow-wrap: break-word; }
-[data-compact] .entry { min-height: 44px; font-size: 15px; }
-[data-compact] .use { width: 48px; height: 44px; padding: 14px 16px; }
-[data-compact] :is(.folder-list, .midi-list) li { min-height: 44px; }
-[data-compact] .piano .white, [data-compact] .piano .black { -webkit-touch-callout: none; }
 
 /* --- piano roll, playlist y mixer --- */
 [data-compact] .video-view { width: auto; height: auto; aspect-ratio: 16 / 9; min-width: 0; max-width: none; resize: none; }
@@ -224,9 +192,6 @@ html { touch-action: manipulation; }
 [data-compact] .record-panel { gap: 8px; max-width: min(340px, 100vw); box-sizing: border-box; }
 [data-compact] .record-panel .capsule { flex-wrap: wrap; height: auto; border-radius: 20px; }
 [data-compact] .record-panel .capsule button { flex: 1 1 auto !important; width: auto; min-width: 30px; padding: 0 7px; }
-[data-compact] .record-panel :is(.primary, .capsule button, .key) { min-height: 40px; }
-[data-compact] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
-[data-compact] .timeline-tools .select-box { height: 36px; }
 [data-compact] .values .select-box { min-height: 0; padding: 0 4px; font-size: 10px; }
 [data-compact] .values .select-box::after { display: none; }
 [data-compact=tall] .item-bar:not([hidden]) { flex-wrap: nowrap; gap: 4px; padding: 5px 6px; }
@@ -236,18 +201,8 @@ html { touch-action: manipulation; }
 [data-compact=tall] .playlist-main { min-height: 0; }
 /* Los patrones, en una fila que se desplaza de lado. */
 [data-compact=tall] .picker { display: flex; gap: 4px; width: auto; padding: 5px 6px; overflow: auto hidden; scrollbar-width: none; }
-[data-compact] .pick { height: 36px; user-select: none; -webkit-touch-callout: none; }
 [data-compact=tall] .pick { flex: none; width: auto; max-width: 160px; margin: 0; background: var(--key); }
 [data-compact=tall] .pick[aria-pressed=true] { background: var(--hover); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
-[data-compact] .playlist .led { width: 28px; }
-[data-compact] .slots .fx-tab { height: 38px; }
-[data-compact] .slot { height: 36px; }
-[data-compact] .slot-name { height: 32px; }
-[data-compact] .slot .led { width: 28px; height: 36px; }
-[data-compact] .send { height: 40px; }
-[data-compact] .routing .key { min-height: 38px; }
-[data-compact] :is(.slot, .send) .knob { width: 28px; height: 28px; }
-[data-compact] :is(.slot-grip, .slot-remove) { width: 34px; height: 36px; padding: 10px; }
 /* En vertical, los efectos van debajo de las pistas. */
 [data-compact=tall] .mixer { flex-direction: column; }
 [data-compact=tall] .slots { width: auto; max-height: 50%; border-left: 0; border-top: 2px solid var(--edge); }
@@ -261,13 +216,8 @@ html { touch-action: manipulation; }
 [data-compact=short] .retune-view { height: 150px; }
 [data-compact=short] .analyzer-view { height: 96px; }
 [data-compact=tall] .effect { justify-content: center; gap: 22px 8px; }
-[data-compact] .effect .select-box { height: 38px; }
-[data-compact] .strip { width: 72px; }
-[data-compact] .strip:first-child { width: 78px; }
-[data-compact] .fader { width: 34px; }
-[data-compact] .strip .led { width: 26px; height: 34px; }
-[data-compact] .strip .knob { width: 30px; height: 30px; }
 [data-compact=short] .strip { gap: 2px; }
+[data-compact=short] .slots { width: 236px; }
 /* Apaisado sobra ancho y falta alto: la barra de lo elegido va a un lado. */
 [data-compact=short] .roll { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
 [data-compact=short] .playlist-main { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
@@ -281,47 +231,29 @@ html { touch-action: manipulation; }
 [data-compact] .popup { max-height: 100dvh; overscroll-behavior: contain; }
 [data-compact=tall] .menu { flex-direction: column; }
 [data-compact=tall] .menu > div + div { border-top: 1px solid var(--line); border-left: 0; }
-[data-compact] .menu button { min-height: 40px; }
-[data-compact] .menu kbd { display: none; }
 [data-compact] .form { flex-wrap: wrap; }
-[data-compact] .form .key { min-height: 38px; padding: 3px 14px; }
 [data-compact] .cover { padding: 8px; }
 [data-compact] .agreement { padding: 14px 16px; }
-@media (pointer: coarse) {
-  .envelope circle { r: 9px; }
-  .envelope { overflow: visible; }
-}
 [data-compact=tall] .synth-row, [data-compact=tall] .synth-row.wide { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-[data-compact] .synth-controls .select-box { height: 38px; }
 [data-compact=tall] .synth-controls:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-[data-compact] .mod-source { min-height: 34px; min-width: 40px; }
-[data-compact] .wave-page .synth-controls .select-box, [data-compact] .wave-lists .select-box { height: 34px; }
 [data-compact=tall] .mod-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 [data-compact=tall] .mod-source { min-width: 0; padding: 4px 1px; overflow: hidden; text-overflow: ellipsis; }
 [data-compact=tall] .wave-page .synth-controls:nth-child(n) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 [data-compact] .mod-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) 50px 34px 34px; gap: 4px; }
-[data-compact] .mod-row .key { height: 38px; }
 [data-compact] .mod-rows { min-height: 0; }
 [data-compact=tall] .mod-row { grid-template-columns: minmax(0, 1fr) 54px 40px 40px; }
 [data-compact=tall] .mod-row > :nth-child(1) { grid-area: 1 / 1; }
 [data-compact=tall] .mod-row > :nth-child(2) { grid-area: 2 / 1; }
 [data-compact=tall] .mod-row > :nth-child(n + 3) { grid-row: 1 / 3; }
-[data-compact] .table-editor .key { min-height: 36px; }
 [data-compact] .table-canvas { height: 170px; }
 [data-compact=short] .table-canvas { height: 130px; }
 [data-compact=tall] .table-head, [data-compact=tall] .table-tools { flex-wrap: wrap; }
 [data-compact=tall] .table-name { order: 1; flex-basis: 100%; }
 [data-compact] .lfo-head { flex-wrap: wrap; }
-[data-compact] .lfo-head .key { min-height: 36px; padding: 4px 8px; }
-@media (pointer: coarse) {
-  .lfo-point { r: 9px; }
-  .lfo-bend { r: 7px; }
-}
 [data-compact] .link-bar { bottom: 68px; flex-wrap: wrap; justify-content: flex-end; }
 [data-compact=short] .link-bar { bottom: 8px; flex-wrap: nowrap; }
 [data-compact] .link-bar > span { flex: 1 1 200px; }
-[data-compact] .link-bar .key { min-height: 40px; }
 [data-compact=tall] .shape-row { grid-template-columns: minmax(0, 1fr); }
 [data-compact=tall] .shape-tabs .fx-tab { flex: 1 1 auto; padding: 0 4px; font-size: 12px; }
 
@@ -332,12 +264,11 @@ html { touch-action: manipulation; }
 [data-compact] .jam-tools .select-box { width: 100%; min-width: 0; height: 34px; }
 [data-compact] .jam-grid { order: -1; flex: 1; gap: 6px; grid-auto-rows: minmax(64px, 1fr); }
 [data-compact] .jam-pad { height: auto; padding: 7px 8px; font-size: 12px; }
-[data-compact] :is(.jam-pad, .pad) kbd { display: none; }
 [data-compact] .jam-foot { gap: 6px; }
 [data-compact] .jam-edit { padding: 8px; }
-[data-compact] .jam-foot .key { flex: 1 1 auto; height: 40px; padding: 0 10px; }
+[data-compact] .jam-foot .key { flex: 1 1 auto; padding: 0 10px; }
 [data-compact] .jam-banks { flex: 1 1 100%; }
-[data-compact] .jam-banks button { flex: 1; width: auto; min-width: 0; height: 38px; }
+[data-compact] .jam-banks button { flex: 1; width: auto; min-width: 0; }
 [data-compact] .jam > .dim { display: none; }
 [data-compact=short] .jam { display: grid; grid-template: "tools grid foot" minmax(0, 1fr) / 124px minmax(0, 1fr) 128px; }
 [data-compact=short] .window:has(.jam) .window-header { height: 34px; }

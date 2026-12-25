@@ -318,7 +318,7 @@ test.describe('con el dedo', () => {
   });
 
   test('la bienvenida no ofrece atajos de teclado', async ({ page }) => {
-    await page.locator('#settings').click();
+    await page.locator('#tab-settings').click();
     await page.getByRole('button', { name: 'Bienvenida a mudio' }).click();
     const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
     await expect(welcome.getByRole('button', { name: 'Trap' })).toBeVisible();
@@ -334,5 +334,74 @@ test.describe('con el dedo', () => {
       await expect(page.locator('.window')).toHaveCount(0);
       await page.keyboard.press('Escape');
     }
+  });
+});
+
+test.describe('tableta apaisada, con el dedo', () => {
+  test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  test.skip(({ browserName }) => browserName !== 'chromium', 'en los demás, un dedo simulado no cuenta como tal');
+  test.beforeEach(async ({ page }) => start(page));
+
+  /** Lo que se pulsa y responde en menos de 24 píxeles a lo ancho o a lo alto, mirando dónde responde de verdad. */
+  const small = (page: Page, within: string) => page.evaluate((within) => {
+    const names = new Set<string>();
+    for (const el of document.querySelector(within)!.querySelectorAll<HTMLElement>('button, [role=slider], [role=tab], input, .entry')) {
+      if (!el.checkVisibility({ visibilityProperty: true }) || el.matches('.marker')) continue;
+      const box = el.getBoundingClientRect();
+      // Lo que corta el borde de lo que se desplaza parecería más pequeño.
+      const frame = el.closest('.strips, .slots-list, .tree, .window-pages')?.getBoundingClientRect();
+      if (frame && (box.left < frame.left || box.right > frame.right || box.top < frame.top || box.bottom > frame.bottom)) continue;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const mine = (dx: number, dy: number) => {
+        const at = document.elementFromPoint(x + dx, y + dy);
+        return at !== null && (el.contains(at) || at.closest('label')?.control === el);
+      };
+      if (!mine(0, 0)) continue;
+      const reach = (dx: number, dy: number) => { let n = 0; while (n < 24 && mine(dx * (n + 1), dy * (n + 1))) n++; return n; };
+      const size = [reach(-1, 0) + reach(1, 0) + 1, reach(0, -1) + reach(0, 1) + 1];
+      if (Math.min(...size) < 24) names.add(`${el.ariaLabel ?? el.textContent ?? el.className}: ${size.join(' × ')}`);
+    }
+    return [...names];
+  }, within);
+  /** Cuánto se sale por la derecha lo que haya abierto. */
+  const beyond = (page: Page) => page.evaluate(() =>
+    Math.max(...[...document.querySelectorAll('.window, .rack, #console > *')].filter((el) => el.checkVisibility()).map((el) => el.getBoundingClientRect().right - document.documentElement.clientWidth)));
+
+  for (const width of [1180, 960]) {
+    test(`con ${width} de ancho y el navegador abierto, lo que se pulsa no es más pequeño que un dedo y las ventanas caben`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 768 });
+      await page.locator('#open-browser').click();
+      await expect.poll(() => beyond(page)).toBeLessThanOrEqual(0);
+      expect(await small(page, 'body')).toEqual([]);
+      for (const open of ['.channel .name', '#open-roll', '#open-playlist', '#open-mixer', '#open-jam', '#settings']) {
+        await page.locator(open).first().click();
+        await expect(page.locator('.window')).toHaveCount(1);
+        await expect.poll(() => beyond(page), open).toBeLessThanOrEqual(0);
+        expect(await small(page, '.window'), open).toEqual([]);
+        await page.locator('.window').getByRole('button', { name: 'Cerrar', exact: true }).click();
+      }
+    });
+  }
+
+  test('una ventana que se queda fuera al estrecharse la pantalla vuelve a caber', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.locator('.channel .name').first().click();
+    const title = (await page.locator('.window-title').boundingBox())!;
+    await page.mouse.move(title.x + 150, title.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(1366, title.y + 10, { steps: 4 });
+    await page.mouse.up();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect.poll(() => beyond(page)).toBeLessThanOrEqual(0);
+  });
+
+  test('la consola cabe entera en cualquier ancho', async ({ page }) => {
+    const over: string[] = [];
+    for (const width of [960, 1079, 1080, 1119, 1120, 1133, 1194, 1265, 1266, 1366, 1399, 1400, 1440, 1599, 1600]) {
+      await page.setViewportSize({ width, height: 768 });
+      const most = await beyond(page);
+      if (most > 0) over.push(`${width}: ${most}`);
+    }
+    expect(over).toEqual([]);
   });
 });

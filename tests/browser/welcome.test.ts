@@ -74,7 +74,7 @@ test.describe('la primera vez', () => {
   test('desde ella se llega a las canciones de fábrica', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /^Acept/ }).click();
-    await page.getByRole('button', { name: 'Canciones de fábrica' }).click();
+    await page.getByRole('dialog', { name: 'Bienvenida a mudio' }).getByRole('button', { name: 'Canciones de fábrica' }).click();
     await expect(page.locator('.browser').getByText('Oda a la alegría (Beethoven)')).toBeVisible();
   });
 });

@@ -362,8 +362,8 @@ Mezclar y masterizar.
   > **Visualizer and captions**: the visualizer has six scenes (wave, bars, ring, mirror, stars and tunnel). "Captions" puts the project info fields in the video, each with its own note; together with a scroll, bounce, zoom or ripple note, it moves while it shows.
 - **Temas**: Ciruela, Imprenta y Petróleo, o los tuyos, con colores e imágenes. Mandos circulares, de arco o de barra.
   > **Themes**: Plum, Print and Petrol, or your own, with colors and images. Round, arc or bar knobs.
-- **Pantallas táctiles**: desplazar con un dedo, zoom con dos, y en el móvil una cosa cada vez, con pestañas abajo.
-  > **Touch screens**: scroll with one finger, zoom with two, and on phones one view at a time, with tabs at the bottom.
+- **Pantallas táctiles**: desplazar con un dedo, zoom con dos, y en el móvil una cosa cada vez, con pestañas abajo. En una tableta apaisada hay ventanas, como en el ordenador, con los botones y los mandos del tamaño de un dedo.
+  > **Touch screens**: scroll with one finger, zoom with two, and on phones one view at a time, with tabs at the bottom. On a tablet held sideways you get windows, as on a computer, with finger-sized buttons and knobs.
 - **11 idiomas**: español, inglés, catalán, gallego, euskera, francés, italiano, portugués, chino, japonés y coreano.
   > **11 languages**: Spanish, English, Catalan, Galician, Basque, French, Italian, Portuguese, Chinese, Japanese and Korean.
 - **Asistente de IA**: con el servidor MCP de mudio, un asistente puede componer en la canción abierta mientras la escuchas.
