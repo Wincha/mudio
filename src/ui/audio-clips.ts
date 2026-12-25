@@ -63,7 +63,7 @@ export function createAudioClips(host: AudioClipsHost) {
     const end = mixer.capture((chunk) => take.push(chunk));
     const mine = host.opened();
     return {
-      finish(time, step, loop) {
+      finish(time, step, loop, over) {
         // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
         const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + host.latency()) * ctx.sampleRate);
         report((async () => {
@@ -72,14 +72,18 @@ export function createAudioClips(host: AudioClipsHost) {
           if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
           // Se ha abierto otra canción mientras tanto: no es de ella.
           if (mine !== host.opened()) return;
-          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: step, skip: 0 }], best: 0 };
+          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: over ? song.start + step : step, skip: 0 }], best: 0 };
           project.hold(true);
           try {
+            const base = over && song.place(over, song.freeTrack(song.start, song.patternLength(over)), song.start);
             for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, laps);
+            if (base) song.repeatUntil(base, Math.max(...song.clips.map((c) => c.start + song.clipLength(c))));
             if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
           } finally {
             project.hold(false);
           }
+          // Con darle a reproducir se oyen las dos cosas.
+          if (over) host.arranged();
         })());
       },
     };

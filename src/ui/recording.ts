@@ -8,7 +8,7 @@ import type { Metronome } from '../core/metronome.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS } from '../core/notes.ts';
 import { NoteRecorder } from '../core/recorder.ts';
 import { ScoreLog, type PlayedTake } from '../core/score-log.ts';
-import type { Song } from '../core/song.ts';
+import type { Pattern, Song } from '../core/song.ts';
 import type { Transport } from '../core/transport.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { patternName } from './names.ts';
@@ -47,8 +47,11 @@ export interface RecordingHost {
 
 /** Una grabación de la entrada en marcha. */
 export interface AudioCapture {
-  /** Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. En bucle, cada vuelta es una toma. */
-  finish(time: number, step: number, loop?: TakeLoop): void;
+  /**
+   * Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. En bucle, cada vuelta es una toma.
+   * `over`, el patrón que daba vueltas debajo: el paso es suyo, y queda también en la canción.
+   */
+  finish(time: number, step: number, loop?: TakeLoop, over?: Pattern): void;
 }
 
 /** Pasos que se deja seguir a la canción mientras se graba audio: que no dé la vuelta. */
@@ -93,7 +96,7 @@ export function createRecording(host: RecordingHost) {
   /** Nada si solo se graban los mandos. */
   let notes: NoteRecorder<Channel> | undefined;
   /** La entrada de audio que se graba, y dónde empieza. */
-  let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop } | undefined;
+  let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop; over?: Pattern } | undefined;
   /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
   let solo = false;
   /** Lo que se toca sin estar grabando. */
@@ -125,14 +128,16 @@ export function createRecording(host: RecordingHost) {
     if (active) return;
     const capture = withAudio ? host.capture() : undefined;
     if (withAudio && !capture) return host.hint(t('record.noInput'));
-    // Lo que se graba va a un clip del playlist.
-    if (withAudio) host.songMode();
+    // Con una base en el patrón y nada en la canción, encima de lo que se está oyendo. Si no, con la canción.
+    const over = withAudio && song.mode === 'pattern' && song.clips.length === 0 && [...song.current.notes.values()].some((n) => n.length > 0)
+      ? song.current : undefined;
+    if (withAudio && !over) host.songMode();
     if (inRoll) host.patternMode();
     solo = inRoll;
     host.hold(true);
     // Una canción sin nada duraría un compás: se deja sitio para tocar.
     const empty = song.mode === 'song' && song.clips.length === 0;
-    song.least = withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
+    song.least = over ? 0 : withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
     const playing = transport.playing;
     if (!playing) {
       const stepSeconds = 15 / transport.bpm;
@@ -147,7 +152,7 @@ export function createRecording(host: RecordingHost) {
       // En un paso entero, como cualquier clip.
       const step = Math.ceil(from);
       const index = song.indexAt(step);
-      audio = { capture, step: index, time: transport.timeAt(step), loop: song.takeLoop(index) };
+      audio = { capture, step: index, time: transport.timeAt(step), loop: over ? undefined : song.takeLoop(index), over };
     }
     if (!inRoll && !withAudio && options.what !== 'notes') knobs.record(from);
     if (withNotes) recordNotes(from);
@@ -180,7 +185,7 @@ export function createRecording(host: RecordingHost) {
     song.least = 0;
     refresh();
     host.hold(false);
-    audio?.capture.finish(audio.time, audio.step, audio.loop);
+    audio?.capture.finish(audio.time, audio.step, audio.loop, audio.over);
     audio = undefined;
   }
 

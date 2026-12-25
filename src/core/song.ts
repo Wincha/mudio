@@ -720,6 +720,12 @@ export class Song {
     if (length === natural) delete clip.length;
     else clip.length = length;
   }
+  /** Lo repite, vueltas enteras, hasta llegar a ese paso de la canción. */
+  repeatUntil(clip: PatternClip, step: number): void {
+    const lap = this.naturalLength(clip);
+    this.resize(clip, Math.max(1, Math.ceil((step - clip.start) / lap - 1e-6)) * lap);
+    this.update();
+  }
   change(clip: Clip, to: Partial<Omit<PatternClip, 'pattern' | 'audio'>>): void {
     Object.assign(clip, to);
     this.update();

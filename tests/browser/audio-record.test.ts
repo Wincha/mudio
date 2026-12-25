@@ -90,6 +90,44 @@ test('grabar el micro deja un clip de audio en el playlist, en su canal y por su
   await expect(page.locator('.channel')).toHaveCount(4);
 });
 
+test('con una base en el patrón y el playlist vacío, la base suena mientras se graba y queda debajo de lo grabado', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  for (const step of [0, 4, 8, 12]) await page.locator('.channel').first().locator('.step').nth(step).click();
+  await page.evaluate(() => {
+    Object.assign(window, { hits: 0 });
+    new MutationObserver(([{ target }]) => { if ((target as HTMLElement).style.opacity === '1') (window as unknown as { hits: number }).hits++; })
+      .observe(document.querySelector('.pilot')!, { attributeFilter: ['style'] });
+  });
+  await chooseInput(page);
+  await start(page);
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'true');
+  // Se sigue oyendo lo que se oía: el patrón, dando vueltas.
+  await expect(page.locator('#mode-pattern')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { hits: number }).hits)).toBeGreaterThan(5);
+  await page.keyboard.press('Space');
+  // Con darle a reproducir se oyen las dos cosas: en modo canción y con el playlist a la vista.
+  await expect(page.locator('#mode-song')).toHaveAttribute('aria-pressed', 'true');
+  const clips = page.getByRole('dialog', { name: 'Playlist' }).locator('.clip');
+  await expect(clips).toHaveCount(2);
+  const [base, take] = (await clips.evaluateAll((all) => all.map((e) => {
+    const { track, start, length } = (e as HTMLElement).dataset;
+    return { track: Number(track), start: Number(start), length: Number(length), name: e.querySelector('span')!.textContent };
+  }))).sort((a, b) => a.track - b.track);
+  expect(base).toEqual({ track: 0, start: 0, length: expect.any(Number), name: 'Patrón 1' });
+  expect(take).toEqual({ track: 1, start: 0, length: expect.any(Number), name: 'Grabación 1' });
+  // Las vueltas enteras que hagan falta para que no se quede sin base.
+  expect(base.length % 16).toBe(0);
+  expect(base.length).toBeGreaterThanOrEqual(take.length);
+  expect(base.length - take.length).toBeLessThan(16);
+  // Se deshace de una vez.
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(clips).toHaveCount(0);
+  await expect(page.locator('.channel').first().locator('.step[aria-pressed="true"]')).toHaveCount(4);
+});
+
 test('grabar en bucle deja una toma por vuelta: se cortan juntas y se elige cuál suena en cada trozo', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
   await page.goto('/');
