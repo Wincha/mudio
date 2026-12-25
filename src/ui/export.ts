@@ -5,6 +5,7 @@ import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
+import { encodeMp3, mp3Rate } from '../core/mp3.ts';
 import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
@@ -34,6 +35,7 @@ export interface ExportHost {
 
 const WAV: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
 const FLAC: FileKind = { name: () => 'FLAC', extension: '.flac', type: 'audio/flac' };
+const MP3: FileKind = { name: () => 'MP3', extension: '.mp3', type: 'audio/mpeg' };
 const ZIP: FileKind = { name: () => 'ZIP', extension: '.zip', type: 'application/zip' };
 const MIDI: FileKind = { name: () => 'MIDI', extension: '.mid', type: 'audio/midi' };
 const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/webm' };
@@ -44,10 +46,12 @@ type Split = 'mix' | 'stems';
 /** Los LUFS a los que se puede llevar: nada, música para bailar, la red, voz y televisión. */
 const LEVELS = [0, -9, -14, -16, -23] as const;
 const clean = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_');
-const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'video', 'midi'] as const;
+const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'mp3320', 'mp3192', 'mp3128', 'video', 'midi'] as const;
 type Format = (typeof FORMATS)[number];
 /** Los bits de un FLAC; nada si es WAV. */
 const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
+/** El caudal de un MP3, en kbps; nada si es otra cosa. */
+const mp3Kbps = (format: Format) => (format.startsWith('mp3') ? +format.slice(3) : undefined);
 type Source = 'song' | 'range' | 'pattern';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
@@ -118,6 +122,12 @@ export function createExport(host: ExportHost) {
     const go = button('export.go', () => void run());
     go.classList.add('primary');
     const cancel = button('cancel', () => running?.abort());
+    /** Lo último que se ha exportado, si el aparato sabe pasárselo a otra aplicación. */
+    let done: File | undefined;
+    const share = button('export.share', () => {
+      // Cerrar lo que ofrece el sistema sin elegir nada no es un error.
+      void navigator.share({ files: [done!], title: done!.name.replace(/\.\w+$/, '') }).catch((e: Error) => { if (e.name !== 'AbortError') say(t('export.failed')); });
+    });
 
     let empty = false;
     /** El proyecto o, con un tramo, solo eso. */
@@ -132,32 +142,39 @@ export function createExport(host: ExportHost) {
       empty = source !== 'pattern' && state.clips.length === 0;
       const seconds = lapSeconds(state, source === 'pattern' ? pattern.id : undefined);
       const bits = flacBits(format);
+      const kbps = mp3Kbps(format);
+      const rate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
       const video = format === 'video';
       const midi = format === 'midi';
       const files = split === 'stems' && !video && !midi ? Math.max(1, stemTracks(state).length) : 1;
       // Lo que ocupe un vídeo depende de la imagen: se da lo que se espera.
-      const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8
+      const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8 : kbps ? files * seconds * kbps * 125
         : files * wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat)) / 1e6;
       splitRow.hidden = video || midi;
       // Las pistas sueltas tienen que seguir sumando lo mismo.
       levelRow.hidden = video || midi || split === 'stems';
       endRow.hidden = midi;
       about.hidden = video;
-      tag(about, 'text', midi ? 'export.format.midi.tip' : 'export.format.tip');
+      tag(about, 'text', midi ? 'export.format.midi.tip' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
       info.textContent = empty ? t('export.empty') : [
         ...(source === 'pattern' ? [pattern.name] : []), ...(files > 1 ? [t('export.split.count', { n: files })] : []), clock(seconds),
         // Lo que ocupe un FLAC depende de la música: solo se sabe que será menos.
-        ...(midi ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${host.sampleRate / 1000} kHz`,
+        ...(midi ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${rate / 1000} kHz`,
         `${bits ? '< ' : video ? '≈ ' : ''}${megas < 10 ? megas.toFixed(1) : Math.round(megas)} MB`]),
       ].join(' · ');
       const busy = running !== undefined;
       go.hidden = busy;
       go.disabled = empty;
       cancel.hidden = bar.hidden = !busy;
+      share.hidden = busy || !done;
       for (const { el } of [what, end, parts, levels, quality, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
     };
-    const say = (text: string) => { status.textContent = text; };
+    const say = (text: string) => {
+      status.textContent = text;
+      // En un móvil puede quedar por debajo de lo que se ve.
+      if (text) status.scrollIntoView({ block: 'nearest' });
+    };
 
     async function run(): Promise<void> {
       const state = chosen();
@@ -167,9 +184,12 @@ export function createExport(host: ExportHost) {
       const { signal } = controller;
       bar.removeAttribute('value');
       say('');
+      done = undefined;
       refresh();
       const bits = flacBits(format);
-      const each = bits ? FLAC : WAV;
+      const kbps = mp3Kbps(format);
+      const sampleRate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
+      const each = kbps ? MP3 : bits ? FLAC : WAV;
       const video = format === 'video';
       const kind = video ? WEBM : format === 'midi' ? MIDI : split === 'stems' ? ZIP : each;
       let to: FileSystemFileHandle | undefined;
@@ -179,7 +199,8 @@ export function createExport(host: ExportHost) {
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
         if (canSave()) to = await pickDestination(kind, name);
-        const encode = (audio: SampleData) => (bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
+        const encode = (audio: SampleData) => (kbps ? encodeMp3(audio, kbps, state.info)
+          : bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
         let file: Blob;
         if (format === 'midi') {
           const song = projectToMidi(state, state.info.title || name, pattern?.id);
@@ -198,7 +219,7 @@ export function createExport(host: ExportHost) {
         } else if (split === 'stems') {
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
-          const options = { pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal };
+          const options = { pattern: pattern?.id, ending, sampleRate, signal };
           const first = ending === 'tail' ? 1 : 0;
           const tell = (part: number) => (done: number) => { bar.value = (part + done) / (tracks.length + first); };
           // Con su cola, duran lo que dure la mezcla: hay que calcularla antes.
@@ -219,7 +240,7 @@ export function createExport(host: ExportHost) {
           file = await zip(stems, 'store');
         } else {
           let audio = await renderProject(state, host.sample, {
-            pattern: pattern?.id, ending, sampleRate: host.sampleRate, signal, progress: (done) => { bar.value = done; },
+            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done; },
           });
           bar.removeAttribute('value');
           loud = await listen(audio);
@@ -235,6 +256,8 @@ export function createExport(host: ExportHost) {
         if (to) await writeFile(to, file);
         else download(file, name + kind.extension);
         written = true;
+        const ready = new File([file], to?.name ?? name + kind.extension, { type: kind.type });
+        if (navigator.canShare?.({ files: [ready] })) done = ready;
         const db = (x: number) => x.toFixed(1).replace('-', '−');
         say([t('export.done', { file: to?.name ?? name + kind.extension }),
           ...(loud && Number.isFinite(loud.integrated) ? [t(level !== 0 && loud.integrated < level - 0.2 ? 'export.limited' : 'export.loudness', { lufs: db(loud.integrated), peak: db(loud.peak) })] : []),
@@ -255,7 +278,7 @@ export function createExport(host: ExportHost) {
     refresh();
     return div('export',
       row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, levelRow, ...videoRows,
-      about, info, div('line', go, bar, cancel), status);
+      about, info, div('line', go, share, bar, cancel), status);
   }
 
   return { open, refresh: () => refresh() };

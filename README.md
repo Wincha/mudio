@@ -320,8 +320,8 @@ Mezclar y masterizar.
   > **Undo and redo**, with a step history to jump back to any point.
 - **Información del proyecto**: título, autor, género, comentarios y enlace. Va también en el audio exportado.
   > **Project info**: title, artist, genre, comments and link. It is written into exported audio too.
-- **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits) o FLAC (16 o 24), más deprisa que en tiempo real.
-  > **Export** the song or a pattern to WAV (16, 24 or 32-bit) or FLAC (16 or 24-bit), faster than real time.
+- **Exportar** la canción o un patrón a WAV (16, 24 o 32 bits), FLAC (16 o 24) o MP3 (320, 192 o 128 kbps), más deprisa que en tiempo real. Con «Compartir» se manda a otra aplicación (WhatsApp, correo…) si el aparato lo permite.
+  > **Export** the song or a pattern to WAV (16, 24 or 32-bit), FLAC (16 or 24-bit) or MP3 (320, 192 or 128 kbps), faster than real time. "Share" sends it to another app (WhatsApp, email…) if the device allows it.
   - Mide la **sonoridad** (LUFS) y el pico real de lo exportado y, si quieres, lo lleva a un nivel: −9 para bailar, −14 para plataformas, −16 para pódcast o −23 para televisión, sin pasar de −1 dBTP.
     > It measures the **loudness** (LUFS) and true peak of the export and, if you like, takes it to a target: −9 for clubs, −14 for streaming, −16 for podcasts or −23 for broadcast, never above −1 dBTP.
 - **Fotos y vídeos**: suéltalos en el playlist (o «+» › Vídeo › Foto o vídeo) y se montan como los demás clips: moverlos, cortarlos, silenciarlos. Con fundidos, movimiento de cámara, encaje, escala, posición, opacidad, brillo, contraste, saturación, desenfoque y filtros. Si el vídeo tiene sonido, va en su propio canal, con sus efectos. Se guardan dentro del proyecto y salen en el vídeo exportado.

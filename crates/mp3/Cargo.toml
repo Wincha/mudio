@@ -1,0 +1,13 @@
+[package]
+name = "mp3"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Solo para los tests: un decodificador ajeno que compruebe lo que se escribe.
+[dev-dependencies]
+nanomp3 = "0.2"

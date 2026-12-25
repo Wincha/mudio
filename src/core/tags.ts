@@ -63,3 +63,33 @@ export function flacTags(header: Uint8Array<ArrayBuffer>, info: ProjectInfo = {}
   fields.forEach(put);
   return out;
 }
+
+/** Etiqueta ID3 (versión 2.3, la que lee todo) para el principio de un MP3. Nada si no hay información. */
+export function id3(info: ProjectInfo = {}): Uint8Array<ArrayBuffer> | undefined {
+  // Los textos, en UTF-16 con su marca.
+  const wide = (text: string) => [0xff, 0xfe, ...text.split('').flatMap((c) => [c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8])];
+  const plain = (text: string) => [1, ...wide(text)];
+  const frames = ([
+    ['TIT2', info.title && plain(info.title)],
+    ['TPE1', info.author && plain(info.author)],
+    ['TCON', info.genre && plain(info.genre)],
+    // Sin idioma y sin nombre: es el comentario.
+    ['COMM', info.comments && [1, 0x58, 0x58, 0x58, ...wide(''), 0, 0, ...wide(info.comments)]],
+    ['WOAR', info.url && [...utf8(encodeURI(info.url))]],
+  ] as const).filter((frame): frame is [typeof frame[0], number[]] => Boolean(frame[1]));
+  if (frames.length === 0) return undefined;
+  const all = [...frames, ['TSSE', plain(SOFTWARE)] as const];
+  const size = all.reduce((sum, [, bytes]) => sum + 10 + bytes.length, 0);
+  const out = new Uint8Array(10 + size);
+  ascii(out, 0, 'ID3');
+  // El tamaño de todo va de siete en siete bits, para que no se confunda con el audio; el de cada texto, no.
+  out.set([3, 0, 0, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f], 3);
+  let at = 10;
+  for (const [id, bytes] of all) {
+    ascii(out, at, id);
+    new DataView(out.buffer).setUint32(at + 4, bytes.length);
+    out.set(bytes, at + 10);
+    at += 10 + bytes.length;
+  }
+  return out;
+}

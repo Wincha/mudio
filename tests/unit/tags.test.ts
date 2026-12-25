@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { flacTags, wavInfo } from '../../src/core/tags.ts';
+import { flacTags, id3, wavInfo } from '../../src/core/tags.ts';
 
 const ascii = (bytes: Uint8Array, at: number, n = 4) => String.fromCharCode(...bytes.subarray(at, at + n));
 const le = (bytes: Uint8Array, at: number) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at, true);
@@ -48,4 +48,26 @@ test('el FLAC lleva la información en comentarios Vorbis, después de STREAMINF
   expect(at).toBe(tagged.length);
   // Sin información, la cabecera tal cual.
   expect(flacTags(header, {})).toBe(header);
+});
+
+test('el MP3 lleva la información en una etiqueta ID3, en UTF-16', () => {
+  const tag = id3({ ...INFO, title: 'Mi tema 🎹' })!;
+  expect([ascii(tag, 0, 3), tag[3], tag[4], tag[5]]).toEqual(['ID3', 3, 0, 0]);
+  expect(tag.subarray(6, 10).every((x) => x < 128)).toBe(true);
+  expect(tag[6] * 2 ** 21 + tag[7] * 2 ** 14 + tag[8] * 2 ** 7 + tag[9]).toBe(tag.length - 10);
+  const frames: Record<string, Uint8Array> = {};
+  for (let at = 10; at < tag.length;) {
+    const size = new DataView(tag.buffer).getUint32(at + 4);
+    frames[ascii(tag, at)] = tag.subarray(at + 10, at + 10 + size);
+    at += 10 + size;
+  }
+  const wide = (bytes: Uint8Array) => new TextDecoder('utf-16').decode(bytes);
+  expect(['TIT2', 'TPE1', 'TCON'].map((id) => wide(frames[id].subarray(1)))).toEqual(['Mi tema 🎹', 'Yo', 'Techno']);
+  // El comentario: codificación, idioma, nombre vacío y texto.
+  expect(ascii(frames.COMM, 1, 3)).toBe('XXX');
+  expect([...frames.COMM.subarray(4, 8)]).toEqual([0xff, 0xfe, 0, 0]);
+  expect(wide(frames.COMM.subarray(8))).toBe('Línea 1\nLínea ñ');
+  expect(utf8(frames.WOAR)).toBe('https://ejemplo.org');
+  expect(wide(frames.TSSE.subarray(1))).toMatch(/^mudio /);
+  expect(id3({})).toBeUndefined();
 });

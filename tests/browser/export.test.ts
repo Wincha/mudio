@@ -234,7 +234,7 @@ test('lo exportado lleva la información del proyecto, y se sigue abriendo', asy
     await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
     return [...await readFile(await (await next).path())];
   };
-  const [wav, flac] = [await save('WAV de 16 bits'), await save('FLAC de 16 bits')];
+  const [wav, flac, mp3] = [await save('WAV de 16 bits'), await save('FLAC de 16 bits'), await save('MP3 de 192 kbps')];
   const text = (bytes: number[]) => Buffer.from(bytes).toString('latin1');
   expect(text(wav)).toMatch(/INAM[\s\S]{4}Mi tema\0/);
   expect(text(wav)).toMatch(/IART[\s\S]{4}Yo\0/);
@@ -244,6 +244,57 @@ test('lo exportado lleva la información del proyecto, y se sigue abriendo', asy
     (await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)).length)), [wav, flac]);
   expect(lengths[0]).toBeGreaterThan(0);
   expect(lengths[1]).toBe(lengths[0]);
+
+  // El MP3 lo abre el navegador, suena igual y ocupa lo que dice.
+  expect(text(mp3).slice(0, 3)).toBe('ID3');
+  expect(Buffer.from(mp3).includes(Buffer.from('Mi tema', 'utf16le'))).toBe(true);
+  const { seconds, near } = await page.evaluate(async ([a, b]) => {
+    const [x, y] = await Promise.all([a, b].map((f) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)));
+    const [p, q] = [x.getChannelData(0), y.getChannelData(0)];
+    // Según el navegador, lleva o no delante lo que tarda el decodificador: se alinea.
+    let best = Infinity;
+    const power = p.reduce((sum, v) => sum + v * v, 0);
+    for (let late = 0; late < 2400; late++) {
+      let off = 0;
+      for (let i = 0; i < 20000; i++) off += (p[i] - (q[i + late] ?? 0)) ** 2;
+      best = Math.min(best, off);
+    }
+    return { seconds: [x.duration, y.duration], near: 10 * Math.log10(power / best) };
+  }, [wav, mp3]);
+  expect(near).toBeGreaterThan(15);
+  expect(Math.abs(seconds[0] - seconds[1])).toBeLessThan(0.08);
+  expect(mp3.length / (seconds[1] * 24000)).toBeCloseTo(1, 1);
+});
+
+test('lo exportado se comparte con otra aplicación si el aparato sabe con ese archivo', async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+    const shared: string[] = [];
+    Object.assign(window, { shared });
+    Object.assign(navigator, {
+      canShare: ({ files }: ShareData) => files!.every((f) => f.type.startsWith('audio/') && f.type !== 'audio/midi'),
+      share: async ({ files, title }: ShareData) => { shared.push(`${title} ${files![0].name} ${files![0].type} ${files![0].size > 1000}`); },
+    });
+  });
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await openExport(page);
+  const share = win(page).getByRole('button', { name: 'Compartir…' });
+  const save = async (format: string) => {
+    await win(page).getByRole('button', { name: 'Formato' }).click();
+    await page.getByRole('menu').getByText(format).click();
+    const next = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    await next;
+    await expect(win(page).getByRole('status')).toContainText('Exportado');
+  };
+  await expect(share).toBeHidden();
+  await save('MP3 de 128 kbps');
+  await share.click();
+  expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['Sin título - Patrón 1 Sin título - Patrón 1.mp3 audio/mpeg true']);
+  // Al cambiar algo, lo exportado ya no es lo que se ve.
+  await save('MIDI');
+  await expect(share).toBeHidden();
 });
 
 test('las pistas sueltas: cada archivo solo lleva lo que pasa por su pista, y todos duran lo mismo', async ({ page }) => {
