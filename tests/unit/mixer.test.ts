@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
-import { gainOf, Mixer, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
+import { gainOf, Mixer, type MixerNode, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
 
 const create = () => {
   const sent: unknown[] = [];
-  const port = { onmessage: null, postMessage: (m: unknown) => sent.push(m) };
-  return { mixer: new Mixer({ port } as unknown as AudioWorkletNode), sent };
+  const link = { post: (m: unknown) => sent.push(m) };
+  return { mixer: new Mixer({ link } as unknown as MixerNode), sent };
 };
 
 const plain = { separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }] };

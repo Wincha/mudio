@@ -2,12 +2,15 @@
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
 pub mod conductor;
+pub mod host;
 pub mod fx;
 pub mod guitar;
 pub mod instrument;
 pub mod kick;
 pub mod limiter;
 pub mod mixer;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod pool;
 pub mod sampler;
 pub mod shape;
 pub mod slide;
@@ -20,7 +23,8 @@ pub mod voice;
 pub mod wave;
 pub mod wavetable;
 
-use conductor::Conductor;
+use conductor::{Conductor, TOUCH};
+use host::Host;
 use limiter::Limiter;
 use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
@@ -39,6 +43,9 @@ struct Channel {
     synth: Option<(usize, Box<dyn Instrument>)>,
     /// Los deslizamientos por hacer, en orden.
     slides: Vec<Slide>,
+    /// Lo que ha sonado en el bloque, si lo ha calculado otro núcleo, y si es algo más que silencio.
+    #[cfg(not(target_arch = "wasm32"))]
+    done: ([Vec<f32>; 2], bool),
 }
 
 /// Los que caben a la espera: más de uno por bloque ya es raro.
@@ -52,6 +59,24 @@ impl Channel {
         if let Some((_, s)) = &mut self.synth {
             s.process(l, r, frame);
         }
+    }
+
+    /// Deja en `l` y `r` lo que suena, y dice si suena algo.
+    fn play(&mut self, l: &mut [f32], r: &mut [f32], frame: f64) -> bool {
+        l.fill(0.0);
+        r.fill(0.0);
+        if self.slides.is_empty() {
+            self.render(l, r, frame);
+        } else {
+            let mut at = frame;
+            for (l, r) in l.chunks_mut(SLIDE_STEP).zip(r.chunks_mut(SLIDE_STEP)) {
+                let end = at + l.len() as f64;
+                self.glide(end);
+                self.render(l, r, at);
+                at = end;
+            }
+        }
+        l.iter().chain(r.iter()).any(|x| *x != 0.0)
     }
 
     /// Lo que se desliza se mueve en el frame `now`.
@@ -84,6 +109,8 @@ struct Engine {
     out: [Vec<f32>; 2],
     /// Lo que se lee del analizador de una ranura.
     scope: Vec<f32>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pool: Option<pool::Pool>,
 }
 
 struct Global(UnsafeCell<Option<Engine>>);
@@ -113,18 +140,23 @@ pub extern "C" fn init(out_rate: f64) {
         mixer: Mixer::new(out_rate, MAX_BLOCK),
         out: [vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]],
         scope: vec![0.0; 2 * fx::SCOPE],
+        #[cfg(not(target_arch = "wasm32"))]
+        pool: None,
     };
     // SAFETY: igual que en `engine`.
     unsafe {
         *ENGINE.0.get() = Some(engine);
-        *BATON.0.get() = Some(Baton { conductor: Conductor::new(out_rate), mail: Vec::with_capacity(4096) });
+        *BATON.0.get() = Some(Baton { conductor: Conductor::new(out_rate), host: Host::new(out_rate, MAX_BLOCK), mail: Vec::with_capacity(4096), frame: 0.0 });
     }
 }
 
-/// Quien dirige, y el sitio donde se le escriben los mensajes.
+/// Quien dirige, quien habla con la página y el sitio donde se escriben los mensajes.
 struct Baton {
     conductor: Conductor,
+    host: Host,
     mail: Vec<f64>,
+    /// Donde empieza el bloque.
+    frame: f64,
 }
 struct Hand(UnsafeCell<Option<Baton>>);
 // SAFETY: igual que `Global`.
@@ -137,14 +169,6 @@ fn baton() -> &'static mut Baton {
     unsafe { (*BATON.0.get()).as_mut().expect("init no llamado") }
 }
 
-/// Crea un canal dirigido y devuelve su número.
-#[unsafe(no_mangle)]
-pub extern "C" fn open_part(max_voices: usize) -> usize {
-    let index = open_channel(max_voices);
-    baton().conductor.open(index);
-    index
-}
-
 /// Dónde escribir un mensaje de esos números, antes de `command`.
 #[unsafe(no_mangle)]
 pub extern "C" fn mail_ptr(len: usize) -> *mut f64 {
@@ -153,47 +177,115 @@ pub extern "C" fn mail_ptr(len: usize) -> *mut f64 {
     mail.as_mut_ptr()
 }
 
-/// Lo que se ha escrito en `mail_ptr`, para ese canal; o para todo, con el mayor número que cabe. Ver `conductor.rs`.
+/// Lo que se ha escrito en `mail_ptr`, para ese canal; o para todo, con el mayor número que cabe. Ver `conductor.rs` y `host.rs`.
 #[unsafe(no_mangle)]
 pub extern "C" fn command(part: usize, kind: usize) {
-    let b = baton();
-    b.conductor.command((part != usize::MAX).then_some(part), kind, &b.mail);
+    let Baton { conductor, host, mail, .. } = baton();
+    match (part, kind) {
+        (usize::MAX, host::OPEN..) => {
+            if let Some(again) = host.command(kind, mail) {
+                conductor.command(None, TOUCH, &[f64::from(again)]);
+            }
+        }
+        (usize::MAX, _) => conductor.command(None, kind, mail),
+        (_, host::OPEN) => {
+            open_channel(part, mail.first().map_or(1, |x| *x as usize));
+            conductor.open(part);
+        }
+        (_, host::PING) => host.pong(part as f64),
+        _ => conductor.command(Some(part), kind, mail),
+    }
 }
 
-/// Toca un bloque de todos los canales, cada uno en su pista. Devuelve cuántos se han cerrado y no se han dicho.
+/// Toca un bloque de todos los canales, cada uno en su pista.
 #[unsafe(no_mangle)]
-pub extern "C" fn conduct(frame: f64, frames: usize) -> usize {
-    baton().conductor.conduct(frame, frames)
+pub extern "C" fn conduct(frame: f64, frames: usize) {
+    let Baton { conductor, host, frame: at, .. } = baton();
+    *at = frame;
+    conductor.conduct(frame, frames);
+    while let Some(channel) = conductor.take_closed() {
+        host.closed(channel);
+    }
 }
 
 /// Un canal suelto, sin mixer. `now`: la hora, en ms. Devuelve 1 si ha acabado de cerrarse.
 #[unsafe(no_mangle)]
 pub extern "C" fn conduct_alone(part: usize, frame: f64, frames: usize, now: f64) -> u32 {
-    baton().conductor.conduct_alone(part, frame, frames, now) as u32
+    let Baton { conductor, host, .. } = baton();
+    let over = conductor.conduct_alone(part, frame, frames, now);
+    if over {
+        host.closed(part);
+    }
+    over as u32
+}
+
+/// Dónde escribir lo que entra, antes de `hear`.
+#[unsafe(no_mangle)]
+pub extern "C" fn in_ptr(side: usize) -> *mut f32 {
+    baton().host.input[side].as_mut_ptr()
+}
+
+/// Lo que ha entrado, a quien lo escuche. Con `sound` a 0, no hay nada conectado.
+#[unsafe(no_mangle)]
+pub extern "C" fn hear(frames: usize, sound: u32) {
+    let b = baton();
+    b.host.hear(b.frame, frames, sound != 0);
 }
 
 /// La mezcla, con todo ya en sus pistas.
 #[unsafe(no_mangle)]
 pub extern "C" fn conduct_end(frames: usize, now: f64) {
-    baton().conductor.end(frames, now);
+    let b = baton();
+    b.conductor.end(frames, now);
+    b.host.end(b.frame, frames);
 }
 
-/// Un canal que se ha cerrado, o -1. Cada uno, una vez.
+/// Los dos lados de lo que ha salido.
+fn made(frames: usize) -> [&'static [f32]; 2] {
+    let [l, r] = &engine().out;
+    [&l[..frames], &r[..frames]]
+}
+
+/// Lo que se ha tardado en hacer un bloque, en ms.
 #[unsafe(no_mangle)]
-pub extern "C" fn take_closed() -> i32 {
-    baton().conductor.take_closed().map_or(-1, |i| i as i32)
+pub extern "C" fn report_load(ms: f64, frames: usize) {
+    baton().host.load(ms, frames);
 }
 
-/// Crea un canal y devuelve su número.
-fn open_channel(max_voices: usize) -> usize {
+/// Cuántos números hay que contar a la página, dónde están, y lo mismo con las muestras. Ver `host.rs`.
+#[unsafe(no_mangle)]
+pub extern "C" fn reports() -> usize {
+    baton().host.out.numbers.len()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn reports_ptr() -> *const f64 {
+    baton().host.out.numbers.as_ptr()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn report_samples() -> usize {
+    baton().host.out.samples.len()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn report_samples_ptr() -> *const f32 {
+    baton().host.out.samples.as_ptr()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn reports_sent() {
+    baton().host.out.clear();
+}
+
+/// Crea un canal con ese número.
+fn open_channel(index: usize, max_voices: usize) {
     let e = engine();
-    let channel = Some(Channel { sampler: Sampler::new(e.out_rate, max_voices), synth: None, slides: Vec::with_capacity(SLIDES) });
-    if let Some(free) = e.channels.iter().position(Option::is_none) {
-        e.channels[free] = channel;
-        return free;
+    let channel = Some(Channel {
+        sampler: Sampler::new(e.out_rate, max_voices), synth: None, slides: Vec::with_capacity(SLIDES),
+        #[cfg(not(target_arch = "wasm32"))]
+        done: ([vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]], false),
+    });
+    if e.channels.len() <= index {
+        e.channels.resize_with(index + 1, || None);
     }
-    e.channels.push(channel);
-    e.channels.len() - 1
+    e.channels[index] = channel;
 }
 
 /// Elige de qué canal hablan las funciones que siguen.
@@ -401,30 +493,25 @@ pub extern "C" fn out_ptr(channel: usize) -> *const f32 {
 }
 
 /// Cuánto va de cada lado a cada lado en una pista del mezclador. La 0 es la general.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_track(track: usize, ll: f32, lr: f32, rl: f32, rr: f32) {
+fn set_track(track: usize, ll: f32, lr: f32, rl: f32, rr: f32) {
     engine().mixer.set_gains(track, [ll, lr, rl, rr]);
 }
 
 /// Deja una pista sin salida. Detrás va un `set_send` por cada sitio al que vaya.
-#[unsafe(no_mangle)]
-pub extern "C" fn clear_sends(track: usize) {
+fn clear_sends(track: usize) {
     engine().mixer.clear_sends(track);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn set_send(track: usize, to: usize, gain: f32) {
+fn set_send(track: usize, to: usize, gain: f32) {
     engine().mixer.set_send(track, to, gain);
 }
 
 /// Pone en una ranura de una pista el efecto `kind`, o la vacía si es 0.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_effect(track: usize, slot: usize, kind: usize) {
+fn set_effect(track: usize, slot: usize, kind: usize) {
     engine().mixer.set_effect(track, slot, kind);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn set_effect_param(track: usize, slot: usize, param: usize, value: f64) {
+fn set_effect_param(track: usize, slot: usize, param: usize, value: f64) {
     engine().mixer.set_effect_param(track, slot, param, value);
 }
 
@@ -443,13 +530,11 @@ pub extern "C" fn effect_impulse_ready(track: usize, slot: usize) {
     engine().mixer.impulse_ready(track, slot);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn set_effect_wet(track: usize, slot: usize, wet: f32) {
+fn set_effect_wet(track: usize, slot: usize, wet: f32) {
     engine().mixer.set_effect_wet(track, slot, wet);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn swap_effects(track: usize, a: usize, b: usize) {
+fn swap_effects(track: usize, a: usize, b: usize) {
     engine().mixer.swap_effects(track, a, b);
 }
 
@@ -467,8 +552,7 @@ fn mix_clock(step: f64, step_frames: f64) {
 }
 
 /// Muestras que tarda en salir por la general lo que toca un canal, por los efectos que retrasan.
-#[unsafe(no_mangle)]
-pub extern "C" fn mix_latency() -> usize {
+fn mix_latency() -> usize {
     engine().mixer.latency()
 }
 
@@ -482,8 +566,7 @@ fn mix_end(frames: usize) {
 }
 
 /// Lo más que ha bajado la señal el efecto de esa ranura desde la última vez que se preguntó, en dB.
-#[unsafe(no_mangle)]
-pub extern "C" fn take_meter(track: usize, slot: usize) -> f32 {
+fn take_meter(track: usize, slot: usize) -> f32 {
     engine().mixer.take_meter(track, slot)
 }
 
@@ -492,52 +575,84 @@ fn mix_control(track: usize, slot: usize, frames: usize) -> f32 {
     engine().mixer.control(track, slot, frames)
 }
 
-/// Lo último que ha pasado por el analizador de esa ranura: `SCOPE` muestras de la izquierda y otras tantas de la
-/// derecha. Si en esa ranura no hay un analizador, 0.
-#[unsafe(no_mangle)]
-pub extern "C" fn take_scope(track: usize, slot: usize) -> *const f32 {
+/// Lo último que ha pasado por el analizador de esa ranura, si hay uno: `SCOPE` muestras de la izquierda y otras tantas de la
+/// derecha.
+fn scope_of(track: usize, slot: usize) -> Option<&'static [f32]> {
     let e = engine();
-    if e.mixer.take_scope(track, slot, &mut e.scope) { e.scope.as_ptr() } else { std::ptr::null() }
+    e.mixer.take_scope(track, slot, &mut e.scope).then_some(&e.scope)
+}
+
+/// Mezcla eso en una pista.
+fn mix_into(track: usize, l: &[f32], r: &[f32]) {
+    engine().mixer.add(track, l, r);
 }
 
 /// Pico de un lado de una pista, desde la última vez que se preguntó.
-#[unsafe(no_mangle)]
-pub extern "C" fn take_track_peak(track: usize, channel: usize) -> f32 {
+fn take_track_peak(track: usize, channel: usize) -> f32 {
     engine().mixer.take_peak(track, channel)
 }
 
 /// Volumen general de la salida, de 0 a 1.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_main_volume(volume: f32) {
+fn set_main_volume(volume: f32) {
     engine().limiter.set_volume(volume);
 }
 
 /// Pico de un lado antes de limitar, desde la última vez que se preguntó.
-#[unsafe(no_mangle)]
-pub extern "C" fn take_peak(channel: usize) -> f32 {
+fn take_peak(channel: usize) -> f32 {
     engine().limiter.take_peak(channel)
 }
 
 /// Deja en `out_ptr` lo que suena en el canal, y dice si suena algo.
-fn process(frame: f64, frames: usize) -> u32 {
+fn process(frame: f64, frames: usize) -> bool {
     let e = engine();
     let c = e.channels[e.current].as_mut().expect("canal cerrado");
     let [l, r] = &mut e.out;
-    let (l, r) = (&mut l[..frames], &mut r[..frames]);
-    l.fill(0.0);
-    r.fill(0.0);
-    if c.slides.is_empty() {
-        c.render(l, r, frame);
-    } else {
-        let mut at = frame;
-        for (l, r) in l.chunks_mut(SLIDE_STEP).zip(r.chunks_mut(SLIDE_STEP)) {
-            let end = at + l.len() as f64;
-            c.glide(end);
-            c.render(l, r, at);
-            at = end;
+    c.play(&mut l[..frames], &mut r[..frames], frame)
+}
+
+/// Mezcla en una pista lo que suena en el canal.
+fn process_into(track: usize, frame: f64, frames: usize) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if engine().pool.is_some() {
+        let e = engine();
+        if let Some(Channel { done: ([l, r], true), .. }) = &e.channels[e.current] {
+            e.mixer.add(track, &l[..frames], &r[..frames]);
+        }
+        return;
+    }
+    if process(frame, frames) {
+        mix_track(track, frames);
+    }
+}
+
+/// Con ayudantes, todos los canales a la vez, cada uno en lo suyo: se mezclan después, en su orden, y sale exactamente lo mismo.
+#[cfg(not(target_arch = "wasm32"))]
+fn process_all(frame: f64, frames: usize) {
+    /// SAFETY: cada trozo toca solo su canal.
+    struct Each(*mut Option<Channel>);
+    unsafe impl Sync for Each {}
+    impl Each {
+        #[allow(clippy::mut_from_ref)]
+        fn at(&self, i: usize) -> &mut Option<Channel> {
+            unsafe { &mut *self.0.add(i) }
         }
     }
-    l.iter().chain(r.iter()).any(|x| *x != 0.0) as u32
+    let e = engine();
+    let Some(pool) = &mut e.pool else { return };
+    let each = Each(e.channels.as_mut_ptr());
+    pool.run(e.channels.len(), &|i| {
+        if let Some(c) = each.at(i) {
+            let ([mut l, mut r], _) = std::mem::take(&mut c.done);
+            let sounds = c.play(&mut l[..frames], &mut r[..frames], frame);
+            c.done = ([l, r], sounds);
+        }
+    });
+}
+
+/// Los hilos que ayudan al de audio, además de él. `start`, lo primero que hace cada uno. En un navegador no hay.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn set_helpers(count: usize, start: fn()) {
+    engine().pool = (count > 0).then(|| pool::Pool::new(count, start));
 }
 
 /// Un sample al que aplicarle sus efectos. No necesita `init`: se usa en una instancia aparte,

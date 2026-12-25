@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sent, spyMail } from './mail.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -41,32 +42,24 @@ test('la barra se aclara al pasar el ratón', async ({ page }) => {
 });
 
 test('un paso en el segundo compás alarga el patrón de todos los canales', async ({ page }) => {
-  // Lo que se envía al hilo de audio: cuántos pasos da cada canal antes de repetir.
-  await page.evaluate(() => {
-    const lengths: number[] = [];
-    Object.assign(window, { lengths });
-    const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, m: { type: string; sequence: { length: number } }, o?: StructuredSerializeOptions | Transferable[]) {
-      if (m.type === 'steps') lengths.push(m.sequence.length);
-      post.call(this, m, o as StructuredSerializeOptions);
-    };
-  });
-  const sent = () => page.evaluate(() => (window as unknown as { lengths: number[] }).lengths.splice(0));
+  await spyMail(page);
+  /** Lo que se envía al hilo de audio: cuántos pasos da cada canal antes de repetir. */
+  const lengths = async () => (await sent(page, 'steps')).map((m) => m.mail[0]);
   await step(page, 1, 1).click();
-  expect(await sent()).toEqual([16]);
+  expect(await lengths()).toEqual([16]);
   await page.getByRole('button', { name: 'Pasos siguientes' }).click();
   await step(page, 0, 17).click();
-  expect((await sent()).filter((n) => n === 32)).toHaveLength(4);
+  expect((await lengths()).filter((n) => n === 32)).toHaveLength(4);
   // Rellenar usa la duración del patrón, no los 512 pasos.
   await page.locator('.channel .name').nth(2).click({ button: 'right' });
   await page.getByText('Rellenar cada 4 pasos').click();
-  expect(await sent()).toEqual([32]);
+  expect(await lengths()).toEqual([32]);
   await expect(step(page, 2, 17)).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.channel .name').nth(2).click({ button: 'right' });
   await page.getByText('Cortar pasos').click();
-  await sent();
+  await lengths();
   await step(page, 0, 17).click();
-  expect((await sent()).filter((n) => n === 16)).toHaveLength(4);
+  expect((await lengths()).filter((n) => n === 16)).toHaveLength(4);
 });
 
 const outside = (page: Page) => page.locator('.channel').first().locator('.step.outside');

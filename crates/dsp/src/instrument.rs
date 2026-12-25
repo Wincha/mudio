@@ -26,7 +26,7 @@ pub struct SynthNote {
 }
 
 /// Salvo al crearlo, nada asigna memoria.
-pub trait Instrument {
+pub trait Instrument: Send {
     /// Se oye en las notas que ya suenan. Sin ninguna, entra de golpe.
     fn set_param(&mut self, param: usize, value: f64);
     /// Semitonos que se suman a todas las notas.

@@ -39,7 +39,8 @@ test('cada lado mide lo suyo', async ({ page }) => {
     const ctx = new OfflineAudioContext(2, 4800, 48000);
     const master = await window.studio.createMaster(ctx);
     const seen: number[][] = [];
-    master.port.onmessage = ({ data }) => seen.push(data);
+    // Al medir el nivel van la hora y los dos lados: es lo único que cuenta sin que se le pida más.
+    master.link.onReport = (_, numbers) => { if (numbers.length === 3) seen.push([...numbers]); };
     const source = new ConstantSourceNode(ctx, { offset: 0.5 });
     source.connect(new StereoPannerNode(ctx, { pan: -1 })).connect(master);
     source.start();

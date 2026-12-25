@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
 import { decodeMixer, encodeMixer } from '../../src/core/mixer-file.ts';
-import { Mixer, type TrackState } from '../../src/core/mixer.ts';
+import { Mixer, type MixerNode, type TrackState } from '../../src/core/mixer.ts';
 import { zip } from '../../src/core/zip.ts';
 
 const create = () => {
   const sent: { type: string; track?: number }[] = [];
-  const port = { onmessage: null, postMessage: (m: { type: string }) => sent.push(m) };
-  return { mixer: new Mixer({ port } as unknown as AudioWorkletNode), sent };
+  const link = { post: (m: { type: string }) => sent.push(m) };
+  return { mixer: new Mixer({ link } as unknown as MixerNode), sent };
 };
 const round = async (tracks: TrackState[], whole: boolean) =>
   decodeMixer(await (await encodeMixer({ tracks, whole }, 'deflate')).arrayBuffer());

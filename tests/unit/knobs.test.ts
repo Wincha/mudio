@@ -2,14 +2,14 @@ import { expect, test } from 'vitest';
 import { channelTarget, effectTarget, trackTarget } from '../../src/core/automation.ts';
 import { handleOf, Knobs } from '../../src/core/knobs.ts';
 import { Launcher } from '../../src/core/launcher.ts';
-import { Mixer } from '../../src/core/mixer.ts';
+import { Mixer, type MixerNode } from '../../src/core/mixer.ts';
 import type { Channel } from '../../src/core/channel.ts';
 import { Song, type Player } from '../../src/core/song.ts';
 import { createSynth } from '../../src/core/synth.ts';
 import { ARP_TIME_MAX, NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { GATE_MIN } from '../../src/core/project-state.ts';
 
-const createMixer = () => new Mixer({ port: { onmessage: null, postMessage() {} } } as unknown as AudioWorkletNode);
+const createMixer = () => new Mixer({ link: { post() {}, onReport() {} } } as unknown as MixerNode);
 
 test('cada mando se lee y se pone de 0 a 1, esté o no en pantalla', () => {
   const mixer = createMixer();

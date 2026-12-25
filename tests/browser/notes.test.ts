@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sent, spyMail } from './mail.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -219,17 +220,9 @@ test('el carril de abajo cambia la velocidad de cada nota', async ({ page }) => 
 test('el teclado del piano roll suena y la ventana sigue al canal elegido', async ({ page }) => {
   const { win, at } = await openRoll(page, 0);
   await page.mouse.click(...await at(4.5, 62));
-  await page.evaluate(() => {
-    const sent: unknown[] = [];
-    Object.assign(window, { sent });
-    const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, m: { type: string; note?: { note: number }; id?: number }, o?: StructuredSerializeOptions | Transferable[]) {
-      if (m.type === 'note') sent.push(m.note!.note);
-      post.call(this, m, o as StructuredSerializeOptions);
-    };
-  });
+  await spyMail(page);
   await win.locator('.piano-key[data-note="64"]').click();
-  expect(await page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)).toEqual([64]);
+  expect((await sent(page, 'note')).map((m) => m.mail[4])).toEqual([64]);
   await expect(win).toContainText('Kick');
   // La ventana, centrada, tapa el botón.
   await row(page, 2).locator('.select').dispatchEvent('click');

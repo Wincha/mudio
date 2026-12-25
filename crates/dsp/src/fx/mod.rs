@@ -53,7 +53,7 @@ impl Clock {
     pub const STOPPED: Clock = Clock { step: f64::NAN, step_frames: 0.0 };
 }
 
-pub trait Effect {
+pub trait Effect: Send {
     /// El orden de los parámetros es el de `effects.ts`.
     fn set(&mut self, param: usize, value: f64);
     /// Los que van al compás se enteran de dónde va la canción antes de cada bloque.

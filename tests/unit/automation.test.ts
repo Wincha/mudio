@@ -6,7 +6,7 @@ import {
 import { createEffect } from '../../src/core/effects.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { defaultProject, readProject, restoreSong } from '../../src/core/project-state.ts';
-import { Mixer } from '../../src/core/mixer.ts';
+import { Mixer, type MixerNode } from '../../src/core/mixer.ts';
 import { Song, type Player } from '../../src/core/song.ts';
 import { createSynth, SYNTHS } from '../../src/core/synth.ts';
 
@@ -73,7 +73,7 @@ function take(points: Point[] = []) {
 }
 
 test('encender y apagar un efecto también se graba, sin perder su mezcla', () => {
-  const tracks = new Mixer({ port: { onmessage: null, postMessage() {} } } as unknown as AudioWorkletNode);
+  const tracks = new Mixer({ link: { post() {}, onReport() {} } } as unknown as MixerNode);
   tracks.setEffect(1, 1, 'delay');
   tracks.changeEffect(1, 1, { on: false, mix: 0.5 });
   const wet = (lanes: Lanes) => commands(compileMixer(tracks.tracks, 150, lanes));

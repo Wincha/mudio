@@ -1,7 +1,6 @@
 import type { ClipSequence } from '../core/audio-clip.ts';
 import { packZones, type Bank } from '../core/bank.ts';
 import type { FollowTable } from '../core/followers.ts';
-import type { ToMixer } from '../core/mixer.ts';
 import type { Segment, Sequence } from '../core/step-sequencer.ts';
 import type { LiveNote, LiveParams, Note, SampleData } from '../core/types.ts';
 import type { SynthMessage, ToProcessor, WasmOptions } from '../worklets/protocol.ts';
@@ -10,6 +9,7 @@ import wasmWorkletUrl from '../worklets/wasm.worklet.ts?worker&url';
 import masterUrl from '../worklets/master.worklet.ts?worker&url';
 import wasmUrl from '../wasm/dsp.wasm?url';
 import type { Engine } from './engine.ts';
+import { Link } from './link.ts';
 
 export interface WasmEngine extends Engine {
   /** `pressedAt`: hora de la pulsación, como `Date.now()`. Sustituye a `when`. */
@@ -54,40 +54,39 @@ async function fetchDsp(): Promise<WasmOptions> {
   return { wasm: await response.arrayBuffer() };
 }
 
-/** Los mezcladores, que llevan dentro sus canales, y cómo saber si han fallado. */
-const masters = new WeakMap<AudioNode, Promise<never>>();
+/** El nodo del mezclador, con quien habla con él. Los canales que se creen con él como salida suenan dentro. */
+export type MasterNode = AudioWorkletNode & { readonly link: Link };
 
-/** Mezclador y salida general con limitador. Los canales que se creen con él como salida suenan dentro. Ver `core/mixer.ts`. */
-export async function createMaster(ctx: BaseAudioContext): Promise<AudioWorkletNode> {
+const linkTo = (node: AudioWorkletNode) => new Link(node.port, failure(node));
+
+/** Mezclador y salida general con limitador. Ver `core/mixer.ts`. */
+export async function createMaster(ctx: BaseAudioContext): Promise<MasterNode> {
   const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(masterUrl)]);
   // Dos entradas: lo que va directo a la general y la entrada de audio, que va a las pistas que la escuchan.
   const node = new AudioWorkletNode(ctx, 'master', {
     numberOfInputs: 2, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions,
   });
-  masters.set(node, failure(node));
   node.connect(ctx.destination);
-  return node;
+  return Object.assign(node, { link: linkTo(node) });
 }
 
 export async function createWasm(ctx: BaseAudioContext, sample: SampleData, output: AudioNode): Promise<WasmEngine> {
-  const host = masters.get(output);
-  let port: MessagePort;
-  let failed: Promise<never>;
+  let link: Link;
   let leave = () => {};
-  if (host) {
-    const pipe = new MessageChannel();
-    (output as AudioWorkletNode).port.postMessage({ type: 'channel', port: pipe.port2 } satisfies ToMixer, [pipe.port2]);
-    [port, failed] = [pipe.port1, host];
-    port.start();
+  if ('link' in output) {
+    ({ link } = output as MasterNode);
   } else {
     const [processorOptions] = await Promise.all([fetchDsp(), ctx.audioWorklet.addModule(wasmWorkletUrl)]);
     const node = new AudioWorkletNode(ctx, 'wasm-sampler', { numberOfInputs: 0, outputChannelCount: [2], processorOptions });
     node.connect(output);
-    [port, failed, leave] = [node.port, failure(node), () => node.disconnect()];
+    [link, leave] = [linkTo(node), () => node.disconnect()];
   }
-  const send = (msg: ToProcessor) => port.postMessage(msg);
+  const part = link.open();
+  const { send, flush } = part;
+  send({ type: 'sample', sample: { sampleRate: sample.sampleRate, channels: sample.channels } });
+  await flush();
   return {
-    ...await fromPort(port, failed, sample),
+    flush,
     noteOn: (note, pressedAt) => send({ type: 'note', note, pressedAt }),
     noteOff: (id, pressedAt) => send({ type: 'off', id, pressedAt }),
     setParams: (params) => send({ type: 'params', params }),
@@ -96,30 +95,23 @@ export async function createWasm(ctx: BaseAudioContext, sample: SampleData, outp
     setTable: (oscillator, table) => send({ type: 'table', oscillator, table }),
     setBank(bank) {
       const packed = packZones(bank);
-      port.postMessage({ type: 'bank', ...packed } satisfies ToProcessor, [packed.zones.buffer, packed.pcm.buffer]);
+      send({ type: 'bank', ...packed }, [packed.zones.buffer, packed.pcm.buffer]);
     },
     setGains: (left, right) => send({ type: 'gains', left, right }),
     setSteps: (sequence, note, cut) => send({ type: 'steps', sequence, note, cut }),
     setClips: (clips) => send({ type: 'clips', clips }),
     setSample({ sampleRate, channels }) {
       const copy = channels.map((c) => c.slice());
-      const msg: ToProcessor = { type: 'swap', sample: { sampleRate, channels: copy } };
-      port.postMessage(msg, copy.map((c) => c.buffer));
+      send({ type: 'swap', sample: { sampleRate, channels: copy } }, copy.map((c) => c.buffer));
     },
     setAutomation: (sequence) => send({ type: 'automation', sequence }),
     setFollows: (tables) => send({ type: 'follow', tables }),
     follow: (segment) => send({ type: 'transport', segment }),
     setTempo: (stepSeconds) => send({ type: 'tempo', stepSeconds }),
     route: (track) => send({ type: 'route', track }),
-    dispose() {
-      // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el canal y su PCM.
-      port.addEventListener('message', ({ data }) => {
-        if (data !== 'closed') return;
-        leave();
-        port.close();
-      });
-      send({ type: 'close' });
-    },
+    stopAll: () => send({ type: 'stop' }),
+    // Desconectar ya cortaría el fundido; no cerrar dejaría vivos el canal y su PCM.
+    dispose: () => part.close(leave),
   };
 }
 

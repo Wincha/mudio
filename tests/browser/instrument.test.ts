@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { MAIL } from '../../src/engines/mail.ts';
+import { sent, spyMail } from './mail.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/bench.html');
@@ -62,15 +64,7 @@ test('una nota programada dura lo indicado y no la suelta el teclado', async ({ 
 test('la página toca y suelta con el teclado', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.channel').first()).toBeVisible();
-  await page.evaluate(() => {
-    const log: unknown[] = [];
-    Object.assign(window, { sent: log });
-    const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
-      log.push(message);
-      post.call(this, message, options as StructuredSerializeOptions);
-    };
-  });
+  await spyMail(page);
   await page.locator('.channel .name').first().click();
   const win = page.getByRole('dialog');
   await win.locator('input[type=file]').setInputFiles('tests/fixtures/sine.wav');
@@ -80,14 +74,12 @@ test('la página toca y suelta con el teclado', async ({ page }) => {
   await win.getByRole('button', { name: 'Envolvente de volumen' }).click();
   await page.keyboard.down('x');
   await page.keyboard.up('x');
-  const sent = await page.evaluate(() => (window as unknown as { sent: { type: string }[] }).sent
-    .filter((m) => ['note', 'off'].includes(m.type)));
-  expect(sent).toMatchObject([
-    { type: 'note', note: { id: 60, gated: false } },
-    { type: 'off', id: 60 },
-    { type: 'note', note: { id: 62, note: 62, root: 60, start: 0, end: Infinity, duration: Infinity, gated: true, adsr: { release: 0.1 } } },
-    { type: 'off', id: 62 },
-  ]);
+  const [first, firstOff, note, off, ...rest] = await sent(page, 'note', 'off');
+  // Tras cuándo va: el id, lo que dura, la nota, la raíz, el volumen, inicio y fin, su tecla y si se suelta. El soltar, el penúltimo.
+  expect([first.mail[2], first.mail[10], firstOff.type, firstOff.mail[1]]).toEqual([60, 0, 'off', 60]);
+  expect(note.mail.slice(2, 6)).toEqual([62, Infinity, 62, 60]);
+  expect([...note.mail.slice(7, 9), note.mail[10], note.mail.at(-2)]).toEqual([0, Infinity, 1, 0.1]);
+  expect([off.type, off.mail[1], rest]).toEqual(['off', 62, []]);
 });
 
 for (const action of ['mover el inicio', 'cerrar el instrumento'] as const) {
@@ -136,20 +128,20 @@ test('los cambios se oyen en la nota que ya suena', async ({ page, browserName }
 });
 
 test('mover inicio y fin no vuelve a enviar el PCM', async ({ page }) => {
-  const types = await page.evaluate(async () => {
+  const kinds = await page.evaluate(async () => {
     const { createInstrument, synthSample } = window.studio;
     const inst = await createInstrument(new OfflineAudioContext(2, 128, 48000), synthSample(() => 1, 1));
-    const sent: string[] = [];
+    const sent: (number | undefined)[] = [];
     const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, message: { type: string }, options?: StructuredSerializeOptions | Transferable[]) {
-      sent.push(message.type);
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: { kind?: number }, options?: StructuredSerializeOptions | Transferable[]) {
+      sent.push(message.kind);
       post.call(this, message, options as StructuredSerializeOptions);
     };
     inst.setParams({ start: 0.2, end: 0.4 });
     inst.noteOn(60);
     return sent;
   });
-  expect(types).toEqual(['params', 'note']);
+  expect(kinds).toEqual([MAIL.params, MAIL.note]);
 });
 
 test('el botón copia el resultado', async ({ page }) => {

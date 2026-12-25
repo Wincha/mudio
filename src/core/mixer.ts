@@ -6,6 +6,7 @@ import { impulseOf } from './impulse.ts';
 import type { SampleData } from './types.ts';
 import { color, text } from './read.ts';
 import { mixerTables, splitFollows, type Follow, type FollowTable } from './followers.ts';
+import { REPORT } from '../engines/mail.ts';
 import { compileMixer, effectTarget, parseTarget, type Lanes } from './automation.ts';
 import type { Segment, Sequence } from './step-sequencer.ts';
 
@@ -53,8 +54,6 @@ export const impulsesOf = (tracks: readonly { track: number; effects: readonly E
 export interface TrackState extends Omit<MixerTrack, 'effects'> { track: number; effects: EffectState[] }
 
 export type ToMixer =
-  /** Un canal nuevo, que recibe sus mensajes por ese puerto. */
-  | { type: 'channel'; port: MessagePort }
   /** Cuánto va de cada lado a cada lado: izquierda de izquierda, izquierda de derecha, y lo mismo a la derecha. */
   | { type: 'track'; track: number; gains: number[] }
   | { type: 'sends'; track: number; sends: { track: number; gain: number }[] }
@@ -78,19 +77,21 @@ export type ToMixer =
   | { type: 'volume'; volume: number }
   /** Las pistas que escuchan la entrada de audio: de cada una, su número y el lado (1 los dos, 2 el izquierdo, 3 el derecho). */
   | { type: 'inputs'; inputs: number[] }
-  /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
   /** Los mandos del mixer que siguen a un modulador, y todas las ranuras que hay que leer, también para los canales. */
   | { type: 'follow'; tables: readonly FollowTable[]; places: readonly number[] }
+  /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
   | { type: 'capture'; on: boolean }
   /** Mandar lo que sale, ya con el limitador, para grabarlo. Al acabar, lo mismo: lo que quede y 'taped'. */
   | { type: 'tape'; on: boolean };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
-/** De cada medidor que se ve, su pista, su ranura y cuánto ha bajado la señal, en dB. */
-export interface Meters { meters: number[] }
-/** Lo último que ha pasado por un analizador: `SCOPE` muestras de la izquierda y otras tantas de la derecha. */
-/** `frame`, el del contexto en el que acaban: dice cuántas son nuevas. */
-export interface Scope { scope: [track: number, slot: number]; samples: Float32Array; frame: number }
+/** Lo que hace falta de quien toca: ver `Link`, en `engines/link.ts`. */
+export interface MixerNode {
+  readonly link: { post(message: ToMixer): void; onReport(kind: number, numbers: ArrayLike<number>, samples: Float32Array<ArrayBuffer>): void };
+  readonly context: BaseAudioContext;
+}
+/** Los dos lados de un trozo de audio, uno detrás de otro. */
+const halves = (x: Float32Array<ArrayBuffer>): InputChunk['sides'] => [x.subarray(0, x.length / 2), x.subarray(x.length / 2)];
 
 const plain = (track: number) => ({
   name: '', color: undefined, volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, input: undefined,
@@ -174,26 +175,27 @@ export class Mixer {
   private readonly waiting = new Map<Effect, ReturnType<typeof setTimeout>>();
   private preparing = Promise.resolve();
 
-  constructor(readonly node: AudioWorkletNode) {
-    node.port.onmessage = ({ data }: MessageEvent<Levels | 'pong' | 'captured' | 'taped' | { output: InputChunk['sides'] } | { input: InputChunk } | { load: number } | { latency: number } | Meters | Scope>) => {
-      if (data === 'pong') this.pings.shift()?.();
-      else if (data === 'captured') this.captured();
-      else if (data === 'taped') this.taped();
-      else if ('input' in data) this.taking(data.input);
-      else if ('output' in data) this.taping(data.output);
-      else if ('load' in data) for (const listener of this.loads) listener(data.load);
-      else if ('latency' in data) {
-        this.late = data.latency;
-        this.onLatency();
+  constructor(readonly node: MixerNode) {
+    node.link.onReport = (kind, x, samples) => {
+      const places = (all: Map<number, Set<(...now: never[]) => void>>, at: number) => all.get(x[at] * SLOTS + x[at + 1]) ?? [];
+      switch (kind) {
+        case REPORT.levels: return this.levels.forEach((listener) => listener(Array.from(x) as Levels));
+        case REPORT.meters:
+          for (let i = 0; i < x.length; i += 3) for (const listener of places(this.meters, i)) (listener as (db: number) => void)(x[i + 2]);
+          return;
+        case REPORT.scope:
+          for (const listener of places(this.scopes, 0)) (listener as (samples: Float32Array, frame: number) => void)(samples, x[2]);
+          return;
+        case REPORT.load: return this.loads.forEach((listener) => listener(x[0]));
+        case REPORT.latency:
+          this.late = x[0];
+          return this.onLatency();
+        case REPORT.input: return this.taking({ frame: x[0], sides: halves(samples) });
+        case REPORT.output: return this.taping(halves(samples));
+        case REPORT.captured: return this.captured();
+        case REPORT.taped: return this.taped();
+        case REPORT.pong: return this.pings.shift()?.();
       }
-      else if ('scope' in data) for (const listener of this.scopes.get(data.scope[0] * SLOTS + data.scope[1]) ?? []) listener(data.samples, data.frame);
-      else if ('meters' in data) {
-        const { meters } = data;
-        for (let i = 0; i < meters.length; i += 3) {
-          for (const listener of this.meters.get(meters[i] * SLOTS + meters[i + 1]) ?? []) listener(meters[i + 2]);
-        }
-      }
-      else for (const listener of this.levels) listener(data);
     };
   }
 
@@ -618,7 +620,7 @@ export class Mixer {
     this.post({ type: 'sends', track, sends: this.tracks[track].sends.map((s) => ({ track: s.track, gain: gainOf(s.level) })) });
   }
 
-  private post(message: ToMixer): void { this.node.port.postMessage(message); }
+  private post(message: ToMixer): void { this.node.link.post(message); }
   private changed(): void {
     this.automate();
     for (const listener of this.listeners) listener();

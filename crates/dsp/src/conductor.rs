@@ -1,7 +1,7 @@
 //! Quien dirige: qué canal toca qué en cada bloque, lo que se corta, los mandos que se mueven solos y la mezcla. El motor hace el
 //! sonido; el anfitrión solo pasa mensajes (`command`), pide bloques (`conduct`, `conduct_end`) y copia la salida.
 //!
-//! Los mensajes son números seguidos, con el orden que dice cada `read`. Los escribe `worklets/mail.ts`.
+//! Los mensajes son números seguidos, con el orden que dice cada `read`. Los escribe `engines/mail.ts`.
 
 mod clock;
 mod moves;
@@ -315,7 +315,7 @@ const ROUTE: usize = 12;
 const STOP: usize = 13;
 const CLOSE: usize = 14;
 /// Y de todo: la interfaz ha tocado algo. Con un 1, además, algo que puede moverse solo.
-const TOUCH: usize = 15;
+pub const TOUCH: usize = 15;
 
 impl Conductor {
     pub fn new(rate: f64) -> Self {
@@ -469,7 +469,7 @@ impl Conductor {
             STOP => crate::stop_all(),
             CLOSE => {
                 crate::stop_all();
-                part.close = r.next() + CLOSING * self.rate;
+                part.close = self.next + CLOSING * self.rate;
             }
             _ => {}
         }
@@ -576,8 +576,8 @@ impl Conductor {
         }
     }
 
-    /// Todo lo que suena en el bloque, cada canal en su pista. Contesta cuántos han acabado de cerrarse.
-    pub fn conduct(&mut self, frame: f64, frames: usize) -> usize {
+    /// Todo lo que suena en el bloque, cada canal en su pista.
+    pub fn conduct(&mut self, frame: f64, frames: usize) {
         let mut orders = std::mem::take(&mut self.orders);
         orders.clear();
         self.automation.process(frame, frames, &mut orders);
@@ -591,12 +591,12 @@ impl Conductor {
         for i in 0..self.parts.len() {
             self.schedule(i, frame, frames);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::process_all(frame, frames);
         for i in 0..self.parts.len() {
             let Some(part) = &self.parts[i] else { continue };
             part.select();
-            if crate::process(frame, frames) != 0 {
-                crate::mix_track(part.track, frames);
-            }
+            crate::process_into(part.track, frame, frames);
             if frame >= part.close {
                 crate::close_channel(i);
                 self.parts[i] = None;
@@ -604,7 +604,6 @@ impl Conductor {
             }
         }
         self.next = frame + frames as f64;
-        self.closed.len()
     }
 
     /// Un canal suelto, sin mixer: lo que suena se queda en la salida. Contesta si ha acabado de cerrarse.

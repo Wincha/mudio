@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sent, spyMail } from './mail.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -261,17 +262,9 @@ test('PITCH desplaza el tono hasta el rango elegido', async ({ page }) => {
 });
 
 test('Escape calla todos los canales', async ({ page }) => {
-  const stops = await page.evaluate(() => {
-    let n = 0;
-    const post = MessagePort.prototype.postMessage;
-    MessagePort.prototype.postMessage = function (this: MessagePort, m: { type: string }, o?: StructuredSerializeOptions | Transferable[]) {
-      if (m.type === 'stop') n++;
-      post.call(this, m, o as StructuredSerializeOptions);
-    };
-    dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
-    return n;
-  });
-  expect(stops).toBe(4);
+  await spyMail(page);
+  await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })));
+  expect(await sent(page, 'stop')).toHaveLength(4);
 });
 
 test('las ventanas que cambian de tamaño se maximizan al espacio de trabajo y vuelven como estaban', async ({ page }) => {

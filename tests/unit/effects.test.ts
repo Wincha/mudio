@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { SCALES } from '../../src/core/melody.ts';
 import { expect, test } from 'vitest';
 import { EFFECTS, EFFECT_IDS, positionOf, positionsOf, readEffects, SLOTS, toDsp, valueAt } from '../../src/core/effects.ts';
-import { Mixer } from '../../src/core/mixer.ts';
+import { Mixer, type MixerNode } from '../../src/core/mixer.ts';
 
 const create = () => {
   const sent: { type: string }[] = [];
-  const port = { onmessage: null, postMessage: (m: { type: string }) => sent.push(m) };
-  return { mixer: new Mixer({ port } as unknown as AudioWorkletNode), sent };
+  const link = { post: (m: { type: string }) => sent.push(m) };
+  return { mixer: new Mixer({ link } as unknown as MixerNode), sent };
 };
 
 test('cada mando pasa por sus extremos y por su valor de fábrica, siempre hacia arriba', () => {

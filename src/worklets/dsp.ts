@@ -1,22 +1,35 @@
+import { EVERYONE, MAIL, type FromEngine, type ToEngine } from '../engines/mail.ts';
+import { Feeder } from './feeder.ts';
+
 /** Lo que se usa del motor desde aquí. Una instancia lleva todos los canales, el mezclador y la salida. */
 export interface Dsp {
   memory: WebAssembly.Memory;
   init(outRate: number): void;
   out_ptr(side: number): number;
+  /** Dónde escribir lo que entra. */
+  in_ptr(side: number): number;
 
-  /** Crea un canal y dice su número. */
-  open_part(maxVoices: number): number;
-  /** Dónde escribir un mensaje de esos números, y dárselo a un canal o, con -1, a todo. Ver `mail.ts`. */
+  /** Dónde escribir un mensaje de esos números, y dárselo a un canal o, con -1, a todo. Ver `engines/mail.ts`. */
   mail_ptr(length: number): number;
   command(part: number, kind: number): void;
-  /** Toca un bloque de todos los canales, cada uno en su pista. Contesta cuántos se han cerrado. */
-  conduct(frame: number, frames: number): number;
+  /** Toca un bloque de todos los canales, cada uno en su pista. */
+  conduct(frame: number, frames: number): void;
   /** Un canal suelto: queda en `out_ptr`. Contesta 1 si se ha cerrado. */
   conduct_alone(part: number, frame: number, frames: number, now: number): number;
+  /** Mezcla en una pista lo que haya en `out_ptr`. */
+  mix_track(track: number, frames: number): void;
+  /** Lo que ha entrado, que está en `in_ptr`, a quien lo escuche. Con `sound` a 0, no hay nada conectado. */
+  hear(frames: number, sound: number): void;
   /** La mezcla, con todo ya en sus pistas. `now`, como `Date.now()`. */
   conduct_end(frames: number, now: number): void;
-  /** Uno que se ha cerrado, o -1. */
-  take_closed(): number;
+  /** Lo que se ha tardado en hacer el bloque. */
+  report_load(ms: number, frames: number): void;
+  /** Cuántos números hay que contar a la página, y cuántas muestras. Tras leerlos, `reports_sent`. */
+  reports(): number;
+  reports_ptr(): number;
+  report_samples(): number;
+  report_samples_ptr(): number;
+  reports_sent(): void;
 
   /** Elige el canal del que hablan todas las de este grupo. */
   select_channel(index: number): void;
@@ -33,54 +46,90 @@ export interface Dsp {
   synth_bank_zones(): number;
   synth_bank_ready(): void;
 
-  set_track(track: number, ll: number, lr: number, rl: number, rr: number): void;
-  clear_sends(track: number): void;
-  set_send(track: number, to: number, gain: number): void;
-  set_effect(track: number, slot: number, kind: number): void;
-  set_effect_param(track: number, slot: number, param: number, value: number): void;
   /** Dónde escribir la respuesta al impulso (la izquierda y, detrás, la derecha), o 0 si no usa. */
   effect_impulse(track: number, slot: number, frames: number): number;
   effect_impulse_ready(track: number, slot: number): void;
-  set_effect_wet(track: number, slot: number, wet: number): void;
-  swap_effects(track: number, a: number, b: number): void;
-  /** Mezcla en una pista lo que haya en `out_ptr`. */
-  mix_track(track: number, frames: number): void;
-  /** Muestras que tarda en salir lo que toca un canal, por los efectos que retrasan. */
-  mix_latency(): number;
-  take_peak(side: number): number;
-  set_main_volume(volume: number): void;
-  take_track_peak(track: number, side: number): number;
-  /** Lo más que ha bajado la señal el efecto de esa ranura desde que se preguntó, en dB. */
-  take_meter(track: number, slot: number): number;
-  /** Lo último que ha pasado por el analizador de esa ranura (`SCOPE` muestras de cada lado), o 0 si no hay uno. */
-  take_scope(track: number, slot: number): number;
 }
 
 /** Lo más largo que puede ser un bloque. Es `MAX_BLOCK` de `lib.rs`. */
 const MAX_BLOCK = 4096;
 
-/** El motor, con vistas a su salida que siguen valiendo aunque su memoria crezca. */
+/** El motor en un hilo de audio: le da lo que llega por el puerto, y por él manda lo que cuente. */
 export class Engine {
   readonly dsp: Dsp;
-  private views: Float32Array[] = [];
+  private readonly views: Record<'in' | 'out', Float32Array[]> = { in: [], out: [] };
+  private readonly feeders: (Feeder | undefined)[] = [];
+  /** El instrumento de cada canal. */
+  private readonly synths: (number | undefined)[] = [];
 
-  constructor(wasm: ArrayBuffer) {
+  constructor(wasm: ArrayBuffer, private readonly port: MessagePort) {
     this.dsp = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports as unknown as Dsp;
     this.dsp.init(sampleRate);
+    port.onmessage = ({ data }: MessageEvent<ToEngine>) => {
+      this.receive(data);
+      // Parado no hay bloques, y puede haber alguien esperando.
+      this.report();
+    };
   }
 
-  /** Los dos lados de la salida. Al crecer la memoria, las vistas anteriores quedan con longitud 0. */
-  get out(): Float32Array[] {
-    if (!this.views[0]?.length) this.views = [0, 1].map((c) => new Float32Array(this.dsp.memory.buffer, this.dsp.out_ptr(c), MAX_BLOCK));
-    return this.views;
+  private receive(message: ToEngine): void {
+    const { dsp } = this;
+    const { to } = message;
+    if ('data' in message) {
+      const { data } = message;
+      if (data.type !== 'impulse') return this.feeders[to]?.receive(data);
+      const { track, slot, sides } = data;
+      const frames = sides[0].length;
+      const ptr = dsp.effect_impulse(track, slot, frames);
+      if (!ptr) return;
+      const place = new Float32Array(dsp.memory.buffer, ptr, 2 * frames);
+      sides.forEach((x, i) => place.set(x, i * frames));
+      return dsp.effect_impulse_ready(track, slot);
+    }
+    const { kind, mail } = message;
+    if (to !== EVERYONE && kind === MAIL.open) {
+      this.feeders[to] = new Feeder(dsp, to);
+      this.synths[to] = undefined;
+    }
+    if (kind === MAIL.synth && mail[0] !== this.synths[to]) {
+      this.feeders[to]?.forget();
+      this.synths[to] = mail[0];
+    }
+    if (kind === MAIL.close) this.feeders[to] = undefined;
+    // Pedir el sitio puede hacer crecer la memoria, y con eso su búfer pasa a ser otro.
+    const place = dsp.mail_ptr(mail.length);
+    new Float64Array(dsp.memory.buffer, place, mail.length).set(mail);
+    dsp.command(to, kind);
+  }
+
+  /** Copia un trozo de lo que esté llegando. Antes de cada bloque. */
+  feed(): void { for (const f of this.feeders) f?.feed(); }
+
+  /** Los dos lados de la salida, o de la entrada. Al crecer la memoria, las vistas anteriores quedan con longitud 0. */
+  sides(which: 'in' | 'out'): Float32Array[] {
+    if (!this.views[which][0]?.length) {
+      this.views[which] = [0, 1].map((c) => new Float32Array(this.dsp.memory.buffer, this.dsp[`${which}_ptr`](c), MAX_BLOCK));
+    }
+    return this.views[which];
   }
 
   /** Copia el bloque a la salida del nodo. */
   copyTo(out: Float32Array[], frames: number): void {
-    const { out: from } = this;
+    const from = this.sides('out');
     for (let side = 0; side < 2; side++) {
       const [a, b] = [from[side], out[side]];
       for (let i = 0; i < frames; i++) b[i] = a[i];
     }
+  }
+
+  /** Manda lo que haya que contar. */
+  report(): void {
+    const { dsp } = this;
+    const count = dsp.reports();
+    if (count === 0) return;
+    const numbers = new Float64Array(dsp.memory.buffer, dsp.reports_ptr(), count).slice();
+    const samples = new Float32Array(dsp.memory.buffer, dsp.report_samples_ptr(), dsp.report_samples()).slice();
+    dsp.reports_sent();
+    this.port.postMessage({ numbers, samples } satisfies FromEngine, [numbers.buffer, samples.buffer]);
   }
 }
