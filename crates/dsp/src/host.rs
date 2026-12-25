@@ -164,10 +164,25 @@ impl Host {
                 self.tell_latency();
                 self.pong(-1.0);
             }
-            METERS => self.meters = pairs(x),
+            METERS => {
+                let slots = pairs(x);
+                // Lo mismo, solo en los que se empiezan a mirar.
+                for &(track, slot) in slots.iter().filter(|s| !self.meters.contains(s)) {
+                    crate::take_meter(track, slot);
+                }
+                self.meters = slots;
+            }
             SCOPES => self.scopes = pairs(x),
             INPUTS => self.inputs = pairs(x),
-            WATCH => self.watched = at(0) != 0.0,
+            WATCH => {
+                self.watched = at(0) != 0.0;
+                // Los picos se juntan aunque nadie mire: lo que sonó antes no se enseña.
+                for track in 1..TRACKS {
+                    for side in [0, 1] {
+                        crate::take_track_peak(track, side);
+                    }
+                }
+            }
             CAPTURE => {
                 self.take.on = at(0) != 0.0;
                 if !self.take.on {

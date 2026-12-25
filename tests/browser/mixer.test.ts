@@ -210,3 +210,45 @@ test('un canal nuevo va a la primera pista libre', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect(page.locator('.channel .track').nth(4)).toHaveText('5');
 });
+
+test('al abrir el mezclador o un compresor con todo parado, los medidores no enseñan lo que sonó antes', async ({ page }) => {
+  const mixer = page.locator('#open-mixer');
+  const compressor = page.getByRole('dialog', { name: 'Compresor', exact: true });
+  /** Suena un poco, para, y espera a que se haya callado del todo. */
+  const playAndStop = async () => {
+    await page.locator('#play').click();
+    const main = page.locator('#console').getByRole('meter');
+    await expect.poll(async () => Number(await main.getAttribute('aria-valuenow')), { intervals: [70, 110, 130] }).toBeGreaterThan(-12);
+    await page.locator('#stop').click();
+    await expect(main).toHaveAttribute('aria-valuenow', '-60');
+  };
+  /** Lo más que marca un medidor en el medio segundo de después de pulsar ahí. */
+  const most = (button: string, read: string) => page.evaluate(async ([button, read]) => {
+    document.querySelector<HTMLElement>(button)!.click();
+    let most = 0;
+    for (const from = performance.now(); performance.now() - from < 500;) {
+      await new Promise(requestAnimationFrame);
+      for (const el of document.querySelectorAll(read)) {
+        most = Math.max(most, el.matches('.meter-cover') ? 1 - new DOMMatrix(getComputedStyle(el).transform).d : Number(el.getAttribute('aria-valuenow')));
+      }
+    }
+    return most;
+  }, [button, read] as const);
+
+  for (const n of [0, 4, 8, 12]) await page.locator('.channel').first().locator('.step').nth(n).click();
+  await playAndStop();
+  expect(await most('#open-mixer', '.strip .meter-cover')).toBe(0);
+
+  await strip(page, 0).locator('.strip-name').click();
+  await page.locator('.slot').first().locator('.slot-name').click();
+  await page.getByRole('menu').getByText('Compresor', { exact: true }).click();
+  await expect(compressor).toBeVisible();
+  await page.locator('#play').click();
+  await expect.poll(async () => Number(await compressor.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(1);
+  await page.locator('#stop').click();
+  await compressor.locator('.window-title > .window-button').last().click();
+  await expect(compressor).toBeHidden();
+  await playAndStop();
+  expect(await most('.slot .slot-name', '.reduction-bar')).toBeLessThan(0.1);
+  await mixer.click();
+});
