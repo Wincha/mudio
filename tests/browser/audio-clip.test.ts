@@ -42,6 +42,12 @@ test('un sonido soltado en el playlist es un clip de audio en su sitio, se corta
   await expect.poll(() => clips(page)).toEqual([[2, 16, 26]]);
   const clip = playlist(page).locator('.clip');
   await expect(clip).toContainText('Voz');
+  // El nombre empieza después del tirador del fundido.
+  expect(await clip.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el.querySelector('span')!);
+    return text.getBoundingClientRect().left - el.querySelector('.fadeIn')!.getBoundingClientRect().right;
+  })).toBeGreaterThanOrEqual(0);
   expect((await clip.locator('path').getAttribute('d'))!.length).toBeGreaterThan(200);
   await expect(playlist(page).locator('.pick.audio')).toHaveText('Voz');
 

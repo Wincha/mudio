@@ -294,8 +294,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           const film = make('div', 'film');
           film.style.backgroundImage = `url(${sound.thumb})`;
           clip.append(make('span', '', sound.name), film);
-        } else if (c.audio) clip.append(make('span', '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px), ...envelope(c, length));
-        else if (c.pattern.curve) {
+        } else if (c.audio) {
+          const handles = envelope(c, length);
+          clip.append(make('span', handles.length > 1 ? 'aside' : '', `${sound!.name}${takeName(c)}`), wave(sound!, song.shareOf(c), length * view.px), ...handles);
+        } else if (c.pattern.curve) {
           const whole = song.patternLength(c.pattern);
           clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px, c.repeats), ...turns(c, length));
         } else {

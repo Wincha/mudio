@@ -229,6 +229,8 @@ button.preset-name { cursor: pointer; }
 .film { height: calc(var(--row) * 1px - 16px); background-size: auto 100%; background-repeat: repeat-x; }
 .pick.audio { border-left-style: double; }
 .clip span { display: block; padding: 1px 6px 0; overflow: hidden; white-space: nowrap; font-weight: 600; }
+/* Al lado del tirador del fundido. */
+.clip .aside { padding-left: 14px; }
 .clip-gain { position: absolute; right: 6px; bottom: 1px; font-size: 9px; font-weight: 600; }
 .clip svg.clip-fades { position: absolute; inset: 0; height: 100%; fill: var(--shade); pointer-events: none; }
 .clip-turn { position: absolute; top: 0; bottom: 0; width: 1px; background: currentColor; opacity: 0.4; pointer-events: none; }
