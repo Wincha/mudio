@@ -46,7 +46,7 @@ describe('cantar con una voz grabada', () => {
 describe('las voces grabadas', () => {
   it('cada una dice en qué idiomas canta, y ninguna en uno que no existe', () => {
     for (const s of SINGERS) for (const l of s.languages) expect(LANGUAGES).toContain(l);
-    expect(singersOf('es').length).toBeGreaterThan(0);
+    for (const l of ['es', 'en'] as const) expect(singersOf(l).map((s) => s.woman), l).toEqual([true, false]);
     expect(new Set(SINGERS.map((s) => s.id)).size).toBe(SINGERS.length);
   });
 

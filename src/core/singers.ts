@@ -21,6 +21,7 @@ export interface Singer {
 export const SINGERS: readonly Singer[] = [
   // El gallego y el euskera se dicen con casi los mismos sonidos, y no hay grabaciones libres suyas.
   { id: 'es-woman', woman: true, languages: ['es', 'gl', 'eu'], note: 56, url: new URL('../voices/es-woman.mdvoice', import.meta.url) },
+  { id: 'es-man', woman: false, languages: ['es', 'gl', 'eu'], note: 45, url: new URL('../voices/es-man.mdvoice', import.meta.url) },
   { id: 'en-woman', woman: true, languages: ['en'], note: 53, url: new URL('../voices/en-woman.mdvoice', import.meta.url) },
   { id: 'en-man', woman: false, languages: ['en'], note: 46, url: new URL('../voices/en-man.mdvoice', import.meta.url) },
 ];

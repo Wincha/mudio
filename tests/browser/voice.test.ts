@@ -153,7 +153,10 @@ test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo 
   await expect.poll(async () => Number(await page.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(-12);
   await page.locator('#stop').click();
 
+  // Otra letra, y con la otra voz.
   await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('el mar azul');
+  await win.getByRole('button', { name: 'Voz grabada' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Hombre' }).click();
   await sing.click();
   await expect(page.locator('.job')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.locator('.clip')).toHaveCount(2);
