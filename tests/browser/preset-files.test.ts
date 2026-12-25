@@ -22,7 +22,6 @@ async function addChannel(page: Page, kind: string): Promise<void> {
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: kind, exact: true }).click();
   await expect(page.locator('.channel')).toHaveCount(before + 1);
-  await channel(page, before).click();
   await expect(win(page, kind)).toBeVisible();
 }
 async function exported(page: Page, window: string): Promise<Upload> {

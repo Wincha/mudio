@@ -137,7 +137,6 @@ test.describe('teléfono', () => {
   test('las pestañas de la guitarra, pedales incluidos, caben a lo ancho', async ({ page }) => {
     await page.locator('#add').click();
     await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
-    await page.locator('.channel .name').nth(4).click();
     const win = page.getByRole('dialog', { name: 'Guitar Synth', exact: true });
     const wide = () => page.evaluate(() => Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.window *')]
       .filter((el) => el.checkVisibility() && !el.closest('.piano, .hint'))
@@ -302,10 +301,9 @@ test.describe('con el dedo', () => {
     await page.locator('#tab-browser').click();
     seen.push(...await fields());
     await page.locator('#tab-rack').click();
-    for (const [n, name] of ['Karaoke', 'Voz'].entries()) {
+    for (const name of ['Karaoke', 'Voz']) {
       await page.locator('#add').click();
       await page.getByRole('menuitem', { name, exact: true }).click();
-      await page.locator('.channel .name').nth(4 + n).click();
       await expect(page.locator('.window textarea').first()).toBeVisible();
       seen.push(...await fields());
       await page.locator('#tab-rack').click();

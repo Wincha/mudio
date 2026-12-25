@@ -16,7 +16,6 @@ async function add(page: Page, name = NAME): Promise<void> {
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name }).click();
   await expect(page.locator('.channel')).toHaveCount(5);
-  await page.locator('.channel .name').nth(4).click();
   await expect(win(page, name)).toBeVisible();
 }
 
@@ -77,7 +76,6 @@ test('la guitarra se añade con sus pestañas y sus presets por categorías', as
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Guitar Synth' }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.locator('.window:has(.window-controls)');
   await expect(win.getByRole('tab')).toHaveCount(4);
   for (const name of ['Cuerda y púa', 'Caja y ampli', 'Pedales', 'Varios']) await expect(win.getByRole('tab', { name, exact: true })).toBeVisible();
@@ -229,7 +227,6 @@ for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 3
     await win(page).getByRole('button', { name: 'Cerrar' }).click();
     await page.locator('#add').click();
     await page.getByRole('menuitem', { name: 'Kick Synth' }).click();
-    await page.locator('.channel .name').nth(5).click();
     await fits(page, 'Kick Synth', 11);
   });
 }

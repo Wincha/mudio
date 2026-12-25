@@ -6,8 +6,7 @@ test('la percusión: sus presets por clases, suena, y sus pestañas caben en un 
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Drum Synth', exact: true }).click();
   const row = page.locator('.channel').nth(4);
-  for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
-  await row.locator('.name').click();
+  for (const step of [0, 3, 6, 9]) await row.locator('.step').nth(step).click();
   const win = page.locator('.window:has(.window-controls)');
   await expect(win.getByRole('group', { name: 'Cuerpo', exact: true })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

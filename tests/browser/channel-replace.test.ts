@@ -27,6 +27,7 @@ test('«Reemplazar instrumento» cambia lo que suena, conserva las notas y la pi
   await expect(page.getByRole('menu')).toContainText('Reemplazar por');
   await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
   await expect.poll(async () => (await names(page))[0]).toBe('3 Osc');
+  await expect(page.getByRole('dialog', { name: '3 Osc', exact: true })).toBeVisible();
   expect(await on(page, 0)).toEqual(steps);
   await expect(row(page, 0).locator('.track')).toHaveText(track!);
   await expect(row(page, 0)).not.toHaveClass(/empty/);

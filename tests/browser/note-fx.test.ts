@@ -60,7 +60,6 @@ test('el canal de un equipo MIDI tiene arpegiador y eco, pero no seguimiento', a
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Equipo MIDI', exact: true }).click();
   await expect(page.locator('.channel')).toHaveCount(5);
-  await page.locator('.channel').nth(4).getByRole('button', { name: 'Equipo MIDI', exact: true }).click();
   const win = page.getByRole('dialog', { name: 'Equipo MIDI' });
   await expect(win.getByRole('button', { name: 'Modo', exact: true })).toBeVisible();
   await expect(win.getByRole('slider', { name: 'Cuántos ecos' })).toBeVisible();

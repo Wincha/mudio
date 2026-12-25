@@ -215,3 +215,30 @@ test('girar la tableta no cierra lo que se está probando ni la ventana sobre la
   await expect.poll(async () => (await stack(page)).toSorted()).toEqual(names.toSorted());
   expect((await stack(page)).at(-1)).toBe(names[2]);
 });
+
+test('la ventana de un canal nuevo se abre al lado del rack, sin tapar sus pasos si hay sitio', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await ready(page);
+  const edges = async (el: Locator) => {
+    const { x, width } = (await el.boundingBox())!;
+    return [Math.round(x), Math.round(x + width)];
+  };
+  const rack = page.locator('#rack');
+  const add = async (name: string) => {
+    await page.locator('#add').click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+    await expect(dialog(page, name)).toBeVisible();
+    return edges(dialog(page, name));
+  };
+  const close = (name: string) => dialog(page, name).getByRole('button', { name: 'Cerrar', exact: true }).click();
+  expect((await add('3 Osc'))[0]).toBeGreaterThanOrEqual((await edges(rack))[1]);
+  await close('3 Osc');
+  // Con el rack a la derecha, al otro lado.
+  await drag(page, page.locator('#rack-title'), 860, 0);
+  expect((await add('Kick Synth'))[1]).toBeLessThanOrEqual((await edges(rack))[0]);
+  await close('Kick Synth');
+  await drag(page, page.locator('#rack-title'), -860, 0);
+  // Donde no cabe, tapa lo menos que puede.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await add('FM Synth'))[1]).toBe(1280);
+});

@@ -60,7 +60,7 @@ test('el menú clona con los ajustes y sin pasos, y elimina tras confirmar', asy
   await expect(page.locator('.window')).toHaveCount(0);
 });
 
-test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su ventana', async ({ page }) => {
+test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su ventana, que ya está abierta', async ({ page }) => {
   for (let i = 0; i < 4; i++) {
     await choose(page, 0, 'Eliminar…');
     await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
@@ -75,7 +75,6 @@ test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su
   // Vacío no es lo mismo que le falte algo.
   await expect(row(page, 0)).toHaveClass(/empty/);
   await expect(row(page, 0)).not.toHaveClass(/missing/);
-  await row(page, 0).locator('.name').click();
   await expect(page.locator('.window')).toContainText('Vacío');
   const chooser = page.waitForEvent('filechooser');
   await page.locator('.window').getByText('Cargar…').click();
@@ -88,6 +87,7 @@ test('el «+» ofrece un canal de sample, que empieza vacío y se carga desde su
   await page.getByRole('menuitem', { name: 'Insertar canal…' }).click();
   await page.getByRole('menuitem', { name: 'Sample', exact: true }).click();
   await expect.poll(() => names(page)).toEqual(['Sample', 'sine']);
+  await expect(page.getByRole('dialog', { name: 'Sample', exact: true })).toContainText('Vacío');
   // Al recargar sigue vacío, sin contar como un sample que falta.
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await page.reload();

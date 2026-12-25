@@ -22,7 +22,6 @@ async function open(page: Page, connect = true) {
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Equipo MIDI', exact: true }).click();
   await expect(page.locator('.channel')).toHaveCount(5);
-  await page.locator('.channel').nth(4).getByRole('button', { name: 'Equipo MIDI', exact: true }).click();
   await expect(win(page)).toBeVisible();
 }
 const output = (page: Page) => win(page).getByRole('button', { name: 'Salida' });

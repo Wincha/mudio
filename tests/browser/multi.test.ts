@@ -56,7 +56,6 @@ test('un SFZ: de su carpeta coge sus samples; suelto, dice lo que le falta', asy
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Multisample', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.getByRole('dialog', { name: 'Multisample', exact: true });
   await expect(page.locator('.channel').nth(4)).toHaveClass(/empty/);
   await expect(win.locator('.bank')).toContainText('Sin samples');
@@ -130,7 +129,6 @@ test('su pestaña cabe en un móvil', async ({ page }) => {
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Multisample', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.getByRole('dialog', { name: 'Multisample', exact: true });
   await expect(win.getByRole('button', { name: 'SoundFont…' })).toBeVisible();
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });

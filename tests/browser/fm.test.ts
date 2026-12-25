@@ -7,8 +7,7 @@ test('el FM: se elige el algoritmo por su dibujo, sus presets suenan distintos, 
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'FM Synth', exact: true }).click();
   const row = page.locator('.channel').nth(4);
-  for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
-  await row.locator('.name').click();
+  for (const step of [0, 3, 6, 9]) await row.locator('.step').nth(step).click();
   const win = page.getByRole('dialog', { name: 'FM Synth', exact: true });
   const algorithms = win.getByRole('radiogroup', { name: 'Algoritmo' });
   await expect(algorithms.getByRole('radio')).toHaveCount(8);
@@ -36,7 +35,6 @@ test('los mandos del FM caben en un móvil', async ({ page }) => {
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'FM Synth', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.getByRole('dialog', { name: 'FM Synth', exact: true });
   await expect(win.getByRole('radiogroup')).toBeVisible();
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });

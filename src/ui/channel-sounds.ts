@@ -193,14 +193,14 @@ export function createChannelSounds(host: ChannelSoundsHost) {
    * El canal pasa a ser otro instrumento, vacío y con su nombre. Conserva las notas, la mezcla, el tiempo,
    * los efectos de nota, los grupos de corte, las voces y la zona de teclas: lo que no es del instrumento.
    */
-  async function replace(entry: Entry, kind: ChannelKind): Promise<void> {
+  async function replace(entry: Entry, kind: ChannelKind): Promise<Entry | undefined> {
     if (kind === 'media') return pickMedia();
     const { channel } = entry;
     const { cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo } = channel.params;
     // El sample que hubiera no se queda en el proyecto, salvo que lo vaya a tocar el granular.
     const kept = kind === 'grain' && !channel.synth && !channel.midi && !channel.visual && !silent(channel);
     if (!kept && (kind === 'sample' || !silent(channel))) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
-    if (!entries.includes(entry)) return;
+    if (!entries.includes(entry)) return undefined;
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
@@ -209,6 +209,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     channel.setParams({ ...DEFAULTS, ...WHOLE, cutGroup, cutBy, cutSelf, polyphony, keyFrom, keyTo });
     markSilent();
     select(entry);
+    return entry;
   }
 
   /** El sample de un canal, con su archivo si es del usuario. */
@@ -225,7 +226,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   }
 
   /** Canal nuevo con ese sample, antes de `before` o al final. */
-  async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<void> {
+  async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<Entry> {
     const channel = await Channel.create(ctx, name, sample, master);
     if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
@@ -233,9 +234,11 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     else channel.setParams(loopOf(sample));
     // Ni los equipos ni el vídeo suenan: no necesitan pista.
     if (kind !== 'device' && !isVisual(kind)) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
-    const at = before ? entries.indexOf(before) : -1;
-    add(channel, at < 0 ? entries.length : at);
+    const found = before ? entries.indexOf(before) : -1;
+    const at = found < 0 ? entries.length : found;
+    add(channel, at);
     markSilent();
+    return entries[at];
   }
   /** Una foto o un vídeo: su canal y, si tiene sonido, otro que lo toca. Los dos usan el mismo archivo. */
   async function insertMedia(sound: Sound): Promise<Channel[]> {
@@ -248,32 +251,28 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     });
     const audio = kind === 'video' ? await library.add(file).catch(() => undefined) : undefined;
     const id = audio ? library.idOf(audio) : await library.keep(file);
-    await insert(title(sound), await library.get(EMPTY), undefined, 'media');
-    const seen = entries[entries.length - 1].channel;
+    const { channel: seen } = await insert(title(sound), await library.get(EMPTY), undefined, 'media');
     seen.setVisual({ ...createVisual('media'), media: { id, ...about } });
     markSilent();
     if (!audio) return [seen];
-    await insert(title(sound), audio);
-    return [seen, entries[entries.length - 1].channel];
+    return [seen, (await insert(title(sound), audio)).channel];
   }
   async function insertSound(sound: Sound): Promise<void> {
     if (mediaKind(sound.name)) return addMedia(sound);
     if (isBank(sound)) {
       const source = await sourceOf(sound);
-      await insertNew('multi');
-      return setBank(entries[entries.length - 1], source);
+      return setBank(await insert(kindName('multi'), await library.get(EMPTY), undefined, 'multi'), source);
     }
     const preset = await presetIn(sound);
-    if (!preset) return insert(title(sound), await read(sound));
+    if (!preset) return void await insert(title(sound), await read(sound));
     // Antes de crear el canal, para no dejar uno vacío.
     if (presetTarget(preset.kind)?.type === 'effect') throw new Error(t('presets.forSlot', { name: preset.name }));
-    await insert(preset.name, await library.get(EMPTY));
-    await openPreset(entries[entries.length - 1], preset);
+    await openPreset(await insert(preset.name, await library.get(EMPTY)), preset);
   }
-  /** Un canal vacío, en el que cargar un sample, o un sintetizador. */
+  /** Un canal vacío, en el que cargar un sample, o un sintetizador. Contesta cuál es; una foto o un vídeo, que ya trae lo suyo, nada. */
   const insertNew = async (kind: ChannelKind, before?: Entry) => (kind === 'media' ? pickMedia() : insert(kindName(kind), await library.get(EMPTY), before, kind));
   /** Pide el archivo: un canal de foto o vídeo sin ninguno no sería nada. */
-  async function pickMedia(): Promise<void> {
+  async function pickMedia(): Promise<undefined> {
     const file = await pickAny(MEDIA_EXTENSIONS.join(','));
     if (file) await addMedia(soundOf(file));
   }
@@ -314,8 +313,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   /** Un canal nuevo que ya suena a eso, al final del rack. */
   async function newChannel(name: string, sound: ChannelSound): Promise<Channel> {
     const kit = sound.startsWith('kit:');
-    await insert(name, await library.get(kit ? sound : EMPTY));
-    const { channel } = entries[entries.length - 1];
+    const { channel } = await insert(name, await library.get(kit ? sound : EMPTY));
     if (!kit) setPreset(channel, sound as SynthPresetName);
     return channel;
   }

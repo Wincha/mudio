@@ -62,7 +62,6 @@ test('el elegido va con el proyecto: tras retocarlo y recargar, se sabe cuál er
   await page.getByRole('menuitem', { name: '3 Osc' }).click();
   const name = page.locator('.channel .name').nth(4);
   await expect(name).toHaveText('3 Osc');
-  await name.click();
   const synth = page.locator('.window', { has: page.locator('.synth-group') });
   const shownIn = synth.locator('.preset-name');
   await shownIn.click();
@@ -168,7 +167,6 @@ test('los presets numerados van plegados por familias, y se prueban sin cerrar e
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.locator('.window:has(.window-controls)');
   const name = win.locator('.preset-name');
   await name.click();

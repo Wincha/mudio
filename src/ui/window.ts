@@ -33,6 +33,8 @@ export interface WindowSpec {
   first?: string;
   /** En pantallas pequeñas, la ventana que se queda debajo y a la que se vuelve al cerrar esta. */
   over?: string;
+  /** Lo que tapa lo menos posible al abrirse por primera vez. */
+  beside?(): DOMRect | undefined;
   /** `gone`: se cierra porque lo que edita (`of`) se ha ido del proyecto. */
   onClose?(gone: boolean): void;
   /** Lo que edita mientras está abierta: si se va del proyecto, se cierra. */
@@ -226,6 +228,8 @@ export function uncoverWindows(): void {
 
 /** Lo que se aparta una ventana para no tapar el título de otra. */
 const STEP = 28;
+/** Lo que queda entre una ventana y lo que tiene al lado. */
+const GAP = 8;
 onLanguage(() => { for (const w of open.values()) w.refresh(); });
 onLayout(() => { for (const w of open.values()) w.relocate(); });
 
@@ -339,13 +343,21 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     const y = position.top - scrollY;
     return x + width >= GRIP && x <= clientWidth - GRIP && y >= 0 && y <= clientHeight - title.offsetHeight;
   };
-  // En el centro de lo que se ve del espacio de trabajo, o un poco más allá si ya hay otra justo ahí.
+  // En el centro de lo que se ve del espacio de trabajo o al lado de `beside`, y un poco más allá si ya hay otra justo ahí.
   const placeDefault = () => {
     const { clientWidth, clientHeight } = document.documentElement;
     const area = workspace();
     const ceiling = Math.max(0, area.top - scrollY);
     const from = Math.max(scrollX, area.left);
-    let left = from + Math.max(0, Math.round((scrollX + clientWidth - from - el.offsetWidth) / 2));
+    const last = scrollX + clientWidth - el.offsetWidth;
+    let left = Math.round((from + last) / 2);
+    const next = spec.beside?.();
+    if (next) {
+      // Por el lado donde queda más sitio.
+      const right = clientWidth - next.right > scrollX + next.left - from;
+      left = Math.min(last, scrollX + (right ? next.right + GAP : next.left - GAP - el.offsetWidth));
+    }
+    left = Math.max(from, left);
     let top = scrollY + ceiling + Math.max(0, Math.round((clientHeight - ceiling - el.offsetHeight) / 2));
     const taken = (p: Movable) => p !== position && Math.abs(p.left - left) < STEP && Math.abs(p.top - top) < STEP;
     while ([...positions].some(taken)) {

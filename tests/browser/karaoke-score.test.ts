@@ -37,7 +37,6 @@ test('el karaoke puntúa lo que se canta contra la melodía de un canal, aunque 
   await kick.locator('.led').click();
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Karaoke', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   await page.locator('.tab-visual').getByRole('button', { name: 'Melodía' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Kick' }).click();
   await page.getByRole('button', { name: 'Ver el vídeo' }).click();

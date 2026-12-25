@@ -7,8 +7,7 @@ test('una voz canta la letra que se escribe, repartida en las notas, y se guarda
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
   const row = page.locator('.channel').nth(4);
-  for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
-  await row.locator('.name').click();
+  for (const step of [0, 3, 6, 9]) await row.locator('.step').nth(step).click();
   const win = page.locator('.window:has(.window-controls)');
   const text = win.getByRole('textbox', { name: 'Letra de este patrón' });
   await text.fill('Hola guitarra');
@@ -44,7 +43,6 @@ test('la letra escrita antes que las notas espera a que lleguen, con sus renglon
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
   const row = page.locator('.channel').nth(4);
-  await row.locator('.name').click();
   const win = page.locator('.window:has(.window-controls)');
   const text = win.getByRole('textbox', { name: 'Letra de este patrón' });
   await text.fill('Hola, sol\nQue vienes');
@@ -63,7 +61,6 @@ test('la letra escrita antes que las notas espera a que lleguen, con sus renglon
   await page.getByRole('dialog', { name: 'Playlist' }).locator('.lanes').click({ position: { x: 5, y: 10 } });
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Karaoke', exact: true }).click();
-  await page.locator('.channel .name').nth(5).click();
   const lyrics = page.locator('.tab-visual .lyrics');
   await expect(lyrics.getByRole('button', { name: 'Marcar la letra' })).toBeDisabled();
   await lyrics.getByRole('button', { name: 'Traer de la Voz' }).click();
@@ -114,7 +111,6 @@ test('cada sílaba suena distinta, y las pestañas caben en un móvil', async ({
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.locator('.window:has(.window-controls)');
   await expect(win.getByRole('textbox')).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
@@ -132,7 +128,6 @@ test('una voz grabada canta la letra: queda en un clip de audio, y al repetirlo 
   await page.getByRole('menuitem', { name: 'Voz', exact: true }).click();
   const names = page.locator('.channel .name');
   for (const step of [0, 4, 8]) await page.locator('.channel').nth(4).locator('.step').nth(step).click();
-  await names.nth(4).click();
   const win = page.locator('.window:has(.window-controls)');
   const sing = win.getByRole('button', { name: 'Cantar con ella' });
   await win.getByRole('textbox', { name: 'Letra de este patrón' }).fill('la mañana');

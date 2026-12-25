@@ -37,7 +37,7 @@ test('un canal de vídeo: sus notas son acciones en el piano roll y el visor las
   await addVideo(page);
 
   // Los pasos del rack son la primera acción, la onda.
-  for (const step of [0, 4, 8, 12]) await row(page).locator('.step').nth(step).click();
+  for (const step of [0, 3, 6, 9]) await row(page).locator('.step').nth(step).click();
   await row(page).locator('.name').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Piano roll' }).click();
   const roll = page.getByRole('dialog', { name: 'Piano roll' });
@@ -48,7 +48,6 @@ test('un canal de vídeo: sus notas son acciones en el piano roll y el visor las
   await roll.getByRole('button', { name: 'Cerrar' }).click();
 
   // Su ventana: los ajustes, qué hace cada nota y el botón del visor.
-  await row(page).getByRole('button', { name: 'Visualizador', exact: true }).click();
   const win = page.getByRole('dialog', { name: 'Visualizador' });
   await expect(win.getByRole('slider', { name: 'Estela' })).toBeVisible();
   await expect(win.locator('.visual-actions li')).toHaveCount(10);
@@ -123,8 +122,9 @@ test('el bailarín se ve en el visor aunque esté parado, y sus notas son sitios
   await expect.poll(() => litRows(page)).toBeGreaterThan(100);
   // Con otro personaje: la flamenca, con su falda, ocupa mucho más.
   const mannequin = await litPixels(page);
-  await row(page).locator('.name').click();
-  await page.getByRole('button', { name: 'Personaje', exact: true }).click();
+  const look = page.getByRole('dialog', { name: 'Bailarín', exact: true });
+  await look.locator('.window-title').click({ position: { x: 600, y: 10 } });
+  await look.getByRole('button', { name: 'Personaje', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Flamenca', exact: true }).click();
   await expect.poll(() => litPixels(page)).toBeGreaterThan(mannequin * 1.3);
 });

@@ -64,6 +64,8 @@ export interface ChannelWindowEvents {
   lyrics: LyricsHost;
   /** Los demás canales: de uno sale la melodía del karaoke. */
   others(): Channel[];
+  /** Dónde está el rack, si se ve: la ventana se abre al lado, que sus pasos se usan a la vez. */
+  rack(): DOMRect | undefined;
 }
 
 /** Abre la ventana del canal o, si ya estaba abierta, la cierra. Si se había quedado fuera de la vista, la trae. */
@@ -211,7 +213,7 @@ export function toggleChannelWindow(id: string, channel: Channel, events: Channe
     : [...(synth?.tabs ?? [sampleTab, createEnvelopeTab(channel, hint, put, events.stepSeconds)]), createMiscTab(channel, hint, put)];
   const handle = openWindow({
     id, keep: () => id, title: () => channel.name, subtitle: () => trackName(channel.mixerTrack),
-    header, tabs, presets,
+    header, tabs, presets, beside: events.rack,
     onClose: () => stopListening(),
   });
   const stopListening = channel.onChange(() => {

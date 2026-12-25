@@ -68,7 +68,6 @@ test('desde el menú de un mando se dibuja su automatización y se enlaza con un
 test('un mando vuelve a como lo dejó el preset elegido', async ({ page }) => {
   await page.locator('#add').click();
   await item(page, '3 Osc').click();
-  await page.locator('.channel .name').nth(4).click();
   const win = page.locator('.window:has(.window-controls)');
   await win.locator('.preset-name').click();
   await page.getByRole('menuitemcheckbox', { name: 'Ácido', exact: true }).click();

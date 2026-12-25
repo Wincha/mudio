@@ -22,7 +22,6 @@ async function addKaraoke(page: Page) {
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Karaoke', exact: true }).click();
-  await page.locator('.channel .name').nth(4).click();
   await expect(editor(page)).toBeVisible();
 }
 

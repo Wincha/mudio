@@ -298,8 +298,12 @@ export async function startApp(): Promise<void> {
       presetSample: () => presetSample(channel), bank: bankOf(entry), sing: (singer) => report(audioClips.singChannel(channel, singer)),
       words: { get: () => song.wordsOf(channel), set: (words) => song.write(channel, words) }, devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
       others: () => entries.map((e) => e.channel).filter((c) => c !== channel),
+      rack: () => ($('rack').checkVisibility() ? $('rack').getBoundingClientRect() : undefined),
     });
   }
+
+  /** Lo que se acaba de poner no tiene nada todavía: se abre, que es donde se sigue. */
+  const thenOpen = (work: Promise<Entry | undefined>) => report(work.then((entry) => { if (entry && !findWindow(windowOf(entry))) openChannel(entry); }));
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
@@ -320,8 +324,8 @@ export async function startApp(): Promise<void> {
           openChannelMenu(channel, x, y, {
             load: (file) => report(load(entry, soundOf(file))),
             openPreset: () => pickPreset((preset) => openPreset(entry, preset)),
-            insert: (kind) => report(insertNew(kind, entry)),
-            replace: (kind) => report(replace(entry, kind)),
+            insert: (kind) => thenOpen(insertNew(kind, entry)),
+            replace: (kind) => thenOpen(replace(entry, kind)),
             newTrack: freeTrack(mixer, entries.map((e) => e.channel)) === MASTER ? undefined : () => {
               const track = freeTrack(mixer, entries.map((e) => e.channel));
               mixer.change(track, { name: channel.name, color: channel.color });
@@ -642,7 +646,7 @@ export async function startApp(): Promise<void> {
   links.valueOf = (id) => knobs.valueOf(id);
   /** Lo que se pide desde un equipo: lo mismo que con su botón. */
   const orders: Record<Order, () => void> = {
-    play: () => $('play').click(), stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
+    stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
     // Con el JAM a la vista, graba una vuelta suya. Si no, se empieza sin preguntar cómo.
     record: () => (jamView?.el.checkVisibility() ? jamView.record() : recording?.toggle()),
     silence: () => {
@@ -789,7 +793,7 @@ export async function startApp(): Promise<void> {
   $('add').onclick = () => {
     const { left, bottom } = $('add').getBoundingClientRect();
     // Si no cabe debajo, el menú se recoloca solo.
-    openAddMenu(left, bottom, (kind) => report(insertNew(kind)));
+    openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)));
   };
 
   dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report((async () => {
@@ -946,7 +950,7 @@ export async function startApp(): Promise<void> {
       lyrics: () => lyrics, songStep, media,
       // Los clips van contados desde donde empieza la vuelta.
       seconds: (step) => lyricsHost.secondsOf(step + (song.mode === 'song' ? song.loopStart : 0)),
-      channels: () => entries.map((e) => e.channel), playing: () => transport.playing,
+      channels: () => entries.map((e) => e.channel), playing: () => transport.playing, play: () => $('play').click(),
       stepSeconds: () => 15 / applied, device: () => env.audio.input?.id ?? '',
       system,
     });

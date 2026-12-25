@@ -73,7 +73,8 @@ test('en «Varios» se eligen los grupos y las voces, también en un sintetizado
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
   await expect(page.locator('.channel')).toHaveCount(5);
-  const synth = await open(page, 4);
+  const synth = page.getByRole('dialog', { name: '3 Osc', exact: true });
+  await synth.getByRole('tab', { name: 'Varios' }).click();
   await synth.getByRole('slider', { name: 'Máximo de voces' }).focus();
   await page.keyboard.press('ArrowUp');
 

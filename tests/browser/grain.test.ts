@@ -13,11 +13,12 @@ test('un sample pasa a granular sin perderse, se le elige el sitio, suena, se ca
   await page.getByRole('menuitem', { name: 'Granular', exact: true }).click();
   await expect(row.locator('.name')).toHaveText('Snare');
   await expect(row).not.toHaveClass(/empty/);
-  for (const step of [0, 4, 8, 12]) await row.locator('.step').nth(step).click();
-  await row.locator('.name').click();
+  for (const step of [0, 3, 6, 9]) await row.locator('.step').nth(step).click();
   const win = page.getByRole('dialog', { name: 'Snare', exact: true });
   const view = win.locator('.grain-view');
   await expect(view.locator('path')).toHaveCount(1);
+  // Al poner los pasos, el rack se ha quedado delante.
+  await win.locator('.window-title').click({ position: { x: 600, y: 10 } });
   await view.click({ position: { x: 100, y: 20 } });
   await expect(win.getByRole('slider', { name: 'Posición' })).not.toHaveAttribute('aria-valuetext', '0 %');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

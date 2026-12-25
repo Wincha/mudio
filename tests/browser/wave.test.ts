@@ -17,7 +17,6 @@ async function open(page: Page): Promise<void> {
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#add').click();
   await page.getByRole('menuitem', { name: 'Wave Synth' }).click();
-  await page.locator('.channel .name').nth(4).click();
   await expect(win(page)).toBeVisible();
 }
 const middle = async (at: Locator) => {
