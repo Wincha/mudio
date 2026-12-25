@@ -7,7 +7,7 @@ import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
 import { pickAny } from './files.ts';
 import { openConfirm, openRename } from './forms.ts';
-import { openMenu } from './popup.ts';
+import { openMenu, type MenuGroup } from './popup.ts';
 
 export const AUDIO_FILES = AUDIO_EXTENSIONS.join(',');
 
@@ -55,13 +55,14 @@ export interface ChannelActions {
   remove(): void;
 }
 
-/** Qué clase de canal añadir. */
-export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void, title = t('channel.add')): void {
+/** Qué clase de canal añadir. `more`, lo que vaya detrás. */
+export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => void, title = t('channel.add'), more: MenuGroup[] = []): void {
   const group = (title: string, ...kinds: ChannelKind[]) =>
     ({ title, items: kinds.map((kind) => ({ label: kindName(kind), run: () => add(kind) })) });
   openMenu(x, y, title, [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave', 'fm', 'guitar', 'voice', 'multi', 'grain'), group(t('channel.drums'), 'kick', 'drum'),
     group(t('channel.devices'), 'device'), group(t('channel.video'), 'scope', 'text', 'dancer', 'karaoke', 'media'),
+    ...more,
   ]], true);
 }
 

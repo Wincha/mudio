@@ -120,5 +120,5 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
 
   /** Y sus compases. */
   const bars = (until: number) => patternBars(song.markers, Math.max(0, patternStart()), until);
-  return { patternChords, patternBars: bars, editCurve, addCurve, patternMenu };
+  return { patternChords, patternBars: bars, editCurve, addCurve, patternMenu, playSession };
 }

@@ -39,6 +39,15 @@ test('los músicos tocan en los canales que ya hay, se traen los que faltan, y �
   await expect.poll(() => on(page, 'Kick')).toEqual([]);
 });
 
+test('también se les llama desde «+», que es donde se busca quien toque', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Añadir canal' }).click();
+  await page.getByRole('menuitem', { name: 'Músicos de sesión…' }).click();
+  await expect(session(page)).toBeVisible();
+  await expect.poll(() => on(page, 'Kick')).toEqual(expect.arrayContaining([1, 5, 9, 13]));
+});
+
 test('cambia el estilo, se quita a uno, y aceptar es un solo paso del historial que se guarda', async ({ page }) => {
   await open(page);
   await player(page, 'Estilo').click();

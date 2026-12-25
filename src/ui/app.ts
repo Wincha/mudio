@@ -793,7 +793,8 @@ export async function startApp(): Promise<void> {
   $('add').onclick = () => {
     const { left, bottom } = $('add').getBoundingClientRect();
     // Si no cabe debajo, el menú se recoloca solo.
-    openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)));
+    const { current } = song;
+    openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)), undefined, current.curve ? [] : [[{ label: t('session.menu'), run: () => playSession(current) }]]);
   };
 
   dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report((async () => {
@@ -1119,7 +1120,7 @@ export async function startApp(): Promise<void> {
   }
   modes.song.onclick = () => setMode('song');
 
-  const { patternChords, patternBars, editCurve, addCurve, patternMenu } = createPatterns({
+  const { patternChords, patternBars, editCurve, addCurve, patternMenu, playSession } = createPatterns({
     song, knobs, project, channels: () => entries.map((e) => e.channel), newChannel, setPreset, describe, hint, report,
     about: () => ({ bpm: transport.bpm, genre: info.genre ?? '' }),
     remove(channel) {
