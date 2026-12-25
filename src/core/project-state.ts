@@ -202,6 +202,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 82: encender y apagar un efecto (`on`) como un mando más, y enlaces con notas (`note`). Las versiones anteriores se los saltan.
   (p) => p,
+  // 83: el amplificador. Las versiones anteriores dejan vacía su ranura.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

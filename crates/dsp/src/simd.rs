@@ -1,7 +1,7 @@
 //! Cuatro valores a la vez, con las instrucciones de cada procesador: WebAssembly, Intel y AMD, y ARM. Sale lo mismo en todos, y lo
 //! mismo que de uno en uno: son las mismas cuentas en el mismo orden.
 
-use std::ops::{Add, Mul, Sub};
+use std::ops::{Add, Div, Mul, Sub};
 
 #[cfg(target_arch = "wasm32")]
 use wasm as imp;
@@ -45,6 +45,10 @@ impl F4 {
     pub fn sides(self) -> (f32, f32) {
         imp::sides(self.0)
     }
+    #[inline(always)]
+    pub fn sqrt(self) -> Self {
+        F4(imp::sqrt(self.0))
+    }
     /// De una fila por muestra a una columna por muestra.
     #[inline(always)]
     pub fn turn(rows: [F4; 4]) -> [F4; 4] {
@@ -70,6 +74,14 @@ impl Mul for F4 {
     #[inline(always)]
     fn mul(self, other: F4) -> F4 {
         F4(imp::mul(self.0, other.0))
+    }
+}
+
+impl Div for F4 {
+    type Output = F4;
+    #[inline(always)]
+    fn div(self, other: F4) -> F4 {
+        F4(imp::div(self.0, other.0))
     }
 }
 
@@ -155,6 +167,14 @@ mod wasm {
         f32x4_mul(a, b)
     }
     #[inline(always)]
+    pub fn div(a: F, b: F) -> F {
+        f32x4_div(a, b)
+    }
+    #[inline(always)]
+    pub fn sqrt(x: F) -> F {
+        f32x4_sqrt(x)
+    }
+    #[inline(always)]
     pub fn load_u(from: &[u32; 4]) -> U {
         unsafe { v128_load(from.as_ptr().cast()) }
     }
@@ -226,6 +246,14 @@ mod x86 {
     #[inline(always)]
     pub fn mul(a: F, b: F) -> F {
         unsafe { _mm_mul_ps(a, b) }
+    }
+    #[inline(always)]
+    pub fn div(a: F, b: F) -> F {
+        unsafe { _mm_div_ps(a, b) }
+    }
+    #[inline(always)]
+    pub fn sqrt(x: F) -> F {
+        unsafe { _mm_sqrt_ps(x) }
     }
     #[inline(always)]
     pub fn load_u(from: &[u32; 4]) -> U {
@@ -308,6 +336,14 @@ mod arm {
         unsafe { vmulq_f32(a, b) }
     }
     #[inline(always)]
+    pub fn div(a: F, b: F) -> F {
+        unsafe { vdivq_f32(a, b) }
+    }
+    #[inline(always)]
+    pub fn sqrt(x: F) -> F {
+        unsafe { vsqrtq_f32(x) }
+    }
+    #[inline(always)]
     pub fn load_u(from: &[u32; 4]) -> U {
         unsafe { vld1q_u32(from.as_ptr()) }
     }
@@ -368,6 +404,12 @@ mod plain {
     pub fn mul(a: F, b: F) -> F {
         from_fn(|i| a[i] * b[i])
     }
+    pub fn div(a: F, b: F) -> F {
+        from_fn(|i| a[i] / b[i])
+    }
+    pub fn sqrt(x: F) -> F {
+        x.map(f32::sqrt)
+    }
     pub fn load_u(from: &[u32; 4]) -> U {
         *from
     }
@@ -413,6 +455,8 @@ mod tests {
             assert_eq!(out(a + b), plain::add(f[0], f[1]));
             assert_eq!(out(a - b), plain::sub(f[0], f[1]));
             assert_eq!(out(a * b), plain::mul(f[0], f[1]));
+            assert_eq!(out(a / b), plain::div(f[0], f[1]));
+            assert_eq!(out((a * a).sqrt()), plain::sqrt(plain::mul(f[0], f[0])));
             assert_eq!(out(F4::pair(f[0][0], f[0][1])), plain::pair(f[0][0], f[0][1]));
             assert_eq!(a.sides(), plain::sides(f[0]));
             let (x, y) = (U4::load(&u[0]), U4::load(&u[1]));

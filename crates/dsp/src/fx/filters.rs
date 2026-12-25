@@ -1,5 +1,6 @@
 //! Filtros que comparten los efectos.
 
+use super::fourier::Number;
 use crate::math::from_db;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
@@ -107,21 +108,28 @@ impl Biquad {
 }
 
 /// Filtro de media banda en dos ramas de pasa-todos: dobla la frecuencia de muestreo o la parte por
-/// la mitad con muy poco retraso. Rechaza unos 70 dB.
-#[derive(Clone, Copy, Default)]
-pub struct HalfBand {
-    state: [[[f32; 2]; 4]; 2],
+/// la mitad con muy poco retraso. Rechaza unos 70 dB. Con `F4`, los dos lados a la vez.
+#[derive(Clone, Copy)]
+pub struct HalfBand<T = f32> {
+    state: [[[T; 2]; 4]; 2],
 }
 
-const BRANCHES: [[f32; 4]; 2] = [
+impl<T: Number> Default for HalfBand<T> {
+    fn default() -> Self {
+        HalfBand { state: [[[T::of(0.0); 2]; 4]; 2] }
+    }
+}
+
+const BRANCHES: [[f64; 4]; 2] = [
     [0.035_832_79, 0.272_040_14, 0.572_057_2, 0.827_124_8],
     [0.134_090_14, 0.424_324_87, 0.706_292_14, 0.941_503_1],
 ];
 
-impl HalfBand {
-    fn branch(&mut self, i: usize, mut x: f32) -> f32 {
+impl<T: Number> HalfBand<T> {
+    #[inline(always)]
+    fn branch(&mut self, i: usize, mut x: T) -> T {
         for (a, [x1, y1]) in BRANCHES[i].iter().zip(&mut self.state[i]) {
-            let y = *x1 + a * (x - *y1);
+            let y = *x1 + T::of(*a) * (x - *y1);
             *x1 = x;
             *y1 = y;
             x = y;
@@ -129,11 +137,19 @@ impl HalfBand {
         x
     }
 
-    pub fn up(&mut self, x: f32) -> [f32; 2] {
+    #[inline(always)]
+    pub fn up(&mut self, x: T) -> [T; 2] {
         [self.branch(0, x), self.branch(1, x)]
     }
 
-    pub fn down(&mut self, [first, second]: [f32; 2]) -> f32 {
-        0.5 * (self.branch(0, second) + self.branch(1, first))
+    #[inline(always)]
+    pub fn down(&mut self, [first, second]: [T; 2]) -> T {
+        T::of(0.5) * (self.branch(0, second) + self.branch(1, first))
+    }
+
+    /// Todo lo que guarda, para comprobar que no quedan números denormales.
+    #[cfg(test)]
+    pub fn kept(&self) -> impl Iterator<Item = T> + '_ {
+        self.state.iter().flatten().flatten().copied()
     }
 }

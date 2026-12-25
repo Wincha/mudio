@@ -433,6 +433,29 @@ export const EFFECT_PRESETS = {
       liveDrums: { freq1: 60, range1: 4, threshold1: -26, freq4: 6000, range4: 4, threshold4: -34, attack: 0.002, release: 0.08 },
     },
   },
+  amp: {
+    gentle: {
+      ampClean: { type: 0, drive: 0.15, low: 1, high: -2, presence: 0.35, cab: 1, mic: 0.5 },
+      ampFunk: { type: 0, drive: 0.3, low: -3, mid: 1, high: 3, presence: 0.7, cab: 2, mic: 0.1 },
+      ampChime: { type: 0, drive: 0.75, low: -2, mid: 2, high: 2, presence: 0.65, cab: 2, mic: 0.2 },
+      ampBlues: { type: 1, drive: 0.2, low: 1, mid: 1, presence: 0.45, cab: 1, mic: 0.35 },
+    },
+    strong: {
+      ampRock: { type: 1, drive: 0.55, low: 1, mid: 2, high: 1, presence: 0.55, cab: 3, mic: 0.25 },
+      ampPunk: { type: 1, drive: 0.85, mid: 3, high: 2, presence: 0.6, cab: 3, mic: 0.2 },
+      ampMetal: { type: 2, drive: 0.6, low: 3, mid: -4, high: 2, presence: 0.7, cab: 3, mic: 0.2 },
+      ampSolo: { type: 2, drive: 0.7, low: -1, mid: 4, high: -2, presence: 0.35, cab: 3, mic: 0.5 },
+    },
+    basses: {
+      ampBassRound: { type: 3, drive: 0.2, low: 2, high: -2, presence: 0.4, cab: 4, mic: 0.6 },
+      ampBassGrit: { type: 3, drive: 0.75, mid: 3, high: 2, presence: 0.6, cab: 4, mic: 0.2 },
+    },
+    special: {
+      ampPocket: { type: 1, drive: 0.65, low: -10, mid: 6, high: -3, presence: 0.4, cab: 1 },
+      ampKeys: { type: 0, drive: 0.9, low: 1, high: -3, presence: 0.3, cab: 2, mic: 0.7 },
+      ampWall: { type: 2, drive: 1, low: 4, high: -1, cab: 3, mic: 0.4 },
+    },
+  },
   tuner: {
     tuning: {
       tunerGuitar: { tolerance: 3, smoothing: 0.6 },

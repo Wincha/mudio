@@ -325,6 +325,20 @@ export const EFFECTS = {
     ],
   },
   dynamicEq: { meter: true, kind: 29, mix: 1, params: DYNAMIC_EQ_PARAMS },
+  // De guitarra y de bajo: las válvulas, los tonos y el altavoz con un micro delante. El empuje cambia el carácter y no el volumen.
+  amp: {
+    kind: 30, mix: 1, params: [
+      { id: 'type', min: 0, max: 3, reset: 1, step: 1, choices: ['cleanAmp', 'crunchAmp', 'leadAmp', 'forBass'] },
+      { id: 'drive', ...percent, reset: 0.35 },
+      { id: 'low', ...gain, min: -12, max: 12 },
+      { id: 'mid', ...gain, min: -12, max: 12 },
+      { id: 'high', ...gain, min: -12, max: 12 },
+      { id: 'presence', ...percent, reset: 0.5 },
+      { id: 'cab', min: 0, max: 4, reset: 2, step: 1, choices: ['noCab', 'cab1', 'cab2', 'cab4', 'forBass'] },
+      { id: 'mic', ...percent, reset: 0.3 },
+      { id: 'output', min: -24, max: 24, reset: 0, unit: 'decibels', step: 0.1 },
+    ],
+  },
   // Afinador: deja pasar todo y enseña la nota de lo que pasa por su ranura y cuánto se desvía, con el La del tono
   // general. Por dentro es el analizador (lo mismo que mandar), con otra ventana.
   tuner: {
@@ -349,7 +363,7 @@ export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/,
   Exclude<ParamId, `${OfBand | OfMultiband}${number}`> | `band.${OfBand}` | OfMultiband;
 /** Los efectos por lo que hacen, para el menú. Todos están en uno. */
 export const EFFECT_GROUPS = {
-  tone: ['eq', 'parametric', 'dynamicEq', 'exciter', 'tape', 'distortion', 'crusher'],
+  tone: ['eq', 'parametric', 'dynamicEq', 'exciter', 'tape', 'amp', 'distortion', 'crusher'],
   dynamics: ['compressor', 'multiband', 'limiter', 'clipper', 'transient', 'gate', 'deEsser'],
   space: ['reverb', 'convolver', 'delay', 'stereo'],
   movement: ['chorus', 'flanger', 'phaser', 'autoFilter', 'cutter', 'repeater', 'controller'],

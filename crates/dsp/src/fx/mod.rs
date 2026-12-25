@@ -1,5 +1,6 @@
 //! Efectos de las pistas del mezclador. Los parámetros llegan en sus unidades (Hz, dB, segundos…).
 
+mod amp;
 mod analyzer;
 mod auto_filter;
 mod chorus;
@@ -207,6 +208,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         27 => Box::new(clipper::Clipper::new(rate)),
         28 => Box::new(tape::Tape::new(rate)),
         29 => Box::new(dynamic_eq::DynamicEq::new(rate)),
+        30 => Box::new(amp::Amp::new(rate)),
         _ => return None,
     })
 }
@@ -572,6 +574,29 @@ mod tests {
                 peak = l.iter().chain(&r).fold(peak, |m, x| if x.is_finite() { m.max(x.abs()) } else { f32::INFINITY });
             }
             assert!(peak < 60.0, "efecto {kind}: {peak}");
+        }
+    }
+
+    #[test]
+    #[ignore = "mide lo que tarda"]
+    fn cost_of_each_sounding_and_in_silence() {
+        for kind in 1..=30 {
+            let mut slot = Slot::new(kind, RATE).unwrap();
+            slot.set_wet(0.7, true);
+            let mut scratch = [vec![0.0; 128], vec![0.0; 128]];
+            let mut played = |from: usize, blocks: usize, level: f32| {
+                let start = std::time::Instant::now();
+                for block in from..from + blocks {
+                    let mut l: Vec<f32> = (0..128).map(|i| level * noise()(block * 128 + i)).collect();
+                    let mut r = l.clone();
+                    slot.process(&mut l, &mut r, &mut scratch, Clock::STOPPED);
+                }
+                start.elapsed().as_secs_f64() * 100.0 / (blocks as f64 * 128.0 / RATE)
+            };
+            let sounding = played(0, 3000, 0.3);
+            // Lo que tarda en apagarse, y ya apagado del todo.
+            let fading: Vec<String> = (1..=6).map(|i| format!("{:5.2}", played(3000 * i, 3000, 0.0))).collect();
+            println!("efecto {kind:2}: sonando {sounding:5.2} %, callado {}", fading.join(" "));
         }
     }
 

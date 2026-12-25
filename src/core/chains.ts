@@ -103,6 +103,18 @@ export const CHAINS = {
       ['tape', { drive: 5, speed: 1, bump: 0.5 }],
       ['reverb', { size: 0.45, seconds: 1.4, predelay: 0.012, lowCut: 180, highCut: 7500 }, 0.18],
     ],
+    // Tal cual sale del cable: callada entre notas, por su amplificador y con un poco de sitio.
+    pluggedGuitar: [
+      ['gate', { threshold: -58, attack: 0.001, hold: 0.1, release: 0.2, range: -30 }],
+      ['amp', { type: 1, drive: 0.5, mid: 1.5, cab: 3 }],
+      ['delay', { time: 3, feedback: 0.25, highCut: 3500, lowCut: 200 }, 0.12],
+      ['reverb', { size: 0.4, seconds: 1.3, predelay: 0.012, lowCut: 200, highCut: 6500 }, 0.15],
+    ],
+    pluggedBass: [
+      ['compressor', { threshold: -24, ratio: 4, attack: 0.008, release: 0.12, knee: 6, makeup: 4 }],
+      ['amp', { type: 3, drive: 0.3, low: 1, cab: 4, mic: 0.4 }],
+      ['stereo', { monoBelow: 200, width: 1 }],
+    ],
     dreamPad: [
       ['parametric', { type1: 5, freq1: 180, q1: 0.71, freq5: 2500, gain5: -2, q5: 0.7 }],
       ['chorus', { rate: 0.6, depth: 0.003, delay: 0.02, voices: 2, spread: 1 }],
