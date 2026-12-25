@@ -1487,6 +1487,7 @@ export const messages: Messages = {
   'visual.melody.none': 'Bat ere ez',
   video: 'Bideoa',
   'video.open': 'Ikusi bideoa',
+  'video.full': 'Pantaila osoa',
   'video.empty': 'Gehitu bideo-kanal bat hemen zerbait ikusteko.',
   'video.tip': 'Piano roll-eko nota bakoitza ekintza bat da. Eszenak hurrengora arte geratzen dira; gainerakoak notak adina irauten du.',
   'video.textTip': 'Testua proiektuaren informazioa da (Arakatzailea → Proiektuaren informazioa…). Eremu-nota batek mugimendu-nota batekin batera mugitu egiten du ikusten den bitartean.',

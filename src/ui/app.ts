@@ -646,7 +646,7 @@ export async function startApp(): Promise<void> {
   links.valueOf = (id) => knobs.valueOf(id);
   /** Lo que se pide desde un equipo: lo mismo que con su botón. */
   const orders: Record<Order, () => void> = {
-    stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
+    play: () => $('play').click(), stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
     // Con el JAM a la vista, graba una vuelta suya. Si no, se empieza sin preguntar cómo.
     record: () => (jamView?.el.checkVisibility() ? jamView.record() : recording?.toggle()),
     silence: () => {

@@ -1487,6 +1487,7 @@ export const messages: Messages = {
   'visual.melody.none': 'Aucune',
   video: 'Vidéo',
   'video.open': 'Voir la vidéo',
+  'video.full': 'Plein écran',
   'video.empty': 'Ajoutez un canal vidéo pour voir quelque chose ici.',
   'video.tip': 'Chaque note du piano roll est une action. Les scènes restent jusqu’à la suivante ; le reste dure autant que la note.',
   'video.textTip': 'Le texte est l’info du projet (Navigateur → Infos du projet…). Une note de champ avec une note de mouvement le fait bouger pendant qu’il s’affiche.',

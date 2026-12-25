@@ -1490,6 +1490,7 @@ export const es = {
   'visual.melody.none': 'Ninguna',
   video: 'Vídeo',
   'video.open': 'Ver el vídeo',
+  'video.full': 'Pantalla completa',
   'video.empty': 'Añade un canal de vídeo para ver algo aquí.',
   'video.tip': 'Cada nota del piano roll es una acción. Las escenas se quedan hasta la siguiente; lo demás dura lo que la nota.',
   'video.textTip': 'El texto es la información del proyecto (Navegador → Información del proyecto…). Una nota de campo junto a otra de movimiento lo mueve mientras se ve.',

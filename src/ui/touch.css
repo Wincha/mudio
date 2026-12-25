@@ -80,6 +80,7 @@
 [data-touch] .entry { min-height: 44px; font-size: 15px; }
 [data-touch] .use { width: 48px; height: 44px; padding: 14px 16px; }
 [data-touch] :is(.folder-list, .midi-list) li { min-height: 44px; }
+[data-touch] .video-bar button { min-width: 44px; justify-content: center; }
 
 /* --- piano roll, playlist y mixer --- */
 /* Con filas y herramientas más altas, se vería poco. */

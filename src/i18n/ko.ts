@@ -1487,6 +1487,7 @@ export const messages: Messages = {
   'visual.melody.none': '없음',
   video: '비디오',
   'video.open': '비디오 보기',
+  'video.full': '전체 화면',
   'video.empty': '여기에 표시하려면 비디오 채널을 추가하세요.',
   'video.tip': '피아노 롤의 각 노트가 하나의 동작입니다. 장면은 다음 장면까지 유지되고, 나머지는 노트 길이만큼 지속됩니다.',
   'video.textTip': '텍스트는 프로젝트 정보입니다(브라우저 → 프로젝트 정보…). 항목 노트와 움직임 노트를 함께 두면 보이는 동안 움직입니다.',

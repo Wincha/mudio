@@ -128,3 +128,54 @@ test('el bailarín se ve en el visor aunque esté parado, y sus notas son sitios
   await page.getByRole('menuitemcheckbox', { name: 'Flamenca', exact: true }).click();
   await expect.poll(() => litPixels(page)).toBeGreaterThan(mannequin * 1.3);
 });
+
+for (const native of [true, false]) {
+  test(`el visor a pantalla completa${native ? '' : ', donde el navegador no la tiene'}: ocupa todo, toca y para, y vuelve a su sitio`, async ({ page }) => {
+    // En un iPhone solo la tienen los vídeos.
+    if (!native) await page.addInitScript(() => { Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }); });
+    await addVideo(page);
+    await page.getByRole('dialog', { name: 'Visualizador' }).getByRole('button', { name: 'Ver el vídeo' }).click();
+    const view = viewer(page).locator('.video-view');
+    const before = await view.boundingBox();
+    const button = (name: string) => view.getByRole('button', { name, exact: true });
+    await expect(button('Reproducir')).toBeHidden();
+    await button('Pantalla completa').click();
+    await expect(button('Pantalla completa')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => view.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+    // Nada de la página queda encima.
+    expect(await page.evaluate(() => [[5, 5], [innerWidth / 2, 60], [innerWidth - 5, 5]].map(([x, y]) => document.elementFromPoint(x, y)?.closest('.video-view') !== null))).toEqual([true, true, true]);
+    await button('Reproducir').click();
+    await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+    // Los botones se van solos y vuelven al mover el ratón.
+    const bar = view.locator('.video-bar');
+    await page.mouse.move(300, 300);
+    await expect(bar).toHaveCSS('opacity', '0');
+    await page.mouse.move(320, 300);
+    await expect(bar).toHaveCSS('opacity', '1');
+    await button('Reproducir').click();
+    await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'false');
+    // Con doble clic, como cualquier vídeo.
+    await view.locator('canvas').dblclick({ position: { x: 300, y: 300 } });
+    await expect(button('Pantalla completa')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => view.boundingBox()).toEqual(before);
+  });
+}
+
+test.describe('con el dedo', () => {
+  test.use({ hasTouch: true });
+  test('a pantalla completa, con los botones escondidos, el primer toque solo los trae', async ({ page }) => {
+    await addVideo(page);
+    await page.getByRole('dialog', { name: 'Visualizador' }).getByRole('button', { name: 'Ver el vídeo' }).click();
+    const view = viewer(page).locator('.video-view');
+    const full = view.getByRole('button', { name: 'Pantalla completa' });
+    await full.tap();
+    await expect(full).toHaveAttribute('aria-pressed', 'true');
+    const { x, y } = (await full.boundingBox())!;
+    await expect(view).toHaveClass(/idle/);
+    await page.touchscreen.tap(x + 10, y + 10);
+    await expect(view).not.toHaveClass(/idle/);
+    await expect(full).toHaveAttribute('aria-pressed', 'true');
+    await page.touchscreen.tap(x + 10, y + 10);
+    await expect(full).toHaveAttribute('aria-pressed', 'false');
+  });
+});

@@ -17,6 +17,7 @@ import type { LyricLine } from '../core/lyrics.ts';
 import { createLyricsEditor, type LyricsHost } from './lyrics.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { dropFrame, nextFrame } from './frames.ts';
+import { createFullScreen } from './full-screen.ts';
 import { noteName } from '../core/note-name.ts';
 import { createSelect } from './select.ts';
 import { findWindow, openWindow, type WindowTab } from './window.ts';
@@ -113,6 +114,8 @@ export interface VideoHost {
   /** Todos los canales: de uno sale la melodía del karaoke. */
   channels(): Channel[];
   playing(): boolean;
+  /** Toca o para. */
+  play(): void;
   /** Lo que dura un paso ahora, en segundos. */
   stepSeconds(): number;
   /** El micro elegido, o vacío, el del sistema. */
@@ -123,6 +126,12 @@ export interface VideoHost {
 
 /** Lo que pasa entre dos dibujos con la música parada, en ms. */
 const STILL = 80;
+/** Los puntos que se pintan como mucho: en una pantalla enorme o muy fina, más gastan y no se notan. */
+const MOST = 2560 * 1440;
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>';
+const EXPAND = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
+const SHRINK = '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>';
 
 /** Abre el visor del vídeo o, si ya estaba abierto, lo cierra. */
 export function toggleVideo(host: VideoHost): void {
@@ -170,13 +179,33 @@ export function toggleVideo(host: VideoHost): void {
           const at = host.step(channel.compiled) - offset;
           return at - Math.floor(at / length) * length;
         };
-        const sing = view.appendChild(document.createElement('button'));
-        sing.type = 'button';
-        sing.className = 'tuner-mic video-sing';
+        const bar = view.appendChild(document.createElement('div'));
+        bar.className = 'video-bar';
+        const button = (className: string) => {
+          const b = bar.appendChild(document.createElement('button'));
+          b.type = 'button';
+          b.className = `tuner-mic ${className}`;
+          return b;
+        };
+        const play = button('video-play');
+        tag(tag(play, 'label', 'play'), 'title', 'play');
+        play.onclick = host.play;
+        const sing = button('video-sing');
         sing.innerHTML = MIC_ICON;
         sing.append(tag(document.createElement('span'), 'text', 'karaoke.score'));
         tag(sing, 'title', 'karaoke.score.tip');
         sing.setAttribute('aria-pressed', 'false');
+        const expand = button('video-full');
+        tag(tag(expand, 'label', 'video.full'), 'title', 'video.full');
+        const showFull = () => {
+          expand.innerHTML = full.on ? SHRINK : EXPAND;
+          expand.setAttribute('aria-pressed', String(full.on));
+          play.hidden = !full.on;
+        };
+        const full = createFullScreen(view, showFull);
+        showFull();
+        expand.onclick = full.toggle;
+        canvas.ondblclick = full.toggle;
         const status = view.appendChild(document.createElement('p'));
         status.className = 'video-status';
         status.setAttribute('role', 'status');
@@ -208,13 +237,19 @@ export function toggleVideo(host: VideoHost): void {
           }
         };
         let painted = 0;
+        let sounding: boolean | undefined;
         const draw = () => {
           frame = nextFrame(draw);
+          if (host.playing() !== sounding) {
+            sounding = host.playing();
+            play.innerHTML = sounding ? PAUSE : PLAY;
+            play.setAttribute('aria-pressed', String(sounding));
+          }
           // Con la música parada solo se mueve lo que va por su cuenta: con unos pocos fotogramas basta.
           const now = performance.now();
           if (!host.playing() && now - painted < STILL) return;
           painted = now;
-          const ratio = devicePixelRatio || 1;
+          const ratio = Math.min(devicePixelRatio || 1, Math.sqrt(MOST / Math.max(1, view.clientWidth * view.clientHeight)));
           const width = Math.max(1, Math.round(view.clientWidth * ratio));
           const height = Math.max(1, Math.round(view.clientHeight * ratio));
           if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
@@ -254,6 +289,7 @@ export function toggleVideo(host: VideoHost): void {
         draw();
         stop = () => {
           quiet();
+          full.destroy();
           host.media.rest();
           dropFrame(frame);
           watcher.close();

@@ -1487,6 +1487,7 @@ export const messages: Messages = {
   'visual.melody.none': '无',
   video: '视频',
   'video.open': '查看视频',
+  'video.full': '全屏',
   'video.empty': '添加视频通道即可在此看到画面。',
   'video.tip': '钢琴卷帘中的每个音符都是一个动作。场景持续到下一个场景；其他动作持续音符的长度。',
   'video.textTip': '文字来自项目信息（浏览器 → 项目信息…）。字段音符与动作音符叠在一起，显示时就会移动。',
