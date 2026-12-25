@@ -507,3 +507,13 @@ test('lo que mueve un patrón, y una curva, también se repiten', () => {
   expect(Math.min(...last())).toBeLessThan(0.1);
   expect(Math.max(...last())).toBeGreaterThan(0.85);
 });
+
+test('la vuelta en la que se graba manda sobre todo, y llega más allá de lo que hay', () => {
+  const { s } = long();
+  s.range = [16, 32];
+  s.takeLap = [0, 256];
+  expect([s.loopStart, s.length]).toEqual([0, 256]);
+  expect(s.takeLoop(0)).toMatchObject({ start: 0, end: 256 });
+  s.takeLap = undefined;
+  expect([s.loopStart, s.length]).toEqual([16, 16]);
+});

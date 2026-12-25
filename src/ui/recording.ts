@@ -135,10 +135,17 @@ export function createRecording(host: RecordingHost) {
     if (inRoll) host.patternMode();
     solo = inRoll;
     host.hold(true);
+    const playing = transport.playing;
+    const bars = withAudio ? options.bars * STEPS : 0;
+    // Los compases elegidos, desde el principio del que toque. Si ya hay un bucle, ese.
+    if (bars > 0 && !over && !song.takeLoop(0)) {
+      const at = playing ? song.indexAt(Math.ceil(now())) : song.playFrom(song.start);
+      const first = Math.floor(at / STEPS) * STEPS;
+      song.takeLap = [first, first + bars];
+    }
     // Una canción sin nada duraría un compás: se deja sitio para tocar.
     const empty = song.mode === 'song' && song.clips.length === 0;
     song.least = over ? 0 : withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
-    const playing = transport.playing;
     if (!playing) {
       const stepSeconds = 15 / transport.bpm;
       const count = options.countIn ? STEPS * stepSeconds : 0;
@@ -152,12 +159,20 @@ export function createRecording(host: RecordingHost) {
       // En un paso entero, como cualquier clip.
       const step = Math.ceil(from);
       const index = song.indexAt(step);
-      audio = { capture, step: index, time: transport.timeAt(step), loop: over ? undefined : song.takeLoop(index), over };
+      audio = { capture, step: index, time: transport.timeAt(step), loop: over ? bars > 0 ? lapsOver(over, index, bars) : undefined : song.takeLoop(index), over };
     }
     if (!inRoll && !withAudio && options.what !== 'notes') knobs.record(from);
     if (withNotes) recordNotes(from);
     refresh();
     host.hint(withAudio ? t('record.now.audio') : withNotes ? t('record.now', { channel: channel!.name }) : t('record.now.knobs'));
+  }
+
+  /** Las vueltas sobre un patrón que se repite: enteras, para que la base caiga siempre igual. Los pasos, de la canción. */
+  function lapsOver(pattern: Pattern, from: number, bars: number): TakeLoop {
+    const turn = song.patternLength(pattern);
+    const steps = Math.ceil(bars / turn) * turn;
+    const seconds = 15 / transport.bpm;
+    return { start: song.start, end: song.start + steps, first: (steps - from) * seconds, lap: steps * seconds };
   }
 
   function recordNotes(from: number): void {
@@ -183,6 +198,7 @@ export function createRecording(host: RecordingHost) {
     solo = false;
     metronome.silence();
     song.least = 0;
+    song.takeLap = undefined;
     refresh();
     host.hold(false);
     audio?.capture.finish(audio.time, audio.step, audio.loop, audio.over);
@@ -253,11 +269,23 @@ export function createRecording(host: RecordingHost) {
       host.saved();
     };
     const fraction = (v: number) => (v === 0 ? t('snap.free') : { 0.25: '¼', 0.5: '½' }[v] ?? String(v));
+    // Con audio, las notas no pintan nada, y cada vuelta es una toma.
+    const snap = choices('record.snap', RECORD_SNAPS, fraction, () => options.snap, set('snap'));
+    const bars = make('div', '');
+    const fit = () => {
+      const sound = options.what === 'audio';
+      snap.hidden = sound;
+      bars.replaceChildren(choices(sound ? 'record.takeBars' : 'record.bars', RECORD_BARS,
+        (v) => (v === 0 ? t(sound ? 'record.takeBars.off' : 'record.bars.auto') : String(v)), () => options.bars, set('bars')));
+    };
     const panel = make('div', 'record-panel', tag(document.createElement('strong'), 'text', 'record'),
-      choices('record.what', RECORD_WHAT, (v) => t(`record.what.${v}`), () => options.what, set('what')), begin,
+      choices('record.what', RECORD_WHAT, (v) => t(`record.what.${v}`), () => options.what, (v) => {
+        set('what')(v);
+        fit();
+      }), begin,
       check('metronome', 'metronome'), check('record.countIn', 'countIn'),
-      choices('record.snap', RECORD_SNAPS, fraction, () => options.snap, set('snap')),
-      choices('record.bars', RECORD_BARS, (v) => (v === 0 ? t('record.bars.auto') : String(v)), () => options.bars, set('bars')), back, events, tape);
+      snap, bars, back, events, tape);
+    fit();
     panel.setAttribute('role', 'dialog');
     tag(panel, 'label', 'record');
     const { left, bottom } = button.getBoundingClientRect();

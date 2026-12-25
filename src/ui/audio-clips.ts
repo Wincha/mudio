@@ -72,7 +72,8 @@ export function createAudioClips(host: AudioClipsHost) {
           if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
           // Se ha abierto otra canción mientras tanto: no es de ella.
           if (mine !== host.opened()) return;
-          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, step, loop) : { clips: [{ start: over ? song.start + step : step, skip: 0 }], best: 0 };
+          const at = over ? song.start + step : step;
+          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, at, loop) : { clips: [{ start: at, skip: 0 }], best: 0 };
           project.hold(true);
           try {
             const base = over && song.place(over, song.freeTrack(song.start, song.patternLength(over)), song.start);
@@ -82,8 +83,8 @@ export function createAudioClips(host: AudioClipsHost) {
           } finally {
             project.hold(false);
           }
-          // Con darle a reproducir se oyen las dos cosas.
-          if (over) host.arranged();
+          // A la vista donde ha quedado, y con la base: con darle a reproducir se oye todo.
+          host.arranged();
         })());
       },
     };

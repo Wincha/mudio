@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Snap notes (steps)',
   'record.bars': 'Bars in the loop',
   'record.bars.auto': 'As is',
+  'record.takeBars': 'Bars per take',
+  'record.takeBars.off': 'No loop',
   'record.recover': 'Recover what you played',
   'record.recover.tip': 'Turns what you played without recording into notes',
   'record.played': '{n} notes · {ago}',

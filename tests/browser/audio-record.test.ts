@@ -46,10 +46,12 @@ const chooseInput = async (page: Page) => {
   await page.getByRole('menuitemcheckbox', { name: 'Lado izquierdo' }).click();
   await page.locator('#open-mixer').click();
 };
-const start = async (page: Page) => {
+const start = async (page: Page, bars = 'Seguido') => {
   await page.locator('#record').click();
   const panel = page.getByRole('dialog', { name: 'Grabar' });
   await panel.getByRole('button', { name: 'Audio de entrada' }).click();
+  await expect(panel.getByRole('group', { name: 'Ajustar notas (pasos)' })).toBeHidden();
+  await panel.getByRole('group', { name: 'Compases de cada toma' }).getByRole('button', { name: bars, exact: true }).click();
   await panel.getByRole('checkbox', { name: /Cuenta atrás/ }).setChecked(false);
   await panel.getByRole('button', { name: 'Empezar a grabar' }).click();
 };
@@ -74,7 +76,7 @@ test('grabar el micro deja un clip de audio en el playlist, en su canal y por su
   await page.keyboard.press('Space');
   await expect(page.locator('.channel')).toHaveCount(5);
   await expect(page.locator('.channel .name').nth(4)).toHaveText('Grabación 1');
-  await page.getByRole('button', { name: 'Playlist' }).click();
+  // Se abre solo donde ha quedado.
   const clip = page.getByRole('dialog', { name: 'Playlist' }).locator('.clip');
   await expect(clip).toHaveCount(1);
   const { start: from, length } = await clip.evaluate((e) => (e as HTMLElement).dataset);
@@ -160,4 +162,46 @@ test('grabar en bucle deja una toma por vuelta: se cortan juntas y se elige cuá
   await playlist.getByRole('button', { name: /^Silenciar/ }).click();
   await page.mouse.click(lanes.x + 12 * px, lanes.y + 0.5 * row);
   expect((await state()).slice(0, 4).map((x) => x.slice(0, 4))).toEqual([[0, 0, 8, true], [0, 8, 8, false], [1, 0, 8, false], [1, 8, 8, true]]);
+});
+
+/** Las tomas del playlist: pista, dónde empieza, lo que dura y si está callada. */
+const takesOf = (page: Page) => page.getByRole('dialog', { name: 'Playlist' }).locator('.clip').evaluateAll((all) => all
+  .filter((e) => e.querySelector('span')!.textContent!.startsWith('Grabación'))
+  .map((e) => [Number((e as HTMLElement).dataset.track), Number((e as HTMLElement).dataset.start), Number((e as HTMLElement).dataset.length), e.classList.contains('muted')])
+  .sort((a, b) => Number(a[0]) - Number(b[0])));
+
+test('con los compases elegidos, cada vuelta es una toma, sin poner ningún bucle', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#bpm').fill('240');
+  await page.locator('#bpm').press('Enter');
+  await chooseInput(page);
+  // La canción está vacía: da la vuelta igual, a los dos compases, 2 s.
+  await start(page, '2');
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(4800);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await expect.poll(() => takesOf(page)).toHaveLength(3);
+  expect((await takesOf(page)).slice(0, 2)).toEqual([[0, 0, 32, true], [1, 0, 32, false]]);
+});
+
+test('con la base en el patrón, las tomas quedan encima de ella', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#bpm').fill('240');
+  await page.locator('#bpm').press('Enter');
+  for (const step of [0, 4, 8, 12]) await page.locator('.channel').first().locator('.step').nth(step).click();
+  await chooseInput(page);
+  await start(page, '2');
+  await expect(page.locator('#mode-pattern')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(4800);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await expect.poll(() => takesOf(page)).toHaveLength(3);
+  expect((await takesOf(page)).slice(0, 2)).toEqual([[1, 0, 32, true], [2, 0, 32, false]]);
+  const base = page.getByRole('dialog', { name: 'Playlist' }).locator('.clip').filter({ hasText: 'Patrón 1' });
+  await expect(base).toHaveAttribute('data-length', '32');
 });

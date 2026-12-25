@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Caler les notes (pas)',
   'record.bars': 'Mesures de la boucle',
   'record.bars.auto': 'Telle quelle',
+  'record.takeBars': 'Mesures par prise',
+  'record.takeBars.off': 'Sans boucle',
   'record.recover': 'Récupérer ce que tu as joué',
   'record.recover.tip': 'Transforme en notes ce que tu as joué sans enregistrer',
   'record.played': '{n} notes · {ago}',

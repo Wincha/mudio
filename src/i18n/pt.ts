@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Ajustar notas (passos)',
   'record.bars': 'Compassos da volta',
   'record.bars.auto': 'Os que tiver',
+  'record.takeBars': 'Compassos por take',
+  'record.takeBars.off': 'Sem loop',
   'record.recover': 'Recuperar o que você tocou',
   'record.recover.tip': 'Transforma em notas o que você tocou sem gravar',
   'record.played': '{n} notas · {ago}',

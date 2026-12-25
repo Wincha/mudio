@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': '노트 맞춤(스텝)',
   'record.bars': '루프 마디 수',
   'record.bars.auto': '그대로',
+  'record.takeBars': '테이크당 마디 수',
+  'record.takeBars.off': '반복 없음',
   'record.recover': '연주한 내용 되살리기',
   'record.recover.tip': '녹음하지 않고 연주한 내용을 노트로 만듭니다',
   'record.played': '노트 {n}개 · {ago}',

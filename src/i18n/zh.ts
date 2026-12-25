@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': '音符对齐（步）',
   'record.bars': '循环小节数',
   'record.bars.auto': '保持不变',
+  'record.takeBars': '每次录音的小节数',
+  'record.takeBars.off': '不循环',
   'record.recover': '找回刚弹的内容',
   'record.recover.tip': '把未录制时弹奏的内容变成音符',
   'record.played': '{n} 个音符 · {ago}',

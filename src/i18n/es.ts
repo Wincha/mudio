@@ -226,6 +226,8 @@ export const es = {
   'record.snap': 'Ajustar notas (pasos)',
   'record.bars': 'Compases de la vuelta',
   'record.bars.auto': 'Los que tenga',
+  'record.takeBars': 'Compases de cada toma',
+  'record.takeBars.off': 'Seguido',
   'record.recover': 'Recuperar lo tocado',
   'record.recover.tip': 'Pone como notas lo que has tocado sin grabar',
   'record.played': '{n} notas · {ago}',

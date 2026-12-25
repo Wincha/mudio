@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Notak doitu (pausoak)',
   'record.bars': 'Bueltaren konpasak',
   'record.bars.auto': 'Dituenak',
+  'record.takeBars': 'Hartualdi bakoitzaren konpasak',
+  'record.takeBars.off': 'Jarraian',
   'record.recover': 'Berreskuratu jotakoa',
   'record.recover.tip': 'Grabatu gabe jotakoa nota bihurtzen du',
   'record.played': '{n} nota · {ago}',

@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Axustar notas (pasos)',
   'record.bars': 'Compases da volta',
   'record.bars.auto': 'Os que teña',
+  'record.takeBars': 'Compases de cada toma',
+  'record.takeBars.off': 'Seguido',
   'record.recover': 'Recuperar o tocado',
   'record.recover.tip': 'Pon como notas o que tocaches sen gravar',
   'record.played': '{n} notas · {ago}',

@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'Aggancia note (passi)',
   'record.bars': 'Battute del ciclo',
   'record.bars.auto': 'Quante ne ha',
+  'record.takeBars': 'Battute per take',
+  'record.takeBars.off': 'Senza loop',
   'record.recover': 'Recupera ciò che hai suonato',
   'record.recover.tip': 'Trasforma in note ciò che hai suonato senza registrare',
   'record.played': '{n} note · {ago}',

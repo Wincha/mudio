@@ -257,6 +257,13 @@ export class Song {
     this.picked = next;
     this.update();
   }
+  private taking?: readonly [number, number];
+  /** La vuelta en la que se está grabando audio, en pasos: manda sobre cualquier bucle, aunque ahí todavía no haya nada. */
+  set takeLap(lap: readonly [number, number] | undefined) {
+    if (lap === this.taking) return;
+    this.taking = lap;
+    this.update();
+  }
   /** Lo que dura la canción, si no es hasta el último compás con algo: un tramo que se exporta. */
   exact?: number;
   private tonality?: SongKey;
@@ -982,7 +989,7 @@ export class Song {
       const end = this.clips.reduce((m, c) => Math.max(m, c.start + this.clipLength(c)), 1);
       length = this.exact ?? Math.ceil(end / STEPS) * STEPS;
       this.whole = length;
-      const region = this.loops && this.useLoop ? this.rangeLoop(length) ?? loopRegion(this.marks, this.begin, length) : undefined;
+      const region = this.taking ? [...this.taking] as [number, number] : this.loops && this.useLoop ? this.rangeLoop(length) ?? loopRegion(this.marks, this.begin, length) : undefined;
       this.looping = region;
       if (region) [from, length] = [region[0], region[1] - region[0]];
     }

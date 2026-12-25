@@ -223,6 +223,8 @@ export const messages: Messages = {
   'record.snap': 'ノートの補正（ステップ）',
   'record.bars': 'ループの小節数',
   'record.bars.auto': 'そのまま',
+  'record.takeBars': 'テイクごとの小節数',
+  'record.takeBars.off': 'ループなし',
   'record.recover': '弾いた内容を取り戻す',
   'record.recover.tip': '録音せずに弾いた内容をノートにします',
   'record.played': '{n}ノート・{ago}',
