@@ -147,7 +147,7 @@ test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', a
   await page.locator('#add').click();
   const groups = page.getByRole('menu').getByRole('group');
   expect(await groups.evaluateAll((all) => all.map((g) => [g.getAttribute('aria-label'), [...g.querySelectorAll('button')].map((b) => b.textContent)])))
-    .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc', 'Wave Synth', 'FM Synth', 'Guitar Synth', 'Voz', 'Multisample', 'Granular']], ['Drum', ['Kick Synth', 'Drum Synth']], ['Equipos externos', ['Equipo MIDI']], ['Vídeo', ['Visualizador', 'Rótulos', 'Bailarín', 'Karaoke', 'Foto o vídeo']]]);
+    .toEqual([['Samples', ['Sample']], ['Sintetizadores', ['3 Osc', 'Wave Synth', 'FM Synth', 'Guitar Synth', 'Voz', 'Multisample', 'Granular']], ['Drum', ['Kick Synth', 'Drum Synth']], ['Equipos externos', ['Equipo MIDI']], ['Vídeo', ['Visualizador', 'Rótulos', 'Bailarín', 'Karaoke', 'Foto o vídeo']], [null, ['Músicos de sesión…']]]);
   await page.keyboard.press('Escape');
   await add(page, 'Kick Synth');
   const kick = win(page);

@@ -91,6 +91,7 @@ test('las carpetas elegidas se recorren y se recuerdan, y lo que abre el sistema
   await expect(entry('viejos')).toBeVisible();
   await expect(entry('notas.txt')).toHaveCount(0);
   await environmentHas(page, '/casa/temas');
+  await saved(page);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   if (!await entry('viejos').isVisible()) await entry('temas').click();
