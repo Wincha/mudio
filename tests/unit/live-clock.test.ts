@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { HeardClock } from '../../src/core/live-clock.ts';
+import { audibleTime, avoidHang, HeardClock } from '../../src/core/live-clock.ts';
 
 test('lo que se oye a una hora no va a saltos, aunque el reloj del audio sí', () => {
   let wall = 0;
@@ -29,4 +29,31 @@ test('si el audio se para de verdad, el reloj de lo que se oye se vuelve a ajust
   lost = 330;
   for (; wall < 2700; wall += 16) clock.at(wall);
   expect(clock.at(wall)).toBeCloseTo((wall - 330) / 1000, 2);
+});
+
+test('a un Firefox de Linux que se cuelga si se le pregunta mientras suena no se le pregunta lo que tarda en oírse', () => {
+  const agent = (system: string, version: number) => `Mozilla/5.0 (${system}; rv:${version}.0) Gecko/20100101 Firefox/${version}.0`;
+  const ask = (userAgent: string) => {
+    let asked = 0;
+    const ctx = {
+      currentTime: 3,
+      get outputLatency() { asked++; return 0.5; },
+      getOutputTimestamp() { asked++; return { contextTime: 2.5, performanceTime: 1000 }; },
+    };
+    avoidHang(ctx, userAgent);
+    return { heard: audibleTime(ctx, 1000, 1000), asked };
+  };
+  for (const system of ['X11; Linux x86_64', 'X11; Ubuntu; Linux x86_64', 'Wayland; Linux x86_64']) {
+    const { heard, asked } = ask(agent(system, 163));
+    expect(asked, system).toBe(0);
+    // Con lo que suele tardar.
+    expect(heard).toBeLessThan(3);
+    expect(heard).toBeGreaterThan(2.9);
+  }
+  // Desde el 164 ya no se cuelga, y en los demás sistemas, nunca.
+  for (const fine of [
+    agent('X11; Linux x86_64', 164), agent('Windows NT 10.0; Win64; x64', 162), agent('Macintosh; Intel Mac OS X 10.15', 162),
+    'Mozilla/5.0 (Android 16; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+  ]) expect(ask(fine), fine).toEqual({ heard: 2.5, asked: 2 });
 });

@@ -5,6 +5,19 @@ export interface OutputClock {
   getOutputTimestamp?(): AudioTimestamp;
 }
 
+/** Lo que suele tardar en oírse en un Linux, en segundos. */
+const LINUX_LATENCY = 0.03;
+
+/**
+ * Hasta el 163, un Firefox de Linux se queda colgado para siempre si, mientras suena, se le pregunta lo que tarda en oírse:
+ * sus hilos se esperan en círculo (su fallo 2087988). A ese no se le pregunta.
+ */
+export function avoidHang(ctx: OutputClock, userAgent = navigator.userAgent): void {
+  const version = /(X11|Linux).* Firefox\/(\d+)/.exec(userAgent)?.[2];
+  if (!version || Number(version) > 163) return;
+  Object.defineProperties(ctx, { outputLatency: { value: LINUX_LATENCY }, getOutputTimestamp: { value: undefined } });
+}
+
 /** Instante del audio, en segundos, que se estaba oyendo a esa hora. Las horas, como `performance.now()`. */
 export function audibleTime(ctx: OutputClock, wallMs: number, now = performance.now()): number {
   const heard = ctx.currentTime - (ctx.outputLatency || 0);

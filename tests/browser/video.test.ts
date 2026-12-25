@@ -141,7 +141,11 @@ for (const native of [true, false]) {
     await expect(button('Reproducir')).toBeHidden();
     await button('Pantalla completa').click();
     await expect(button('Pantalla completa')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => view.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+    // En Firefox mide lo que la pantalla, y no lo que la página de la prueba.
+    await expect.poll(() => view.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width - innerWidth, height - innerHeight];
+    })).toEqual([0, 0, 0, 0]);
     // Nada de la página queda encima.
     expect(await page.evaluate(() => [[5, 5], [innerWidth / 2, 60], [innerWidth - 5, 5]].map(([x, y]) => document.elementFromPoint(x, y)?.closest('.video-view') !== null))).toEqual([true, true, true]);
     await button('Reproducir').click();

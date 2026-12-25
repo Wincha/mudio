@@ -39,18 +39,18 @@ test('la ventana se arrastra, se minimiza y pasa delante al pulsarla', async ({ 
   const t = (await title.boundingBox())!;
   await page.mouse.move(t.x + 200, t.y + 10);
   await page.mouse.down();
-  await page.mouse.move(t.x + 240, t.y + 40, { steps: 3 });
+  await page.mouse.move(t.x + 160, t.y + 50, { steps: 3 });
   await page.mouse.up();
   const after = (await win.boundingBox())!;
-  expect([after.x - before.x, after.y - before.y]).toEqual([40, 30]);
+  expect([after.x - before.x, after.y - before.y]).toEqual([-40, 40]);
   await win.getByRole('button', { name: 'Minimizar' }).click();
   await expect(win.locator('.window-body')).toBeHidden();
   await win.getByRole('button', { name: 'Minimizar' }).click();
   await page.locator('.channel').nth(1).locator('.name').click();
   const z = (name: string) => page.getByRole('dialog', { name }).evaluate((e) => Number((e as HTMLElement).style.zIndex));
   expect(await z('Clap')).toBeGreaterThan(await z('Kick'));
-  // Clap tapa casi toda la ventana: solo asoma el borde derecho.
-  await win.click({ position: { x: after.width - 4, y: 200 } });
+  // Clap tapa casi toda la ventana: solo asoma por abajo.
+  await win.click({ position: { x: after.width / 2, y: after.height - 4 } });
   expect(await z('Kick')).toBeGreaterThan(await z('Clap'));
 });
 

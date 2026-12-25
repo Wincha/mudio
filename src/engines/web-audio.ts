@@ -1,4 +1,5 @@
 import type { AudioOptions } from '../core/environment.ts';
+import { avoidHang } from '../core/live-clock.ts';
 import { toAudioBuffer } from '../core/decode.ts';
 import { earOf, micOf, latencyOf, openMic, stopMic, tellSession, type AudioSystem } from './audio-system.ts';
 import { createMaster } from './worklet.ts';
@@ -22,6 +23,7 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
     console.error(e);
     ctx = new AudioContext({ latencyHint });
   }
+  avoidHang(ctx);
   let failed: string | undefined;
   if (output && ctx.setSinkId) {
     try {

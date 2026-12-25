@@ -54,7 +54,7 @@ test('las ventanas se abren centradas y enteras a la vista, sin taparse el títu
   const view = page.viewportSize()!;
   const { y: top } = await area(page);
   const seen: { x: number; y: number }[] = [];
-  for (const id of ['#open-roll', '#settings', '#open-playlist', '.channel .name']) {
+  for (const id of ['#open-roll', '#settings', '#open-playlist', '#open-jam']) {
     await page.locator(id).first().click({ force: true });
     const box = (await page.locator('.window').last().boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(top);
@@ -108,11 +108,13 @@ test('la ayuda que no cabe se desplaza sola hasta el final, aunque el ratón se 
   await page.mouse.move(box.x + 200, box.y + 100);
   await expect.poll(hidden).toBeGreaterThan(10);
   let y = 100;
+  // A la velocidad de leerlo, son unos diez segundos.
+  test.slow();
   await expect.poll(async () => {
     y = y === 100 ? 140 : 100;
     await page.mouse.move(box.x + 200, box.y + y);
     return hidden();
-  }, { timeout: 12_000, intervals: [300] }).toBeLessThan(0);
+  }, { timeout: 40_000, intervals: [300] }).toBeLessThan(0);
   // Un texto que cabe se queda quieto y entero.
   await page.locator('#undo').hover();
   await expect(page.locator('#hint')).toHaveText(`Deshacer (${MOD}+Z)`);
