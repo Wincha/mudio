@@ -32,7 +32,7 @@ use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
 use instrument::{Instrument, SynthNote};
 use fx::sample::{self, PARAMS};
-use fx::{retune, separate, sing, stretch};
+use fx::{listen, retune, separate, sing, stretch};
 use slide::Slide;
 use std::cell::UnsafeCell;
 
@@ -681,6 +681,8 @@ struct Render {
     phones: Vec<(u8, bool, f64, f64)>,
     bank: Option<sing::Bank>,
     score: sing::Score,
+    /// Lo que se ha oído en una voz, para la página.
+    heard: Vec<f64>,
 }
 
 struct Slot(UnsafeCell<Render>);
@@ -688,7 +690,7 @@ struct Slot(UnsafeCell<Render>);
 unsafe impl Sync for Slot {}
 
 static RENDER: Slot = Slot(UnsafeCell::new(Render { channels: Vec::new(), rate: 0.0, params: [0.0; PARAMS], notes: Vec::new(), split: None,
-    phones: Vec::new(), bank: None, score: sing::Score::new() }));
+    phones: Vec::new(), bank: None, score: sing::Score::new(), heard: Vec::new() }));
 
 fn rendering() -> &'static mut Render {
     // SAFETY: igual que en `engine`.
@@ -740,6 +742,26 @@ pub extern "C" fn render_note(start: f64, end: f64, pitch: f64, to: f64, keep: f
 pub extern "C" fn render_retune() {
     let r = rendering();
     r.channels = retune::retune(&r.channels, r.rate, &std::mem::take(&mut r.notes));
+}
+
+/// Escucha las notas de la voz que hay en el primer canal, y dice cuántas son. Lo demás, en `listen_ptr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn listen_run() -> usize {
+    let r = rendering();
+    let (spans, contour) = listen::listen(&r.channels[0], r.rate);
+    r.heard = spans.iter().flat_map(|s| [s.start, s.end, s.pitch, s.level]).chain(contour.iter().map(|p| p.unwrap_or(f64::NAN))).collect();
+    spans.len()
+}
+
+/// Cuántos números hay para leer: cuatro por nota (principio, final, tono y fuerza) y, detrás, el tono de cada mirada, o NaN.
+#[unsafe(no_mangle)]
+pub extern "C" fn listen_count() -> usize {
+    rendering().heard.len()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn listen_ptr() -> *const f64 {
+    rendering().heard.as_ptr()
 }
 
 /// Empieza a separar en pistas lo cargado con `render_begin`. `wanted`, un bit por cada una de `separate::Stem`.

@@ -12,22 +12,10 @@ export type Transcription = (typeof TRANSCRIPTIONS)[number];
 /** Las piezas que se distinguen en una batería. */
 export type DrumPart = 'kick' | 'snare' | 'hat';
 
-/** A esta frecuencia se busca el tono: de sobra para una voz o un bajo, y cuesta la mitad. */
+/** A esta frecuencia se buscan los acordes: de sobra, y cuesta la mitad. */
 const RATE = 22050;
-/** Cada cuánto se mira, en segundos, y cuánto se escucha cada vez. */
+/** Cada cuánto se mira el tono de una voz, en segundos. Está también en `fx/listen.rs`. */
 export const HOP = 0.01;
-const WINDOW = 1536;
-/** Lo más corto que cuenta como nota, y el hueco que la corta, en miradas. */
-const SHORTEST = 6;
-const GAP = 4;
-/** Cuánto hay que alejarse de una nota, en semitonos, para que sea otra: un vibrato no la cambia. */
-const LEAVES = 0.65;
-/** Cuánto tiene que subir la fuerza en pocas miradas para que la misma nota se haya vuelto a dar. */
-const AGAIN = 2;
-/** Lo que tiene que llevar sonando para que cuente como otra: una sílaba sube dos veces, en la consonante y en la vocal. */
-const REPEATS = 10;
-/** Hasta dónde se busca hacia atrás el golpe con el que entró una nota: su tono se reconoce algo después, cuando calla la anterior. */
-const LOOK_BACK = 9;
 
 /** A menos muestras, promediando: quita lo más agudo, que no hace falta. */
 function decimate(x: Float32Array, rate: number, to = RATE): { y: Float32Array; rate: number } {
@@ -56,107 +44,37 @@ const strength = (level: number, loudest: number) => 0.95 * Math.sqrt(level / lo
 /** Una nota de una voz: segundos, su tono de verdad, en semitonos con decimales, y lo fuerte que suena, de 0 a 1 de lo más fuerte. */
 export interface Span { start: number; end: number; pitch: number; level: number }
 
-/** Una melodía de una sola voz. `stepSeconds`, lo que dura un paso de la canción. */
-export const melodyNotes = (source: Float32Array, rate: number, stepSeconds: number): PatternNote[] =>
-  fitting(melodyTrack(source, rate).spans.map(({ start, end, pitch, level }) => note(start / stepSeconds, (end - start) / stepSeconds, Math.round(pitch), strength(level, 1))));
-
 /** Las notas de una voz, y su tono en cada mirada. */
-export function melodyTrack(source: Float32Array, sourceRate: number): { spans: Span[]; contour: (number | undefined)[] } {
-  const { y: x, rate } = decimate(source, sourceRate);
-  const hop = Math.round(rate * HOP);
-  const count = Math.max(0, Math.ceil(x.length / hop));
-  const levels = Array.from({ length: count }, (_, i) => rms(x, i * hop, (i + 1) * hop));
-  const loudest = levels.reduce((a, b) => Math.max(a, b), 0);
-  if (loudest < 1e-4) return { spans: [], contour: [] };
-  const frame = new Float32Array(WINDOW);
-  const pitches = levels.map((level, i) => {
-    // Lo que queda sonando muy por debajo no es otra nota.
-    if (level < loudest * 0.03) return undefined;
-    const from = i * hop + (hop >> 1) - (WINDOW >> 1);
-    for (let k = 0; k < WINDOW; k++) frame[k] = x[from + k] ?? 0;
-    const heard = detectPitch(frame, rate);
-    return heard && pitchOf(heard.hz);
-  });
-  // Una mirada suelta que se equivoca de octava no cuenta: vale la del medio de cinco.
-  const steady = pitches.map((p, i) => {
-    if (p === undefined) return undefined;
-    const near = pitches.slice(Math.max(0, i - 2), i + 3).filter((q) => q !== undefined).sort((a, b) => a - b);
-    return near[near.length >> 1];
-  });
-  // Lo fuerte que va, en periodos enteros: con un trozo cualquiera, un bajo subiría y bajaría en cada vuelta de la onda.
-  const force = steady.map((p, i) => {
-    if (p === undefined) return levels[i];
-    const period = rate / (440 * 2 ** ((p - 69) / 12));
-    return rms(x, i * hop, i * hop + Math.round(Math.ceil(hop / period) * period));
-  });
+export interface Track { spans: Span[]; contour: (number | undefined)[] }
 
-  // La diferencia entre muestras: el golpe de una nota nueva trae agudos, aunque debajo siga sonando la de antes.
-  const edge = levels.map((_, i) => {
-    let sum = 0;
-    for (let k = Math.max(1, i * hop); k < Math.min((i + 1) * hop, x.length); k++) sum += (x[k] - x[k - 1]) ** 2;
-    return Math.sqrt(sum / hop) + loudest * 1e-3;
-  });
-  /** Dónde entró de verdad la nota que se reconoce en `i`, sin pasar de `least`. */
-  const entry = (i: number, least: number) => {
-    let [best, rise] = [i, 1.5];
-    for (let k = Math.max(1, least, i - LOOK_BACK); k <= i; k++) {
-      const up = edge[k] / Math.max(...edge.slice(Math.max(0, k - 2), k));
-      if (up > rise) [best, rise] = [k, up];
-    }
-    return best;
-  };
-
-  const spans: Span[] = [];
-  let from = -1;
-  /** Desde cuándo se reconoce su tono. */
-  let known = 0;
-  let last = 0;
-  let sum = 0;
-  let heard = 0;
-  let peak = 0;
-  /** Miradas seguidas que ya suenan a otra cosa. */
-  let away = 0;
-  const close = (to: number) => {
-    if (from >= 0 && to - known >= SHORTEST) {
-      const pitch = sum / heard;
-      if (pitch >= 0 && pitch <= 127) spans.push({ start: from * HOP, end: to * HOP, pitch, level: peak / loudest });
-    }
-    from = -1;
-  };
-  const open = (start: number, i: number) => {
-    [from, known, last, sum, heard, peak, away] = [start, i, i, 0, 0, 0, 0];
-  };
-  for (let i = 0; i < count; i++) {
-    const p = steady[i];
-    if (p === undefined) {
-      if (from >= 0 && i - last >= GAP) close(last + 1);
-      continue;
-    }
-    if (from < 0) open(entry(i, last + 1), i);
-    else if (i - from >= REPEATS && force[i] > loudest * 0.1 && force[i] > AGAIN * Math.min(...force.slice(Math.max(from, i - 3), i))) {
-      close(i);
-      open(i, i);
-    } else if (heard > 0 && Math.abs(p - sum / heard) > LEAVES) {
-      // Otra nota, si no es solo un momento: empieza donde se fue de la de antes.
-      if (++away >= GAP) {
-        const first = i - away + 1;
-        const start = entry(first, from + 1);
-        close(start);
-        open(start, first);
-        for (let k = first; k < i; k++) if (steady[k] !== undefined) [sum, heard] = [sum + steady[k]!, heard + 1];
-      } else {
-        last = i;
-        continue;
-      }
-    } else away = 0;
-    sum += p;
-    heard++;
-    peak = Math.max(peak, levels[i]);
-    last = i;
-  }
-  close(last + 1);
-  return { spans, contour: steady };
+/** Lo que se usa del motor para escuchar una voz. */
+export interface Listener {
+  memory: WebAssembly.Memory;
+  render_begin(frames: number, channels: number, rate: number): void;
+  render_ptr(channel: number): number;
+  listen_run(): number;
+  listen_count(): number;
+  listen_ptr(): number;
 }
+
+/** Las escucha el motor (`fx/listen.rs`): son cientos de transformadas por segundo de voz. */
+export function trackVoice(dsp: Listener, x: Float32Array, rate: number): Track {
+  dsp.render_begin(x.length, 1, rate);
+  new Float32Array(dsp.memory.buffer, dsp.render_ptr(0) >>> 0, x.length).set(x);
+  const count = dsp.listen_run();
+  const all = new Float64Array(dsp.memory.buffer, dsp.listen_ptr() >>> 0, dsp.listen_count());
+  return {
+    spans: Array.from({ length: count }, (_, i) => {
+      const [start, end, pitch, level] = all.subarray(4 * i);
+      return { start, end, pitch, level };
+    }),
+    contour: Array.from(all.subarray(4 * count), (p) => (Number.isNaN(p) ? undefined : p)),
+  };
+}
+
+/** Una melodía de una sola voz. `stepSeconds`, lo que dura un paso de la canción. */
+export const melodyNotes = ({ spans }: Track, stepSeconds: number): PatternNote[] =>
+  fitting(spans.map(({ start, end, pitch, level }) => note(start / stepSeconds, (end - start) / stepSeconds, Math.round(pitch), strength(level, 1))));
 
 /** Lo que cabe en un patrón. */
 const fitting = (notes: readonly PatternNote[]) => notes.filter((n) => n.start < MAX_STEPS).map((n) => ({ ...n, length: Math.min(n.length, MAX_STEPS - n.start) }));
@@ -296,5 +214,8 @@ export function drumNotes(x: Float32Array, rate: number, stepSeconds: number): R
 /** Lo que ha salido, por piezas; una melodía o unos acordes son una sola. */
 /** `markers` da los acordes por su nombre, para ponerlos en la regla de la canción. */
 export type Transcribed = Partial<Record<DrumPart | 'notes', PatternNote[]>> & { chords?: ChordSpan[] };
-export const transcribe = (kind: Transcription, x: Float32Array, rate: number, stepSeconds: number): Transcribed =>
-  (kind === 'markers' ? { chords: heardChords(x, rate, stepSeconds) } : kind === 'drums' ? drumNotes(x, rate, stepSeconds) : { notes: (kind === 'melody' ? melodyNotes : chordsAsNotes)(x, rate, stepSeconds) });
+export function transcribe(dsp: Listener, kind: Transcription, x: Float32Array, rate: number, stepSeconds: number): Transcribed {
+  if (kind === 'markers') return { chords: heardChords(x, rate, stepSeconds) };
+  if (kind === 'drums') return drumNotes(x, rate, stepSeconds);
+  return { notes: kind === 'melody' ? melodyNotes(trackVoice(dsp, x, rate), stepSeconds) : chordsAsNotes(x, rate, stepSeconds) };
+}

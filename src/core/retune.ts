@@ -1,5 +1,5 @@
 import { SCALES, type ScaleId } from './melody.ts';
-import { HOP, melodyTrack } from './transcribe.ts';
+import { HOP, type Track } from './transcribe.ts';
 
 /**
  * Editor de tono: las notas de una voz grabada, cada una con el tono que tiene y el que se quiere. El sonido lo calcula
@@ -24,11 +24,8 @@ const SHORTEST = 0.04;
 /** Las que se leen de un archivo, como mucho. */
 const MOST_NOTES = 20000;
 
-/** Las notas que se oyen, cada una donde está, y el tono en cada mirada (cada `HOP` segundos), para dibujarlo. */
-export function listenNotes(x: Float32Array, rate: number): { notes: TunedNote[]; contour: (number | undefined)[] } {
-  const { spans, contour } = melodyTrack(x, rate);
-  return { contour, notes: spans.map(({ start, end, pitch }) => ({ start, end, pitch, to: pitch, keep: 1 })) };
-}
+/** Las notas de una voz, cada una donde está. */
+export const notesOf = ({ spans }: Track): TunedNote[] => spans.map(({ start, end, pitch }) => ({ start, end, pitch, to: pitch, keep: 1 }));
 
 const same = (n: TunedNote) => Math.abs(n.to - n.pitch) < 1e-6 && n.keep === 1;
 /** Si hay algo que calcular. */

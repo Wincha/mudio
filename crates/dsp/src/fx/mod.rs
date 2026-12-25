@@ -20,6 +20,7 @@ mod fourier;
 pub use analyzer::SCOPE;
 mod gate;
 mod limiter;
+pub mod listen;
 pub mod line;
 mod multiband;
 mod parametric;

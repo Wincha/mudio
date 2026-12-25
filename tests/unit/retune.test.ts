@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { changesTune, correctAll, joinNotes, listenNotes, moveNotes, MOST_MOVE, nearestIn, readTuned, splitNote, type TunedNote } from '../../src/core/retune.ts';
+import { changesTune, correctAll, joinNotes, moveNotes, MOST_MOVE, nearestIn, notesOf, readTuned, splitNote, type TunedNote } from '../../src/core/retune.ts';
+import { trackVoice } from '../../src/core/transcribe.ts';
+import { engine } from './engine.ts';
 
 const RATE = 48000;
 /** Una voz de prueba: cada nota, con sus armónicos, de un segundo a otro. */
@@ -17,6 +19,12 @@ function sung(notes: [pitch: number, start: number, end: number][], seconds: num
   return x;
 }
 const note = (start: number, end: number, pitch: number, to = pitch, keep = 1): TunedNote => ({ start, end, pitch, to, keep });
+
+const dsp = engine();
+const listenNotes = (x: Float32Array, rate: number) => {
+  const track = trackVoice(dsp, x, rate);
+  return { notes: notesOf(track), contour: track.contour };
+};
 
 describe('oír las notas de una voz', () => {
   test('con el tono que tienen de verdad, sin redondear, y dónde suena cada una', () => {

@@ -9,6 +9,8 @@ const TAU = 2 * Math.PI;
 
 /** Una onda: `x` va de 0 a 1 a lo largo de ella, y `m`, a lo largo de la tabla. */
 type Shape = (x: number, m: number) => number;
+/** Lo mismo, por armónicos: cuánto hay del `k`, y su fase. */
+interface Harmonics { last: number; level(k: number, m: number): number; phase(k: number): number }
 
 const saw = (x: number) => 1 - 2 * (x % 1);
 const pulse = (x: number, width: number) => (x % 1 < width ? 1 : -1);
@@ -17,18 +19,22 @@ const sine = (x: number) => Math.sin(TAU * x);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const bell = (x: number, width: number) => Math.exp(-((x / width) ** 2));
 
-/** Suma de armónicos. `level` dice cuánto hay del `k`. Las fases, revueltas, para que no se junten en un pico. */
-const additive = (last: number, level: (k: number, m: number) => number, phases = (k: number) => (k * k * 0.618) % 1): Shape => {
-  const known = Array.from({ length: last + 1 }, (_, k) => phases(k));
-  return (x, m) => {
-    let sum = 0;
-    for (let k = 1; k <= last; k++) {
-      const a = level(k, m);
-      if (a > 1e-4) sum += a * sine(k * x + known[k]);
-    }
-    return sum;
-  };
-};
+/** Las fases, revueltas, para que no se junten en un pico. */
+const additive = (last: number, level: Harmonics['level'], phase: Harmonics['phase'] = (k) => (k * k * 0.618) % 1): Harmonics => ({ last, level, phase });
+
+/** Una vuelta de seno: el armónico `k` es la misma, leída de `k` en `k`. */
+const turn = Float64Array.from({ length: FRAME }, (_, i) => sine(i / FRAME));
+/** Suma los armónicos en una onda. */
+function addUp({ last, level, phase }: Harmonics, m: number, wave: Float32Array): void {
+  const sum = new Float64Array(FRAME);
+  for (let k = 1; k <= last; k++) {
+    const a = level(k, m);
+    if (a <= 1e-4) continue;
+    const [here, ahead] = [a * Math.cos(TAU * phase(k)), a * sine(phase(k))];
+    for (let i = 0; i < FRAME; i++) sum[i] += here * turn[(k * i) % FRAME] + ahead * turn[(k * i + FRAME / 4) % FRAME];
+  }
+  wave.set(sum);
+}
 
 /** Las resonancias de la boca en la a, la e, la i, la o y la u, en hercios. */
 const VOWELS = [[800, 1150, 2900], [400, 1700, 2600], [270, 2290, 3010], [450, 800, 2830], [325, 700, 2700]];
@@ -41,7 +47,7 @@ const vowel = (k: number, m: number) => {
   }, 0.02);
 };
 
-const SHAPES: Record<Exclude<(typeof TABLES)[number], 'own'>, Shape> = {
+const SHAPES: Record<Exclude<(typeof TABLES)[number], 'own'>, Shape | Harmonics> = {
   basic(x, m) {
     const all = [sine, triangle, saw, (y: number) => pulse(y, 0.5)];
     const at = Math.min(m * 3, 2.999);
@@ -91,7 +97,9 @@ export function factoryTable(index: number): Float32Array {
   const table = new Float32Array(FRAMES * FRAME);
   for (let f = 0; f < FRAMES; f++) {
     const wave = table.subarray(f * FRAME, (f + 1) * FRAME);
-    for (let i = 0; i < FRAME; i++) wave[i] = shape(i / FRAME, f / (FRAMES - 1));
+    const m = f / (FRAMES - 1);
+    if (typeof shape === 'function') for (let i = 0; i < FRAME; i++) wave[i] = shape(i / FRAME, m);
+    else addUp(shape, m, wave);
     level(wave);
   }
   made.set(index, table);

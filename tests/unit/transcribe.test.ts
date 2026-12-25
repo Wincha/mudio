@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createKit } from '../../src/core/kit.ts';
-import { chordsAsNotes, drumNotes, heardChords, melodyNotes } from '../../src/core/transcribe.ts';
+import { chordsAsNotes, drumNotes, heardChords, melodyNotes, trackVoice } from '../../src/core/transcribe.ts';
+import { engine } from './engine.ts';
 
 const RATE = 48000;
 const STEP = 0.125;
@@ -30,11 +31,14 @@ function render(notes: [number, number, number][], steps: number, o: { vibrato?:
   return x;
 }
 
+const dsp = engine();
+const tuneOf = (x: Float32Array, rate: number, step: number) => melodyNotes(trackVoice(dsp, x, rate), step);
+
 describe('melodía', () => {
   const tune: [number, number, number][] = [[60, 0, 4], [64, 4, 2], [67, 6, 2], [67, 8, 4], [72, 14, 2]];
   /** Cada nota en su sitio, a menos de un cuarto de paso (30 ms). */
   const expectTune = (x: Float32Array, expected = tune) => {
-    const notes = melodyNotes(x, RATE, STEP);
+    const notes = tuneOf(x, RATE, STEP);
     expect(notes.map((n) => n.note)).toEqual(expected.map(([n]) => n));
     notes.forEach((n, i) => {
       expect(Math.abs(n.start - expected[i][1])).toBeLessThan(0.3);
@@ -47,18 +51,18 @@ describe('melodía', () => {
   test('a otra frecuencia de muestreo', () => {
     const x = render(tune, 18);
     // Leído como si fuera de 44100, todo baja y se alarga igual.
-    const notes = melodyNotes(x, 44100, (STEP * 48000) / 44100);
+    const notes = tuneOf(x, 44100, (STEP * 48000) / 44100);
     expect(notes.map((n) => n.note)).toEqual([59, 63, 66, 66, 71]);
   });
   test('silencio y ruido no son notas', () => {
-    expect(melodyNotes(new Float32Array(RATE), RATE, STEP)).toEqual([]);
-    expect(melodyNotes(new Float32Array(0), RATE, STEP)).toEqual([]);
-    expect(melodyNotes(render([], 8, { noise: 0.3 }), RATE, STEP)).toEqual([]);
+    expect(tuneOf(new Float32Array(RATE), RATE, STEP)).toEqual([]);
+    expect(tuneOf(new Float32Array(0), RATE, STEP)).toEqual([]);
+    expect(tuneOf(render([], 8, { noise: 0.3 }), RATE, STEP)).toEqual([]);
   });
   test('lo fuerte sale fuerte', () => {
     const x = render([[60, 0, 2], [64, 4, 2]], 8);
     for (let i = 0; i < x.length / 2; i++) x[i] *= 0.25;
-    const [soft, loud] = melodyNotes(x, RATE, STEP);
+    const [soft, loud] = tuneOf(x, RATE, STEP);
     expect(soft.velocity).toBeLessThan(loud.velocity * 0.7);
   });
 });

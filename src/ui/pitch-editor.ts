@@ -1,10 +1,10 @@
 import type { Channel } from '../core/channel.ts';
 import { SCALES, type ScaleId } from '../core/melody.ts';
 import type { SongKey } from '../core/song-key.ts';
-import { changesTune, correctAll, joinNotes, listenNotes, moveNotes, splitNote, type TunedNote } from '../core/retune.ts';
+import { changesTune, correctAll, joinNotes, moveNotes, notesOf, splitNote, type TunedNote } from '../core/retune.ts';
 import { changesSound, defaultSampleFx } from '../core/sample-fx.ts';
 import { renderSample } from '../core/sample-renderer.ts';
-import { HOP } from '../core/transcribe.ts';
+import { HOP, type Track } from '../core/transcribe.ts';
 import { monoOf, type SampleData } from '../core/types.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { ListenJob } from '../worklets/listen.worker.ts';
@@ -37,10 +37,10 @@ export interface PitchEditorHost {
 }
 
 /** Escuchar una voz larga lleva su tiempo: en un hilo aparte, que se cierra al acabar. */
-function listen(x: Float32Array<ArrayBuffer>, rate: number): Promise<ReturnType<typeof listenNotes>> {
+function listen(x: Float32Array<ArrayBuffer>, rate: number): Promise<Track> {
   const worker = new Worker(new URL('../worklets/listen.worker.ts', import.meta.url), { type: 'module' });
-  return new Promise<ReturnType<typeof listenNotes>>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof listenNotes>>) => resolve(data);
+  return new Promise<Track>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<Track>) => resolve(data);
     worker.onerror = (e) => reject(new Error(e.message));
     worker.postMessage({ x, rate } satisfies ListenJob, [x.buffer]);
   }).finally(() => worker.terminate());
@@ -411,7 +411,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
     if (closed) return;
     heard = true;
     contour = found.contour;
-    if (!before) notes = found.notes;
+    if (!before) notes = notesOf(found);
     fit();
     refresh();
   }));

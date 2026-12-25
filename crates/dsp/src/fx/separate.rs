@@ -78,7 +78,7 @@ struct Stft {
     hop: usize,
     /// Hercios de un punto al siguiente.
     hz: f64,
-    fourier: Fourier,
+    fourier: Fourier<f64>,
     window: Vec<f64>,
 }
 

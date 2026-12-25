@@ -2,7 +2,7 @@
   "name": "mudio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.146.0",
+  "version": "0.146.1",
   "type": "module",
   "dependencies": {
     "tone": "^15.1.22"
@@ -24,7 +24,7 @@
     "wasm": "node scripts/build-wasm.mjs",
     "dev": "pnpm wasm && vite",
     "build": "pnpm wasm && tsc && vite build",
-    "test:unit": "vitest run",
+    "test:unit": "pnpm wasm && vitest run",
     "test:rust": "cargo test",
     "test:browser": "pnpm build && playwright test --project=\"tiempo real\" && playwright test --project=\"firefox tiempo real\"",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
