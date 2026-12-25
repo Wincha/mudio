@@ -82,32 +82,3 @@ export function splitFollows(all: readonly Follow[]): { channels: Map<number, Fo
   }
   return { channels, mixer };
 }
-
-/** Mueve los mandos en el hilo de audio, con lo último que dio cada modulador. */
-export class FollowPlayer {
-  private tables: readonly FollowTable[] = [];
-  private last: number[] = [];
-
-  constructor(private readonly apply: (op: number, a: number, b: number, c: number) => void) {}
-
-  set(tables: readonly FollowTable[]): void {
-    this.tables = tables;
-    this.last = tables.map(() => NaN);
-  }
-
-  /** `again`: también los que no hayan cambiado, porque alguien ha podido tocar esos mandos. */
-  run(values: ReadonlyMap<number, number>, again: boolean): void {
-    this.tables.forEach(({ place, orders, table }, i) => {
-      const value = values.get(place);
-      if (value === undefined || (!again && Math.abs(value - this.last[i]) < 1e-4)) return;
-      this.last[i] = value;
-      const at = Math.min(PARTS - 1, Math.floor(value * PARTS));
-      const share = value * PARTS - at;
-      for (let o = 0; o < orders; o++) {
-        const [a, b] = [(at * orders + o) * 4, ((at + 1) * orders + o) * 4];
-        const mix = (n: number) => table[a + n] + (table[b + n] - table[a + n]) * share;
-        this.apply(table[a], mix(1), mix(2), mix(3));
-      }
-    });
-  }
-}

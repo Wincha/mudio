@@ -1,47 +1,37 @@
-/** Lo que exporta el motor. Una instancia lleva todos los canales, el mezclador y la salida. */
+/** Lo que se usa del motor desde aquí. Una instancia lleva todos los canales, el mezclador y la salida. */
 export interface Dsp {
   memory: WebAssembly.Memory;
   init(outRate: number): void;
   out_ptr(side: number): number;
 
-  open_channel(maxVoices: number): number;
+  /** Crea un canal y dice su número. */
+  open_part(maxVoices: number): number;
+  /** Dónde escribir un mensaje de esos números, y dárselo a un canal o, con -1, a todo. Ver `mail.ts`. */
+  mail_ptr(length: number): number;
+  command(part: number, kind: number): void;
+  /** Toca un bloque de todos los canales, cada uno en su pista. Contesta cuántos se han cerrado. */
+  conduct(frame: number, frames: number): number;
+  /** Un canal suelto: queda en `out_ptr`. Contesta 1 si se ha cerrado. */
+  conduct_alone(part: number, frame: number, frames: number, now: number): number;
+  /** La mezcla, con todo ya en sus pistas. `now`, como `Date.now()`. */
+  conduct_end(frames: number, now: number): void;
+  /** Uno que se ha cerrado, o -1. */
+  take_closed(): number;
+
   /** Elige el canal del que hablan todas las de este grupo. */
   select_channel(index: number): void;
-  close_channel(index: number): void;
   alloc_sample(frames: number, channels: number, sampleRate: number): number;
   begin_sample(frames: number, channels: number, sampleRate: number): number;
   chunk_ptr(): number;
   chunk_size(): number;
   push_chunk(count: number): void;
   commit_sample(): void;
-  /** La nota que venga después entra y se va así: segundos que llevaba, que dura entera y de cada fundido. */
-  clip_fade(into: number, whole: number, fadeIn: number, fadeOut: number): void;
-  note_on(...params: number[]): void;
-  set_params(...params: number[]): void;
-  note_off(id: number, when: number): void;
-  cut(when: number): void;
-  /** Voces que pueden sonar a la vez. Cero, todas. */
-  set_polyphony(voices: number): void;
-  set_tension(attack: number, decay: number, release: number): void;
-  set_loop(mode: number, start: number, end: number, fade: number): void;
-  set_gains(left: number, right: number): void;
-  stop_all(): void;
-  sampler_param(param: number, value: number): void;
-  synth_init(kind: number): void;
-  synth_param(param: number, value: number): void;
-  synth_tempo(stepSeconds: number): void;
   /** Dónde escribir la tabla, o 0 si el instrumento no usa. */
   synth_table(oscillator: number, frames: number): number;
   /** Dónde escribir los samples (de 16 bits), o 0 si no usa o no caben. No suena hasta `synth_bank_ready`. */
   synth_bank(zones: number, frames: number): number;
   synth_bank_zones(): number;
   synth_bank_ready(): void;
-  synth_tune(semitones: number): void;
-  synth_note_on(id: number, when: number, key: number, note: number, velocity: number, pan: number, say: number): void;
-  /** Lleva a esa nota lo que suene en el canal en ese instante, a lo largo de esos segundos. */
-  slide(when: number, note: number, seconds: number): void;
-  /** Deja el bloque en `out_ptr`. Contesta 0 si es silencio. */
-  process(frame: number, frames: number): number;
 
   set_track(track: number, ll: number, lr: number, rl: number, rr: number): void;
   clear_sends(track: number): void;
@@ -55,11 +45,6 @@ export interface Dsp {
   swap_effects(track: number, a: number, b: number): void;
   /** Mezcla en una pista lo que haya en `out_ptr`. */
   mix_track(track: number, frames: number): void;
-  /** Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, NaN. */
-  mix_clock(step: number, stepFrames: number): void;
-  mix_end(frames: number): void;
-  /** Lo que da el modulador de esa ranura, de 0 a 1, o un valor negativo. Una vez por bloque, después de `mix_end`. */
-  mix_control(track: number, slot: number, frames: number): number;
   /** Muestras que tarda en salir lo que toca un canal, por los efectos que retrasan. */
   mix_latency(): number;
   take_peak(side: number): number;
@@ -77,8 +62,6 @@ const MAX_BLOCK = 4096;
 /** El motor, con vistas a su salida que siguen valiendo aunque su memoria crezca. */
 export class Engine {
   readonly dsp: Dsp;
-  /** Lo último que dio cada modulador del mixer, por su sitio (pista y ranura, seguidas). Lo leen los canales y el mixer. */
-  readonly controls = new Map<number, number>();
   private views: Float32Array[] = [];
 
   constructor(wasm: ArrayBuffer) {

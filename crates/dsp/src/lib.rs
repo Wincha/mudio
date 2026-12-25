@@ -1,6 +1,7 @@
 //! ABI C mínima para el AudioWorklet: sin wasm-bindgen, que no funciona bien ahí.
 //! El host escribe el PCM en `alloc_sample` y lee la salida en `out_ptr`.
 
+pub mod conductor;
 pub mod fx;
 pub mod guitar;
 pub mod instrument;
@@ -19,6 +20,7 @@ pub mod voice;
 pub mod wave;
 pub mod wavetable;
 
+use conductor::Conductor;
 use limiter::Limiter;
 use mixer::Mixer;
 use sampler::{Loop, Note, Params, Sampler};
@@ -91,7 +93,8 @@ unsafe impl Sync for Global {}
 static ENGINE: Global = Global(UnsafeCell::new(None));
 
 fn engine() -> &'static mut Engine {
-    // SAFETY: un solo hilo y ninguna función exportada llama a otra, así que no hay alias.
+    // SAFETY: un solo hilo, y nadie guarda lo que devuelve: el director llama a las funciones exportadas, pero no toca el motor
+    // por su cuenta, así que no hay alias.
     unsafe { (*ENGINE.0.get()).as_mut().expect("init no llamado") }
 }
 
@@ -112,12 +115,77 @@ pub extern "C" fn init(out_rate: f64) {
         scope: vec![0.0; 2 * fx::SCOPE],
     };
     // SAFETY: igual que en `engine`.
-    unsafe { *ENGINE.0.get() = Some(engine) };
+    unsafe {
+        *ENGINE.0.get() = Some(engine);
+        *BATON.0.get() = Some(Baton { conductor: Conductor::new(out_rate), mail: Vec::with_capacity(4096) });
+    }
+}
+
+/// Quien dirige, y el sitio donde se le escriben los mensajes.
+struct Baton {
+    conductor: Conductor,
+    mail: Vec<f64>,
+}
+struct Hand(UnsafeCell<Option<Baton>>);
+// SAFETY: igual que `Global`.
+unsafe impl Sync for Hand {}
+
+static BATON: Hand = Hand(UnsafeCell::new(None));
+
+fn baton() -> &'static mut Baton {
+    // SAFETY: un solo hilo, y nada de lo que hace el director vuelve a entrar aquí.
+    unsafe { (*BATON.0.get()).as_mut().expect("init no llamado") }
+}
+
+/// Crea un canal dirigido y devuelve su número.
+#[unsafe(no_mangle)]
+pub extern "C" fn open_part(max_voices: usize) -> usize {
+    let index = open_channel(max_voices);
+    baton().conductor.open(index);
+    index
+}
+
+/// Dónde escribir un mensaje de esos números, antes de `command`.
+#[unsafe(no_mangle)]
+pub extern "C" fn mail_ptr(len: usize) -> *mut f64 {
+    let mail = &mut baton().mail;
+    mail.resize(len, 0.0);
+    mail.as_mut_ptr()
+}
+
+/// Lo que se ha escrito en `mail_ptr`, para ese canal; o para todo, con el mayor número que cabe. Ver `conductor.rs`.
+#[unsafe(no_mangle)]
+pub extern "C" fn command(part: usize, kind: usize) {
+    let b = baton();
+    b.conductor.command((part != usize::MAX).then_some(part), kind, &b.mail);
+}
+
+/// Toca un bloque de todos los canales, cada uno en su pista. Devuelve cuántos se han cerrado y no se han dicho.
+#[unsafe(no_mangle)]
+pub extern "C" fn conduct(frame: f64, frames: usize) -> usize {
+    baton().conductor.conduct(frame, frames)
+}
+
+/// Un canal suelto, sin mixer. `now`: la hora, en ms. Devuelve 1 si ha acabado de cerrarse.
+#[unsafe(no_mangle)]
+pub extern "C" fn conduct_alone(part: usize, frame: f64, frames: usize, now: f64) -> u32 {
+    baton().conductor.conduct_alone(part, frame, frames, now) as u32
+}
+
+/// La mezcla, con todo ya en sus pistas.
+#[unsafe(no_mangle)]
+pub extern "C" fn conduct_end(frames: usize, now: f64) {
+    baton().conductor.end(frames, now);
+}
+
+/// Un canal que se ha cerrado, o -1. Cada uno, una vez.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_closed() -> i32 {
+    baton().conductor.take_closed().map_or(-1, |i| i as i32)
 }
 
 /// Crea un canal y devuelve su número.
-#[unsafe(no_mangle)]
-pub extern "C" fn open_channel(max_voices: usize) -> usize {
+fn open_channel(max_voices: usize) -> usize {
     let e = engine();
     let channel = Some(Channel { sampler: Sampler::new(e.out_rate, max_voices), synth: None, slides: Vec::with_capacity(SLIDES) });
     if let Some(free) = e.channels.iter().position(Option::is_none) {
@@ -134,8 +202,7 @@ pub extern "C" fn select_channel(index: usize) {
     engine().current = index;
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn close_channel(index: usize) {
+fn close_channel(index: usize) {
     engine().channels[index] = None;
 }
 
@@ -173,14 +240,12 @@ pub extern "C" fn commit_sample() {
 }
 
 /// La nota que venga después es un clip con fundidos: segundos que llevaba ya sonando, que dura entero, y de cada uno.
-#[unsafe(no_mangle)]
-pub extern "C" fn clip_fade(into: f64, whole: f64, fade_in: f64, fade_out: f64) {
+fn clip_fade(into: f64, whole: f64, fade_in: f64, fade_out: f64) {
     channel().sampler.clip_fade(into, whole, fade_in, fade_out);
 }
 
-#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn note_on(
+fn note_on(
     id: f64, when: f64, duration: f64, note: f64, root: f64, velocity: f64, start: f64, end: f64,
     delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, declick: f64, pan: f64,
     key: f64, gated: f64, declick_in: f64, bleed: f64,
@@ -191,16 +256,14 @@ pub extern "C" fn note_on(
     });
 }
 
-#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn set_params(
+fn set_params(
     root: f64, end: f64, delay: f64, attack: f64, hold: f64, decay: f64, sustain: f64, release: f64, gated: f64,
 ) {
     channel().sampler.set_params(&Params { gated: gated != 0.0, root, end, delay, attack, hold, decay, sustain, release });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn note_off(id: f64, when: f64) {
+fn note_off(id: f64, when: f64) {
     let e = channel();
     e.sampler.note_off(id, when);
     if let Some((_, s)) = &mut e.synth {
@@ -208,8 +271,7 @@ pub extern "C" fn note_off(id: f64, when: f64) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn cut(when: f64) {
+fn cut(when: f64) {
     let e = channel();
     e.sampler.cut(when);
     if let Some((_, s)) = &mut e.synth {
@@ -218,20 +280,17 @@ pub extern "C" fn cut(when: f64) {
 }
 
 /// Bucle del sample mientras dura la tecla: 0, ninguno; 1, hacia delante; 2, ida y vuelta. Antes de `set_params`.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_loop(mode: usize, start: f64, end: f64, fade: f64) {
+fn set_loop(mode: usize, start: f64, end: f64, fade: f64) {
     channel().sampler.set_loop(Loop { mode, start, end, fade });
 }
 
 /// Tensión del ataque, la caída y el final del sampler. Antes de `set_params`.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_tension(attack: f64, decay: f64, release: f64) {
+fn set_tension(attack: f64, decay: f64, release: f64) {
     channel().sampler.set_tension([attack, decay, release]);
 }
 
 /// Voces que pueden sonar a la vez en el canal. Cero, todas.
-#[unsafe(no_mangle)]
-pub extern "C" fn set_polyphony(voices: usize) {
+fn set_polyphony(voices: usize) {
     let e = channel();
     e.sampler.set_polyphony(voices);
     if let Some((_, s)) = &mut e.synth {
@@ -239,8 +298,7 @@ pub extern "C" fn set_polyphony(voices: usize) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn set_gains(left: f32, right: f32) {
+fn set_gains(left: f32, right: f32) {
     let e = channel();
     e.sampler.set_gains(left, right);
     if let Some((_, s)) = &mut e.synth {
@@ -248,8 +306,7 @@ pub extern "C" fn set_gains(left: f32, right: f32) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn stop_all() {
+fn stop_all() {
     let e = channel();
     e.slides.clear();
     e.sampler.stop_all();
@@ -260,8 +317,7 @@ pub extern "C" fn stop_all() {
 
 /// Prepara el instrumento `kind`, si no es el que ya había. Hay que hacerlo antes de usar lo que empieza por `synth_`,
 /// y poner después el volumen.
-#[unsafe(no_mangle)]
-pub extern "C" fn synth_init(kind: usize) {
+fn synth_init(kind: usize) {
     let rate = engine().out_rate;
     let c = channel();
     if c.synth.as_ref().is_none_or(|(now, _)| *now != kind) {
@@ -269,22 +325,19 @@ pub extern "C" fn synth_init(kind: usize) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn synth_param(param: usize, value: f64) {
+fn synth_param(param: usize, value: f64) {
     if let Some((_, s)) = &mut channel().synth {
         s.set_param(param, value);
     }
 }
 
 /// Un mando del filtro, las envolventes o los LFO del sampler, en el orden de `shape.rs`.
-#[unsafe(no_mangle)]
-pub extern "C" fn sampler_param(param: usize, value: f64) {
+fn sampler_param(param: usize, value: f64) {
     channel().sampler.set_shape(param, value);
 }
 
 /// Lo que dura un paso, para lo que va al compás.
-#[unsafe(no_mangle)]
-pub extern "C" fn synth_tempo(step_seconds: f64) {
+fn synth_tempo(step_seconds: f64) {
     channel().sampler.set_tempo(step_seconds);
     if let Some((_, s)) = &mut channel().synth {
         s.set_tempo(step_seconds);
@@ -320,23 +373,20 @@ pub extern "C" fn synth_bank_ready() {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn synth_tune(semitones: f64) {
+fn synth_tune(semitones: f64) {
     if let Some((_, s)) = &mut channel().synth {
         s.set_tune(semitones);
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64, say: f64) {
+fn synth_note_on(id: f64, when: f64, key: f64, note: f64, velocity: f64, pan: f64, say: f64) {
     if let Some((_, s)) = &mut channel().synth {
         s.note_on(&SynthNote { id, when, key, note, velocity, pan, say });
     }
 }
 
 /// Lleva a `note` lo que esté sonando en el canal en `when`, a lo largo de `seconds`. Dos a la vez, vale la primera.
-#[unsafe(no_mangle)]
-pub extern "C" fn slide(when: f64, note: f64, seconds: f64) {
+fn slide(when: f64, note: f64, seconds: f64) {
     let rate = engine().out_rate;
     let slides = &mut channel().slides;
     let when = (when * rate).round();
@@ -412,8 +462,7 @@ pub extern "C" fn mix_track(track: usize, frames: usize) {
 }
 
 /// Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, `step` es NaN.
-#[unsafe(no_mangle)]
-pub extern "C" fn mix_clock(step: f64, step_frames: f64) {
+fn mix_clock(step: f64, step_frames: f64) {
     engine().mixer.set_clock(fx::Clock { step, step_frames });
 }
 
@@ -424,8 +473,7 @@ pub extern "C" fn mix_latency() -> usize {
 }
 
 /// Deja en `out_ptr` la mezcla del bloque, ya limitada.
-#[unsafe(no_mangle)]
-pub extern "C" fn mix_end(frames: usize) {
+fn mix_end(frames: usize) {
     let e = engine();
     let [l, r] = &mut e.out;
     let (l, r) = (&mut l[..frames], &mut r[..frames]);
@@ -440,8 +488,7 @@ pub extern "C" fn take_meter(track: usize, slot: usize) -> f32 {
 }
 
 /// Lo que da el modulador de esa ranura, de 0 a 1; sin uno, un valor negativo. Una vez por bloque, después de `mix_end`.
-#[unsafe(no_mangle)]
-pub extern "C" fn mix_control(track: usize, slot: usize, frames: usize) -> f32 {
+fn mix_control(track: usize, slot: usize, frames: usize) -> f32 {
     engine().mixer.control(track, slot, frames)
 }
 
@@ -472,8 +519,7 @@ pub extern "C" fn take_peak(channel: usize) -> f32 {
 }
 
 /// Deja en `out_ptr` lo que suena en el canal, y dice si suena algo.
-#[unsafe(no_mangle)]
-pub extern "C" fn process(frame: f64, frames: usize) -> u32 {
+fn process(frame: f64, frames: usize) -> u32 {
     let e = engine();
     let c = e.channels[e.current].as_mut().expect("canal cerrado");
     let [l, r] = &mut e.out;

@@ -3,7 +3,6 @@ import {
   channelTarget, compileChannel, compileMixer, effectTarget, KnobRecorder, mainTarget, paintLane, OPS, parseTarget, readLanes, splitLanes, STRIDE, trackTarget, valueAt,
   type Lanes, type Point,
 } from '../../src/core/automation.ts';
-import { AutomationPlayer } from '../../src/core/automation-player.ts';
 import { createEffect } from '../../src/core/effects.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { defaultProject, readProject, restoreSong } from '../../src/core/project-state.ts';
@@ -63,31 +62,6 @@ test('los de una pista y sus efectos, también', () => {
     [0, OPS.trackLeft, 1, 1, 0], [0, OPS.trackRight, 1, 0, 1], [0, OPS.effect, 11, 1, 0.4], [0, OPS.wet, 11, 0.5, 0],
     // El tiempo va en pasos, y el motor lo quiere en segundos.
     [0, OPS.effect, 11, 0, 1.6], [2, OPS.effect, 11, 1, 0.5]]);
-});
-
-test('el reproductor pone cada valor en su sitio, y al empezar por la mitad, el que tocaba', () => {
-  const seen: number[][] = [];
-  const player = new AutomationPlayer(1000, (op, a, b, c) => seen.push([op, a, b, c]));
-  const events = compileChannel({ ...settings, synth: createSynth('trio') }, new Map([['volume', [[0, 1], [8, 0.5], [12, 0]]]]));
-  player.set({ events, length: 16, offset: 0 });
-  player.follow({ time: 0, step: 10, stepSeconds: 0.1 });
-  expect(seen.splice(0)).toEqual([[OPS.gains, 0.25, 0.25, 0]]);
-  player.process(0, 199);
-  expect(seen).toEqual([]);
-  player.process(199, 10);
-  expect(seen.splice(0)).toEqual([[OPS.gains, 0, 0, 0]]);
-  // Lo que manda la interfaz no puede pisarlo.
-  player.again();
-  expect(seen.splice(0)).toEqual([[OPS.gains, 0, 0, 0]]);
-  player.process(209, 400);
-  expect(seen.splice(0)).toEqual([[OPS.gains, 1, 1, 0]]);
-  // Cambiarlo en marcha pone el valor de ahora.
-  player.set({ events: compileChannel(settings, new Map([['pan', [[0, 1], [10, 0]]]])), length: 16, offset: 0 });
-  expect(seen.splice(0)).toEqual([[OPS.gains, 0, 1, 0]]);
-  player.follow(null);
-  player.again();
-  player.process(700, 1000);
-  expect(seen).toEqual([]);
 });
 
 /** Graba en un carril de una vuelta de 16 pasos. */
