@@ -16,6 +16,7 @@ export const messages: Messages = {
   'template.trap': 'Trap',
   'template.lofi': 'Lo-fi',
   'template.acoustic': 'Acoustic and vocals',
+  'template.rock': 'Rock',
   'file.recent': 'Recent',
   'file.gone': '“{file}” is no longer where it was: removed from the list',
   'file.save': 'Save',

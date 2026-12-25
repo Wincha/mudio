@@ -16,6 +16,7 @@ export const messages: Messages = {
   'template.trap': 'Trap',
   'template.lofi': 'Lo-fi',
   'template.acoustic': '原声与人声',
+  'template.rock': '摇滚',
   'file.recent': '最近',
   'file.gone': '“{file}”已不在原来的位置，已从列表中移除',
   'file.save': '保存',

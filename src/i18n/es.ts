@@ -19,6 +19,7 @@ export const es = {
   'template.trap': 'Trap',
   'template.lofi': 'Lo-fi',
   'template.acoustic': 'Acústico y voz',
+  'template.rock': 'Rock',
   'file.recent': 'Recientes',
   'file.gone': '«{file}» ya no está donde estaba: se quita de la lista',
   'file.save': 'Guardar',

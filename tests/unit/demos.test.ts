@@ -166,4 +166,10 @@ it('cada plantilla trae sus canales, con un ritmo que ya suena y sitio para lo d
   }
   // La acústica, con sus acordes a la vista.
   expect(buildTemplate('acoustic', KIT).markers?.map((m) => [m.step, m.name])).toEqual([[0, 'C'], [16, 'G'], [32, 'Am'], [48, 'F']]);
+  // La de rock, con una pista lista para enchufar la guitarra: sin entrada elegida, que pediría permiso para el micro sin venir a cuento.
+  const rock = buildTemplate('rock', KIT);
+  const plugged = rock.mixer.find((t) => t.effects.some((e) => e.id === 'amp'))!;
+  expect(plugged.name).not.toBe('');
+  expect(plugged.input).toBeUndefined();
+  expect(rock.channels.some((c) => c.mixerTrack === plugged.track)).toBe(false);
 });

@@ -81,7 +81,7 @@ test('cada plantilla se abre con su ritmo y se oye', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('#open-browser').click();
-  for (const name of ['House', 'Techno', 'Makina', 'Reggaeton', 'Trap', 'Lo-fi', 'Acústico y voz']) {
+  for (const name of ['House', 'Techno', 'Makina', 'Reggaeton', 'Trap', 'Lo-fi', 'Acústico y voz', 'Rock']) {
     await page.locator('.file-bar').getByRole('button', { name: 'Nuevo desde una plantilla…' }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
     await expect(page.locator('.channel')).not.toHaveCount(4);

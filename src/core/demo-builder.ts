@@ -123,6 +123,13 @@ export class Demo {
     this.ctx.state.mixer.push({ ...readTrack({ track: MASTER }), effects });
   }
 
+  /** Una pista del mixer sin canal, detrás de las demás, con una cadena de fábrica: para lo que entre por ella. */
+  track(name: string, chain: ChainId): void {
+    const { state } = this.ctx;
+    const track = Math.max(...state.channels.map((c) => c.mixerTrack)) + 1;
+    state.mixer.push({ ...readTrack({ track }), name, effects: chainEffects(chain) });
+  }
+
   /** Un instrumento que toca un sonido: el granular, o el de muchos samples. */
   playing(name: string, synth: 'grain' | 'multi', sample: string, params: Record<string, number>, volume: number): number {
     const { channel } = this.run('add_channel', { instrument: 'sample', name });

@@ -528,7 +528,7 @@ export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): P
   ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
 
 /** Plantillas: los canales de un estilo, con su mezcla y un ritmo para empezar. Los demás, por escribir. */
-export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic'] as const;
+export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock'] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectState> = {
   house(kit) {
@@ -626,6 +626,24 @@ const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectS
     d.arrange({ pattern: 1, steps: 64 });
     d.chords(chords.map((c) => [c.start, c.name]));
     d.effect(d.channel('Voice', 'voice', 'pop', { volume: 0.7 }), 'reverb', { size: 0.5, seconds: 1.6 }, 0.2);
+    return d.done();
+  },
+  rock(kit) {
+    const d = new Demo(kit, 126);
+    const options = { ...SESSION_DEFAULTS, ...styleOptions('rock'), root: 4, complexity: 0.3, fills: false };
+    const chords = styleChords(options, 64);
+    const band = playSession(options, ['kick', 'snare', 'hat', 'bass', 'chords'], chords, 64);
+    const plain = (notes: readonly PatternNote[] = []) => notes.map(({ start, length, note, velocity }) => ({ start, length, note, velocity }));
+    d.notes(d.channel('Kick', 'kick', 'k707', { volume: 0.75 }), plain(band.kick));
+    d.notes(d.channel('Snare', 'drum', 'fatSnare', { volume: 0.62 }), plain(band.snare));
+    d.notes(d.channel('Hat', 'sample', 'Hat', { volume: 0.4 }), plain(band.hat));
+    d.notes(d.channel('Bass', 'guitar', 'pickBass', { volume: 0.7 }), plain(band.bass));
+    d.notes(d.channel('Rhythm guitar', 'guitar', 'rock', { volume: 0.5 }), plain(band.chords));
+    d.channel('Lead guitar', 'guitar', 'lead', { volume: 0.6 });
+    d.arrange({ pattern: 1, steps: 64 });
+    d.chords(chords.map((c) => [c.start, c.name]));
+    // Para la guitarra de quien toca: solo falta elegir su entrada en esta pista.
+    d.track('Guitar in', 'pluggedGuitar');
     return d.done();
   },
 };

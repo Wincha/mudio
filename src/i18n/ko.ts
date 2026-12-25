@@ -16,6 +16,7 @@ export const messages: Messages = {
   'template.trap': '트랩',
   'template.lofi': '로파이',
   'template.acoustic': '어쿠스틱과 보컬',
+  'template.rock': '록',
   'file.recent': '최근 항목',
   'file.gone': '“{file}”이(가) 원래 위치에 없습니다. 목록에서 뺐습니다',
   'file.save': '저장',
