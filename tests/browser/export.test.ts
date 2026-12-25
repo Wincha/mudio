@@ -239,6 +239,8 @@ test('con selector de archivos escribe donde se elige; si se cancela, no deja un
 });
 
 test('lo exportado lleva la información del proyecto, y se sigue abriendo', async ({ page }) => {
+  // Exporta en varios formatos y los vuelve a abrir.
+  test.slow();
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
   await page.goto('/');
   await page.locator('.channel').first().locator('.step').first().click();
@@ -647,6 +649,8 @@ test('un tramo exportado es ese trozo de la canción, con lo que ya venía sonan
 });
 
 test('se puede calcular tantas veces como haga falta: cada una suelta lo suyo', async ({ page }) => {
+  // Son ciento cuarenta cálculos.
+  test.slow();
   await page.goto('/bench.html');
   // Con más de cien contextos sin soltar, el navegador se queda sin sitio.
   const done = await page.evaluate(async () => {

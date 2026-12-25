@@ -130,6 +130,8 @@ test('sus mandos se graban como eventos, con su nombre entero', async ({ page })
 
 for (const [width, height] of [[1100, 800], [320, 700], [700, 330]]) {
   test(`cabe en ${width} × ${height}`, async ({ page }) => {
+    // Recorre todos los mandos de las cinco pestañas.
+    test.slow();
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.locator('.channel')).toHaveCount(4);

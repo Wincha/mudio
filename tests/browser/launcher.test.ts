@@ -25,7 +25,11 @@ async function open(page: Page, clip = false) {
 }
 
 test('los patrones entran y salen a compás, y lo tocado pasa al playlist en su propia disposición', async ({ page }) => {
+  test.slow();
   await open(page);
+  // Compases de dos segundos: lo que espera a salir se tiene que ver también con el equipo cargado.
+  await page.locator('#bpm').fill('120');
+  await page.locator('#bpm').press('Enter');
   await expect(win(page).locator('.pad')).toHaveCount(2);
   await expect(win(page).getByRole('button', { name: 'Pasar al playlist' })).toBeDisabled();
   await pad(page, 'Patrón 1').click();

@@ -11,6 +11,9 @@ const drop = (page: Page, files: { name: string; buffer: Buffer }[], target = '#
 
 const loudness = async (page: Page) => Number(await page.getByRole('meter').getAttribute('aria-valuenow'));
 
+/** Cada segundo, como mira de serie, puede caer siempre entre dos notas. */
+const OFTEN = { intervals: [70, 110, 130] };
+
 test('un SoundFont soltado en el rack: su canal, sus presets, cómo suena, y vuelve al recargar', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.channel')).toHaveCount(4);
@@ -26,7 +29,7 @@ test('un SoundFont soltado en el rack: su canal, sus presets, cómo suena, y vue
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
   await page.locator('#play').click();
-  await expect.poll(() => loudness(page)).toBeGreaterThan(-40);
+  await expect.poll(() => loudness(page), OFTEN).toBeGreaterThan(-40);
   await page.locator('#stop').click();
 
   // Otro del mismo archivo, sin volver a buscarlo; y deshacer vuelve al anterior.
@@ -42,7 +45,7 @@ test('un SoundFont soltado en el rack: su canal, sus presets, cómo suena, y vue
   await expect(page.locator('.channel.missing')).toHaveCount(0);
   await expect(row.locator('.name')).toHaveText('Piano');
   await page.locator('#play').click();
-  await expect.poll(() => loudness(page)).toBeGreaterThan(-40);
+  await expect.poll(() => loudness(page), OFTEN).toBeGreaterThan(-40);
   await page.locator('#stop').click();
   await row.locator('.name').click();
   await expect(own.locator('.bank b')).toHaveText('Piano');

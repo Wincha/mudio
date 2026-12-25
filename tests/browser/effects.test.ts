@@ -165,6 +165,8 @@ test('los efectos se ordenan arrastrando y se quitan con su botón', async ({ pa
 
 for (const [name, width, height] of [['vertical', 320, 568], ['apaisado', 740, 330], ['tablet', 800, 1180]] as const) {
   test(`en una pantalla pequeña cabe todo y se vuelve al mezclador: ${name}`, async ({ page }) => {
+    // Abre diecisiete ventanas: sola tarda seis segundos, y con otras a la vez pasaba de los quince.
+    test.slow();
     await page.setViewportSize({ width, height });
     await start(page);
     const tab = page.locator('#tab-mixer');
