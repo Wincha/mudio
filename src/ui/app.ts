@@ -523,6 +523,7 @@ export async function startApp(): Promise<void> {
     setPitch(state.pitch);
     mainPitch.refresh();
     links.list = [...state.links, ...env.midi.links];
+    settings.refresh();
     mixer.follows = state.follows ?? [];
     jam = state.jam ?? newJam();
     jamView?.refresh();

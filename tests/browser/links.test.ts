@@ -178,13 +178,12 @@ test('un pad enciende un efecto y un botón reproduce: lo de la canción va con 
   await environmentHas(page, 'do.play');
   await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
   await reload(page);
+  await page.locator('#open-browser').click();
   await page.locator('#settings').click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
   await expect(page.locator('.link-name')).toHaveText([/Delay · Activo$/, /^Reproducir/]);
-  await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
-  await page.locator('#open-browser').click();
+  // Con la configuración a la vista, otra canción cambia lo que enseña.
   await page.locator('.file-bar').getByRole('button', { name: 'Nuevo', exact: true }).click();
   await page.getByRole('button', { name: 'Descartar' }).click();
-  await page.locator('#settings').click();
   await expect(page.locator('.link-name')).toHaveText([/^Reproducir/]);
 });

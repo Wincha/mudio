@@ -153,7 +153,7 @@ test('el menú va por categorías, y el bombo tiene sus mandos y sus presets', a
   await page.keyboard.press('Escape');
   await add(page, 'Kick Synth');
   const kick = win(page);
-  await expect(kick.getByRole('group', { name: 'Tono', exact: true }).getByRole('slider', { name: 'Frecuencia' })).toHaveAttribute('aria-valuetext', '50 Hz');
+  await expect(kick.getByRole('group', { name: 'Tono', exact: true }).getByRole('slider', { name: 'Frecuencia' })).toHaveAttribute('aria-valuetext', '50 Hz · G2 +35');
   await kick.locator('.preset-name').click();
   await expect(page.getByRole('menu').getByRole('group', { name: 'Uptempo' })).toContainText('Uptempo zaag');
   await page.getByRole('menu').getByText('Makina dura', { exact: true }).click();
