@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': '어디서 시작할까요?',
   'welcome.empty': '처음부터',
   'welcome.listen': '먼저 무엇을 할 수 있는지 들어보기',
-  'welcome.tip': '랙의 스텝을 눌러 소리를 넣고 스페이스로 들어보세요. 멜로디는 피아노 롤에서, 곡은 플레이리스트에서 만듭니다.',
+  'welcome.tip': '랙의 스텝을 눌러 소리를 넣고 ▶︎로 들어보세요. 멜로디는 피아노 롤에서, 곡은 플레이리스트에서 만듭니다.',
   shortcuts: '키보드 단축키',
   'shortcuts.general': '일반',
   'shortcuts.windows': '창과 패턴',

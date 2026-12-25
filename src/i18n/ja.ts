@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': 'どこから始めますか？',
   'welcome.empty': 'ゼロから',
   'welcome.listen': 'まずは何ができるか聴いてみる',
-  'welcome.tip': 'ラックのステップを押して音を置き、スペースキーで再生します。メロディーはピアノロールで、曲はプレイリストで組み立てます。',
+  'welcome.tip': 'ラックのステップを押して音を置き、▶︎ で再生します。メロディーはピアノロールで、曲はプレイリストで組み立てます。',
   shortcuts: 'キーボードショートカット',
   'shortcuts.general': '全般',
   'shortcuts.windows': 'ウィンドウとパターン',

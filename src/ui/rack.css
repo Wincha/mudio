@@ -24,6 +24,10 @@ body:has(#workspace) { background: var(--background); }
 #workspace::before { content: ''; position: fixed; z-index: -1; inset: 0; background: var(--img-background), var(--background); }
 .bench { max-width: 800px; margin: 24px auto; padding: 0 16px; }
 button, input { font: inherit; color: inherit; }
+/* Al escribir donde la letra es más pequeña, un iPhone o un iPad amplía la página, y no la devuelve a su sitio. */
+@media (pointer: coarse) {
+  input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea, select { font-size: 16px !important; }
+}
 :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
 
 .rack { position: absolute; width: max-content; box-sizing: border-box; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--img-panel), var(--panel); user-select: none;
@@ -300,7 +304,7 @@ pre { white-space: pre-wrap; }
   .console .tempo { font-size: 0; gap: 0; }
 }
 @media (max-width: 1079px) {
-  .console .hint { min-width: 36px; }
+  .console .hint { min-width: 32px; }
   /* Sin sitio: reproducir para y vuelve al principio. */
   #stop { display: none; }
   .pattern-box #pattern { width: 54px; }

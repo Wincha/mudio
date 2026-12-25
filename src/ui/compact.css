@@ -174,7 +174,6 @@ html { touch-action: manipulation; }
 @media (max-width: 720px) { .columns.sample-columns { grid-template-columns: minmax(0, 1fr); } }
 [data-compact] .export { width: auto; max-width: 480px; }
 [data-compact] .info { width: auto; max-width: 480px; }
-[data-compact] .info :is(input, textarea) { font-size: 16px; }
 [data-compact] .export :is(.select-box, .key) { height: 40px; }
 [data-compact] .fx-head { height: 44px; }
 [data-compact] .fx-head .key { min-height: 32px; white-space: nowrap; }
@@ -285,7 +284,6 @@ html { touch-action: manipulation; }
 [data-compact] .menu button { min-height: 40px; }
 [data-compact] .menu kbd { display: none; }
 [data-compact] .form { flex-wrap: wrap; }
-[data-compact] .form input[type=text] { font-size: 16px; }
 [data-compact] .form .key { min-height: 38px; padding: 3px 14px; }
 [data-compact] .cover { padding: 8px; }
 [data-compact] .agreement { padding: 14px 16px; }

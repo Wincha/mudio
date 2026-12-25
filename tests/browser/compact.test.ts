@@ -211,6 +211,29 @@ test('al ensanchar la pantalla vuelven las ventanas, y el rack y lo abierto qued
   expect(window.y).toBeGreaterThanOrEqual(bar.height);
 });
 
+test('una ventana que ya tenía su sitio lo recupera aunque se abra con la pantalla estrecha', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await start(page);
+  const box = async () => { const b = (await page.locator('.window').boundingBox())!; return [Math.round(b.x), Math.round(b.y)]; };
+  await page.locator('.channel .name').first().click();
+  const centre = await box();
+  const title = page.locator('.window .window-title');
+  const { x, y } = (await title.boundingBox())!;
+  await page.mouse.move(x + 40, y + 10);
+  await page.mouse.down();
+  await page.mouse.move(x + 240, y + 90, { steps: 5 });
+  await page.mouse.up();
+  const there = await box();
+  expect(there).not.toEqual(centre);
+  await page.locator('.window').getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await page.setViewportSize(PHONE);
+  await page.locator('.channel .name').first().click();
+  await expect(page.locator('.window')).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('#tabs')).toBeHidden();
+  await expect.poll(box).toEqual(there);
+});
+
 test('en una tablet apaisada la consola cabe entera', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await start(page);
@@ -226,13 +249,15 @@ test.describe('con el dedo', () => {
 
   const drag = async (page: Page, x: number, y: number, dx: number, dy: number, hold = 0, still = 0) => {
     const cdp = await page.context().newCDPSession(page);
-    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    // Cada toque con su hora: con la máquina cargada, los mensajes llegan más espaciados y un gesto rápido parecería lento.
+    let time = Date.now() / 1000;
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[], after = 0) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: (time += Math.max(0.01, after / 1000)) });
     await send('touchStart', [{ x, y }]);
     await page.waitForTimeout(still);
-    for (let i = 1; i <= 10 && (dx || dy); i++) await send('touchMove', [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }]);
+    for (let i = 1; i <= 10 && (dx || dy); i++) await send('touchMove', [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }], i === 1 ? still : 0);
     await page.waitForTimeout(hold);
-    await send('touchEnd', []);
+    await send('touchEnd', [], hold);
   };
   const on = (page: Page) => page.locator('.step[aria-pressed=true]').count();
 
@@ -267,6 +292,37 @@ test.describe('con el dedo', () => {
     await drag(page, ...await center(), 0, 40, 0, 250);
     expect(await value()).toBeLessThan(turned);
     expect(await pages.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test('donde se escribe, la letra no es tan pequeña como para que un iPhone amplíe la página', async ({ page }) => {
+    const fields = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('input, textarea, select')]
+      .filter((el) => el.checkVisibility() && !['checkbox', 'radio', 'range', 'color', 'file'].includes(el.type))
+      .map((el) => [el.getAttribute('aria-label') ?? el.labels?.[0]?.textContent ?? el.id, getComputedStyle(el).fontSize]));
+    const seen: string[][] = await fields();
+    await page.locator('#tab-browser').click();
+    seen.push(...await fields());
+    await page.locator('#tab-rack').click();
+    for (const [n, name] of ['Karaoke', 'Voz'].entries()) {
+      await page.locator('#add').click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
+      await page.locator('.channel .name').nth(4 + n).click();
+      await expect(page.locator('.window textarea').first()).toBeVisible();
+      seen.push(...await fields());
+      await page.locator('#tab-rack').click();
+    }
+    await page.locator('.channel .name').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Renombrar y color…' }).click();
+    seen.push(...await fields());
+    expect(new Set(seen.map(([name]) => name)).size).toBeGreaterThan(4);
+    expect(seen.filter(([, size]) => parseFloat(size) < 16)).toEqual([]);
+  });
+
+  test('la bienvenida no ofrece atajos de teclado', async ({ page }) => {
+    await page.locator('#settings').click();
+    await page.getByRole('button', { name: 'Bienvenida a mudio' }).click();
+    const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
+    await expect(welcome.getByRole('button', { name: 'Trap' })).toBeVisible();
+    await expect(welcome.getByRole('button', { name: 'Atajos de teclado' })).toBeHidden();
   });
 
   test('mantener el dedo en un canal o en el patrón abre su menú, y nada más', async ({ page }) => {

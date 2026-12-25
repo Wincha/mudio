@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': '从哪里开始？',
   'welcome.empty': '从零开始',
   'welcome.listen': '或者先听听它能做什么',
-  'welcome.tip': '点按机架中的步进放置鼓点，按空格键播放。用钢琴卷帘写旋律，在播放列表中编排歌曲。',
+  'welcome.tip': '点按机架中的步进放置鼓点，按 ▶︎ 播放。用钢琴卷帘写旋律，在播放列表中编排歌曲。',
   shortcuts: '键盘快捷键',
   'shortcuts.general': '常规',
   'shortcuts.windows': '窗口与样式',

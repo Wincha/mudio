@@ -54,8 +54,10 @@ export interface WindowHandle {
 /** Dónde estaba cada ventana al cerrarla. Va con el proyecto. */
 const places = new Map<string, Place>();
 interface Opened extends WindowHandle {
+  id: string;
   el: HTMLElement;
   of?: object;
+  over?: string;
   title(): string;
   key(): string | undefined;
   relocate(): void;
@@ -107,11 +109,14 @@ let reopener: (id: string) => void = () => {};
 /** Quien sabe abrir cada ventana por su nombre fijo. */
 export const onReopen = (opener: (id: string) => void) => { reopener = opener; };
 
+function remember(w: Opened, now: OpenWindow): void {
+  parked.delete(now.id);
+  parked.set(now.id, { ...now, title: w.title });
+}
 function park(w: Opened): void {
   const now = w.describe();
   if (now && !hasTab(now.id)) {
-    parked.delete(now.id);
-    parked.set(now.id, { ...now, title: w.title });
+    remember(w, now);
     const extra = [...parked.keys()].filter((id) => !hasTab(id));
     if (extra.length > MOST) parked.delete(extra[0]);
   }
@@ -137,13 +142,14 @@ export function extraWindows(): { id: string; title(): string; front: boolean }[
   return [...[...parked.values()].filter((p) => !hasTab(p.id) && !shown.some((s) => s.id === p.id)).map(({ id, title }) => ({ id, title, front: false })), ...shown];
 }
 
+/** Las abiertas, la de delante la última. */
+const stacked = () => {
+  const z = (w: Opened) => Number(w.el.style.zIndex);
+  return [...open.values()].sort((a, b) => z(a) - z(b));
+};
 /** Lo que hay abierto, la de delante la última. */
 export function openWindows(): OpenWindow[] {
-  const z = (w: Opened) => Number(w.el.style.zIndex);
-  return [
-    ...[...parked.values()].map(({ title: _, ...p }) => p),
-    ...[...open.values()].sort((a, b) => z(a) - z(b)).flatMap((w) => w.describe() ?? []),
-  ];
+  return [...[...parked.values()].map(({ title: _, ...p }) => p), ...stacked().flatMap((w) => w.describe() ?? [])];
 }
 
 /** Abre una por su nombre fijo, como estaba. */
@@ -175,9 +181,25 @@ export function setOpenWindows(list: readonly OpenWindow[], title: (id: string) 
   }
   changed();
 }
-/** Con sitio de sobra ya no hay nada que apartar. */
+/**
+ * Con sitio de sobra ya no hay nada que apartar. Y al quedarse estrecha, como al girar una tableta, las de detrás se apartan
+ * todas, también las que tienen pestaña: al volver tienen que estar como estaban. Las que no se podrían volver a abrir
+ * se quedan, con la que tengan debajo.
+ */
 onLayout(() => {
-  if (!isCompact()) for (const { title: _, ...w } of [...parked.values()]) reopenWindow(w);
+  const list = stacked();
+  const front = list.at(-1);
+  if (isCompact()) {
+    const stay = list.filter((w) => w === front || !w.key());
+    for (const w of list) {
+      if (stay.some((s) => s === w || open.get(s.over ?? '') === w)) continue;
+      remember(w, w.describe()!);
+      w.close();
+    }
+  } else {
+    for (const { title: _, ...w } of [...parked.values()]) reopenWindow(w);
+    front?.raise();
+  }
   changed();
 });
 const positions = new Set<Movable>();
@@ -186,10 +208,7 @@ const changed = () => { for (const listener of frontListeners) listener(); };
 /** Avisa al abrir, cerrar o traer delante una ventana. */
 export const onFront = (listener: () => void) => void frontListeners.add(listener);
 /** La que está por delante de las demás. */
-export function frontWindow(): string | undefined {
-  const z = (w: { el: HTMLElement }) => Number(w.el.style.zIndex);
-  return [...open].reduce<string | undefined>((top, [id, w]) => (top && z(open.get(top)!) > z(w) ? top : id), undefined);
-}
+export const frontWindow = (): string | undefined => stacked().at(-1)?.id;
 export function closeFront(): void {
   const front = frontWindow();
   if (front) open.get(front)!.close();
@@ -260,10 +279,17 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   let closed = false;
   /** Todavía no tiene sitio como ventana suelta. */
   let unplaced = isCompact();
+  /** Mientras tanto, el que tenía. */
+  let wide: OpenWindow | undefined;
   const guis: { tab: WindowTab; gui: HTMLElement }[] = [];
   const release = (tab: WindowTab, gui: HTMLElement) => {
     // Un plugin que falle al cerrarse no debe dejar la ventana abierta.
     try { tab.destroyGui?.(gui); } catch (e) { console.error(e); }
+  };
+  /** Con la pantalla estrecha no se estira nada: se vuelve a mirar al ensancharla. */
+  const findSizable = () => {
+    sizable ??= guis.find(({ gui }) => getComputedStyle(gui).resize !== 'none')?.gui;
+    maximise.hidden = !sizable;
   };
   async function mount(tab: WindowTab, page: HTMLElement): Promise<void> {
     try {
@@ -271,10 +297,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       if (closed) return release(tab, gui);
       guis.push({ tab, gui });
       page.append(gui);
-      if (!sizable && getComputedStyle(gui).resize !== 'none') {
-        sizable = gui;
-        maximise.hidden = false;
-      }
+      findSizable();
     } catch (e) {
       console.error(e);
       page.append(div('window-error', t('window.failed', { name: tab.label(), error: e instanceof Error ? e.message : String(e) })));
@@ -384,23 +407,28 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   let showing = first?.tab.id;
   let content: Promise<void> | undefined;
   const handle: Opened = {
-    el, refresh, of: spec.of, title: spec.title, key: () => spec.keep?.(),
+    id: spec.id, el, refresh, of: spec.of, over: spec.over, title: spec.title, key: () => spec.keep?.(),
     describe() {
       const id = spec.keep?.();
       if (!id) return undefined;
+      const tab = spec.tabs.length > 1 && { tab: showing };
+      if (wide) return { ...wide, id, ...tab };
       // Sin sitio como ventana suelta, el último que tuvo; el 0, sin tamaño, es que no ha tenido ninguno.
       const at = before ? { left: before.left, top: before.top, width: el.offsetWidth } : handle.place() ?? places.get(spec.id) ?? { left: 0, top: 0, width: 0 };
       const { width, height } = before ?? sizable?.style ?? { width: '', height: '' };
       const size = [parseFloat(width), parseFloat(height)];
       return {
         id, ...at, ...(size.every((n) => n > 0) && { size: size as [number, number] }),
-        ...(before ? { state: 'maximised' } : body.hidden && { state: 'minimised' }), ...(spec.tabs.length > 1 && { tab: showing }),
+        ...(before ? { state: 'maximised' } : body.hidden && { state: 'minimised' }), ...tab,
       };
     },
     restore(w) {
       tabs.find((x) => x.tab.id === w.tab)?.show();
       if (w.width > 0) places.set(spec.id, { left: w.left, top: w.top, width: w.width });
-      if (unplaced) return;
+      if (unplaced) {
+        wide = w;
+        return;
+      }
       const put = () => {
         position.put(w.left, w.top);
         if (!reachable(el.offsetWidth)) placeDefault();
@@ -427,7 +455,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     relocate() {
       if (!unplaced || isCompact()) return;
       unplaced = false;
+      findSizable();
       placeDefault();
+      const was = wide ?? places.get(spec.id);
+      wide = undefined;
+      if (was) handle.restore({ id: spec.id, ...was, tab: showing });
     },
     uncover() {
       const { left } = workspace();
@@ -484,6 +516,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     void content?.then(() => {
       if (!closed && position.left === left && position.top === top) placeDefault();
     });
+  }
+  const was = parked.get(spec.keep?.() ?? '');
+  if (was) {
+    parked.delete(was.id);
+    handle.restore({ ...was, tab: spec.first ?? was.tab });
   }
   return handle;
 }

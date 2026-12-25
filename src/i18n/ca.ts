@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': 'Per on comencem?',
   'welcome.empty': 'De zero',
   'welcome.listen': 'O escolta abans què s’hi pot fer',
-  'welcome.tip': 'Prem els passos del rack per posar cops i espai per sentir-los. Amb el piano roll escrius melodies, i al playlist muntes la cançó.',
+  'welcome.tip': 'Prem els passos del rack per posar cops i ▶︎ per sentir-los. Amb el piano roll escrius melodies, i al playlist muntes la cançó.',
   shortcuts: 'Dreceres de teclat',
   'shortcuts.general': 'General',
   'shortcuts.windows': 'Finestres i patrons',

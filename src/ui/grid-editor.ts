@@ -80,7 +80,7 @@ export interface GridEditor<T> extends Timeline {
 
 type Drag<T> =
   // El dedo acaba de apoyarse: aún puede ser un toque, un arrastre, una pulsación larga o el primero de dos.
-  | { kind: 'wait'; down: PointerEvent; hit: T | undefined }
+  | { kind: 'wait'; down: PointerEvent; hit: T | undefined; edge?: T }
   | { kind: 'pan'; x: number; y: number }
   | { kind: 'move'; item: T; from: Map<T, Place>; step: number; row: number }
   | { kind: 'resize'; item: T; from: Map<T, Place>; grab: number }
@@ -412,8 +412,12 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
       const [x, y] = [e.clientX - down.clientX, e.clientY - down.clientY];
       const away = Math.hypot(x, y);
       if (away <= SLACK) return;
+      if (drag.edge) {
+        const p = model.read(drag.edge);
+        drag = { kind: 'resize', item: drag.edge, from: places(), grab: at(down).step - p.start - p.length };
+      }
       // Con el dedo, moverse por la rejilla no puede cambiar nada: solo se mueve lo que ya estaba elegido.
-      if (touching && !many && !(hit && selection.has(hit))) {
+      else if (touching && !many && !(hit && selection.has(hit))) {
         // Desde donde deja de ser un toque: ni da un salto, ni pierde un arranque brusco.
         drag = { kind: 'pan', x: down.clientX + (x / away) * SLACK, y: down.clientY + (y / away) * SLACK };
       } else begin(down, hit);
@@ -547,8 +551,8 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     }
     const { step, row } = at(e);
     if (e.target instanceof Node && grip.contains(e.target) && anchor) {
-      const p = model.read(anchor);
-      drag = { kind: 'resize', item: anchor, from: places(), grab: step - p.start - p.length };
+      // Un toque en el tirador es un toque en lo que tapa, que es donde va el siguiente.
+      drag = { kind: 'wait', down: e, hit: itemAt(step, row), edge: anchor };
       return;
     }
     const hit = isMod(e) ? undefined : itemAt(step, row);

@@ -125,6 +125,21 @@ for (const { name, button, root, item, px } of [
       await expect(bar(page)).toBeHidden();
     });
 
+    test('un toque en el tirador es un toque en lo que tapa: ahí va el siguiente', async ({ page }) => {
+      const [x, y] = await cell(page.locator(`${root} .lanes`), 250, 110);
+      await finger(page, x, y, 30);
+      await expect(items(page)).toHaveCount(1);
+      const [[start], [length]] = [await data(page, 'start'), await data(page, 'length')];
+      for (const n of [1, 2]) {
+        const box = (await page.locator(`${root} .grip`).boundingBox())!;
+        // Un dedo nunca está quieto del todo.
+        await finger(page, box.x + 8, box.y + box.height / 2, 30, [[2, 1]]);
+        await expect(items(page)).toHaveCount(n + 1);
+      }
+      expect(await data(page, 'start')).toEqual([start, start + length, start + 2 * length]);
+      expect(await data(page, 'length')).toEqual([length, length, length]);
+    });
+
     test('con dos dedos se amplía y se desplaza, sin crear ni mover nada', async ({ page }) => {
       const [x, y] = await cell(page.locator(`${root} .lanes`), 300, 60);
       await pinch(page, [[x - 40, y], [x + 40, y]], [[x - 80, y], [x + 80, y]]);

@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': 'Nondik hasiko gara?',
   'welcome.empty': 'Hutsetik',
   'welcome.listen': 'Edo entzun lehenago zer egin daitekeen',
-  'welcome.tip': 'Sakatu rackeko urratsak kolpeak jartzeko, eta zuriunea entzuteko. Piano rollean melodiak idatzi, eta playlistean abestia osatu.',
+  'welcome.tip': 'Sakatu rackeko urratsak kolpeak jartzeko, eta ▶︎ entzuteko. Piano rollean melodiak idatzi, eta playlistean abestia osatu.',
   shortcuts: 'Laster-teklak',
   'shortcuts.general': 'Orokorra',
   'shortcuts.windows': 'Leihoak eta ereduak',

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 /** Arrastra por su título. */
 async function drag(page: Page, title: Locator, dx: number, dy: number) {
@@ -147,4 +148,70 @@ test('en un móvil se abre la de delante, y las demás esperan en la tira de aba
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(dock).toBeHidden();
   await expect(dialog(page, 'Kick')).toBeVisible();
+});
+
+/** Los nombres de las ventanas abiertas, la de delante la última. */
+const stack = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.window')]
+  .sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex)).map((w) => w.getAttribute('aria-label')));
+
+test('al girar una tableta a vertical queda abierta solo la de delante, y al volver están todas como estaban', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await page.locator('#open-mixer').click();
+  await page.locator('.channel .name').first().click();
+  await page.locator('.channel .name').nth(1).click();
+  const centred = await at(dialog(page, 'Clap'));
+  await drag(page, dialog(page, 'Clap').locator('.window-title'), 200, 60);
+  const names = ['Mixer', 'Kick', 'Clap'];
+  await expect.poll(() => stack(page)).toEqual(names);
+  const places = () => Promise.all(names.map((name) => at(dialog(page, name))));
+  const before = await places();
+  expect(before[2]).not.toEqual(centred);
+
+  await page.setViewportSize({ width: 800, height: 1200 });
+  await expect.poll(() => stack(page)).toEqual(['Clap']);
+  await expect(page.locator('#dock .dock-name')).toHaveText(['Kick', 'Clap']);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => stack(page)).toEqual(names);
+  await expect.poll(places).toEqual(before);
+});
+
+test('una ventana abierta desde su pestaña, en vertical, vuelve a su sitio y a su tamaño', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await page.locator('#open-playlist').click();
+  const playlist = page.locator('.playlist');
+  await playlist.evaluate((el) => { el.style.width = '620px'; el.style.height = '300px'; });
+  await drag(page, dialog(page, 'Playlist').locator('.window-title'), -60, 90);
+  await page.locator('.channel .name').first().click();
+  const before = await at(dialog(page, 'Playlist'));
+  await page.setViewportSize({ width: 800, height: 1200 });
+  await expect.poll(() => stack(page)).toEqual(['Kick']);
+  await page.locator('#tab-playlist').click();
+  await expect.poll(() => stack(page)).toEqual(['Playlist']);
+  // Guardado y recargado en vertical, también.
+  await saved(page);
+  await page.reload();
+  await expect.poll(() => stack(page)).toEqual(['Playlist']);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => stack(page)).toEqual(['Kick', 'Playlist']);
+  await expect.poll(() => at(dialog(page, 'Playlist'))).toEqual(before);
+  await expect.poll(() => playlist.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])).toEqual([620, 300]);
+  await expect(dialog(page, 'Playlist').getByRole('button', { name: 'Maximizar', exact: true })).toBeVisible();
+});
+
+test('girar la tableta no cierra lo que se está probando ni la ventana sobre la que va', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await page.locator('#open-mixer').click();
+  await page.locator('#open-roll').click();
+  await dialog(page, 'Piano roll').getByRole('button', { name: 'Generar una melodía' }).click();
+  const names = await stack(page);
+  expect(names).toHaveLength(3);
+  await page.setViewportSize({ width: 800, height: 1200 });
+  await expect.poll(() => stack(page)).toEqual(names.slice(1));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await stack(page)).toSorted()).toEqual(names.toSorted());
+  expect((await stack(page)).at(-1)).toBe(names[2]);
 });

@@ -815,7 +815,7 @@ export const es = {
   'welcome.start': '¿Por dónde empezamos?',
   'welcome.empty': 'De cero',
   'welcome.listen': 'O escucha antes lo que se puede hacer',
-  'welcome.tip': 'Pulsa los pasos del rack para poner golpes y espacio para oírlos. Con el piano roll escribes melodías, y en el playlist montas la canción.',
+  'welcome.tip': 'Pulsa los pasos del rack para poner golpes y ▶︎ para oírlos. Con el piano roll escribes melodías, y en el playlist montas la canción.',
   shortcuts: 'Atajos de teclado',
   'shortcuts.general': 'General',
   'shortcuts.windows': 'Ventanas y patrones',

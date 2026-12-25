@@ -84,7 +84,7 @@ export function openWelcome({ template, demos, done }: WelcomeHost): void {
         div('welcome-row', pick('browser.demos', demos)),
         tag(div('dim'), 'text', 'welcome.tip'),
         ...(forgets() ? [tag(div('dim'), 'text', 'install.forgets')] : []),
-        div('welcome-row', keyButton('shortcuts', () => toggleShortcuts()))),
+        div('welcome-row welcome-keys', keyButton('shortcuts', () => toggleShortcuts()))),
     }],
   });
 }

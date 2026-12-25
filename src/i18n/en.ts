@@ -812,7 +812,7 @@ export const messages: Messages = {
   'welcome.start': 'Where shall we start?',
   'welcome.empty': 'From scratch',
   'welcome.listen': 'Or first hear what it can do',
-  'welcome.tip': 'Press the steps in the rack to place hits, and space to hear them. Write melodies in the piano roll, and build the song in the playlist.',
+  'welcome.tip': 'Press the steps in the rack to place hits, and ▶︎ to hear them. Write melodies in the piano roll, and build the song in the playlist.',
   shortcuts: 'Keyboard shortcuts',
   'shortcuts.general': 'General',
   'shortcuts.windows': 'Windows and patterns',
