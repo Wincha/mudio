@@ -936,6 +936,7 @@ export const messages: Messages = {
   install: 'mudio 설치',
   'install.tip': '전용 창에서 실행되고 .mudio 파일을 두 번 클릭해 열 수 있습니다',
   'desktop.leave': '아직 진행 중인 작업이 있거나 저장하지 못한 변경 사항이 있습니다. 그래도 mudio를 닫을까요?',
+  'desktop.close': '그래도 닫기',
   'update.ready': 'mudio 새 버전이 있습니다',
   'update.now': '업데이트',
   'about.link': 'GitHub의 mudio',

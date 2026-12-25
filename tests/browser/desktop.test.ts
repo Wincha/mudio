@@ -40,13 +40,13 @@ test('cerrar la aplicación espera a que esté todo guardado, y pregunta si hay 
   await page.locator('#record').click();
   await page.getByRole('button', { name: 'Grabar lo que suena a un archivo' }).click();
   await expect(page.locator('.job')).toHaveCount(1);
-  let question = '';
-  page.once('dialog', (d) => { question = d.message(); void d.dismiss(); });
+  const question = page.locator('.popup', { hasText: '¿Cerrar mudio' });
   await page.evaluate(() => void dispatchEvent(new Event('desktop-close')));
-  expect(question).toContain('Cerrar mudio');
+  await question.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(question).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as Desktop).asked)).toEqual(['ready']);
-  page.once('dialog', (d) => void d.accept());
   await page.evaluate(() => void dispatchEvent(new Event('desktop-close')));
+  await question.getByRole('button', { name: 'Cerrar de todas formas' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Desktop).asked)).toEqual(['ready', 'close']);
   // Lo último que se tocó estaba guardado.
   await page.goto('/');

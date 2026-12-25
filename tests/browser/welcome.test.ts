@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { environmentHas } from './stored.ts';
 
@@ -36,6 +37,24 @@ test.describe('la primera vez', () => {
     await page.locator('#settings').click();
     await page.getByRole('button', { name: 'Bienvenida a mudio' }).click();
     await expect(welcome).toBeVisible();
+  });
+  test('abrir una canción también es elegir', async ({ page }) => {
+    await page.addInitScript(() => { for (const x of ['showSaveFilePicker', 'showOpenFilePicker']) Reflect.deleteProperty(window, x); });
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Acept/ }).click();
+    const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
+    await expect(welcome).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Control+s');
+    await page.keyboard.press('Enter');
+    const file = await (await download).path();
+    await expect(welcome).toBeVisible();
+    const choosing = page.waitForEvent('filechooser');
+    await page.keyboard.press('Control+o');
+    await (await choosing).setFiles({ name: 'Mía.mudio', mimeType: 'application/zip', buffer: await readFile(file) });
+    await expect(page).toHaveTitle('mudio · Mía');
+    await expect(welcome).toHaveCount(0);
+    await environmentHas(page, '"welcome":false');
   });
   test('desde ella se llega a las canciones de fábrica', async ({ page }) => {
     await page.goto('/');

@@ -936,6 +936,7 @@ export const messages: Messages = {
   install: 'Instalatu mudio',
   'install.tip': 'Bere leihoan, eta .mudio fitxategiak klik bikoitzarekin irekitzeko',
   'desktop.leave': 'Zerbait erdizka dago, edo gorde ezin izan diren aldaketak daude. Itxi mudio hala ere?',
+  'desktop.close': 'Itxi hala ere',
   'update.ready': 'mudio-ren bertsio berria dago',
   'update.now': 'Eguneratu',
   'about.link': 'mudio GitHuben',

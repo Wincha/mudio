@@ -1,3 +1,4 @@
+import { revive } from './shell-files.ts';
 import { connect, done } from './storage.ts';
 
 /** Un proyecto abierto o guardado hace poco. Solo donde el navegador da el archivo (Chromium): sin él, no se puede volver a abrir. */
@@ -13,7 +14,8 @@ const KEY = 'recent';
 export async function loadRecent(): Promise<Recent[]> {
   const db = await connect();
   try {
-    return (await done(db.transaction('session').objectStore('session').get(KEY) as IDBRequest<Recent[] | undefined>)) ?? [];
+    const list = (await done(db.transaction('session').objectStore('session').get(KEY) as IDBRequest<Recent[] | undefined>)) ?? [];
+    return list.map(({ name, handle }) => ({ name, handle: revive(handle)! }));
   } finally {
     db.close();
   }

@@ -936,6 +936,7 @@ export const messages: Messages = {
   install: 'mudioをインストール',
   'install.tip': '専用ウィンドウで開き、.mudioファイルをダブルクリックで開けます',
   'desktop.leave': '実行中の処理があるか、保存できなかった変更があります。それでも mudio を閉じますか？',
+  'desktop.close': 'それでも閉じる',
   'update.ready': 'mudioの新しいバージョンがあります',
   'update.now': '更新',
   'about.link': 'GitHub の mudio',

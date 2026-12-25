@@ -936,6 +936,7 @@ export const messages: Messages = {
   install: 'Installer mudio',
   'install.tip': 'Dans sa propre fenêtre, et pour ouvrir les fichiers .mudio d’un double clic',
   'desktop.leave': 'Quelque chose est encore en cours, ou des changements n’ont pas pu être enregistrés. Fermer mudio quand même ?',
+  'desktop.close': 'Fermer quand même',
   'update.ready': 'Une nouvelle version de mudio est prête',
   'update.now': 'Mettre à jour',
   'about.link': 'mudio sur GitHub',

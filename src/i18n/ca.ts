@@ -936,6 +936,7 @@ export const messages: Messages = {
   install: 'Instal·la el mudio',
   'install.tip': 'En la seva pròpia finestra, i per obrir els fitxers .mudio amb doble clic',
   'desktop.leave': 'Hi ha alguna cosa a mitges, o canvis que no s’han pogut desar. Vols tancar mudio igualment?',
+  'desktop.close': 'Tancar igualment',
   'update.ready': 'Hi ha una versió nova del mudio',
   'update.now': 'Actualitza',
   'about.link': 'mudio a GitHub',

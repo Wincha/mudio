@@ -576,7 +576,12 @@ export async function startApp(): Promise<void> {
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
     capture, apply, settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on, pattern: () => song.current.id, isTyping, hint,
-    opened: () => void missing.check(), missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
+    opened() {
+      // Abrir algo ya es empezar por algún sitio.
+      findWindow('welcome')?.close();
+      void missing.check();
+    },
+    missing: () => missingNow().length, showMissing: () => missing.open(), exportAudio: () => exporter.open(),
     editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
     layout: () => ({

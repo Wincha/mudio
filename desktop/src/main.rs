@@ -5,6 +5,8 @@
 
 #[cfg(windows)]
 mod audio;
+#[cfg(any(not(windows), test))]
+mod files;
 mod open;
 #[cfg(windows)]
 mod webview2;
@@ -91,6 +93,9 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         });
     #[cfg(windows)]
     let window = window.additional_browser_args(webview2::ARGS);
+    // Lo que se descarga va a la carpeta de descargas. En macOS, sin decirlo, a ninguna.
+    #[cfg(not(windows))]
+    let window = window.on_download(|_, _| true);
     let window = window.build()?;
     #[cfg(windows)]
     webview2::set_up(&window)?;
@@ -106,7 +111,41 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     Ok(window)
 }
 
+/// Un AppImage lleva dentro los complementos de sonido (GStreamer), y cada vez está en otra ruta: los revisaría todos en cada
+/// arranque, unos 8 s. Con enlaces que no cambian de sitio, solo la primera vez.
+#[cfg(target_os = "linux")]
+fn settle_plugins() -> std::io::Result<()> {
+    use std::{env, fs, path::PathBuf};
+    const PATHS: [&str; 2] = ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0"];
+    if env::var_os("APPDIR").is_none() {
+        return Ok(());
+    }
+    let (Some(inside), Some(home)) = (env::var_os(PATHS[0]), env::var_os("HOME")) else { return Ok(()) };
+    let cache = env::var_os("XDG_CACHE_HOME").map_or_else(|| PathBuf::from(home).join(".cache"), PathBuf::from).join("io.github.wincha.mudio");
+    let links = cache.join("gstreamer");
+    let _ = fs::remove_dir_all(&links);
+    fs::create_dir_all(&links)?;
+    // Puede traer varias, y alguna vacía.
+    for folder in env::split_paths(&inside).filter(|p| p.is_dir()) {
+        for entry in fs::read_dir(folder)?.flatten() {
+            std::os::unix::fs::symlink(entry.path(), links.join(entry.file_name()))?;
+        }
+    }
+    // SAFETY: todavía no hay más hilos.
+    unsafe {
+        PATHS.iter().for_each(|name| env::set_var(name, &links));
+        env::set_var("GST_REGISTRY_1_0", cache.join("gstreamer.bin"));
+        // Viene puesto para abrir un proceso por complemento; con uno para todos basta.
+        env::remove_var("GST_REGISTRY_REUSE_PLUGIN_SCANNER");
+    }
+    Ok(())
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    if let Err(e) = settle_plugins() {
+        eprintln!("{e}");
+    }
     let app = tauri::Builder::default()
         // Abrir un segundo archivo lo lleva a la ventana que ya hay.
         .plugin(tauri_plugin_single_instance::init(|app, args, folder| {
@@ -121,9 +160,18 @@ fn main() {
     #[cfg(windows)]
     let app = app.manage(audio::Audio::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_devices, audio_output, audio_input]);
     #[cfg(not(windows))]
-    let app = app.invoke_handler(tauri::generate_handler![ready, close, audio_open]);
+    let app = {
+        use files::commands::*;
+        app.plugin(tauri_plugin_dialog::init())
+            .manage(files::Allowed::default())
+            // Micro y MIDI: quien instala la aplicación ya ha dicho que sí. La página es siempre la suya (`ours`).
+            .on_permission_request(|_, _| tauri::webview::PermissionResponse::Allow)
+            .invoke_handler(tauri::generate_handler![ready, close, audio_open, file_pick, folder_pick, file_read, file_write, file_discard, folder_list])
+    };
     app
         .setup(|app| {
+            #[cfg(not(windows))]
+            app.state::<files::Allowed>().load(app.path().app_config_dir()?.join("files.json"));
             let window = create_window(app.handle())?;
             let args: Vec<String> = std::env::args().collect();
             app.state::<open::Waiting>().add(&window, open::files(&args, &std::env::current_dir()?));

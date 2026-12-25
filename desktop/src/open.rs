@@ -40,7 +40,11 @@ impl State {
             #[cfg(windows)]
             crate::webview2::send_file(window, file);
             #[cfg(not(windows))]
-            let _ = (window, file);
+            if let Some(picked) = tauri::Manager::state::<crate::files::Allowed>(window).allow(&file)
+                && let Ok(detail) = serde_json::to_string(&picked)
+            {
+                let _ = window.eval(format!("dispatchEvent(new CustomEvent('desktop-open', {{ detail: {detail} }}))"));
+            }
         }
     }
 }

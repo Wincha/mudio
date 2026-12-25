@@ -22,12 +22,19 @@
     "active": true,
     "targets": "all",
     "category": "Music",
+    "shortDescription": "Make beats and songs",
+    "longDescription": "mudio is a DAW: program beats, write melodies or play them, record and arrange your patterns into a full song.",
     "license": "AGPL-3.0-only",
     "licenseFile": "../LICENSE",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "fileAssociations": [
       { "ext": ["mudio"], "name": "mudio", "description": "mudio project", "mimeType": "application/x-mudio", "role": "Editor" }
     ],
+    "linux": {
+      "deb": { "files": { "/usr/share/mime/packages/mudio.xml": "linux/mudio.xml" } },
+      "rpm": { "files": { "/usr/share/mime/packages/mudio.xml": "linux/mudio.xml" } },
+      "appimage": { "bundleMediaFramework": true }
+    },
     "windows": {
       "nsis": { "languages": ["English", "SpanishInternational", "French", "Italian", "Portuguese", "Japanese", "Korean", "SimpChinese"] }
     }

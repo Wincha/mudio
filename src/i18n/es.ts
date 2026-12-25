@@ -939,6 +939,7 @@ export const es = {
   install: 'Instalar mudio',
   'install.tip': 'En su propia ventana, y para abrir los archivos .mudio con doble clic',
   'desktop.leave': 'Hay algo a medias, o cambios que no se han podido guardar. ¿Cerrar mudio de todas formas?',
+  'desktop.close': 'Cerrar de todas formas',
   'update.ready': 'Hay una versión nueva de mudio',
   'update.now': 'Actualizar',
   'about.link': 'mudio en GitHub',

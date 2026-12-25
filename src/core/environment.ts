@@ -7,6 +7,7 @@ import type { SampleRef } from './project-file.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPresets } from './presets.ts';
 import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from './console.ts';
+import { revive } from './shell-files.ts';
 import { connect, done } from './storage.ts';
 import { DEFAULT_PORT } from '../../mcp/tools.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
@@ -309,6 +310,8 @@ const remember = (env: Environment) => { known = Object.fromEntries(Object.entri
 const withMine = (mine: UserFolder[], theirs: UserFolder[]) =>
   [...theirs.map((f) => mine.find((m) => m.files && m.name === f.name) ?? f), ...mine.filter((m) => m.files && !theirs.some((f) => f.name === m.name))];
 
+const back = (all: UserFolder[] = []) => all.map((f) => ({ ...f, handle: revive(f.handle) }));
+
 export async function loadEnvironment(): Promise<Environment> {
   const env = await stored();
   remember(env);
@@ -321,7 +324,7 @@ async function stored(): Promise<Environment> {
       const store = db.transaction('environment').objectStore('environment');
       const stored = await done(store.get('current') as IDBRequest<StoredEnvironment | undefined>);
       // Las carpetas, tal cual: llevan su permiso, que en un archivo no puede ir.
-      if (stored) return { ...readEnvironment(stored, stored.version ?? 1), folders: stored.folders, songFolders: stored.songFolders ?? [] };
+      if (stored) return { ...readEnvironment(stored, stored.version ?? 1), folders: back(stored.folders), songFolders: back(stored.songFolders) };
     } finally {
       db.close();
     }
@@ -369,7 +372,7 @@ async function store(env: Environment): Promise<Partial<Environment>> {
       for (const [key, value] of Object.entries(env)) {
         const other = (there as unknown as Record<string, unknown>)[key];
         if (other === undefined || written(value, key) !== known[key] || written(other, key) === known[key]) continue;
-        theirs[key] = key === 'folders' || key === 'songFolders' ? withMine(value as UserFolder[], other as UserFolder[]) : other;
+        theirs[key] = key === 'folders' || key === 'songFolders' ? withMine(value as UserFolder[], back(other as UserFolder[])) : other;
       }
     }
     env = { ...env, ...theirs };

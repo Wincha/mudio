@@ -595,8 +595,10 @@ pnpm desktop:build   # el instalador, en desktop/target/release/bundle / the ins
 
 - En Windows el sonido no pasa por la página: el mismo motor, compilado para el procesador y repartido entre varios núcleos, le habla directamente a la tarjeta. Gasta la mitad y se oye antes. Si en tu equipo no va bien, la variable de entorno `MUDIO_WEB_AUDIO=1` vuelve al del navegador.
   > On Windows, sound does not go through the page: the same engine, compiled for the processor and spread over several cores, talks straight to the sound card. It uses half as much and you hear it sooner. If it misbehaves on your machine, the environment variable `MUDIO_WEB_AUDIO=1` goes back to the browser's.
-- Probada en Windows. En macOS y Linux está preparada, pero sin probar: ahí suena por la página.
-  > Tested on Windows. On macOS and Linux it is set up, but untested: there, sound goes through the page.
+- Probada en Windows y en Linux (Ubuntu 24.04), donde salen un `.deb`, un `.rpm` y un AppImage. En macOS está preparada, pero sin probar. En los dos suena por la página, y no hay MIDI: su ventana no lo tiene. El AppImage tarda unos segundos más la primera vez.
+  > Tested on Windows and on Linux (Ubuntu 24.04), where you get a `.deb`, an `.rpm` and an AppImage. On macOS it is set up, but untested. On both, sound goes through the page, and there is no MIDI: their window lacks it. The AppImage takes a few seconds longer the first time.
+- En `Actions` › `desktop` se hacen los instaladores de los tres sistemas en GitHub, a mano.
+  > `Actions` › `desktop` builds the installers for all three systems on GitHub, run by hand.
 - `pnpm test:desktop` la compila y la prueba de verdad (solo en Windows): abrir un proyecto, tocarlo, guardarlo y cerrarla.
   > `pnpm test:desktop` builds it and tests the real thing (Windows only): opening a project, playing it, saving it and closing the app.
 

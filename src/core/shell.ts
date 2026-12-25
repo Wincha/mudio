@@ -1,5 +1,8 @@
 /** Lo que la aplicación de escritorio (`desktop/`) deja pedir: sus órdenes están en `desktop/src/main.rs`. */
-export interface Shell { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> }
+export interface Shell {
+  /** Con bytes en vez de argumentos, van tal cual. */
+  invoke<T>(command: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }): Promise<T>;
+}
 
 /** Lo que manda la aplicación: los archivos que abre el sistema y, como texto, los avisos. */
 export type ShellMessage = MessageEvent<{ open?: boolean } | string> & { additionalObjects?: ArrayLike<FileSystemFileHandle> };

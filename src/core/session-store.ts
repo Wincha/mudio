@@ -1,5 +1,6 @@
 import type { PackedTable } from './own-tables.ts';
 import type { SampleRef, StoredSample } from './project-file.ts';
+import { revive } from './shell-files.ts';
 import { connect, done } from './storage.ts';
 
 /** Lo que hay que saber para seguir donde se dejó. */
@@ -130,7 +131,7 @@ export function loadSession(key: string): Promise<{ session: Session; samples: S
   return withStores(async (store, all) => {
     const stored = await done(store.get(key) as IDBRequest<Stored | undefined>);
     if (!stored) return undefined;
-    const { samples: refs, time: _, ...session } = stored;
+    const { samples: refs, time: _, ...session } = { ...stored, handle: revive(stored.handle) };
     if (!refs) return { session, samples: await done(all.getAll() as IDBRequest<StoredSample[]>) };
     const found = await Promise.all(refs.map((r) => done(all.get(r.id) as IDBRequest<StoredSample | undefined>)));
     // Los que no cupieron faltan, como los de un archivo sin ellos.

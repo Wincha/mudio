@@ -16,6 +16,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-dialog = "2"
+percent-encoding = "2"
 
 [target.'cfg(windows)'.dependencies]
 dsp = { path = "../crates/dsp" }
