@@ -26,8 +26,8 @@ Los canales de vídeo, que se mueven con la música: bailarines, visualizador y 
 |---|---|---|
 | ![Tres bailarines con distintos aspectos](docs/img/baile.gif) | ![Visualizador con varias escenas](docs/img/luces.gif) | ![Karaoke con la letra a compás](docs/img/karaoke.gif) |
 
-En el móvil, una ventana cada vez, con pestañas abajo: rack, notas, playlist y vídeo. Las que dejas a medias esperan en una tira.
-> On a phone, one window at a time, with tabs at the bottom: rack, notes, playlist and video. The ones you leave wait in a strip.
+En el móvil, una ventana cada vez, con pestañas abajo: rack, notas, playlist y vídeo. Las que dejas a medias esperan en una tira. Deslizar sobre un mando desplaza la ventana; de lado, o esperando un instante, lo gira.
+> On a phone, one window at a time, with tabs at the bottom: rack, notes, playlist and video. The ones you leave wait in a strip. Swiping over a knob scrolls the window; swipe sideways, or wait a moment, to turn it.
 
 <p>
   <img src="docs/img/movil-rack.png" width="24%" alt="mudio en el móvil: rack de canales">
@@ -296,8 +296,8 @@ Mezclar y masterizar.
   > **Takes**: with a loop marker in the playlist, each lap you record becomes a take on its own track. The last complete one plays. "Slice" splits them all at the same point, and "Mute" picks which one plays in each part.
 - **Grabar los mandos**: lo que gires mientras grabas se mueve solo al sonar, y se retoca dibujando.
   > **Record knob moves**: what you turn while recording moves by itself on playback, and you can redraw it.
-- **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando. Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.
-  > **Changing tempo**: tempo is recorded and drawn like any other knob. Notes, the clock, the metronome, MIDI devices and exports follow it.
+- **Tempo que cambia**: el tempo se graba y se dibuja como cualquier mando, en BPM: la curva enseña solo lo que hay alrededor, y el valor de cada punto se puede escribir (de 90 a 110 entre dos compases). Lo siguen las notas, el reloj, el metrónomo, los equipos MIDI y lo exportado.
+  > **Changing tempo**: tempo is recorded and drawn like any other knob, in BPM: the curve only shows the range around it, and you can type each point's value (from 90 to 110 between two bars). Notes, the clock, the metronome, MIDI devices and exports follow it.
 - **Tempo a golpes** (clic derecho en el tempo) y **medir el tempo** de un sample (menú del canal): para llevar la canción al suyo, o estirarlo para que la siga.
   > **Tap tempo** (right-click the tempo) and **tempo detection** for a sample (channel menu): set the song to it, or stretch the sample to follow the song.
 - **Marcadores, bucles y compás**: con clic derecho en la regla del playlist. Un marcador lleva a su sitio con un clic; un bucle hace que la canción repita solo desde él hasta el marcador siguiente; un cambio de compás (2/4 a 12/8) renumera la regla, dibuja así los compases del playlist y del piano roll, ajusta a ellos lo que mueves y mueve los acentos del metrónomo. Lo exportado es siempre la canción entera.
@@ -332,8 +332,8 @@ Mezclar y masterizar.
   > **Dancer**: another video channel, with a dancing figure. Each note is a move (groove, sway, clap, arms up, disco, robot, twist, kicks, jump, spin, arm wave, march, salsa, shuffle, headbang and bow) lasting as long as the note, in time; several at once combine. Place notes slide it to the left, center or right. Placed after other video channels, it is drawn over them. Pick its character: mannequin, anime, flamenco, disco, hip hop, ballerina, robot or rocker.
 - **Exportar vídeo**: con canales de vídeo, el formato «Vídeo WebM» saca lo que pinta el visor, en 1280 × 720 o 1920 × 1080 a 30 imágenes por segundo, con el audio en Opus o solo la imagen. Lo codifica el propio navegador (Chromium y Firefox actuales).
   > **Export video**: with video channels, the "WebM video" format renders what the viewer draws, at 1280 × 720 or 1920 × 1080 and 30 frames per second, with Opus audio or picture only. The browser itself encodes it (current Chromium and Firefox).
-- **Archivos MIDI** (`.mid`): abrir uno, o soltarlo en la página, monta una canción con un canal por pista, o por pieza en la batería, el sonido que más se le parece, y su tempo y sus compases. Al exportar, el formato «MIDI (solo las notas)» guarda lo que tocan los canales, con su swing y sus arpegios.
-  > **MIDI files** (`.mid`): opening one, or dropping it on the page, builds a song with one channel per track, or per piece for drums, the closest matching sound, and its tempo and time signatures. When exporting, the "MIDI (notes only)" format saves what the channels play, swing and arpeggios included.
+- **Archivos MIDI** (`.mid`): abrir uno, o soltarlo en la página, monta una canción con un canal por pista, o por pieza en la batería, el sonido que más se le parece, y su tempo, sus compases y su expresión. Al exportar, el formato «MIDI (solo las notas)» guarda lo que tocan los canales, con su swing, sus arpegios, su volumen y su instrumento: el que traía el archivo o el más parecido.
+  > **MIDI files** (`.mid`): opening one, or dropping it on the page, builds a song with one channel per track, or per piece for drums, the closest matching sound, and its tempo, time signatures and expression. When exporting, the "MIDI (notes only)" format saves what the channels play, with their swing, arpeggios, volume and instrument: the one the file had, or the closest.
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`. Cada una suena como en la mezcla: la que se agacha con el bombo lo sigue haciendo, y las que callan no salen.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`. Each one sounds as it does in the mix: a track ducked by the kick still ducks, and silent tracks are left out.
 - **Navegador de archivos**: tus carpetas de sonidos, instrumentos (SF2 y SFZ) y canciones. Pulsa para escuchar, arrastra para cargar.
@@ -342,8 +342,8 @@ Mezclar y masterizar.
     > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go.
 - **Veintisiete canciones de fábrica**: clásicos arreglados como electrónica (Beethoven en house y hardcore, Grieg en makina, Pachelbel en trance, Bach en hardstyle, Satie en chillout con guitarra española) y cuatro propias: acid techno, lo-fi con guitarra eléctrica, downtempo con guitarra acústica y synthwave con guitarras saturadas. Las guitarras son del Guitar Synth. Y ocho cortas para oír lo demás: FM, percusión con moduladores, granular, un piano de muchas muestras, una voz grabada que canta en inglés y tres con vídeo (luces, bailarines y karaoke), que abren solas el visor. Y nueve de pista, enteras: house, tribal house, techno, tribal techno, hard trance y cuatro de makina (melódica, de rayadas, ácida y de los noventa).
   > **Twenty-seven demo songs**: classics rearranged as electronic music (Beethoven as house and hardcore, Grieg as makina, Pachelbel as trance, Bach as hardstyle, Satie as chillout with nylon guitar) and four originals: acid techno, lo-fi with electric guitar, downtempo with acoustic guitar and synthwave with distorted guitars. The guitars come from the Guitar Synth. Plus eight short ones to hear the rest: FM, drum synthesis with modulators, granular, a multisampled piano, a recorded voice singing in English and three with video (lights, dancers and karaoke) that open the viewer on their own. And nine full club tracks: house, tribal house, techno, tribal techno, hard trance and four makina ones (melodic, hoover, acid and nineties).
-- **Plantillas** para empezar: house, trap, lo-fi, y acústico con voz, con sus canales, su mezcla y un ritmo. Salen en la bienvenida la primera vez, y en «Nuevo desde una plantilla…».
-  > **Templates** to start from: house, trap, lo-fi, and acoustic with vocals, each with its channels, mix and a beat. They show up on the first-run welcome, and under "New from a template…".
+- **Plantillas** para empezar: house, trap, lo-fi, y acústico con voz, con sus canales, su mezcla y un ritmo. Salen en la bienvenida la primera vez (y en Configuración › Ayuda), y en «Nuevo desde una plantilla…».
+  > **Templates** to start from: house, trap, lo-fi, and acoustic with vocals, each with its channels, mix and a beat. They show up on the first-run welcome (also in Settings › Help), and under "New from a template…".
 
 ### Interfaz
 > Interface

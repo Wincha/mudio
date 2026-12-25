@@ -196,6 +196,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 79: el preset elegido de cada canal y de cada efecto (`preset`).
   (p) => p,
+  // 80: el sonido General MIDI al que sustituye un preset (`program`), si viene de un archivo MIDI.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

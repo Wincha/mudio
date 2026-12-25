@@ -103,6 +103,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     first = next;
     const bar = Math.floor(first / STEPS) + 1;
     number.textContent = String(bar);
+    number.classList.toggle('first', bar === 1);
     const starts = [];
     for (let at = STEPS - first % STEPS; at < buttons.length; at += STEPS) starts.push(at);
     while (lines.length > starts.length) lines.pop()!.remove();

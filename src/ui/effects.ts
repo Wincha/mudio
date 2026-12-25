@@ -37,12 +37,13 @@ export interface TrackNames {
 }
 
 const short = (n: number) => String(Number(n.toPrecision(3)));
-const FORMAT: Record<Unit, (value: number) => string> = {
+export const FORMAT: Record<Unit, (value: number) => string> = {
   percent: (v) => `${Math.round(v * 100)} %`,
   seconds: (v) => (v < 1 ? `${v < 0.01 ? short(v * 1000) : Math.round(v * 1000)} ms` : `${short(v)} s`),
   hertz: (v) => (v < 1000 ? `${v < 10 ? short(v) : Math.round(v)} Hz` : `${short(v / 1000)} kHz`),
   // Lo que da una nota: con cuál es y lo que se aparta de ella.
   pitch: (v) => `${FORMAT.hertz(v)} · ${exactNote(pitchOf(v))}`,
+  bpm: (v) => `${v} BPM`,
   decibels: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`,
   steps: (v) => t('unit.steps', { n: v }),
   grid: (v) => t('unit.steps', { n: v }),

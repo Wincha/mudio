@@ -1,5 +1,5 @@
 import { guessRole, type Role } from '../session.ts';
-import { mainTarget, packLanes, type Point } from '../automation.ts';
+import { channelTarget, mainTarget, packLanes, type Point } from '../automation.ts';
 import { arrange } from '../export.ts';
 import { COMMON, UNITS, barSteps, MAX_BEATS, type Marker } from '../markers.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE } from '../notes.ts';
@@ -7,29 +7,12 @@ import { defaultProject, type ChannelState, type ClipState, type PackedNote, typ
 import { EMPTY } from '../sample-library.ts';
 import type { ChannelSound } from '../session.ts';
 import { eventsIn } from '../step-sequencer.ts';
-import { synthPreset, type SynthPresetName } from '../synth-presets.ts';
-import type { SynthId } from '../synth.ts';
+import { markOf, synthPreset, type SynthPresetName } from '../synth-presets.ts';
 import { bpmOf, fractionOfBpm, TEMPO_MAX, TEMPO_MIN } from '../tempo.ts';
-import { DRUMS, type MidiFile, type MidiFileNote, type MidiPart } from './file.ts';
+import { DRUMS, type MidiFile, type MidiFileNote, type MidiLevel, type MidiPart } from './file.ts';
+import { programOf, soundOf } from './programs.ts';
 
 /** De un archivo MIDI a una canción y al revés. Un archivo MIDI solo lleva notas: los sonidos se eligen aquí. Puro. */
-
-/**
- * Un sonido por cada familia de ocho de la lista General MIDI: pianos, láminas, órganos, guitarras, bajos, cuerda, conjuntos,
- * metales, lengüetas, flautas, solistas, colchones, efectos, étnicos, percusión y ruidos.
- */
-const FAMILIES: readonly SynthPresetName[] = [
-  'trio.electric', 'wave.bells', 'trio.organ', 'guitar.steel', 'guitar.fingerBass', 'trio.strings', 'trio.strings', 'trio.supersaw',
-  'trio.square', 'trio.soft', 'wave.syncLead', 'trio.clouds', 'wave.glass', 'guitar.koto', 'trio.marimba', 'trio.wind',
-];
-/** Los que se apartan de su familia. */
-const PROGRAMS: Readonly<Record<number, SynthPresetName>> = {
-  4: 'wave.tines', 5: 'wave.tines', 6: 'guitar.harp', 7: 'trio.marimba', 11: 'wave.tines', 12: 'trio.marimba', 13: 'trio.marimba', 15: 'guitar.mandolin',
-  24: 'guitar.nylon', 26: 'guitar.jazz', 27: 'guitar.electric', 28: 'guitar.muted', 29: 'guitar.crunch', 30: 'guitar.rock', 31: 'guitar.lead',
-  34: 'guitar.pickBass', 38: 'trio.sub', 39: 'wave.reese', 45: 'guitar.pizzicato', 46: 'guitar.harp', 52: 'voice.choir', 53: 'voice.pop', 54: 'voice.choir',
-  80: 'trio.square', 81: 'wave.hyper', 105: 'guitar.banjo', 107: 'guitar.koto',
-};
-const soundOf = (program: number): SynthPresetName => PROGRAMS[program] ?? FAMILIES[program >> 3];
 
 /** Los timbales se hacen con el bombo de fábrica, estas notas más arriba que en la lista. */
 const TOM = STEP_NOTE - 38;
@@ -44,21 +27,20 @@ const PIECES: Readonly<Record<number, Piece>> = {
 const DRUM_NOTES: Readonly<Record<string, number>> = { Kick: 36, Snare: 38, Clap: 39, Hat: 42, 'Open Hat': 46, Shaker: 70 };
 /** De un sintetizador de batería solo se sabe lo que dice su nombre. */
 const ROLE_NOTES: Partial<Record<Role, number>> = { kick: 36, snare: 38, clap: 39, hat: 42, open: 46, perc: 70 };
-const PROGRAM_OF: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0, drum: 0, grain: 89 };
 
 /** Lo que suma un canal de más se baja en el volumen general, para no aplastar la mezcla. */
 const ROOM = 4;
 const round = (x: number) => Math.round(x * 1e4) / 1e4;
 
-interface Voice { name: string; sound: ChannelSound; volume: number; pan: number; hat?: boolean; notes: PackedNote[] }
+interface Voice { name: string; sound: ChannelSound; program?: number; volume: number; levels?: MidiLevel[]; pan: number; hat?: boolean; notes: PackedNote[] }
 
 function voicesOf(part: MidiPart, title: string): Voice[] {
-  const { volume = 100, pan = 64 } = part;
-  const look = { volume: volume / 127, pan: Math.max(-1, (pan - 64) / 63) };
+  const { volume = 100, pan = 64, levels } = part;
+  const look = { volume: levels?.[0].step === 0 ? levels[0].value : volume / 127, levels, pan: Math.max(-1, (pan - 64) / 63) };
   const pack = ({ start, velocity }: MidiFileNote, length: number, note: number): PackedNote =>
     [round(start), length, note, 0, Math.round((velocity / 127) * 1000) / 1000, 0];
   if (part.channel !== DRUMS) {
-    return [{ ...look, name: part.name || title, sound: soundOf(part.program), notes: part.notes.map((n) => pack(n, Math.max(0.05, round(n.length)), n.note)) }];
+    return [{ ...look, name: part.name || title, sound: soundOf(part.program), program: part.program, notes: part.notes.map((n) => pack(n, Math.max(0.05, round(n.length)), n.note)) }];
   }
   const pieces = Map.groupBy(part.notes, (n) => PIECES[n.note] ?? 'Shaker');
   return [...pieces].map(([piece, notes]) => ({
@@ -84,9 +66,9 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
   const bar = barSteps(opening);
   const span = bar * Math.floor(MAX_STEPS / bar);
 
-  const channels = voices.map(({ name, sound, volume, pan, hat }, i): ChannelState => ({
+  const channels = voices.map(({ name, sound, program, volume, pan, hat }, i): ChannelState => ({
     ...template, id: i + 1, name, volume, pan, mixerTrack: i + 1,
-    ...(sound.startsWith('kit:') ? { sample: sound } : { sample: EMPTY, synth: synthPreset(sound as SynthPresetName) }),
+    ...(sound.startsWith('kit:') ? { sample: sound } : { sample: EMPTY, synth: synthPreset(sound as SynthPresetName), preset: { ...markOf(sound as SynthPresetName), program } }),
     // El charles cerrado calla al abierto.
     ...(hat && { params: { ...template.params, cutGroup: 1, cutBy: 1 } }),
   }));
@@ -113,7 +95,10 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
   const markers: Marker[] = plain ? [] : meters.map(({ step, beats, unit }) => ({ step: round(step), kind: 'meter', name: '', beats, unit }));
   return {
     ...base, bpm, volume: Math.min(1, Math.sqrt(ROOM / voices.length)), channels, patterns, clips, lastPattern: patterns.length,
-    lanes: later.length > 0 ? packLanes(new Map([[mainTarget('tempo'), points]])) : {},
+    lanes: packLanes(new Map([
+      ...(later.length > 0 ? [[mainTarget('tempo'), points] as const] : []),
+      ...voices.flatMap(({ levels }, i) => (levels ? [[channelTarget(i + 1, 'volume'), levels.map(({ step, value }): Point => [round(step), value])] as const] : [])),
+    ])),
     ...(markers.length > 0 && { markers }),
     info: { title: file.title || title },
   };
@@ -145,9 +130,12 @@ export function projectToMidi(state: ProjectState, title: string, pattern?: numb
       });
     });
     if (notes.length === 0) return [];
+    // El volumen que se mueve va como expresión, sobre el más alto al que llega.
+    const moved = moves.lanes.get(channelTarget(c.id, 'volume')) ?? [];
+    const levels = moved.length === 0 ? undefined : [...(moved[0][0] > 0 ? [{ step: 0, value: c.volume }] : []), ...moved.map(([step, value]) => ({ step: Math.max(0, step), value }))];
     return [{
-      name: c.name, channel: drum === undefined ? free() : DRUMS, program: c.synth ? PROGRAM_OF[c.synth.id] : 0,
-      volume: seven(c.volume * 127), pan: seven(64 + c.pan * 63), notes,
+      name: c.name, channel: drum === undefined ? free() : DRUMS, program: drum === undefined ? programOf(c) : 0,
+      volume: seven((levels ? Math.max(...levels.map((x) => x.value)) : c.volume) * 127), ...(levels && { levels }), pan: seven(64 + c.pan * 63), notes,
     }];
   });
   const tempo = moves.lanes.get(mainTarget('tempo')) ?? [];

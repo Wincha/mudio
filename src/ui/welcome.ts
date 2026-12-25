@@ -58,17 +58,19 @@ export interface WelcomeHost {
   template(id: TemplateId): void;
   /** Enseña las canciones de fábrica. */
   demos(): void;
+  /** Se ha elegido, o se ha cerrado: no vuelve a salir sola. */
+  done(): void;
 }
 
-/** Lo que se ve la primera vez: por dónde empezar. Cerrarla es empezar de cero. */
-export function openWelcome({ template, demos }: WelcomeHost): void {
+/** Lo que se ve la primera vez, y desde los ajustes: por dónde empezar. Cerrarla es empezar de cero. */
+export function openWelcome({ template, demos, done }: WelcomeHost): void {
   const close = () => findWindow('welcome')?.close();
   const pick = (label: Key, run: () => void) => keyButton(label, () => {
     close();
     run();
   });
   openWindow({
-    id: 'welcome', title: () => t('welcome'),
+    id: 'welcome', title: () => t('welcome'), onClose: done,
     tabs: [{
       id: 'welcome', label: () => t('welcome'), icon: '',
       createGui: () => div('welcome',

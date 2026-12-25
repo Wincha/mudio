@@ -4,6 +4,7 @@ import { STEPS } from '../core/notes.ts';
 import type { Song } from '../core/song.ts';
 import { t, tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
+import { knobText } from './knob-text.ts';
 
 export interface EventsHost {
   song: Song;
@@ -73,7 +74,7 @@ export function createEvents({ song, knobs, describe, hint, clip }: EventsHost):
       const from = last ?? now;
       lanes().set(id, paintLane(lanes().get(id) ?? [], from.step, now.step, from.value, now.value, now.grid, song.length));
       last = now;
-      hint(`${describe(id)}: ${Math.round(now.value * 100)} %`);
+      hint(`${describe(id)}: ${knobText(knobs, id, now.value)}`);
       song.edited();
     };
     graph.onpointerdown = (e) => {

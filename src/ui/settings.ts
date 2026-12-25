@@ -80,10 +80,12 @@ export interface SettingsHost {
   /** Para enlazar los mandos de los equipos con los de aquí. */
   linking: Linking;
   assistant: Assistant;
+  /** Abre la bienvenida. */
+  welcome(): void;
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, { hint, onChange, audio, midi, linking, assistant }: SettingsHost): Settings {
+export function createSettings(env: Environment, { hint, onChange, audio, midi, linking, assistant, welcome }: SettingsHost): Settings {
   let refresh = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
@@ -308,7 +310,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
         make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
-      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim'), make('div', 'line', button('shortcuts', () => toggleShortcuts()))),
+      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim'), make('div', 'line', button('shortcuts', () => toggleShortcuts()), button('welcome', welcome))),
       make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), installer, repository(),
         text('agreement.warranty', 'dim'),
         ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readMidiFile, writeMidiFile, type MidiFile } from '../../src/core/midi/file.ts';
 import { midiToProject, projectToMidi } from '../../src/core/midi/song.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
+import { markOf } from '../../src/core/synth-presets.ts';
 import { bpmOf } from '../../src/core/tempo.ts';
 
 const u32 = (n: number) => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
@@ -108,6 +109,24 @@ describe('de MIDI a canción y al revés', () => {
     expect(back.parts[3].notes[0].note).toBe(45);
     expect(back.meters).toEqual(file.meters);
     expect(back.tempos.at(-1)).toEqual({ step: 64, bpm: 140 });
+  });
+  test('ida y vuelta: los instrumentos y la expresión', () => {
+    const notes = [{ start: 0, length: 4, note: 60, velocity: 100 }];
+    const levels = [{ step: 0, value: 0.2 }, { step: 4, value: 0.8 }, { step: 8, value: 0.4 }];
+    const score: MidiFile = { ...file, parts: [40, 41, 42, 0].map((program, i) => ({ name: `Pista ${i}`, channel: i, program, volume: 102, pan: 64, notes, ...(i === 1 && { levels }) })) };
+    const project = readProject(JSON.parse(JSON.stringify(midiToProject(readMidiFile(writeMidiFile(score)), 'vals'))));
+    expect(project.lanes['c2.volume'].filter((_, i) => i % 2 === 0)).toEqual([0, 4, 8]);
+    const back = readMidiFile(writeMidiFile(projectToMidi(project, 'vals')));
+    expect(back.parts.map((p) => p.program)).toEqual([40, 41, 42, 0]);
+    expect(back.parts[0].levels).toBeUndefined();
+    back.parts[1].levels!.forEach(({ step, value }, i) => {
+      expect(step).toBe(levels[i].step);
+      expect(value).toBeCloseTo(levels[i].value, 1);
+    });
+    // Con otro preset ya es otro instrumento.
+    project.channels[0].preset = markOf('trio.organ');
+    project.channels[1].preset = markOf('trio.makinaBass3');
+    expect(projectToMidi(project, 'vals').parts.map((p) => p.program)).toEqual([16, 38, 42, 0]);
   });
   test('un patrón solo, sin lo silenciado, y la batería, en su canal', () => {
     const p = defaultProject();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { environmentHas } from './stored.ts';
 
 const names = (page: Page) => page.locator('.channel .name').allTextContents();
 const shortcuts = (page: Page) => page.getByRole('dialog', { name: 'Atajos de teclado' });
@@ -19,6 +20,22 @@ test.describe('la primera vez', () => {
     await page.reload();
     await expect(page.locator('.channel')).toHaveCount(6);
     await expect(welcome).toHaveCount(0);
+  });
+  test('si se recarga sin elegir vuelve a salir, y cerrada se puede volver a abrir', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Acept/ }).click();
+    const welcome = page.getByRole('dialog', { name: 'Bienvenida a mudio' });
+    await expect(welcome).toBeVisible();
+    await page.reload();
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Cerrar' }).click();
+    await environmentHas(page, '"welcome":false');
+    await page.reload();
+    await expect(page.locator('.channel')).toHaveCount(4);
+    await expect(welcome).toHaveCount(0);
+    await page.locator('#settings').click();
+    await page.getByRole('button', { name: 'Bienvenida a mudio' }).click();
+    await expect(welcome).toBeVisible();
   });
   test('desde ella se llega a las canciones de fábrica', async ({ page }) => {
     await page.goto('/');

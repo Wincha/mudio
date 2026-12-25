@@ -48,6 +48,12 @@ export interface CurveHost {
   /** En cuántas partes se divide, para verlo y para que los puntos se peguen. */
   columns(): number;
   tell(x: number, y: number): string;
+  /** Lo que se ve de arriba abajo, si no es todo. No cambia mientras se arrastra. */
+  view?(points: readonly LfoPoint[]): readonly [low: number, high: number];
+  /** Cómo se lee una altura: se escribe arriba y abajo. */
+  scale?(y: number): string;
+  /** Se ha tocado ese punto. */
+  picked?(index: number): void;
 }
 
 /** Una curva que se dibuja: puntos que se arrastran y, entre cada dos, otro que curva la línea. */
@@ -72,9 +78,19 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
   const nodes = circles('lfo-point', 6);
 
   let width = 320;
+  /** Lo que se está arrastrando. */
+  let moving: { index: number; bend: boolean; y: number } | undefined;
   const read = () => host.read() ?? [];
   const toX = (x: number) => PAD + x * (width - 2 * PAD);
-  const toY = (y: number) => HEIGHT - PAD - y * (HEIGHT - 2 * PAD);
+  let [low, high] = [0, 1];
+  const toY = (y: number) => HEIGHT - PAD - ((y - low) / (high - low)) * (HEIGHT - 2 * PAD);
+  const marks = host.scale ? [PAD + 11, HEIGHT - PAD - 4].map((y) => {
+    const mark = svg.appendChild(document.createElementNS(NS, 'text'));
+    mark.setAttribute('class', 'lfo-mark');
+    mark.setAttribute('x', String(PAD + 4));
+    mark.setAttribute('y', String(y));
+    return mark;
+  }) : [];
   const place = (c: SVGCircleElement, x: number, y: number) => {
     c.setAttribute('cx', String(x));
     c.setAttribute('cy', String(y));
@@ -84,9 +100,11 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
     const points = read();
     if (points.length < 2) return;
     svg.setAttribute('aria-label', host.label());
+    if (!moving && host.view) [low, high] = host.view(points);
+    marks.forEach((mark, i) => { mark.textContent = host.scale!(i ? low : high); });
     const columns = host.columns();
     const lines = [...Array.from({ length: columns + 1 }, (_, i) => `M${toX(i / columns)} ${PAD}V${HEIGHT - PAD}`),
-      ...Array.from({ length: ROWS + 1 }, (_, i) => `M${PAD} ${toY(i / ROWS)}H${width - PAD}`)];
+      ...Array.from({ length: ROWS + 1 }, (_, i) => `M${PAD} ${toY(low + ((high - low) * i) / ROWS)}H${width - PAD}`)];
     grid.setAttribute('d', lines.join(''));
     const path = points.slice(1).map((to, i) => {
       const from = points[i];
@@ -99,7 +117,7 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
     }).join('');
     const start = `M${toX(points[0][0])} ${toY(points[0][1])}`;
     line.setAttribute('d', start + path);
-    area.setAttribute('d', `${start}${path}V${toY(0)}H${toX(points[0][0])}Z`);
+    area.setAttribute('d', `${start}${path}V${HEIGHT - PAD}H${toX(points[0][0])}Z`);
     nodes.forEach((c, i) => {
       c.toggleAttribute('hidden', i >= points.length);
       if (i < points.length) place(c, toX(points[i][0]), toY(points[i][1]));
@@ -122,13 +140,11 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
     };
     const [w, h] = [box.width - 2 * PAD, HEIGHT - 2 * PAD];
     return [
-      near(clamp((e.clientX - box.left - PAD) / w, 0, 1), host.columns(), w), near(clamp(1 - (e.clientY - box.top - PAD) / h, 0, 1), ROWS, h),
+      near(clamp((e.clientX - box.left - PAD) / w, 0, 1), host.columns(), w), low + near(clamp(1 - (e.clientY - box.top - PAD) / h, 0, 1), ROWS, h) * (high - low),
     ] as const;
   };
   const tell = (x: number, y: number) => hint(host.tell(x, y));
 
-  /** Lo que se está arrastrando. */
-  let moving: { index: number; bend: boolean; y: number } | undefined;
   svg.onpointerdown = (e) => {
     if (e.button !== 0) return;
     const points = read();
@@ -140,11 +156,13 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
       const [x, y] = at(e);
       const found = points.findIndex((p) => p[0] > x);
       const index = found < 1 ? points.length - 1 : found;
-      write([...points.slice(0, index), [x, y, 0], ...points.slice(index)]);
       moving = { index, bend: false, y: e.clientY };
+      write([...points.slice(0, index), [x, y, 0], ...points.slice(index)]);
       tell(x, y);
     }
-    if (moving) svg.setPointerCapture(e.pointerId);
+    if (!moving) return;
+    svg.setPointerCapture(e.pointerId);
+    if (!moving.bend) host.picked?.(moving.index);
   };
   svg.onpointermove = (e) => {
     if (!moving || !svg.hasPointerCapture(e.pointerId)) return;
@@ -170,6 +188,7 @@ export function createCurveEditor(host: CurveHost, hint: (text: string) => void)
   svg.onpointerup = svg.onpointercancel = () => {
     moving = undefined;
     hint('');
+    if (host.view) refresh();
   };
   const remove = (target: Element) => {
     moving = undefined;

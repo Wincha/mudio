@@ -6,7 +6,13 @@ export interface UserPreset { name: string; values: Values }
 export type UserPresets = Readonly<Record<string, readonly UserPreset[]>>;
 
 /** El preset que se eligió para algo: de qué es y cuál. Si no es de fábrica, con sus ajustes: puede que ya no esté en ninguna lista. */
-export interface PresetMark { kind: string; id: string; values?: Values }
+export interface PresetMark {
+  kind: string;
+  id: string;
+  values?: Values;
+  /** El sonido General MIDI (de 0 a 127) al que sustituye, si viene de un archivo MIDI: al exportarlo vuelve a ser ese. */
+  program?: number;
+}
 
 export const sameValues = (a: Values, b: Values) => {
   const keys = Object.keys(a);
@@ -36,7 +42,11 @@ const readValues = (raw: Record<string, unknown>): Values => Object.fromEntries(
 
 export function readMark(raw: unknown): PresetMark | undefined {
   if (!isObject(raw) || typeof raw.kind !== 'string' || typeof raw.id !== 'string') return undefined;
-  return { kind: raw.kind, id: raw.id.slice(0, 200), ...(isObject(raw.values) && { values: readValues(raw.values) }) };
+  const { program } = raw;
+  return {
+    kind: raw.kind, id: raw.id.slice(0, 200), ...(isObject(raw.values) && { values: readValues(raw.values) }),
+    ...(typeof program === 'number' && Number.isInteger(program) && program >= 0 && program <= 127 && { program }),
+  };
 }
 
 /** Lee los de un archivo, que puede venir de cualquier sitio. Que los valores quepan es cosa de quien los use. */

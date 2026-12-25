@@ -10,6 +10,8 @@ export interface MidiFileNote {
   /** De 1 a 127. */
   velocity: number;
 }
+/** Volumen y expresión juntos, de 0 a 1, desde un paso. */
+export interface MidiLevel { step: number; value: number }
 /** Lo que toca un canal MIDI en una pista del archivo. */
 export interface MidiPart {
   name: string;
@@ -19,6 +21,8 @@ export interface MidiPart {
   program: number;
   /** De 0 a 127, si el archivo los dice. */
   volume?: number;
+  /** Si se mueve: el volumen (CC7) por la expresión (CC11). */
+  levels?: MidiLevel[];
   pan?: number;
   notes: MidiFileNote[];
 }
@@ -78,10 +82,10 @@ function readTrack(x: Uint8Array, perStep: number, file: MidiFile, index: number
   /** El del último mensaje de un canal: los siguientes pueden no repetirlo. */
   let running = 0;
   let name = '';
-  const parts = new Map<number, MidiPart & { open: Map<number, MidiFileNote>; held: Map<number, MidiFileNote>; pedal: boolean }>();
+  const parts = new Map<number, MidiPart & { open: Map<number, MidiFileNote>; held: Map<number, MidiFileNote>; pedal: boolean; loud: number; expression: number; moves: MidiLevel[] }>();
   const partOf = (channel: number) => {
     let part = parts.get(channel);
-    if (!part) parts.set(channel, part = { name: '', channel, program: 0, notes: [], open: new Map(), held: new Map(), pedal: false });
+    if (!part) parts.set(channel, part = { name: '', channel, program: 0, notes: [], open: new Map(), held: new Map(), pedal: false, loud: 100, expression: 127, moves: [] });
     return part;
   };
   const number = () => {
@@ -152,21 +156,46 @@ function readTrack(x: Uint8Array, perStep: number, file: MidiFile, index: number
       const part = partOf(channel);
       part.pedal = b >= 64;
       if (!part.pedal) for (const note of [...part.held.keys()]) finish(part.held, note);
-    } else if (type === 0xb && a === 7) partOf(channel).volume ??= b;
+    } else if (type === 0xb && (a === 7 || a === 11)) {
+      const part = partOf(channel);
+      if (a === 7) {
+        part.volume ??= b;
+        part.loud = b;
+      } else part.expression = b;
+      part.moves.push({ step: now(), value: (part.loud * part.expression) / (127 * 127) });
+    }
     else if (type === 0xb && a === 10) partOf(channel).pan ??= b;
     // El sonido con el que empieza: si cambia a mitad, se queda el primero.
     else if (type === 0xc && partOf(channel).notes.length === 0) partOf(channel).program = a;
   }
   let count = 0;
-  for (const { open, held, pedal: _, ...part } of parts.values()) {
+  for (const { open, held, pedal: _, loud: _loud, expression: _expression, moves, ...part } of parts.values()) {
     for (const notes of [open, held]) for (const note of [...notes.keys()]) finish(notes, note);
     if (part.notes.length === 0) continue;
     count += part.notes.length;
-    file.parts.push({ ...part, name });
+    file.parts.push({ ...part, ...levelsOf(part.volume, moves), name });
   }
   // La primera pista, si no toca nada, lleva el nombre de la canción.
   if (index === 0) file.title = name;
   return count;
+}
+
+/** Cada cuánto se guarda un movimiento, en pasos: los archivos traen a veces uno por tic. */
+const FINE = 0.25;
+const MOVES = 2000;
+/** El volumen de una parte y, si se mueve, por dónde va. Quieto con una expresión fija, es solo el volumen. */
+function levelsOf(volume: number | undefined, moves: readonly MidiLevel[]): { volume?: number; levels?: MidiLevel[] } {
+  const levels: MidiLevel[] = [];
+  for (const m of moves) {
+    const last = levels.at(-1);
+    if (last && (m.step === last.step || (m.step - last.step < FINE && last.step > 0))) last.value = m.value;
+    else if (m.value !== last?.value) levels.push({ ...m });
+  }
+  const loud = (volume ?? 100) / 127;
+  if (levels.length === 0) return {};
+  if (levels[0].step > 0) levels.unshift({ step: 0, value: loud });
+  if (levels.every((x) => x.value === levels[0].value)) return { volume: Math.round(levels[0].value * 127) };
+  return { levels: levels.slice(0, MOVES) };
 }
 
 /** Tics por negra al escribir: caben justos los tresillos y las fusas. */
@@ -185,11 +214,12 @@ export function writeMidiFile({ title, tempos, meters, parts }: MidiFile): Uint8
       return { at: ticks(step), data: [0xff, 0x51, 3, micros >> 16, micros >> 8 & 0xff, micros & 0xff] };
     }),
     ...meters.map(({ step, beats, unit }) => ({ at: ticks(step), data: [0xff, 0x58, 4, beats, Math.round(Math.log2(unit)), 24, 8] }))];
-  const rest = parts.map(({ name, channel, program, volume, pan, notes }): Event[] => [
+  const rest = parts.map(({ name, channel, program, volume, levels = [], pan, notes }): Event[] => [
     { at: 0, data: named(name) },
     ...(channel === DRUMS ? [] : [{ at: 0, data: [0xc0 | channel, program] }]),
     ...(volume === undefined ? [] : [{ at: 0, data: [0xb0 | channel, 7, volume] }]),
     ...(pan === undefined ? [] : [{ at: 0, data: [0xb0 | channel, 10, pan] }]),
+    ...levels.map(({ step, value }) => ({ at: ticks(step), data: [0xb0 | channel, 11, Math.min(127, Math.max(0, Math.round((value * 127 * 127) / (volume || 127))))] })),
     ...notes.flatMap(({ start, length, note, velocity }): Event[] => {
       const from = ticks(start);
       return [{ at: from, data: [0x90 | channel, note, velocity], order: 1 }, { at: Math.max(from + 1, ticks(start + length)), data: [0x80 | channel, note, 64] }];

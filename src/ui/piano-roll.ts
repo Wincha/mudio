@@ -62,6 +62,7 @@ export interface PianoRoll {
   /** Se ha tocado, o soltado, una tecla de ese canal: escribe si se están metiendo notas paso a paso. */
   pressed(channel: Channel, note: number, velocity: number): void;
   released(channel: Channel, note: number): void;
+  chooseAll(): void;
   /** Sin valor, no hay nada sonando que seguir. */
   setPosition(step: number | undefined): void;
   destroy(): void;
@@ -92,7 +93,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     refresh();
   });
   values.append(picker.el, valuesArea);
-  const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, at, grid } = createGridEditor<PatternNote>(view, {
+  const { scroll, ruler, heads, lanes, playhead, tools, bar, selection, draw, setBars, setPosition, onkeydown, chooseAll, at, grid } = createGridEditor<PatternNote>(view, {
     rows: ROWS, rowHeight: { mouse: 16, touch: 28 }, zooms: [2, 4, 8, 16, 32, 64], follow: host.follow, bars: host.bars,
     snaps: [
       { value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' },
@@ -549,7 +550,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
 
   show(start);
   return {
-    drawGuides, pressed, released,
+    drawGuides, pressed, released, chooseAll,
     el, show,
     setPosition(step) {
       playhead.hidden = step === undefined;

@@ -12,7 +12,7 @@ const LONGEST = 4;
 
 /** `steps` llega al motor en segundos; `grid`, en pasos, para los que siguen la canción con su reloj. */
 /** `track` es una pista del mixer, y 0, ninguna. */
-export type Unit = 'percent' | 'seconds' | 'hertz' | 'pitch' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count'
+export type Unit = 'percent' | 'seconds' | 'hertz' | 'pitch' | 'bpm' | 'decibels' | 'steps' | 'grid' | 'beats' | 'semitones' | 'cents' | 'octaves' | 'pan' | 'count'
   | 'ratio' | 'track' | 'note';
 
 export interface Spec {

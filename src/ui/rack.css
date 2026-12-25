@@ -125,7 +125,7 @@ button, input { font: inherit; color: inherit; }
 .led[aria-pressed=true]::before, .option[aria-pressed=true]::before { background: radial-gradient(circle at 50% 20%, #ffffff59, #fff0 70%) var(--c); box-shadow: inset 0 -2px 2px #0003, 0 1px 3px var(--shade); }
 .led[aria-pressed=true]::after, .option[aria-pressed=true]::after { content: ''; grid-area: 1 / 1; width: 4px; height: 8px; margin-top: -3px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(42deg); }
 
-.knob { position: relative; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; cursor: ns-resize; touch-action: none; }
+.knob { position: relative; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; cursor: ns-resize; touch-action: pan-y; }
 .knob::after { content: ''; position: absolute; pointer-events: none; }
 [data-knobs=dial] .knob { border: 1.5px solid var(--edge); box-shadow: 0 2px 3px var(--shade);
   background: var(--img-knob), linear-gradient(var(--knob), color-mix(in srgb, var(--knob) 78%, var(--knob-ink))); }
@@ -135,7 +135,7 @@ button, input { font: inherit; color: inherit; }
 [data-knobs=bar] .knob { border-radius: 0; background: linear-gradient(var(--sunk), var(--sunk)) center / 10px 100% no-repeat; }
 [data-knobs=bar] .knob::after { left: calc(50% - 5px); bottom: 0; width: 10px; height: calc(var(--at) * 100%); background: linear-gradient(90deg, #ffffff40, #fff0 40%, #00000026) var(--arc, var(--c)); }
 
-.track { width: 34px; height: 28px; line-height: 28px; cursor: ns-resize; touch-action: none; }
+.track { width: 34px; height: 28px; line-height: 28px; cursor: ns-resize; touch-action: pan-y; }
 .name { width: 84px; height: 30px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .select { width: 10px; height: 30px; padding: 0; border: 2px solid var(--line); border-radius: min(5px, var(--control-radius)); background: none; cursor: pointer; }
 .select { position: relative; }

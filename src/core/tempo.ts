@@ -5,6 +5,16 @@ import type { Segment } from './step-sequencer.ts';
 export const [TEMPO_MIN, TEMPO_MAX] = [10, 522];
 export const bpmOf = (fraction: number) => TEMPO_MIN + fraction * (TEMPO_MAX - TEMPO_MIN);
 export const fractionOfBpm = (bpm: number) => (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN);
+/**
+ * Los BPM que se ven al dibujar esos, el más bajo y el más alto: con sitio alrededor y de cuarenta en cuarenta, para que una línea de
+ * cuatro sean diez justos. Con todo el recorrido a la vista no se podría afinar.
+ */
+export function tempoView(bpms: readonly number[]): [low: number, high: number] {
+  const [min, max] = [Math.min(...bpms), Math.max(...bpms)];
+  const around = Math.max(20, (max - min) / 4);
+  const low = Math.max(TEMPO_MIN, Math.floor((min - around) / 10) * 10);
+  return [low, Math.min(TEMPO_MAX, low + Math.ceil((max + around - low) / 40) * 40)];
+}
 /** Lo que dura un paso a ese tempo. */
 export const stepSecondsOf = (bpm: number) => 15 / bpm;
 

@@ -1,6 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import {
-  BANK, BANKS, ENTRIES, everyOfPad, GROUPS, isPlain, JAM_BARS, JAM_PADS, jamPads, layer, modeOfPad, newJam, placeHit, trackOfPad, unroll,
+  BANK, BANKS, ENTRIES, everyOfPad, firstBank, GROUPS, isPlain, JAM_BARS, JAM_PADS, jamPads, layer, modeOfPad, newJam, placeHit, trackOfPad, unroll,
   type Jam, type JamPad, type Plays,
 } from '../core/jam.ts';
 import { entry, Launcher, padKey, padsOf, PRESS_MODES, type PressMode } from '../core/launcher.ts';
@@ -37,8 +37,8 @@ const EVERY: Record<number, { label: Key; n: number }> = {
   0: { label: 'jam.now', n: 0 }, 4: { label: 'launcher.beat', n: 1 }, 16: { label: 'pattern.bar', n: 1 }, 32: { label: 'pattern.bars', n: 2 }, 64: { label: 'pattern.bars', n: 4 },
 };
 
-/** El banco que se ve, hasta que se recarga la página. */
-let bank = 0;
+/** El último banco que se ha visto, hasta que se recarga la página. */
+let lastBank: number | undefined;
 
 export interface JamHost extends LauncherHost {
   channels(): Channel[];
@@ -79,6 +79,7 @@ export function createJam(host: JamHost): JamView {
   const { song, hint } = host;
   /** Lo que toca cada botón ahora. */
   let plays: (Plays | undefined)[] = [];
+  let bank = 0;
   let editing: number | undefined;
   let take: Take | undefined;
   /** Lo último grabado, para poder quitarle vueltas. */
@@ -451,6 +452,7 @@ export function createJam(host: JamHost): JamView {
   el.dataset.keys = '';
 
   function showBank(i: number): void {
+    lastBank = i;
     if (bank !== i) {
       bank = i;
       if (editing !== undefined) editing = i * BANK + (editing % BANK);
@@ -463,8 +465,14 @@ export function createJam(host: JamHost): JamView {
     refresh();
   }
 
-  function refresh(): void {
+  function readPlays(): void {
     plays = jamPads(jam(), padsOf(song.arrangements.flatMap((a) => a.clips), song.patterns), host.channels());
+  }
+  readPlays();
+  bank = lastBank ?? firstBank(plays);
+
+  function refresh(): void {
+    readPlays();
     cells.forEach((c, place) => {
       const i = bank * BANK + place;
       const p = plays[i];

@@ -34,7 +34,7 @@ button.preset-name { cursor: pointer; }
 .window .knob { width: 28px; height: 28px; }
 .window .led { height: 28px; }
 .lcd { min-width: 28px; height: 26px; padding: 0 5px; border-radius: var(--control-radius); background: var(--sunk);
-  box-shadow: var(--well); font: 600 15px/26px var(--font); font-variant-numeric: tabular-nums; text-align: center; cursor: ns-resize; touch-action: none; }
+  box-shadow: var(--well); font: 600 15px/26px var(--font); font-variant-numeric: tabular-nums; text-align: center; cursor: ns-resize; touch-action: pan-y; }
 
 /* Arco del valor: desde el mínimo hasta donde apunta el mando. */
 .ring::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
@@ -584,6 +584,7 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: 820px; }
 .timeline-tools > .tool[hidden], .events > .key[hidden] { display: none; }
 .lfo-grid { fill: none; stroke: var(--line); stroke-width: 1; opacity: .6; }
 .lfo-area { fill: var(--accent); opacity: .16; }
+.lfo-mark { fill: var(--dim); font: 10px var(--font); pointer-events: none; }
 .lfo-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .lfo-point { fill: var(--ink); stroke: var(--accent); stroke-width: 2; cursor: grab; }
 .lfo-bend { fill: var(--sunk); stroke: var(--hot); stroke-width: 2; cursor: ns-resize; }

@@ -35,7 +35,7 @@ html { touch-action: manipulation; }
 #dock div.front { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 #dock button { height: 36px; border: 0; background: none; color: var(--ink); font-size: 12px; cursor: pointer; }
 #dock .dock-name { min-width: 0; padding: 0 2px 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dock .dock-close { flex: none; width: 32px; padding: 0 10px 0 6px; color: var(--dim); }
+#dock .dock-close { flex: none; width: 40px; padding: 0 14px 0 14px; color: var(--dim); }
 #dock svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 /* --- consola --- */
@@ -62,6 +62,10 @@ html { touch-action: manipulation; }
 [data-compact=tall] .console > .capsule:not(.history) { grid-area: mode; }
 [data-compact=tall] .tempo { grid-area: bpm; }
 [data-compact] #stop { display: none; }
+[data-compact] :is(#play, #record) { width: 44px; height: 38px; }
+@media (min-width: 350px) {
+  [data-compact=tall] .console { grid-template-columns: 84px 48px minmax(0, 1fr) auto auto auto; }
+}
 [data-compact=tall] #play { grid-area: play; }
 [data-compact=tall] #record { grid-area: rec; }
 [data-compact=tall] .history { grid-area: undo; }
@@ -85,10 +89,12 @@ html { touch-action: manipulation; }
 [data-compact] .rack { position: static; display: flex; flex-direction: column; width: auto; min-height: 100%; border: 0; border-radius: 0; box-shadow: none; }
 [data-compact] .rack-title { display: none; }
 [data-compact] .channels { flex: 1; }
-[data-compact] .channel { width: auto; padding: 6px 12px; }
+[data-compact] .channel { width: auto; padding: 6px 12px; scroll-margin-bottom: 52px; }
 [data-compact] .channel .track { display: none; }
 [data-compact] .channel .name { width: 96px; height: 36px; user-select: none; -webkit-touch-callout: none; }
 [data-compact] .channel .led { width: 28px; height: 36px; }
+/* La raya es fina: se acierta también al lado. */
+[data-compact] .select::after { content: ''; position: absolute; inset: -6px -8px; }
 [data-compact] .channel .knob { width: 30px; height: 30px; }
 [data-compact] .steps-cell { flex: 1; width: auto; min-width: 0; height: 40px; }
 /* En vertical se desplaza el rack; de lado se pintan pasos. */
@@ -99,6 +105,8 @@ html { touch-action: manipulation; }
 [data-compact][data-steps=dots] .step[aria-pressed=true]::before { width: min(27px, 96%); height: auto; }
 [data-compact][data-steps=bars] .step::before { width: 100%; height: 0; border-radius: 0; }
 [data-compact] .bar-number { top: -5px; left: -10px; font-size: 10px; }
+/* El primero no dice nada, y ahí parece perdido. */
+[data-compact] .bar-number.first { display: none; }
 [data-compact] .bar-line .bar-number { top: 0; left: 0; padding: 0 3px; }
 
 [data-compact=tall] .channel { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 4px 10px; }
@@ -136,12 +144,16 @@ html { touch-action: manipulation; }
 
 /* --- ventanas --- */
 [data-compact] .window-title { flex: none; height: 36px; cursor: default; white-space: nowrap; }
-[data-compact] .window-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-compact] .window-title span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-compact] .window-button { flex: none; width: 44px; height: 36px; padding: 11px 15px; }
 [data-compact] .window-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-compact] .presets { flex: 0 0 min(210px, 52vw); height: 32px; }
 [data-compact] .slots-files { width: 44px; height: 36px; padding: 9px 13px; }
-[data-compact] .preset-step { width: 34px; padding: 9px; }
+[data-compact] .preset-step { width: 38px; padding: 9px 11px; }
+[data-compact] .window-controls .led { width: 36px; height: 36px; }
+[data-compact] .window-controls .lcd { height: 32px; line-height: 32px; }
+[data-compact] .window-page .select-box { min-height: 34px; }
+[data-compact] .browser-query { min-height: 38px; }
 [data-compact] .window-title .preset-name { line-height: 32px; }
 [data-compact] :is(.window-button.minimise, .window-button.maximise) { display: none; }
 /* Se vuelve con la pestaña del rack: en apaisado cada línea cuenta. */
@@ -216,7 +228,7 @@ html { touch-action: manipulation; }
 [data-compact] .record-panel :is(.primary, .capsule button, .key) { min-height: 40px; }
 [data-compact] .timeline-tools .tool { min-width: 40px; height: 36px; padding: 0 10px; }
 [data-compact] .timeline-tools .select-box { height: 36px; }
-[data-compact] .values .select-box { padding: 0 4px; font-size: 10px; }
+[data-compact] .values .select-box { min-height: 0; padding: 0 4px; font-size: 10px; }
 [data-compact] .values .select-box::after { display: none; }
 [data-compact=tall] .item-bar:not([hidden]) { flex-wrap: nowrap; gap: 4px; padding: 5px 6px; }
 [data-compact=tall] .item-bar span { display: none; }
@@ -228,6 +240,8 @@ html { touch-action: manipulation; }
 [data-compact] .pick { height: 36px; user-select: none; -webkit-touch-callout: none; }
 [data-compact=tall] .pick { flex: none; width: auto; max-width: 160px; margin: 0; background: var(--key); }
 [data-compact=tall] .pick[aria-pressed=true] { background: var(--hover); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+[data-compact] .playlist .led { width: 28px; }
+[data-compact] .slots .fx-tab { height: 38px; }
 [data-compact] .slot { height: 36px; }
 [data-compact] .slot-name { height: 32px; }
 [data-compact] .slot .led { width: 28px; height: 36px; }

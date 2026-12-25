@@ -109,6 +109,7 @@ export function createExport(host: ExportHost) {
     const splitRow = row('export.split', parts.el);
     const videoRows = [row('export.size', sizes.el), row('export.sound', audio.el)];
     const info = div('dim export-info');
+    const about = div('dim');
     const bar = document.createElement('progress');
     bar.max = 1;
     tag(bar, 'label', 'export.working');
@@ -141,6 +142,8 @@ export function createExport(host: ExportHost) {
       // Las pistas sueltas tienen que seguir sumando lo mismo.
       levelRow.hidden = video || midi || split === 'stems';
       endRow.hidden = midi;
+      about.hidden = video;
+      tag(about, 'text', midi ? 'export.format.midi.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
       info.textContent = empty ? t('export.empty') : [
         ...(source === 'pattern' ? [pattern.name] : []), ...(files > 1 ? [t('export.split.count', { n: files })] : []), clock(seconds),
@@ -252,7 +255,7 @@ export function createExport(host: ExportHost) {
     refresh();
     return div('export',
       row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, levelRow, ...videoRows,
-      tag(div('dim'), 'text', 'export.format.tip'), info, div('line', go, bar, cancel), status);
+      about, info, div('line', go, bar, cancel), status);
   }
 
   return { open, refresh: () => refresh() };

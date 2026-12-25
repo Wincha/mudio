@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saved } from './stored.ts';
 
 const PHONE = { width: 360, height: 640 };
 const LANDSCAPE = { width: 740, height: 330 };
@@ -25,6 +26,27 @@ test.describe('teléfono', () => {
       await expect.poll(() => overflow(page)).toBeLessThan(1);
       expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0]);
     }
+  });
+
+  test('lo que más se pulsa tiene sitio para el dedo, y el canal nuevo queda a la vista', async ({ page }) => {
+    for (const id of ['#undo', '#redo', '#play', '#record', '#pattern-add']) {
+      const { width, height } = (await page.locator(id).boundingBox())!;
+      expect(width, id).toBeGreaterThanOrEqual(id === '#pattern-add' ? 32 : 36);
+      expect(height, id).toBeGreaterThanOrEqual(34);
+    }
+    await page.locator('#add').click();
+    await page.getByRole('menuitem', { name: 'Kick Synth', exact: true }).click();
+    await tab(page, 'Rack').click();
+    await expect(page.locator('.channel').nth(4).locator('.name')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('«Notas» abre las del canal de la ventana que se ve', async ({ page }) => {
+    await page.locator('.channel .name').nth(2).click();
+    await saved(page);
+    await page.reload();
+    await expect(page.locator('.window')).toContainText('Hat');
+    await tab(page, 'Notas').click();
+    await expect(page.getByRole('dialog', { name: 'Piano roll' })).toContainText('Hat');
   });
 
   test('los pasos van en dos filas de ocho, con sitio para el dedo', async ({ page }) => {
@@ -202,11 +224,12 @@ test.describe('con el dedo', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'solo Chromium deja simular el recorrido de un dedo');
   test.beforeEach(async ({ page }) => start(page));
 
-  const drag = async (page: Page, x: number, y: number, dx: number, dy: number, hold = 0) => {
+  const drag = async (page: Page, x: number, y: number, dx: number, dy: number, hold = 0, still = 0) => {
     const cdp = await page.context().newCDPSession(page);
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     await send('touchStart', [{ x, y }]);
+    await page.waitForTimeout(still);
     for (let i = 1; i <= 10 && (dx || dy); i++) await send('touchMove', [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }]);
     await page.waitForTimeout(hold);
     await send('touchEnd', []);
@@ -225,6 +248,25 @@ test.describe('con el dedo', () => {
     await page.locator('#workspace').evaluate((el) => { el.scrollTop = 0; });
     await drag(page, x, y, step.width * 2, 0);
     await expect.poll(() => on(page)).toBe(before + 3);
+  });
+
+  test('deslizar sobre un mando desplaza la ventana; de lado, o esperando un poco, lo gira', async ({ page }) => {
+    await page.locator('.channel .name').first().click();
+    const pages = page.locator('.window .window-pages');
+    const start = page.locator('.window').getByRole('slider', { name: 'Fin', exact: true }).first();
+    const value = async () => Number(await start.getAttribute('aria-valuenow'));
+    const center = async () => { const b = (await start.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+    const before = await value();
+    await drag(page, ...await center(), 0, -100, 150);
+    await expect.poll(() => pages.evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
+    expect(await value()).toBe(before);
+    await pages.evaluate((el) => { el.scrollTop = 0; });
+    await drag(page, ...await center(), -60, 0);
+    const turned = await value();
+    expect(turned).toBeLessThan(before);
+    await drag(page, ...await center(), 0, 40, 0, 250);
+    expect(await value()).toBeLessThan(turned);
+    expect(await pages.evaluate((el) => el.scrollTop)).toBe(0);
   });
 
   test('mantener el dedo en un canal o en el patrón abre su menú, y nada más', async ({ page }) => {

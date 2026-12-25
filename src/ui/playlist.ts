@@ -65,6 +65,7 @@ export interface Playlist {
   el: HTMLElement;
   refresh(): void;
   setPosition(step: number): void;
+  chooseAll(): void;
 }
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -213,7 +214,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, selection } = createGridEditor<Clip>(view, {
+  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, chooseAll, selection } = createGridEditor<Clip>(view, {
     rows: TRACKS, follow, bars: (until) => barsUntil(song.markers, until), rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: 'bar' }, clipboard,
@@ -565,5 +566,5 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   });
   setPosition(song.start);
   refresh();
-  return { el, refresh, setPosition };
+  return { el, refresh, setPosition, chooseAll };
 }

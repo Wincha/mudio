@@ -43,7 +43,7 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
     const from = patternStart();
     return chordsIn(song.markers, from, from + steps);
   }
-  const editCurve = (pattern: Pattern) => openCurve(pattern, { song, hint, length: lengthMenu });
+  const editCurve = (pattern: Pattern) => openCurve(pattern, { song, knobs, hint, length: lengthMenu });
   /** Un clip de automatización para ese mando, en el compás donde empieza la canción, listo para dibujar. */
   function addCurve(id: string): void {
     const { pattern } = song.addCurve(id, knobs.fixedOf(id) ?? 0, describe(id), Math.floor(song.start / 16) * 16);

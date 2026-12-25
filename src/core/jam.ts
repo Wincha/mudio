@@ -86,6 +86,12 @@ export function jamPads(jam: Jam, pads: readonly Pad[], channels: readonly Chann
   });
 }
 
+/** El banco por el que se empieza: los patrones, si hay varios que lanzar, y si no, los sonidos. */
+export function firstBank(plays: readonly (Plays | undefined)[]): number {
+  const filled = (bank: number) => plays.slice(bank * BANK, (bank + 1) * BANK).filter(Boolean).length;
+  return filled(0) < 2 && filled(1) > 0 ? 1 : 0;
+}
+
 /** La pista en la que suena un botón: la suya, o la de su grupo, que solo toca uno. Caben todas en el playlist. */
 export const trackOfPad = (jam: Jam, i: number): number => (jam.pads[i]?.group ? JAM_PADS + jam.pads[i].group! - 1 : i);
 export const modeOfPad = (jam: Jam, i: number, sound: boolean): PressMode => jam.pads[i]?.mode ?? (sound ? jam.sounds : jam.mode);

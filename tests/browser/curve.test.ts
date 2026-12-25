@@ -91,3 +91,28 @@ test('al quitar el canal se van su clip y su ventana, y la curva cabe en un móv
     return out.map((e) => `${e.tagName} ${e.getAttribute('class')} ${Math.round(e.getBoundingClientRect().right)}`);
   })).toEqual([]);
 });
+
+test('la curva del tempo se lee en BPM, a la escala de lo que hay, y el valor de un punto se escribe', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#bpm').fill('90');
+  await page.locator('#bpm').press('Enter');
+  await page.getByRole('button', { name: 'Playlist' }).click();
+  await playlist(page).getByRole('button', { name: 'Clip de automatización de «Tempo»' }).click();
+  const win = page.getByRole('dialog', { name: 'Tempo', exact: true });
+  await expect(win.locator('.lfo-mark')).toHaveText(['110 BPM', '70 BPM']);
+  const points = win.locator('.lfo-point:not([hidden])');
+  const last = (await points.nth(1).boundingBox())!;
+  await page.mouse.click(last.x + last.width / 2, last.y + last.height / 2);
+  const value = win.locator('.curve-value');
+  await expect(value).toHaveText('90 BPM');
+  await value.click();
+  await page.keyboard.type('110');
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('110 BPM');
+  await expect(win.locator('.lfo-mark')).toHaveText(['150 BPM', '70 BPM']);
+  // Al recargar vuelve donde estaba.
+  await saved(page);
+  await page.reload();
+  await expect(win.locator('.lfo-mark')).toHaveText(['150 BPM', '70 BPM']);
+});

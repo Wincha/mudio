@@ -40,12 +40,19 @@ const TRAVEL = 160;
 /** Lo que se espera, en ms, para dar por acabado un giro con la rueda o con las flechas. */
 export const SETTLED = 500;
 
+/** Con el dedo, lo que hay que esperar sin moverse, en ms, para girar un mando en vez de desplazar. */
+const WAIT = 150;
+/** Si está dentro de algo que se puede desplazar de arriba abajo. */
+const scrolls = (el: Element | null): boolean => el !== null
+  && ((el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) || scrolls(el.parentElement));
+
 /** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
 export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   const o = moving(options);
   const range = o.max - o.min;
   let exact = 0;
   let last = 0;
+  let across = 0;
   /** Lo que había al pulsar. */
   let before = 0;
   let timer: ReturnType<typeof setTimeout>;
@@ -91,6 +98,15 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
     release();
   };
   let holding = false;
+  // Con el dedo, un mando está en medio de lo que se desplaza: deslizar deprisa hacia arriba o abajo desplaza, y de lado o tras
+  // esperar un poco, lo gira.
+  let touch: { x: number; y: number; time: number; scrolls: boolean; axis?: 'x' | 'y' | 'none' } | undefined;
+  const axisOf = (e: { timeStamp: number }, x: number, y: number) => {
+    if (!touch) return 'y';
+    const [dx, dy] = [Math.abs(x - touch.x), Math.abs(y - touch.y)];
+    if (!touch.axis && dx + dy > 0) touch.axis = dx > dy ? 'x' : touch.scrolls && e.timeStamp - touch.time < WAIT ? 'none' : 'y';
+    return touch.axis ?? 'none';
+  };
   onMenu(el, (x, y) => {
     // Con el dedo quieto se ha podido mover algo: abrir el menú no cambia nada.
     if (holding && o.get() !== before) set(before);
@@ -102,15 +118,24 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
     clearTimeout(timer);
     el.setPointerCapture(e.pointerId);
     holding = true;
-    last = e.clientY;
+    touch = e.pointerType === 'touch' && !o.travel ? { x: e.clientX, y: e.clientY, time: e.timeStamp, scrolls: scrolls(el) } : undefined;
+    [last, across] = [e.clientY, e.clientX];
     exact = before = o.get();
   };
   el.onpointermove = (e) => {
     if (!holding || !el.hasPointerCapture(e.pointerId)) return;
     // Con Ctrl, ajuste fino.
-    set(exact + ((last - e.clientY) / (o.travel?.() ?? TRAVEL)) * range * (isMod(e) ? 0.2 : 1));
-    last = e.clientY;
+    const axis = axisOf(e, e.clientX, e.clientY);
+    if (axis === 'none') return;
+    const moved = axis === 'x' ? e.clientX - across : last - e.clientY;
+    set(exact + (moved / (o.travel?.() ?? TRAVEL)) * range * (isMod(e) ? 0.2 : 1));
+    [last, across] = [e.clientY, e.clientX];
   };
+  // Sin esto, el navegador se llevaría el gesto para desplazar.
+  el.addEventListener('touchmove', (e) => {
+    const { clientX, clientY } = e.changedTouches[0];
+    if (touch && e.cancelable && axisOf(e, clientX, clientY) !== 'none') e.preventDefault();
+  }, { passive: false });
   el.onlostpointercapture = () => {
     holding = false;
     release();

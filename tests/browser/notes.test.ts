@@ -250,3 +250,14 @@ test('al pasar a otro canal, el piano roll va a sus notas si no se ve ninguna', 
   await row(page, 0).locator('.select').dispatchEvent('click');
   await expect(win.locator('.note')).toBeInViewport();
 });
+
+test('Ctrl+A con el piano roll recién abierto elige sus notas, no el texto de la página', async ({ page }) => {
+  for (const n of [1, 5]) await step(page, 0, n).click();
+  await page.keyboard.press('Control+a');
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
+  await page.keyboard.press('F7');
+  const win = page.getByRole('dialog', { name: 'Piano roll' });
+  await expect(win.locator('.note')).toHaveCount(2);
+  await page.keyboard.press('Control+a');
+  await expect(win.locator('.note.chosen')).toHaveCount(2);
+});

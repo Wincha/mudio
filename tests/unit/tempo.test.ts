@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bpmOf, fractionOfBpm, secondsUntil, tempoAt, tempoSegments, type TempoMap } from '../../src/core/tempo.ts';
+import { bpmOf, fractionOfBpm, secondsUntil, tempoAt, tempoSegments, tempoView, type TempoMap } from '../../src/core/tempo.ts';
 import { Transport } from '../../src/core/transport.ts';
 import { lapSeconds } from '../../src/core/export.ts';
 import { defaultProject } from '../../src/core/project-state.ts';
@@ -12,6 +12,13 @@ const round = (s: Segment) => ({ time: Number(s.time.toFixed(9)), step: s.step, 
 test('el valor de un mando de tempo va de 10 a 522 BPM', () => {
   expect([bpmOf(0), bpmOf(1)]).toEqual([10, 522]);
   expect(bpmOf(fractionOfBpm(128))).toBeCloseTo(128, 9);
+});
+
+test('al dibujar el tempo se ve lo que hay alrededor, con líneas de diez en diez', () => {
+  expect(tempoView([90, 110])).toEqual([70, 150]);
+  expect(tempoView([130])).toEqual([110, 150]);
+  expect(tempoView([12, 520])).toEqual([10, 522]);
+  for (const [low, high] of [tempoView([60, 200]), tempoView([97, 131])]) expect((high - low) % 40).toBe(0);
 });
 
 test('el tempo de cada paso es el del último cambio, y antes del primero, el de la canción, en cada vuelta', () => {

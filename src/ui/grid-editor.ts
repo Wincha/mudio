@@ -74,6 +74,8 @@ export interface GridEditor<T> extends Timeline {
   tools: HTMLElement;
   draw(): void;
   onkeydown(e: KeyboardEvent): void;
+  /** Elige todo y se queda el teclado. */
+  chooseAll(): void;
 }
 
 type Drag<T> =
@@ -600,6 +602,11 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     if (owner === e.pointerId) finish(e.timeStamp);
   };
 
+  function chooseAll(): void {
+    lanes.focus({ preventScroll: true });
+    choose(model.items());
+    o.refresh();
+  }
   function onkeydown(e: KeyboardEvent): void {
     const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (onCursorKey(e)) {
@@ -612,8 +619,7 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     } else if (down && (e.shiftKey || (isMod(e) && o.jump)) && selection.size > 0) {
       shift(places(), 0, isMod(e) ? down * o.jump! : down);
     } else if (isMod(e) && letterOf(e) === 'a') {
-      choose(model.items());
-      o.refresh();
+      chooseAll();
     } else if (isMod(e) && 'cx'.includes(letterOf(e) || ' ')) {
       if (selection.size > 0) o.clipboard.items = [...selection].map((item) => model.clone(item));
       if (letterOf(e) === 'x') remove(selection);
@@ -664,5 +670,5 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     for (const p of presets) p.b.setAttribute('aria-pressed', String([...selection].every((item) => model.read(item).length === p.length)));
   }
 
-  return { ...timeline, setPosition, selection, bar, tools, draw, onkeydown };
+  return { ...timeline, setPosition, selection, bar, tools, draw, onkeydown, chooseAll };
 }

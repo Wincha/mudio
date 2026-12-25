@@ -45,6 +45,7 @@ import { createAudioClips } from './audio-clips.ts';
 import { createExport } from './export.ts';
 import { createInfoEditor } from './project-info.ts';
 import { knob, SETTLED } from './drag-value.ts';
+import { knobText } from './knob-text.ts';
 import { connectKnobMenu } from './knob-menu.ts';
 import { connectKnobs, moving, show, repaint } from './knobs.ts';
 import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
@@ -122,7 +123,7 @@ export async function startApp(): Promise<void> {
   showTheme(env);
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
-  const newcomer = await askAgreement(env);
+  await askAgreement(env);
   const audio = await openAudio(env.audio);
   const { ctx } = audio;
   const transport = new Transport(ctx);
@@ -398,6 +399,8 @@ export async function startApp(): Promise<void> {
     releaseKeys();
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
+    // Donde se ve una cosa cada vez, el elegido puede quedar fuera de la pantalla: también el que se acaba de crear.
+    if (isCompact()) entry?.row.el.scrollIntoView({ block: 'nearest' });
     tint();
     mixerView?.refresh();
     recording?.refresh();
@@ -568,6 +571,14 @@ export async function startApp(): Promise<void> {
       open: openWindows(), mode: song.mode,
     }),
   }, library, env);
+  const welcome = () => openWelcome({
+    template: useTemplate, demos: () => browser?.showDemos(),
+    done() {
+      if (!env.welcome) return;
+      env.welcome = false;
+      report(saveEnvironment(env));
+    },
+  });
   const useTemplate = (id: TemplateId) => project.openState(buildTemplate(id, kitNames), '', () => setMode('pattern'));
   onPlaced(project.keepLayout);
   onFront(project.keepLayout);
@@ -604,7 +615,7 @@ export async function startApp(): Promise<void> {
   const resting = new Map<string, ReturnType<typeof setTimeout>>();
   links.onMove = (id, value) => {
     knobs.move(id, value);
-    hint(`${describe(id)}: ${Math.round(value * 100)} %`);
+    hint(`${describe(id)}: ${knobText(knobs, id, value)}`);
     // Un mando MIDI no dice cuándo se suelta: se da por suelto cuando deja de moverse.
     clearTimeout(resting.get(id));
     resting.set(id, setTimeout(() => knobs.release(id), SETTLED));
@@ -661,6 +672,7 @@ export async function startApp(): Promise<void> {
     settings.refresh();
   });
   const settings = createSettings(env, {
+    welcome,
     hint, midi, assistant,
     linking: {
       ...linking,
@@ -1221,6 +1233,8 @@ export async function startApp(): Promise<void> {
     const effect = mixer.tracks[track]?.effects[slot];
     return effect && { track, effect };
   }
+  /** El clip de automatización de una ventana guardada: `curve-7`. */
+  const curveOf = (id: string) => song.patterns.find((p) => p.curve && id === `curve-${p.id}`);
   /** Las que se abren con un botón, por su nombre. */
   const PLAIN: Record<string, { title: Key; open(): void }> = {
     mixer: { title: 'mixer', open: toggleMixer }, playlist: { title: 'playlist', open: () => $('open-playlist').click() },
@@ -1230,6 +1244,8 @@ export async function startApp(): Promise<void> {
   function titleOf(id: string): string | undefined {
     if (Object.hasOwn(PLAIN, id)) return t(PLAIN[id].title);
     if (id.startsWith('piano-roll:')) return entryOf(id) && t('roll');
+    const curve = curveOf(id);
+    if (curve) return patternName(curve);
     const found = effectOf(id);
     return entryOf(id)?.channel.name ?? (found && t(`effect.${found.effect.id}`));
   }
@@ -1240,6 +1256,8 @@ export async function startApp(): Promise<void> {
       select(entry);
       toggleRoll(true);
     } else if (entry) openChannel(entry);
+    const curve = curveOf(id);
+    if (curve) editCurve(curve);
     const found = effectOf(id);
     if (found) openEffect(mixer, found.track, found.effect, hint, mixerNames(mixer, () => entries.map((e) => e.channel)));
   });
@@ -1350,7 +1368,14 @@ export async function startApp(): Promise<void> {
   createDock();
   for (const [id, b] of Object.entries(tabs)) {
     const open = { browser: $('open-browser'), 'piano-roll': $('open-roll'), playlist: $('open-playlist'), mixer: $('open-mixer'), launcher: $('open-jam'), settings: $('settings') }[id]!;
-    b.onclick = () => { if (frontWindow() !== id) open.click(); };
+    b.onclick = () => {
+      const front = frontWindow();
+      if (front === id) return;
+      // Las notas, las del canal cuya ventana se está viendo.
+      const seen = id === 'piano-roll' && entries.find((e) => windowOf(e) === front);
+      if (seen && seen !== selected) select(seen);
+      open.click();
+    };
   }
 
   const tape = createTape({ mixer, sampleRate: ctx.sampleRate, name: () => project.name, info: () => info, hint: showDone, report });
@@ -1462,6 +1487,14 @@ export async function startApp(): Promise<void> {
       else recording?.toggle();
       return;
     }
+    if (isMod(e) && letterOf(e) === 'a' && !isTyping(e)) {
+      // El texto de la página no se elige: lo que hay en el editor que se ve, aunque el foco esté fuera.
+      e.preventDefault();
+      const front = frontWindow();
+      if (front === 'piano-roll') roll?.chooseAll();
+      else if (front === 'playlist') playlist?.chooseAll();
+      return;
+    }
     if (isMod(e) && letterOf(e) === 'm' && !e.shiftKey && !isTyping(e)) {
       e.preventDefault();
       if (!e.repeat) recording?.toggleMetronome();
@@ -1545,7 +1578,7 @@ export async function startApp(): Promise<void> {
     if (file) project.openFile(() => file.getFile(), file);
   });
   assistant.sync();
-  if (newcomer) openWelcome({ template: useTemplate, demos: () => browser?.showDemos() });
+  if (env.welcome) welcome();
   const lost = document.querySelectorAll('.channel.missing').length;
   if (lost > 0) hint(t('missing.left', { n: lost }));
   if (env.midi.cable && await midi.allowed()) void midi.connectCable().catch(console.error);

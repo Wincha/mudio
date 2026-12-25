@@ -1,13 +1,13 @@
 import { atFraction, fractionOf, KnobRecorder, parseTarget, valueAt, type Lanes } from './automation.ts';
 import type { Channel } from './channel.ts';
-import { paramsOf } from './effects.ts';
+import { paramsOf, positionsOf, type Unit } from './effects.ts';
 import { MAX_VOLUME, type Mixer } from './mixer.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
 import { TIME_KNOBS, type Song } from './song.ts';
 import { NOTE_FX_KNOBS } from './note-fx.ts';
 import { knobFraction, knobPosition, type NoteKnob } from './note-knobs.ts';
 import { SYNTHS } from './synth.ts';
-import { bpmOf, fractionOfBpm } from './tempo.ts';
+import { bpmOf, fractionOfBpm, TEMPO_MAX, TEMPO_MIN } from './tempo.ts';
 
 /** Un mando, por dentro: su valor va de 0 a 1, de un extremo a otro de su recorrido. */
 export interface Handle {
@@ -15,9 +15,14 @@ export interface Handle {
   set(value: number): void;
   /** Cómo dejarlo exactamente como está ahora. */
   keep(): () => void;
+  /** Cómo se lee, si no es de 0 a 100 %. */
+  scale?: Scale;
 }
+/** Lo que vale un mando en su unidad, y en cuántas posiciones se para. */
+export interface Scale { unit: Unit; steps: number; at(fraction: number): number }
 
-const handle = <T>(read: () => T, write: (value: T) => void, to: (value: T) => number, from: (fraction: number) => T): Handle => ({
+const handle = <T>(read: () => T, write: (value: T) => void, to: (value: T) => number, from: (fraction: number) => T, scale?: Scale): Handle => ({
+  ...(scale && { scale }),
   get: () => to(read()),
   set: (v) => write(from(v)),
   keep() {
@@ -26,9 +31,13 @@ const handle = <T>(read: () => T, write: (value: T) => void, to: (value: T) => n
   },
 });
 const same = (v: number) => v;
+/** Lo que se lee de un parámetro con unidad. Los que son una lista no la tienen. */
+const scaleOf = (p: Parameters<typeof atFraction>[0] & { unit?: Unit }): Scale | undefined =>
+  (p.unit && p.unit !== 'percent' && p.unit !== 'track' ? { unit: p.unit, steps: positionsOf(p), at: (v) => atFraction(p, v) } : undefined);
 /** De -1 a 1. */
 const [fromSides, toSides] = [(v: number) => (v + 1) / 2, (v: number) => v * 2 - 1];
 const isOn = (v: number) => v >= 0.5;
+const sides: Scale = { unit: 'pan', steps: 200, at: toSides };
 
 /** Uno de lo que hace un canal con sus notas. */
 function noteHandle<T>(knobs: readonly NoteKnob<T>[], param: string, read: () => T, write: (value: T) => void): Handle | undefined {
@@ -43,7 +52,8 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
   const { param } = target;
   if ('main' in target) {
     if (param === 'volume') return handle(() => mixer.volume, (v) => { mixer.volume = v; }, same, same);
-    if (param === 'tempo') return tempo && handle(() => tempo.bpm, (v) => { tempo.bpm = v; }, fractionOfBpm, (v) => Math.round(bpmOf(v)));
+    if (param === 'tempo') return tempo && handle(() => tempo.bpm, (v) => { tempo.bpm = v; }, fractionOfBpm, (v) => Math.round(bpmOf(v)),
+      { unit: 'bpm', steps: TEMPO_MAX - TEMPO_MIN, at: (v) => Math.round(bpmOf(v)) });
     return song && handle(() => song.swing, (v) => { song.swing = v; }, same, same);
   }
   if ('channel' in target) {
@@ -53,13 +63,16 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
     const fx = noteHandle(NOTE_FX_KNOBS, param, () => c.noteFx, (v) => { c.noteFx = v; });
     if (fx) return fx;
     if (param === 'volume') return handle(() => c.volume, (v) => { c.volume = v; }, same, same);
-    if (param === 'pan' || param === 'pitch') return handle(() => c[param], (v) => { c[param] = v; }, fromSides, toSides);
+    if (param === 'pan' || param === 'pitch') {
+      return handle(() => c[param], (v) => { c[param] = v; }, fromSides, toSides,
+        param === 'pan' ? sides : { unit: 'semitones', steps: 200, at: (v) => Math.round(toSides(v) * c.pitchRange * 100) / 100 });
+    }
     if (param === 'muted') return handle(() => c.muted, (v) => { c.muted = v; }, Number, isOn);
     const s = c.synth ? undefined : SHAPE_PARAMS.find((x) => `sampler.${x.id}` === param);
-    if (s) return handle(() => c.params.shape[s.id], (v) => c.setParams({ shape: { [s.id]: v } }), (v) => fractionOf(s, v), (v) => atFraction(s, v));
+    if (s) return handle(() => c.params.shape[s.id], (v) => c.setParams({ shape: { [s.id]: v } }), (v) => fractionOf(s, v), (v) => atFraction(s, v), scaleOf(s));
     const p = c.synth && param.startsWith('synth.') && SYNTHS[c.synth.id].params.find((x) => `synth.${x.id}` === param);
     if (!p) return undefined;
-    return handle(() => c.synth?.params[p.id] ?? p.reset, (v) => c.setSynth({ [p.id]: v }), (v) => fractionOf(p, v), (v) => atFraction(p, v));
+    return handle(() => c.synth?.params[p.id] ?? p.reset, (v) => c.setSynth({ [p.id]: v }), (v) => fractionOf(p, v), (v) => atFraction(p, v), scaleOf(p));
   }
   const { track, slot } = target;
   const t = mixer.tracks[track];
@@ -67,14 +80,14 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
     if (param === 'volume') return handle(() => t.volume, (volume) => mixer.change(track, { volume }), (v) => v / MAX_VOLUME, (v) => v * MAX_VOLUME);
     if (param === 'muted') return handle(() => t.muted, (muted) => mixer.change(track, { muted }), Number, isOn);
     if (param !== 'pan' && param !== 'separation') return undefined;
-    return handle(() => t[param], (v) => mixer.change(track, { [param]: v }), fromSides, toSides);
+    return handle(() => t[param], (v) => mixer.change(track, { [param]: v }), fromSides, toSides, param === 'pan' ? sides : undefined);
   }
   const effect = t.effects[slot];
   if (!effect) return undefined;
   if (param === 'mix') return handle(() => effect.mix, (mix) => mixer.changeEffect(track, slot, { mix }), same, same);
   const p = paramsOf(effect.id).find((x) => x.id === param);
   return p && handle(() => effect.params[p.id] ?? p.reset, (v) => mixer.changeEffect(track, slot, { params: { [p.id]: v } }),
-    (v) => fractionOf(p, v), (v) => atFraction(p, v));
+    (v) => fractionOf(p, v), (v) => atFraction(p, v), scaleOf(p));
 }
 
 export interface KnobsHost {
@@ -117,6 +130,8 @@ export class Knobs {
 
   /** Lo que enseña: su movimiento mientras suena, y si no, su valor. */
   valueOf(id: string): number | undefined { return this.values.get(id) ?? this.fixedOf(id); }
+  /** Cómo se lee, si no es de 0 a 100 %. */
+  scaleOf(id: string): Scale | undefined { return this.host.handle(id)?.scale; }
   /** El que tiene puesto, sin contar lo que se mueva solo. */
   fixedOf(id: string): number | undefined { return this.host.handle(id)?.get(); }
   /** Solo el movimiento, si ahora lo lleva él. */

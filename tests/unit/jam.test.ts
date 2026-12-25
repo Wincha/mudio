@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Channel } from '../../src/core/channel.ts';
-import { isPlain, jamPads, layer, modeOfPad, newJam, placeHit, readJam, trackOfPad, unroll } from '../../src/core/jam.ts';
+import { firstBank, isPlain, jamPads, layer, modeOfPad, newJam, placeHit, readJam, trackOfPad, unroll } from '../../src/core/jam.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import type { Pattern } from '../../src/core/song.ts';
 
@@ -58,4 +58,9 @@ describe('modo JAM', () => {
     layer(p, c, [{ ...note(4), velocity: 0.3 }, note(2)]);
     expect(p.notes.get(c)!.map((n) => [n.start, n.velocity])).toEqual([[0, stepNote(0).velocity], [2, stepNote(0).velocity], [4, 0.3]]);
   });
+});
+
+it('se abre por donde hay más que tocar: los patrones si hay varios y, si no, los sonidos', () => {
+  const plays = (patterns: number, sounds: number) => Array.from({ length: 64 }, (_, i) => (i < patterns || (i >= 16 && i < 16 + sounds) ? { pad: {} as never } : undefined));
+  expect([firstBank(plays(1, 4)), firstBank(plays(3, 6)), firstBank(plays(1, 0)), firstBank(plays(0, 0))]).toEqual([1, 0, 0, 0]);
 });

@@ -102,6 +102,8 @@ export interface Environment {
   themes: Theme[];
   /** Los presets que ha guardado el usuario, de efectos y de todo lo que los tenga. */
   presets: UserPresets;
+  /** Si la bienvenida sigue pendiente: se ha aceptado el acuerdo y aún no se ha elegido por dónde empezar. */
+  welcome?: boolean;
   /** Sin él no se puede usar el programa. */
   agreement?: Agreement;
 }
@@ -156,6 +158,8 @@ const STEPS: Step[] = [
   // 16: los pasos que enseña el rack. Sin ello, dieciséis.
   (p) => p,
   // 17: los sonidos preferidos del navegador de archivos.
+  (p) => p,
+  // 18: si la bienvenida sigue pendiente. Sin ello, no.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -269,6 +273,7 @@ function readEnvironment(from: object, version: number): Environment {
     knobs: isKnobs(raw.knobs) ? raw.knobs : 'dial',
     themes,
     presets: readPresets(raw.presets),
+    ...(typeof raw.welcome === 'boolean' && { welcome: raw.welcome }),
     agreement: readAgreement(raw.agreement),
   };
 }
