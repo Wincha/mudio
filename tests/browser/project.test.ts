@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { openZip } from '../../src/core/zip.ts';
 import { test as withFiles } from './files.ts';
-import { saved } from './stored.ts';
+import { openDialog, saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   // Sin el selector nativo, que un test no puede manejar, se guarda como descarga.
@@ -141,9 +141,7 @@ test('guarda el proyecto en un archivo, empieza uno nuevo y lo vuelve a abrir', 
 
 test('abrir algo que no es un proyecto avisa y no toca nada', async ({ page }) => {
   await step(page, 0, 1).click();
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles({ name: 'x.mudio', mimeType: 'application/octet-stream', buffer: Buffer.from('nada de nada, de verdad') });
+  await (await openDialog(page)).setFiles({ name: 'x.mudio', mimeType: 'application/octet-stream', buffer: Buffer.from('nada de nada, de verdad') });
   await expect(page.locator('#hint')).toContainText('x.mudio');
   expect(await on(page, 0)).toEqual([1]);
 });
@@ -151,10 +149,8 @@ test('abrir algo que no es un proyecto avisa y no toca nada', async ({ page }) =
 test('lo que se elige llega siempre: el selector está en la página mientras tanto, y después no queda', async ({ page }) => {
   await open(page);
   const inputs = () => page.locator('body > input[type=file]').count();
-  const project = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
   // Suelto, a Safari se le puede ir de la memoria antes de que avise.
-  expect(await (await project).element().evaluate((el) => el.isConnected)).toBe(true);
+  expect(await (await openDialog(page)).element().evaluate((el) => el.isConnected)).toBe(true);
   // Si no avisa de que se ha cancelado, lo quita el siguiente.
   await page.locator('.channel .name').first().click({ button: 'right' });
   const sample = page.waitForEvent('filechooser');
@@ -254,9 +250,7 @@ test('el proyecto guarda si suena la canción o el patrón, y el volumen general
   await main.focus();
   await page.keyboard.press('ArrowUp');
   // Y al abrir el archivo, como se guardó.
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles({ name: 'tema.mudio', mimeType: '', buffer: await readFile(file) });
+  await (await openDialog(page)).setFiles({ name: 'tema.mudio', mimeType: '', buffer: await readFile(file) });
   await page.getByRole('button', { name: 'Descartar' }).click();
   await expect(song).toHaveAttribute('aria-pressed', 'true');
   await expect(main).toHaveAttribute('aria-valuenow', quiet);

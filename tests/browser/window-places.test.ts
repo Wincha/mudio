@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { openDialog, saved } from './stored.ts';
 
 /** Arrastra por su título. */
 async function drag(page: Page, title: Locator, dx: number, dy: number) {
@@ -61,9 +61,7 @@ test('el archivo del proyecto lleva dónde estaba el rack, y al abrirlo vuelve a
   await drag(page, page.locator('#rack-title'), -150, 120);
   expect(await at(rack)).not.toEqual(saved);
   // Mover no es un cambio: abre sin preguntar.
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles(path);
+  await (await openDialog(page)).setFiles(path);
   await expect.poll(() => at(rack)).toEqual(saved);
 });
 
@@ -79,9 +77,7 @@ const saveAs = async (page: Page, name: string) => {
   return (await download).path();
 };
 const openFile = async (page: Page, path: string) => {
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles(path);
+  await (await openDialog(page)).setFiles(path);
 };
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 

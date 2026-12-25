@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { test as withFiles } from './files.ts';
-import { environmentHas } from './stored.ts';
+import { environmentHas, openDialog } from './stored.ts';
 
 async function open(page: Page) {
   await page.goto('/');
@@ -45,9 +45,7 @@ async function projectWithoutSamples(page: Page): Promise<string> {
 }
 
 async function openProject(page: Page, path: string) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles(path);
+  await (await openDialog(page)).setFiles(path);
   await expect.poll(() => names(page)).toEqual(['Kick', 'sine', 'Hat', 'Snare']);
 }
 

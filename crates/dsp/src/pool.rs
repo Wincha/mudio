@@ -160,9 +160,13 @@ mod tests {
         let mut pool = Pool::new(2, || {});
         thread::sleep(Duration::from_millis(5));
         let who = std::sync::Mutex::new(std::collections::HashSet::new());
+        let since = Instant::now();
+        // Cada uno se queda en su trozo hasta que están los tres: con el equipo ocupado, despertar puede tardar.
         pool.run(3, &|_| {
             who.lock().unwrap().insert(thread::current().id());
-            thread::sleep(Duration::from_millis(20));
+            while who.lock().unwrap().len() < 3 && since.elapsed() < Duration::from_secs(5) {
+                thread::sleep(Duration::from_millis(1));
+            }
         });
         assert_eq!(who.into_inner().unwrap().len(), 3);
     }

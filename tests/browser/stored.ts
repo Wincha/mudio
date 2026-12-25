@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type FileChooser, type Page } from '@playwright/test';
 
 /** Como se enseña la tecla de los atajos en este equipo. */
 export const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl';
@@ -28,6 +28,15 @@ export async function reload(page: Page): Promise<void> {
   await page.reload();
   await page.waitForFunction(() => document.querySelector('.channel'));
   await page.evaluate(() => { for (const b of document.querySelectorAll<HTMLElement>('.window .window-title > .window-button:last-child')) b.click(); });
+}
+
+/** El selector de archivos que abre Ctrl+O. */
+export async function openDialog(page: Page): Promise<FileChooser> {
+  const chooser = page.waitForEvent('filechooser');
+  // La tecla puede llegar al navegador antes que la orden de quedarse con el selector: con esta vuelta, ya la tiene.
+  await page.evaluate(() => 0);
+  await page.keyboard.press('Control+o');
+  return chooser;
 }
 
 /** Pone el ajuste del playlist en «Tiempo»: de fábrica va por compases. */

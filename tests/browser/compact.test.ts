@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saved } from './stored.ts';
+import { openDialog, saved } from './stored.ts';
 
 const PHONE = { width: 360, height: 640 };
 const LANDSCAPE = { width: 740, height: 330 };
@@ -396,9 +396,7 @@ test.describe('tableta apaisada, con el dedo', () => {
     expect(covered).toEqual([]);
 
     await page.evaluate(() => { Reflect.deleteProperty(window, 'showOpenFilePicker'); });
-    const chooser = page.waitForEvent('filechooser');
-    await page.keyboard.press('Control+o');
-    await (await chooser).setFiles({ name: 'roto.mudio', mimeType: '', buffer: Buffer.from('nada') });
+    await (await openDialog(page)).setFiles({ name: 'roto.mudio', mimeType: '', buffer: Buffer.from('nada') });
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.locator('#hint')).toBeVisible();
     expect((await box('.notice')).bottom).toBeLessThanOrEqual((await box('#hint')).top);

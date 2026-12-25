@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { environmentHas, MOD } from './stored.ts';
+import { environmentHas, MOD, openDialog } from './stored.ts';
 
 const names = (page: Page) => page.locator('.channel .name').allTextContents();
 const shortcuts = (page: Page) => page.getByRole('dialog', { name: 'Atajos de teclado' });
@@ -64,9 +64,7 @@ test.describe('la primera vez', () => {
     await page.keyboard.press('Enter');
     const file = await (await download).path();
     await expect(welcome).toBeVisible();
-    const choosing = page.waitForEvent('filechooser');
-    await page.keyboard.press('Control+o');
-    await (await choosing).setFiles({ name: 'Mía.mudio', mimeType: 'application/zip', buffer: await readFile(file) });
+    await (await openDialog(page)).setFiles({ name: 'Mía.mudio', mimeType: 'application/zip', buffer: await readFile(file) });
     await expect(page).toHaveTitle('mudio · Mía');
     await expect(welcome).toHaveCount(0);
     await environmentHas(page, '"welcome":false');

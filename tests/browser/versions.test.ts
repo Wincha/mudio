@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { openZip, zip } from '../../src/core/zip.ts';
+import { openDialog } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   // Con alguien siempre a la escucha, Playwright no deja de capturar el selector entre un archivo y el siguiente.
@@ -25,9 +26,7 @@ async function saveProject(page: Page) {
   });
 }
 async function open(page: Page, buffer: Uint8Array) {
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
-  await (await chooser).setFiles({ name: 'tema.wstudio', mimeType: 'application/zip', buffer: Buffer.from(buffer) });
+  await (await openDialog(page)).setFiles({ name: 'tema.wstudio', mimeType: 'application/zip', buffer: Buffer.from(buffer) });
 }
 async function loadSine(page: Page) {
   await page.locator('.channel .name').first().click({ button: 'right' });
