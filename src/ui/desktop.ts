@@ -1,4 +1,5 @@
 import { asHandle, installPickers } from '../core/shell-files.ts';
+import { installMidi } from '../core/shell-midi.ts';
 import { shell, webview } from '../core/shell.ts';
 import { t } from '../i18n/index.ts';
 import { openChoice } from './forms.ts';
@@ -6,6 +7,7 @@ import { openChoice } from './forms.ts';
 /** Si la página va dentro de la aplicación: ya está instalada, y no hay nada que guardar para usarla sin conexión. */
 export const isDesktop = shell !== undefined;
 installPickers();
+installMidi();
 
 /** `open`, un archivo que abre el sistema con mudio; `saved`, espera a que esté todo guardado. */
 export function connectDesktop({ open, saved }: { open(file: FileSystemFileHandle): void; saved(): Promise<void> }): void {

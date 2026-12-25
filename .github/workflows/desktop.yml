@@ -29,8 +29,11 @@ jobs:
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: rustup target add wasm32-unknown-unknown
       - run: pnpm install --frozen-lockfile
+      # El Linux de aquí no trae el secuenciador de ALSA.
       - run: cargo test
         working-directory: desktop
+        env:
+          MUDIO_MIDI: ${{ runner.os == 'macOS' && '1' || '' }}
       - run: pnpm desktop:build ${{ runner.os == 'macOS' && '--target universal-apple-darwin' || '' }}
       - uses: actions/upload-artifact@v4
         with:

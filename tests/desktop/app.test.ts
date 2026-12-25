@@ -46,6 +46,8 @@ const test = base.extend<Fixtures>({
 test.skip(process.platform !== 'win32', 'En los demás sistemas no se puede llevar desde fuera');
 
 const level = (page: Page) => page.getByRole('meter').first().getAttribute('aria-valuenow').then(Number);
+/** Lo que pone en la ventana y en la barra de tareas. */
+const caption = ({ process: { pid } }: App) => execFileSync('powershell', ['-NoProfile', '-c', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-Process -Id ${pid}).MainWindowTitle`], { encoding: 'utf8' }).trim();
 /** Como la X de la ventana. */
 const close = ({ process: { pid } }: App) => execFileSync('powershell', ['-NoProfile', '-c', `[void](Get-Process -Id ${pid}).CloseMainWindow()`]);
 /** «Guardar como…», con un archivo del navegador en lugar del diálogo del sistema. */
@@ -76,6 +78,7 @@ test('un proyecto que abre el sistema suena por el motor propio y se guarda en s
   const app = await launch(path);
   const { page } = app;
   await expect(page).toHaveTitle(/una canción/);
+  await expect.poll(() => caption(app)).toBe('mudio · una canción');
   await page.keyboard.press('Escape');
   await page.locator('#play').click();
   await expect.poll(() => level(page)).toBeGreaterThan(-60);

@@ -7,6 +7,8 @@
 mod audio;
 #[cfg(any(not(windows), test))]
 mod files;
+#[cfg(any(not(windows), test))]
+mod midi;
 mod open;
 #[cfg(windows)]
 mod webview2;
@@ -87,12 +89,16 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             }
             ours(url)
         })
+        .on_document_title_changed(|window, title| drop(window.set_title(&title)))
         .on_new_window(|url, _| {
             open::in_browser(&url);
             NewWindowResponse::Deny
         });
     #[cfg(windows)]
     let window = window.additional_browser_args(webview2::ARGS);
+    // Sin esto, una barra blanca sobre una aplicación oscura. Transparente, toma el fondo de la ventana.
+    #[cfg(target_os = "macos")]
+    let window = window.theme(Some(tauri::Theme::Dark)).title_bar_style(tauri::TitleBarStyle::Transparent);
     // Lo que se descarga va a la carpeta de descargas. En macOS, sin decirlo, a ninguna.
     #[cfg(not(windows))]
     let window = window.on_download(|_, _| true);
@@ -162,11 +168,14 @@ fn main() {
     #[cfg(not(windows))]
     let app = {
         use files::commands::*;
+        use midi::commands::*;
         app.plugin(tauri_plugin_dialog::init())
             .manage(files::Allowed::default())
+            .manage(Midi::default())
             // Micro y MIDI: quien instala la aplicación ya ha dicho que sí. La página es siempre la suya (`ours`).
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Allow)
-            .invoke_handler(tauri::generate_handler![ready, close, audio_open, file_pick, folder_pick, file_read, file_write, file_discard, folder_list])
+            .invoke_handler(tauri::generate_handler![ready, close, audio_open, file_pick, folder_pick, file_read, file_write, file_discard, folder_list,
+                midi_open, midi_now, midi_send])
     };
     app
         .setup(|app| {
