@@ -30,8 +30,9 @@ function weighting(rate: number): Biquad[] {
 /** Un lado ya filtrado, a trozos: recuerda por dónde iba. */
 function weigher(rate: number): (x: Float32Array, from: number, to: number) => number {
   const [[b0, b1, b2, a1, a2], [, , , c1, c2]] = weighting(rate);
-  let [p1, p2, q1, q2] = [0, 0, 0, 0];
+  let kept = [0, 0, 0, 0];
   return (x, from, to) => {
+    let [p1, p2, q1, q2] = kept;
     let sum = 0;
     for (let k = from; k < to; k++) {
       const y = b0 * x[k] + p1;
@@ -42,6 +43,7 @@ function weigher(rate: number): (x: Float32Array, from: number, to: number) => n
       q2 = y - c2 * z;
       sum += z * z;
     }
+    kept = [p1, p2, q1, q2];
     return sum;
   };
 }
@@ -118,11 +120,24 @@ function gated(blocks: readonly number[]): number {
 }
 
 const TAPS = 12;
+/** Las muestras de antes que entran en cada punto. */
+const BEFORE = TAPS / 2 - 1;
 /** Los tres puntos entre cada dos muestras: lo que da el conversor al unirlas. */
 const BETWEEN = [1, 2, 3].map((n) => Float64Array.from({ length: TAPS }, (_, k) => {
-  const d = k - TAPS / 2 + 1 - n / 4;
+  const d = k - BEFORE - n / 4;
   return (Math.sin(Math.PI * d) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos(Math.PI * d / (TAPS / 2)));
 }));
+
+/** Lo más alto de los tres puntos que hay detrás de una muestra, con todas las que hacen falta. */
+function between(x: Float32Array, i: number): number {
+  let top = 0;
+  for (const taps of BETWEEN) {
+    let sum = 0;
+    for (let k = 0; k < TAPS; k++) sum += x[i - BEFORE + k] * taps[k];
+    top = Math.max(top, Math.abs(sum));
+  }
+  return top;
+}
 
 export function truePeak({ channels }: SampleData): number {
   let top = 0;
@@ -132,13 +147,12 @@ export function truePeak({ channels }: SampleData): number {
     top = Math.max(top, own);
     // Entre dos muestras muy por debajo del pico no puede haber otro mayor.
     const worth = top * 0.6;
+    const inside = x.length - TAPS + BEFORE;
     for (let i = 0; i < x.length - 1; i++) {
       if (Math.abs(x[i]) < worth && Math.abs(x[i + 1]) < worth) continue;
-      for (const taps of BETWEEN) {
-        let sum = 0;
-        for (let k = 0; k < TAPS; k++) sum += (x[i + k - TAPS / 2 + 1] ?? 0) * taps[k];
-        top = Math.max(top, Math.abs(sum));
-      }
+      // Al principio y al final, con silencio alrededor.
+      const near = i >= BEFORE && i <= inside ? x : Float32Array.from({ length: TAPS }, (_, k) => x[i - BEFORE + k] ?? 0);
+      top = Math.max(top, between(near, near === x ? i : BEFORE));
     }
   }
   return 20 * Math.log10(top);
