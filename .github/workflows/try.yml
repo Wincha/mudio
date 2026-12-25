@@ -1,0 +1,45 @@
+# Probar algo en otro sistema con las órdenes que se le den, y si hace falta, con un instalador ya hecho por «desktop».
+# Try something on another system with whatever commands you give it, and an installer built by "desktop" if you need one.
+name: try
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Sistema / system
+        type: choice
+        options: [macos-latest, ubuntu-24.04, windows-latest]
+        required: true
+      build:
+        description: La ejecución de «desktop» que hizo el instalador, para tenerlo en «out/app» / the "desktop" run that built the installer, to get it in "out/app"
+      commands:
+        description: Órdenes de bash; lo que dejen en «out» se guarda / bash commands; whatever they leave in "out" is kept
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  try:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir -p out
+          [ -z "$BUILD" ] || gh run download "$BUILD" --pattern "mudio-$RUNNER_OS*" --dir out/app
+          eval "$COMMANDS"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+          COMMANDS: ${{ inputs.commands }}
+      - if: always()
+        shell: bash
+        run: rm -rf out/app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: out
