@@ -7,6 +7,7 @@ import type { Midi } from '../core/midi/midi.ts';
 import { createAudioSettings, type AudioState } from './audio-settings.ts';
 import type { Linking } from './linking.ts';
 import { createMidiSettings } from './midi-settings.ts';
+import { createPluginSettings } from './plugins.ts';
 import { createAssistantSettings, type Assistant } from './assistant.ts';
 import { LANGUAGES, setLanguage, t, tag, type Args, type Key, type Language } from '../i18n/index.ts';
 import type { Compression } from '../core/codecs.ts';
@@ -277,6 +278,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
     const sound = createAudioSettings(env, audio, changed, report);
     const devices = createMidiSettings(env, midi, linking, changed, report);
     const ai = createAssistantSettings(env, assistant, changed);
+    const plugins = createPluginSettings(env, changed, report);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
     refresh = () => {
@@ -294,6 +296,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       sound.refresh();
       devices.refresh();
       ai.refresh();
+      plugins.refresh();
       folders.refresh();
       songFolders.refresh();
     };
@@ -305,7 +308,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
         text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
       make('section', 'box', make('h3', '', text('console')),
         make('div', 'line', text('clock'), clock.el), make('div', 'line', text('visualizer'), visualizer.el)),
-      sound.el, devices.el, ai.el, folders.el, songFolders.el,
+      sound.el, devices.el, ai.el, folders.el, songFolders.el, plugins.el,
       make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
         make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
       make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),

@@ -2,6 +2,7 @@ import type { InputChunk } from './audio-take.ts';
 import {
   createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, impulseShape, type Effect, type EffectId, type EffectState, type ImpulseFile, type ParamId,
 } from './effects.ts';
+import type { PluginState } from './plugins.ts';
 import { impulseOf } from './impulse.ts';
 import type { SampleData } from './types.ts';
 import { color, text } from './read.ts';
@@ -412,14 +413,14 @@ export class Mixer {
   }
 
   /** Pone un efecto en una ranura, con sus ajustes de fábrica, o la vacía. */
-  setEffect(track: number, slot: number, id: EffectId | undefined): void {
-    this.tracks[track].effects[slot] = id && createEffect(id);
+  setEffect(track: number, slot: number, id: EffectId | undefined, plugin?: PluginState): void {
+    this.tracks[track].effects[slot] = id && createEffect(id, plugin);
     this.sendEffect(track, slot);
     this.forget(track, slot);
     this.changed();
   }
 
-  changeEffect(track: number, slot: number, { params, ...to }: Partial<Pick<Effect, 'on' | 'mix'>> & { params?: Partial<Record<ParamId, number>> }): void {
+  changeEffect(track: number, slot: number, { params, ...to }: Partial<Pick<Effect, 'on' | 'mix' | 'plugin'>> & { params?: Partial<Record<ParamId, number>> }): void {
     const effect = this.tracks[track].effects[slot];
     if (!effect) return;
     Object.assign(effect, to);
@@ -597,6 +598,7 @@ export class Mixer {
       const { slot: _, ...next } = state;
       const same = now?.id === next.id;
       if (same && now.on === next.on && now.mix === next.mix && now.impulse?.id === next.impulse?.id && now.preset?.id === next.preset?.id
+        && now.plugin?.key === next.plugin?.key && now.plugin?.state === next.plugin?.state
         && Object.entries(next.params).every(([id, value]) => now.params[id as ParamId] === value)) return;
       // El mismo objeto, para que su ventana siga abierta.
       effects[slot] = Object.assign(same ? now : createEffect(next.id), { impulse: undefined, preset: undefined }, next, { params: { ...next.params } });

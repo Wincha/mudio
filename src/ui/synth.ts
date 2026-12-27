@@ -143,7 +143,7 @@ export const keepLanguage = (channel: Channel, params: SynthParams): SynthParams
   ('language' in params ? { ...params, language: channel.synth?.params.language ?? 0 } : params);
 
 /** Para la ventana de un canal que es un sintetizador: sus pestañas y la barra de presets. */
-export function createSynthUi(channel: Channel, synth: SynthId, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined, sing: (singer: Singer) => void, words: { get(): string | undefined; set(words: string): void }): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
+export function createSynthUi(channel: Channel, synth: Exclude<SynthId, 'plugin'>, hint: Hint, open: PresetHost['open'], bank: BankHost, sample: () => PresetSample | undefined, sing: (singer: Singer) => void, words: { get(): string | undefined; set(words: string): void }): { tabs: WindowTab[]; presets: PresetBar; refresh(): void } {
   const controls = new Set<Control>();
   const use = (c: Control) => {
     controls.add(c);

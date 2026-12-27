@@ -1,12 +1,14 @@
 import type { Channel } from '../core/channel.ts';
 import { burnNotes, noteFxUsed } from '../core/note-fx.ts';
 import { AUDIO_EXTENSIONS } from '../core/folders.ts';
+import type { PluginInfo } from '../core/plugins.ts';
 import type { SynthId } from '../core/synth.ts';
 import { isVisual, type VisualId } from '../core/visual.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
 import { shortcut, t } from '../i18n/index.ts';
 import { pickAny } from './files.ts';
 import { openConfirm, openRename } from './forms.ts';
+import { pluginMenu } from './plugins.ts';
 import { openMenu, type MenuGroup } from './popup.ts';
 
 export const AUDIO_FILES = AUDIO_EXTENSIONS.join(',');
@@ -14,9 +16,9 @@ export const AUDIO_FILES = AUDIO_EXTENSIONS.join(',');
 /** Abre el selector de archivos. Hay que llamarlo desde un gesto del usuario. */
 export const pickSample = (chosen: (file: File) => void) => void pickAny(AUDIO_FILES).then((file) => { if (file) chosen(file); });
 
-export type ChannelKind = 'sample' | 'device' | SynthId | VisualId;
+export type ChannelKind = 'sample' | 'device' | Exclude<SynthId, 'plugin'> | VisualId | PluginInfo;
 export const kindName = (kind: ChannelKind) =>
-  t(kind === 'sample' || kind === 'device' ? kind : isVisual(kind) ? `visual.${kind}` : `synth.${kind}`);
+  (typeof kind === 'object' ? kind.name : t(kind === 'sample' || kind === 'device' ? kind : isVisual(kind) ? `visual.${kind}` : `synth.${kind}`));
 
 export interface ChannelActions {
   load(file: File): void;
@@ -62,7 +64,7 @@ export function openAddMenu(x: number, y: number, add: (kind: ChannelKind) => vo
   openMenu(x, y, title, [[
     group(t('channel.samples'), 'sample'), group(t('channel.synths'), 'trio', 'wave', 'fm', 'guitar', 'voice', 'multi', 'grain'), group(t('channel.drums'), 'kick', 'drum'),
     group(t('channel.devices'), 'device'), group(t('channel.video'), 'scope', 'text', 'dancer', 'karaoke', 'media'),
-    ...more,
+    ...more, ...pluginMenu(true, add),
   ]], true);
 }
 

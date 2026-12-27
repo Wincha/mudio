@@ -82,6 +82,8 @@ export interface Environment {
   /** De sonidos. */
   folders: UserFolder[];
   songFolders: UserFolder[];
+  /** Dónde más buscar plugins, además de donde los dejan sus instaladores. Son rutas, y solo de la aplicación de escritorio. */
+  pluginFolders: string[];
   /** Los sonidos preferidos, por su camino desde la carpeta del usuario, o su clave si son de fábrica. */
   favorites: string[];
   /** Si el navegador de archivos está a la vista. */
@@ -167,6 +169,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 19: las órdenes enlazadas a un equipo MIDI (`links`).
   (p) => p,
+  // 20: las carpetas de plugins. Son de este equipo: no van en el archivo.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -174,7 +178,7 @@ const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, c
 const tablesIn = (presets: UserPresets) => packTables(idsIn(Object.values(presets).flat().map((p) => p.values)));
 
 /** A un archivo. De las carpetas solo va el nombre: el permiso no se puede sacar del navegador. */
-export function encodeEnvironment({ agreement, folders, songFolders, themes, audio, ...rest }: Environment): Promise<Blob> {
+export function encodeEnvironment({ agreement, folders, songFolders, pluginFolders: _, themes, audio, ...rest }: Environment): Promise<Blob> {
   const packed = themes.map((x, i) => themeFiles(x, `themes/${i + 1}/`));
   const document = {
     ...rest, folders: folders.map(({ name }) => ({ name })), songFolders: songFolders.map(({ name }) => ({ name })),
@@ -264,6 +268,7 @@ function readEnvironment(from: object, version: number): Environment {
     compression: isCompression(raw.compression) ? raw.compression : 'deflate',
     folders: readFolders(raw.folders),
     songFolders: readFolders(raw.songFolders),
+    pluginFolders: Array.isArray(raw.pluginFolders) ? raw.pluginFolders.filter((x): x is string => typeof x === 'string') : [],
     browser: raw.browser !== false,
     ghosts: raw.ghosts !== false,
     favorites: Array.isArray(raw.favorites) ? raw.favorites.filter((x): x is string => typeof x === 'string' && x.length < 1000).slice(0, 5000) : [],

@@ -209,6 +209,7 @@ fn create(kind: usize, rate: f64) -> Option<Box<dyn Effect>> {
         28 => Box::new(tape::Tape::new(rate)),
         29 => Box::new(dynamic_eq::DynamicEq::new(rate)),
         30 => Box::new(amp::Amp::new(rate)),
+        31 => Box::new(crate::guest::GuestEffect::new(rate)),
         _ => return None,
     })
 }

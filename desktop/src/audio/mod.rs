@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 pub use shared::{BYTES, Shared};
 pub use wasapi::Wish;
 
-use player::{Order, Player, Trash};
+pub use player::Player;
+use player::{Order, Trash};
 use shared::Clock;
 use wasapi::{Format, seconds};
 
@@ -26,7 +27,11 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// Lo que se espera a un micro.
 const OPENING: Duration = Duration::from_secs(5);
 /// Hilos que ayudan al de audio, como mucho: con más, lo que tarda cada bloque ya no baja.
-const HELPERS: usize = 3;
+pub const HELPERS: usize = 3;
+
+/// El motor es uno: las pruebas que lo usan, de una en una.
+#[cfg(test)]
+pub static ENGINE: Mutex<()> = Mutex::new(());
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -136,7 +141,7 @@ fn bell(ring: impl Fn() + Send + 'static) -> Box<dyn Fn() + Send> {
     })
 }
 
-fn trash() -> Sender<Trash> {
+pub fn trash() -> Sender<Trash> {
     let (throw, thrown) = channel::<Trash>();
     thread::spawn(move || thrown.iter().for_each(drop));
     throw

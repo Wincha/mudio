@@ -1,3 +1,6 @@
+import type { Master } from '../engines/audio-system.ts';
+import { Link } from '../engines/link.ts';
+import { NativeRender } from '../engines/native-render.ts';
 import { createMaster } from '../engines/worklet.ts';
 import { atFraction, mainTarget, parseTarget, splitLanes, type Lanes, type Point } from './automation.ts';
 import { Channel, type ChannelSettings } from './channel.ts';
@@ -15,6 +18,8 @@ import { NO_CLIPS, type ClipSequence } from './audio-clip.ts';
 import type { NoteFx } from './note-fx.ts';
 import { inSeconds } from './envelope.ts';
 import { deepest } from './sampler-shape.ts';
+import { plugins, type PluginState } from './plugins.ts';
+import { shell } from './shell.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { eventsIn, STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
 import { bpmOf, secondsUntil, stepAfter, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
@@ -74,6 +79,12 @@ export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 
   return [...found].sort((a, b) => a - b);
 }
 
+/** Los plugins que se oirían en ese proyecto. */
+export const pluginsIn = ({ channels, mixer }: Pick<ProjectState, 'channels' | 'mixer'>): PluginState[] => [
+  ...channels.flatMap((c) => (c.synth?.plugin && !c.muted ? [c.synth.plugin] : [])),
+  ...mixer.flatMap((t) => t.effects.flatMap((e) => (e.plugin && e.on ? [e.plugin] : []))),
+];
+
 /** Por debajo se da por silencio: -100 dB. */
 const SILENCE = 1e-5;
 export const isSilent = (x: Float32Array): boolean => x.every((v) => Math.abs(v) < SILENCE);
@@ -91,6 +102,8 @@ function tailOf(e: Effect, bpm: number): number {
     const [, seconds, predelay, , , back, gate] = p;
     return predelay + back + (gate > 0 ? Math.min(seconds * 1.7, gate + 0.1) : seconds * 1.7);
   }
+  // No se sabe: lo que dejaría sonar un delay o una reverb suyos.
+  if (e.id === 'plugin') return 10;
   if (e.id === 'convolver') return impulseTime(e) + (e.params.predelay ?? 0);
   if (EFFECTS[e.id].kind === EFFECTS.delay.kind) return (p[5] >= 0.5 ? p[6] : p[0]) * (2 + Math.log(SILENCE) / Math.log(Math.min(0.99, Math.max(0.01, p[1]))));
   return 0;
@@ -324,11 +337,41 @@ export function cropProject(state: ProjectState, from: number, to: number): Proj
   };
 }
 
+/** Quien calcula: el motor sin nada puesto, y `run`, que da los dos lados. `stop` lo deja sin nada que hacer. */
+interface Renderer { master: Master; run(stop: () => void): Promise<Float32Array[]> }
+
+/** El motor de la página, con el contexto sin conexión de ese marco. */
+const inPage = (Context: typeof OfflineAudioContext, signal?: AbortSignal) => async (frames: number, rate: number): Promise<Renderer> => {
+  const ctx = new Context(2, frames, rate);
+  return {
+    master: await createMaster(ctx),
+    async run(stop) {
+      // Un contexto sin conexión no se puede parar: se deja sin canales, y lo que queda es silencio y acaba enseguida.
+      const stopped = new Promise<never>((_, reject) => {
+        signal?.addEventListener('abort', () => {
+          stop();
+          reject(signal.reason);
+        });
+      });
+      const buffer = await Promise.race([ctx.startRendering(), stopped]);
+      return [0, 1].map((c) => buffer.getChannelData(c));
+    },
+  };
+};
+
 /**
  * Calcula el audio del proyecto con el mismo motor con el que suena, tan deprisa como se pueda.
  * Si se cancela, rechaza con `AbortError`.
  */
 export async function renderProject(state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, options: RenderOptions): Promise<SampleData> {
+  // Los plugins solo suenan en la aplicación: con alguno, lo calcula su motor.
+  const { ready } = plugins.split(pluginsIn(state));
+  if (ready.length > 0) {
+    return render(state, sampleOf, options, async (frames, rate) => {
+      const native = new NativeRender(shell!, rate, ready);
+      return { master: { link: new Link(native.port), context: { sampleRate: rate } }, run: () => native.run(frames, options) };
+    });
+  }
   // El navegador no suelta un contexto sin conexión, ni su hilo, hasta mucho después de acabar, y cada uno reserva sitio para
   // la memoria del motor: a partir de unos cien se cuelga, y las pistas sueltas son uno por pista. En un marco propio, se va con él.
   const frame = document.createElement('iframe');
@@ -338,7 +381,7 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
   frame.contentDocument!.open();
   frame.contentDocument!.close();
   try {
-    return await render(state, sampleOf, options, (frame.contentWindow as unknown as typeof globalThis).OfflineAudioContext);
+    return await render(state, sampleOf, options, inPage((frame.contentWindow as unknown as typeof globalThis).OfflineAudioContext, options.signal));
   } finally {
     frame.remove();
   }
@@ -346,7 +389,7 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
 
 async function render(
   state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak }: RenderOptions,
-  Context: typeof OfflineAudioContext,
+  open: (frames: number, rate: number) => Promise<Renderer>,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
@@ -373,14 +416,13 @@ async function render(
   // Con algún efecto que retrase, la canción sale entera un poco más tarde: cuánto se sabe con el mixer montado.
   const total = (ending === 'tail' ? to + frame(tail) : to) + frame(LATEST);
 
-  const ctx = new Context(2, total, sampleRate);
   const segments = timeline(map, total / sampleRate);
   plan?.({
     layers: state.channels.flatMap((c, i) => (c.visual && !c.muted ? [{ visual: c.visual, sequence: parts[i].sequence, clips: parts[i].clips }] : [])),
     seconds: (step) => secondsUntil(map, step),
     segments, length: song.length, start: from / sampleRate,
   });
-  const master = await createMaster(ctx);
+  const { master, run } = await open(total, sampleRate);
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
   mixer.samples = sampleOf;
@@ -393,7 +435,7 @@ async function render(
   let peak = 0;
   if (onPeak) mixer.onLevels(([, l, r]) => { peak = Math.max(peak, l, r); });
   const channels = await Promise.all(playing.map(async ({ id, settings, sequence, clips, own, sample }) => {
-    const channel = await Channel.create(ctx, settings.name, sample, master, { stretch: settings.stretch, tempo: state.bpm });
+    const channel = await Channel.create({ currentTime: 0 }, settings.name, sample, master, { stretch: settings.stretch, tempo: state.bpm });
     channel.id = id;
     channel.mainPitch = state.pitch;
     channel.restore(settings);
@@ -410,18 +452,10 @@ async function render(
   for (const c of channels) await c.flush();
   await mixer.settled();
   await mixer.flush();
-  const late = Math.min(mixer.latency, frame(LATEST));
   signal?.throwIfAborted();
 
-  // Un contexto sin conexión no se puede parar: se deja sin canales, y lo que queda es silencio y acaba enseguida.
-  const stopped = new Promise<never>((_, reject) => {
-    signal?.addEventListener('abort', () => {
-      for (const c of channels) c.dispose();
-      reject(signal.reason);
-    });
-  });
-  const buffer = await Promise.race([ctx.startRendering(), stopped]);
-  const sides = [0, 1].map((c) => buffer.getChannelData(c));
+  const sides = await run(() => channels.forEach((c) => c.dispose()));
+  const late = Math.min(mixer.latency, frame(LATEST));
   let end = to + late;
   if (length !== undefined) end = Math.min(total, from + late + length);
   else if (ending === 'tail') {

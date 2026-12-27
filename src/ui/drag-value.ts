@@ -12,6 +12,8 @@ export interface Control {
 
 export interface ValueOptions extends Moving {
   label: Key;
+  /** Cómo se llama, si no es un texto de mudio. */
+  name?(): string;
   min: number;
   max: number;
   /** Valor de fábrica, al que vuelve el doble clic. */
@@ -46,6 +48,9 @@ const WAIT = 150;
 const scrolls = (el: Element | null): boolean => el !== null
   && ((el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) || scrolls(el.parentElement));
 
+/** El nombre de un control. */
+export const titleOf = (o: Pick<ValueOptions, 'label' | 'name'>): string => o.name?.() ?? t(o.label);
+
 /** Control de valores enteros que se ajusta arrastrando en vertical, con la rueda o con las flechas. */
 export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   const o = moving(options);
@@ -78,7 +83,7 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
     el.setAttribute('aria-valuetext', o.format(value));
     o.paint(el, value, (value - o.min) / range);
   };
-  const help = () => o.hint(`${t(o.label)}: ${o.format(o.get())}`);
+  const help = () => o.hint(`${titleOf(o)}: ${o.format(o.get())}`);
   const set = (next: number) => {
     exact = Math.min(o.max, Math.max(o.min, next));
     if (Math.round(exact) !== o.get()) {
@@ -90,7 +95,8 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
 
   el.tabIndex = 0;
   el.setAttribute('role', 'slider');
-  tag(el, 'label', o.label);
+  if (o.name) el.setAttribute('aria-label', o.name());
+  else tag(el, 'label', o.label);
   el.setAttribute('aria-valuemin', String(o.min));
   el.setAttribute('aria-valuemax', String(o.max));
   const put = (value: number) => {

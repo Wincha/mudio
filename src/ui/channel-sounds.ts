@@ -27,6 +27,8 @@ import { freeTrack } from './mixer.ts';
 import { keepLanguage, type BankHost } from './synth.ts';
 import { fontSource, sfzSource, type BankSource } from './banks.ts';
 import { markOpened, readPresetFile } from './presets.ts';
+import type { PluginInfo } from '../core/plugins.ts';
+import { placePlugin } from './plugins.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
 /** Un canal del rack, con su fila. */
@@ -123,7 +125,14 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     load: (sound) => load(entry, sound),
   });
 
+  /** Un efecto no va en un canal. */
+  function playable(plugin: PluginInfo): PluginInfo {
+    if (!plugin.instrument) throw new Error(t('presets.forSlot', { name: plugin.name }));
+    return plugin;
+  }
+
   async function load(entry: Entry, sound: Sound): Promise<void> {
+    if (sound.plugin) return void await replace(entry, playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
     if (isBank(sound)) return setBank(entry, await sourceOf(sound));
     const preset = await presetIn(sound);
@@ -201,7 +210,8 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     const kept = kind === 'grain' && !channel.synth && !channel.midi && !channel.visual && !silent(channel);
     if (!kept && (kind === 'sample' || !silent(channel))) await channel.load(kindName(kind), await library.get(EMPTY), defaultSampleFx());
     if (!entries.includes(entry)) return undefined;
-    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    if (typeof kind === 'object') channel.setPlugin(placePlugin(kind));
+    else if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth(createSynth(kind).params, kind);
     if (!kept) channel.describe(kindName(kind), channel.color);
@@ -228,12 +238,13 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   /** Canal nuevo con ese sample, antes de `before` o al final. */
   async function insert(name: string, sample: SampleData, before?: Entry, kind: ChannelKind = 'sample'): Promise<Entry> {
     const channel = await Channel.create(ctx, name, sample, master);
-    if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
+    if (typeof kind === 'object') channel.setPlugin(placePlugin(kind));
+    else if (kind === 'device') channel.setMidi({ output: devices.names()[0] ?? '', channel: 0 });
     else if (isVisual(kind)) channel.setVisual(createVisual(kind));
     else if (kind !== 'sample') channel.setSynth(kind === 'voice' ? { language: Math.max(0, (LANGUAGES as readonly string[]).indexOf(language())) } : {}, kind);
     else channel.setParams(loopOf(sample));
     // Ni los equipos ni el vídeo suenan: no necesitan pista.
-    if (kind !== 'device' && !isVisual(kind)) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
+    if (typeof kind === 'object' || (kind !== 'device' && !isVisual(kind))) channel.mixerTrack = freeTrack(mixer, entries.map((e) => e.channel));
     const found = before ? entries.indexOf(before) : -1;
     const at = found < 0 ? entries.length : found;
     add(channel, at);
@@ -258,6 +269,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     return [seen, (await insert(title(sound), audio)).channel];
   }
   async function insertSound(sound: Sound): Promise<void> {
+    if (sound.plugin) return void await insertNew(playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
     if (isBank(sound)) {
       const source = await sourceOf(sound);

@@ -26,6 +26,9 @@ import { openMenu } from './popup.ts';
 import { createPresetBar, markOpened, pickPreset, presetValue, type PresetGroup } from './presets.ts';
 import { findWindow, openWindow } from './window.ts';
 import { isMod } from './keys.ts';
+import { plugins, type PluginInfo } from '../core/plugins.ts';
+import { placePlugin, pluginMenu, pluginPanel } from './plugins.ts';
+import { dropSound } from './sound-drag.ts';
 
 type Hint = (text: string) => void;
 
@@ -91,6 +94,9 @@ function common(find: () => Effect | undefined, change: (to: { on?: boolean; mix
   };
 }
 
+/** Cómo se llama un efecto: un plugin, por su nombre. */
+export const effectName = ({ id, plugin }: Effect) => plugin?.name ?? t(`effect.${id}`);
+
 // Un identificador por efecto y no por ranura: si se mueve, su ventana va con él.
 const names = new WeakMap<Effect, string>();
 let created = 0;
@@ -131,8 +137,8 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
   let watched = -1;
   let unwatch = () => {};
   openWindow({
-    id, over: 'mixer', keep: () => (slot() < 0 ? undefined : `effect:${track}:${slot()}`), title: () => t(`effect.${effect.id}`), subtitle: () => trackName(track, mixer.tracks[track].name),
-    presets: createPresetBar({
+    id, over: 'mixer', keep: () => (slot() < 0 ? undefined : `effect:${track}:${slot()}`), title: () => effectName(effect), subtitle: () => trackName(track, mixer.tracks[track].name),
+    presets: effect.plugin ? undefined : createPresetBar({
       kind: `effect.${effect.id}`, owner: effect, factory: factoryOf(effect.id), listed: true,
       title: () => t(`effect.${effect.id}`),
       // Se ha podido quitar mientras se elegía el archivo.
@@ -141,11 +147,12 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
       set: (values) => mixer.changeEffect(track, slot(), { params: readParams(effect.id, values) }),
     }),
     tabs: [{
-      id, label: () => t(`effect.${effect.id}`), icon: '',
+      id, label: () => effectName(effect), icon: '',
       createGui() {
         const target = (param: string) => () => (slot() < 0 ? undefined : effectTarget(track, slot(), param));
         const { led, mix, refresh } = common(() => effect, (to) => mixer.changeEffect(track, slot(), to), hint, (param) => target(param)());
         const { context } = mixer.node;
+        const panel = effect.plugin && pluginPanel(() => effect.plugin, (knob) => target(String(knob))(), hint);
         const tuner = effect.id === 'tuner' ? tunerScope(effect, context.sampleRate) : undefined;
         const paramKnob = (p: ParamSpec) => paramControl(p, effect, (value) => mixer.changeEffect(track, slot(), { params: { [p.id]: value } }), hint, p.fixed ? () => undefined : target(p.id),
           { ...tracks, own: track });
@@ -159,6 +166,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
         const unfollow = a4 ? followTuning(a4.refresh) : () => {};
         close = () => {
           tuner?.close();
+          panel?.destroy();
           unfollow();
         };
         const controls = [
@@ -169,6 +177,7 @@ export function openEffect(mixer: Mixer, track: number, effect: Effect, hint: Hi
           ...(scope || effect.id === 'controller' ? [] : [withValue(mix, 'big ring orange')]),
           ...(a4 ? [a4] : []),
           ...(effect.id === 'controller' ? [followList(mixer, track, effect)] : []),
+          ...(panel ? [panel] : []),
         ];
         const meter = hasMeter(effect.id) ? reductionMeter() : undefined;
         const watch = () => {
@@ -415,16 +424,17 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
       rows[to].grip.focus();
     };
     name.onkeydown = (e) => { if (e.key === 'Delete') clear(); };
-    const put = (id: EffectId) => {
-      mixer.setEffect(track, slot, id);
+    const put = (id: EffectId, plugin?: PluginInfo) => {
+      mixer.setEffect(track, slot, id, plugin && placePlugin(plugin));
       openEffect(mixer, track, find()!, hint, tracks);
     };
     const menu = (x: number, y: number) => {
       const effect = find();
+      const own = pluginMenu(false, (plugin) => put('plugin', plugin), effect?.plugin);
       openMenu(x, y, t('effects'), [[
         ...(Object.keys(EFFECT_GROUPS) as (keyof typeof EFFECT_GROUPS)[]).map((group) => ({ title: t(`effects.${group}`), items: EFFECT_GROUPS[group].map((id) => (
           { label: t(`effect.${id}`), checked: effect?.id === id, run: () => { if (effect?.id !== id) put(id); } })) })),
-      ], [
+      ], ...(own.length > 0 ? [own] : []), [
         [{ label: t('presets.open'), run: () => { const to = track; pickPreset((preset) => openPresetIn(mixer, to, slot, preset, hint, tracks)); } }],
         ...(effect ? [[
           { label: t('effect.up'), disabled: slot === 0, run: () => mixer.moveEffect(track, slot, slot - 1) },
@@ -439,12 +449,20 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
         return;
       }
       const effect = find();
-      if (effect) return openEffect(mixer, track, effect, hint, tracks);
+      if (effect) {
+        // La que se quiere ver de un plugin es la suya.
+        if (effect.plugin) plugins.show(effect.plugin.key);
+        return openEffect(mixer, track, effect, hint, tracks);
+      }
       const { left, bottom } = name.getBoundingClientRect();
       menu(left, bottom);
     };
     const el = div('slot', grip, led, name, dial.el, remove);
     el.setAttribute('role', 'group');
+    dropSound(el, ({ plugin, name }) => {
+      if (plugin && !plugin.instrument) put('plugin', plugin);
+      else if (plugin) hint(t('presets.forChannel', { name }));
+    }, undefined, (sound) => sound.plugin !== undefined);
     return {
       el, grip,
       refresh(): void {
@@ -452,7 +470,7 @@ export function createEffectList(mixer: Mixer, hint: Hint, tracks: TrackNames): 
         el.classList.toggle('empty', !effect);
         el.classList.toggle('off', effect?.on === false);
         el.setAttribute('aria-label', `${t('effects')} ${slot + 1}`);
-        name.textContent = effect ? t(`effect.${effect.id}`) : String(slot + 1);
+        name.textContent = effect ? effectName(effect) : String(slot + 1);
         name.title = effect ? t('effect.tip', { name: name.textContent }) : t('effect.add');
         name.setAttribute('aria-label', name.title);
         refreshCommon();

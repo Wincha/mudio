@@ -1,6 +1,6 @@
 import { typedValue } from '../core/typed-value.ts';
 import { t } from '../i18n/index.ts';
-import type { ValueOptions } from './drag-value.ts';
+import { titleOf, type ValueOptions } from './drag-value.ts';
 import { openName } from './forms.ts';
 import { openMenu } from './popup.ts';
 
@@ -23,14 +23,14 @@ export function typeValue(o: ValueOptions, set: (value: number) => void, x: numb
   const read = (text: string) => typedValue(text, o, o.get());
   openName(o.format(o.get()), t('accept'), x, y, (text) => set(read(text)!),
     (text) => (read(text) === undefined ? t('knob.unknown', { text }) : undefined),
-    t('knob.range', { name: t(o.label), min: o.format(o.min), max: o.format(o.max) }));
+    t('knob.range', { name: titleOf(o), min: o.format(o.min), max: o.format(o.max) }));
 }
 
 /** Lo que se puede hacer con un mando: escribir su valor, devolverlo a otro, automatizarlo o enlazarlo. */
 export function knobMenu(o: ValueOptions, set: (value: number) => void, x: number, y: number): void {
   const id = o.target?.();
   const preset = o.preset?.();
-  openMenu(x, y, `${t(o.label)}: ${o.format(o.get())}`, [[
+  openMenu(x, y, `${titleOf(o)}: ${o.format(o.get())}`, [[
     [
       { label: t('knob.type'), shortcut: '↵', run: () => typeValue(o, set, x, y) },
       ...(preset === undefined ? [] : [{ label: t('knob.preset', { value: o.format(preset) }), run: () => set(preset) }]),

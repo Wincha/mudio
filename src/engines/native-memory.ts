@@ -1,5 +1,5 @@
 import type { EnginePort } from './link.ts';
-import type { Data, FromEngine, ToEngine } from './mail.ts';
+import { join, type Data, type FromEngine, type ToEngine } from './mail.ts';
 
 // La memoria que comparten la página y el hilo de audio de la aplicación de escritorio. Los sitios son los de
 // `desktop/src/audio/shared.rs`, y los mensajes que solo hay aquí, los de `player.rs`.
@@ -87,6 +87,29 @@ function audioOf(to: number, data: Data): Sending {
   }
 }
 
+/** Un mensaje como lo lee el motor, en uno o varios trozos que empiezan diciendo cuántos números tienen. */
+export function* pack(message: ToEngine): Generator<Float64Array<ArrayBuffer>> {
+  const next = waitingOf(message);
+  if ('mail' in next) return void (yield join([HEAD + next.mail.length, next.to, next.kind], Float64Array.from(next.mail)));
+  yield join([HEAD + next.head.length, next.to, DATA], next.head);
+  for (; next.sent < next.bytes; next.sent += 8 * PIECE) {
+    const count = Math.min(8 * PIECE, next.bytes - next.sent);
+    const words = new Float64Array(HEAD + Math.ceil(count / 8));
+    words.set([words.length, next.to, CHUNK]);
+    copy(next.parts, next.sent, bytesOf(words).subarray(8 * HEAD, 8 * HEAD + count));
+    yield words;
+  }
+}
+const waitingOf = (message: ToEngine): Waiting => ('data' in message ? audioOf(message.to, message.data)
+  : message.mail.length > IN_WORDS / 4 ? sending(message.to, DATA_KINDS.mail, [message.kind], [message.mail]) : message);
+
+/** Un parte del motor, sin el número que dice lo que ocupa. */
+export function reportOf(words: Float64Array<ArrayBuffer>): FromEngine {
+  const [, count, length] = words;
+  const numbers = words.subarray(0, 3 + count);
+  return { numbers, samples: new Float32Array(words.buffer, 8 * numbers.length, length) };
+}
+
 /** El motor de la aplicación, con lo que hace falta de un puerto. `receive`, cuando avise de que ha contado algo. */
 export class NativePort implements EnginePort {
   onmessage: EnginePort['onmessage'] = null;
@@ -105,8 +128,7 @@ export class NativePort implements EnginePort {
   }
 
   postMessage(message: ToEngine): void {
-    const next = 'data' in message ? audioOf(message.to, message.data)
-      : message.mail.length > IN_WORDS / 4 ? sending(message.to, DATA_KINDS.mail, [message.kind], [message.mail]) : message;
+    const next = waitingOf(message);
     if (this.queue.length === 0 && this.write(next)) return;
     this.queue.push(next);
     this.pump();
@@ -154,10 +176,7 @@ export class NativePort implements EnginePort {
     do {
       while (outbox.length > 0) {
         const [size] = outbox.take(1);
-        const words = outbox.take(size - 1);
-        const [, count, length] = words;
-        const numbers = words.subarray(0, 3 + count);
-        this.onmessage?.({ data: { numbers, samples: new Float32Array(words.buffer, 8 * numbers.length, length) } } as MessageEvent<FromEngine>);
+        this.onmessage?.({ data: reportOf(outbox.take(size - 1)) } as MessageEvent<FromEngine>);
       }
       Atomics.store(counters, WAITING, 1);
       // Lo que haya llegado justo antes de pedirlo no se avisa.

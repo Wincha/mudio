@@ -40,7 +40,8 @@ export type PresetTarget = { type: 'sampler' } | { type: 'synth'; id: SynthId } 
 export function presetTarget(kind: string): PresetTarget | undefined {
   if (kind === SAMPLER) return { type: 'sampler' };
   const [type, id, ...rest] = kind.split('.');
-  if (rest.length > 0) return undefined;
+  // De un plugin no hay presets: el suyo es el estado que guarda la canción.
+  if (rest.length > 0 || id === 'plugin') return undefined;
   if (type === 'synth' && Object.hasOwn(SYNTHS, id)) return { type, id: id as SynthId };
   const effect = EFFECT_IDS.find((e) => e === id);
   return type === 'effect' && effect ? { type, id: effect } : undefined;

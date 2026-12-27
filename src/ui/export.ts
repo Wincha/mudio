@@ -1,6 +1,7 @@
-import { cropProject, ENDINGS, isSilent, lapSeconds, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { cropProject, ENDINGS, isSilent, lapSeconds, pluginsIn, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
+import { plugins } from '../core/plugins.ts';
 import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
@@ -179,7 +180,7 @@ export function createExport(host: ExportHost) {
     };
 
     async function run(): Promise<void> {
-      const state = chosen();
+      let state = chosen();
       const pattern = source === 'pattern' ? host.pattern() : undefined;
       const name = clean([host.name(), ...(pattern ? [pattern.name] : [])].join(' - '));
       const controller = running = new AbortController();
@@ -203,8 +204,12 @@ export function createExport(host: ExportHost) {
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
         if (canSave()) to = await pickDestination(kind, name);
+        // Con los plugins como están ahora.
+        await plugins.capture();
+        state = chosen();
         const encode = (audio: SampleData) => (kbps ? encodeMp3(audio, kbps, state.info)
           : bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
+        const silent = [...new Set(plugins.split(pluginsIn(state)).silent.map((p) => p.name))];
         let file: Blob;
         if (format === 'midi') {
           const song = projectToMidi(state, state.info.title || name, pattern?.id);
@@ -266,7 +271,8 @@ export function createExport(host: ExportHost) {
         say([t('export.done', { file: to?.name ?? name + kind.extension }),
           ...(loud && Number.isFinite(loud.integrated) ? [t(level !== 0 && loud.integrated < level - 0.2 ? 'export.limited' : 'export.loudness', { lufs: db(loud.integrated), peak: db(loud.peak) })] : []),
           ...(over > AUDIBLE ? [t('export.over', { db: db(over) })] : []),
-          ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : [])].join(' '));
+          ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : []),
+          ...(format !== 'midi' && silent.length > 0 ? [t('export.noPlugins', { names: silent.join(', ') })] : [])].join(' '));
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
           console.error(e);

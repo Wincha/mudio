@@ -8,6 +8,7 @@ import { octavesFor, sing, type Singer } from '../core/singers.ts';
 import { runJob } from './jobs.ts';
 import { MASTER, type Mixer } from '../core/mixer.ts';
 import { STEPS } from '../core/notes.ts';
+import { plugins } from '../core/plugins.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import type { Song } from '../core/song.ts';
 import type { SampleData } from '../core/types.ts';
@@ -122,6 +123,7 @@ export function createAudioClips(host: AudioClipsHost) {
     place: (copy: Channel) => void,
   ): Promise<void> {
     const mine = host.opened();
+    await plugins.capture();
     const state = host.capture();
     const sampleOf = host.sample;
     const { inSong, made } = await runJob(t('freeze.working', { name: from }), async (signal, progress) => {

@@ -10,7 +10,7 @@ import { factoryTable, FRAME } from '../../src/core/wave-tables.ts';
 import { synthPresets } from '../../src/core/synth-presets.ts';
 import { WAVE_PRESETS } from '../../src/core/wave-presets.ts';
 
-const PLACES: Record<SynthId, { file: string; places: Record<string, string> }> = {
+const PLACES: Record<Exclude<SynthId, 'plugin'>, { file: string; places: Record<string, string> }> = {
   trio: {
     file: 'synth', places: {
       SHAPE: 'shape1', LEVEL: 'level1', COARSE: 'coarse1', FINE: 'fine1', PAN: 'pan1', WIDTH: 'width1', PER_OSCILLATOR: 'shape2',
@@ -158,7 +158,8 @@ test('wave: poner, cambiar y quitar una modulación', () => {
   expect(lfoHeight([0, 0, 1], [0.5, 1], 0.25)).toBeLessThan(0.01);
 });
 
-for (const id of Object.keys(SYNTHS) as SynthId[]) {
+// Los mandos de un plugin son suyos: no hay orden que comparar.
+for (const id of (Object.keys(SYNTHS) as SynthId[]).filter((id) => id !== 'plugin')) {
   test(`${id}: los parámetros van en el orden del motor`, () => {
     const rust = readFileSync(`crates/dsp/src/${PLACES[id].file}.rs`, 'utf8');
     const at = (name: string) => Number(new RegExp(`const ${name}: usize = (\\d+);`).exec(rust)![1]);

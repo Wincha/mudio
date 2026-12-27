@@ -1,6 +1,7 @@
 import { isReadable, saveEnvironment, type Environment, type FolderKind, type UserFolder } from '../core/environment.ts';
 import { isPreset } from '../core/preset-file.ts';
 import { browse, isFont, isSfz, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
+import { groupPlugins, plugins, type PluginInfo } from '../core/plugins.ts';
 import { songInfo } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
@@ -15,6 +16,8 @@ export interface BrowserHost {
   files: FileAction[];
   /** Sonidos que vienen con el programa. */
   factory: Sound[];
+  /** Los plugins: buscarlos, en la configuración. */
+  findPlugins(): void;
   /** Canciones que vienen con el programa, antes que las de las carpetas. */
   demos: { name: Key; genre: string; open(opened: () => void): void }[];
   /** Lo hace sonar, en lugar de lo que sonara. */
@@ -46,6 +49,7 @@ const ICONS = {
   sound: '<svg viewBox="0 0 16 16"><path d="M2 7v2M5 4.5v7M8 2.5v11M11 5v6M14 7v2"/></svg>',
   song: '<svg viewBox="0 0 16 16"><path d="M1.5 4h6M1.5 8h4M1.5 12h7M10 4h4.5M8 8h6.5M11 12h3.5"/></svg>',
   use: '<svg viewBox="0 0 16 16"><path d="M2 8h8M7 4.5 10.5 8 7 11.5M13.5 2.5v11"/></svg>',
+  plugin: '<svg viewBox="0 0 16 16"><path d="M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5V15"/></svg>',
   find: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
   star: '<svg viewBox="0 0 16 16"><path d="M8 1.8l1.9 4 4.4.5-3.3 3 .9 4.4L8 11.5l-3.9 2.2.9-4.4-3.3-3 4.4-.5z"/></svg>',
   add: '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
@@ -145,9 +149,9 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     return star;
   }
   function soundRow(sound: Sound, path: string): HTMLElement {
-    const name = label(make('div', 'entry'), 'sound', plain(sound.name));
-    // Un preset o un instrumento no se pueden oír sin ponerlos.
-    if (isPreset(sound.name) || isFont(sound.name) || isSfz(sound.name)) {
+    const name = label(make('div', 'entry'), sound.plugin ? 'plugin' : 'sound', plain(sound.name));
+    // Un preset, un instrumento o un plugin no se pueden oír sin ponerlos.
+    if (sound.plugin || isPreset(sound.name) || isFont(sound.name) || isSfz(sound.name)) {
       tag(name, 'title', 'browser.use', { name: sound.name });
       name.onclick = () => use.click();
     } else {
@@ -177,7 +181,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     return make('div', 'browser-file', name, ...more);
   }
 
-  interface Branch { el: HTMLElement; open(): void }
+  interface Branch { el: HTMLElement; open(): void; again(): void }
   function branch(head: HTMLButtonElement, list: () => Promise<Node[]>): Branch {
     const inside = make('div', 'branch-inside');
     inside.hidden = true;
@@ -197,7 +201,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     head.type = 'button';
     head.setAttribute('aria-expanded', 'false');
     head.onclick = () => void show(inside.hidden === true);
-    return { el: make('div', 'branch', head, inside), open: () => { if (inside.hidden) void show(true); } };
+    return { el: make('div', 'branch', head, inside), open: () => { if (inside.hidden) void show(true); }, again: () => { if (!inside.hidden) void show(true); } };
   }
   function folderHead(name: string): HTMLButtonElement {
     const head = label(make('button', 'entry'), 'folder', plain(name));
@@ -234,6 +238,30 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   const demos = branch(label(make('button', 'entry'), 'folder', known('browser.demos')),
     async () => host.demos.map(demoRow));
 
+  // --- plugins ---
+  const pluginRow = (plugin: PluginInfo) => {
+    const el = soundRow({ name: plugin.name, source: '', plugin }, `plugin:${plugin.id}`);
+    el.querySelector<HTMLElement>('.entry')!.append(genreOf(plugin.vendor));
+    return el;
+  };
+  const kinds = ([['plugins.instruments', true], ['plugins.effects', false]] as const).map(([name, instrument]) => {
+    const list = async () => groupPlugins(plugins.list, instrument).map(({ category, plugins: all }) =>
+      branch(label(make('button', 'entry'), 'folder', known(`plugins.${category}`)), async () => all.map(pluginRow)).el);
+    return branch(label(make('button', 'entry'), 'folder', known(name)), list);
+  });
+  const finding = label(make('button', 'entry add'), 'find', known('plugins.find'));
+  finding.type = 'button';
+  finding.onclick = host.findPlugins;
+  const pluginSection = make('section', '', tag(make('h3', ''), 'text', 'plugins'), ...kinds.map((k) => k.el), finding);
+  pluginSection.hidden = !plugins.available;
+  // Cambian al buscarlos: lo que esté abierto se vuelve a leer.
+  let listed = plugins.list;
+  plugins.onChange(() => {
+    if (listed === plugins.list) return;
+    listed = plugins.list;
+    for (const k of kinds) k.again();
+  });
+
   const sections = (['folders', 'songFolders'] as const).map((kind) => {
     const add = label(make('button', 'entry add'), 'add', known('folders.add'));
     add.type = 'button';
@@ -242,7 +270,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const el = make('section', '', tag(make('h3', ''), 'text', kind), (kind === 'folders' ? factory : demos).el, own, add);
     return { kind, own, el };
   });
-  const tree = make('div', 'tree', ...sections.map(({ el }) => el));
+  const tree = make('div', 'tree', ...sections.map(({ el }) => el), pluginSection);
   function move(e: KeyboardEvent, tree: HTMLElement): void {
     const now = (e.target as Element).closest<HTMLElement>('.entry');
     if (!now || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -290,6 +318,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const favorites = new Set(env.favorites);
     const take = (path: string, name = path) => fits(name) && (!only || favorites.has(path));
     const nodes: Node[] = host.factory.filter((s) => take(String(s.source), s.name)).map((s) => soundRow(s, String(s.source)));
+    nodes.push(...plugins.list.filter((p) => take(`plugin:${p.id}`, `${p.name} ${p.vendor} ${p.kinds.join(' ')}`)).map(pluginRow));
     if (!only) nodes.push(...host.demos.filter((d) => fits(`${t(d.name)} ${d.genre}`)).map(demoRow));
     found.replaceChildren(...nodes);
     index ??= [...env.folders, ...env.songFolders].map(async (folder) => {

@@ -99,3 +99,59 @@ test('un proyecto que abre el sistema suena por el motor propio y se guarda en s
   close(app);
   expect(await app.gone).toBe(0);
 });
+
+test('los plugins instalados se buscan, suenan en un canal y en el mixer, y vuelven con la canción', async ({ launch }) => {
+  test.setTimeout(180_000);
+  const app = await launch();
+  const { page } = app;
+  await page.keyboard.press('Escape');
+  await page.locator('#settings').click();
+  const box = page.locator('.box.plugins');
+  await box.getByRole('button', { name: 'Buscar plugins', exact: true }).click();
+  await expect(page.locator('.job')).toHaveCount(0, { timeout: 120_000 });
+  await expect(box).not.toContainText('Sin mirar');
+  const [, instruments, effects] = /Instrumentos: (\d+)\. Efectos: (\d+)/.exec(await box.innerText()) ?? [];
+  test.skip(!Number(instruments), 'En este equipo no hay ninguno');
+  await page.keyboard.press('Escape');
+  await page.locator('#settings').click();
+
+  await page.locator('#add').click();
+  await page.getByRole('group', { name: /^Plugins · / }).getByRole('menuitem').first().click();
+  const channel = page.locator('.channel').last();
+  await expect(page.locator('.plugin-knobs .control').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.plugin-trouble')).toBeHidden();
+  for (const i of [0, 4, 8, 12]) await channel.locator('.step').nth(i).click();
+  await page.locator('#play').click();
+  await expect.poll(() => level(page), { timeout: 10_000 }).toBeGreaterThan(-50);
+  await page.locator('#stop').click();
+  if (Number(effects)) {
+    await page.locator('#open-mixer').click();
+    await page.locator('.slot-name').first().click();
+    await page.getByRole('group', { name: /^Plugins · / }).getByRole('menuitemcheckbox').first().click();
+    await expect(page.locator('.plugin-knobs:has(.control)')).toHaveCount(2, { timeout: 20_000 });
+    await page.locator('#play').click();
+    await expect.poll(() => level(page), { timeout: 10_000 }).toBeGreaterThan(-50);
+    await page.locator('#stop').click();
+  }
+  // Pasado a audio se oye lo mismo, ya sin el plugin.
+  await channel.locator('.name').dispatchEvent('contextmenu', { clientX: 300, clientY: 300 });
+  await page.getByRole('menuitem', { name: 'Pasar a clip de audio', exact: true }).dispatchEvent('click');
+  await expect(page.locator('.job')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator('.channel')).toHaveCount(6);
+  await page.locator('#mode-song').click();
+  await page.locator('#play').click();
+  await expect.poll(() => level(page), { timeout: 10_000 }).toBeGreaterThan(-50);
+  await page.locator('#stop').click();
+  await page.locator('#mode-pattern').click();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.screenshot({ path: process.env.MUDIO_SHOT ?? undefined });
+  close(app);
+  expect(await app.gone).toBe(0);
+  // La sesión vuelve con ellos puestos, y suenan.
+  const again = await launch();
+  await expect(again.page.locator('.channel')).toHaveCount(5);
+  await again.page.waitForTimeout(3000);
+  await again.page.locator('#play').click();
+  await expect.poll(() => level(again.page), { timeout: 10_000 }).toBeGreaterThan(-50);
+});

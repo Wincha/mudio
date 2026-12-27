@@ -4,7 +4,8 @@ import { EFFECT_IDS, paramsOf, readParams } from '../../src/core/effects.ts';
 import { mergePresets, readMark, readPresets, sameValues, withoutPreset, withPreset } from '../../src/core/presets.ts';
 
 test('los de fábrica caben en los mandos de su efecto, y no hay dos iguales', () => {
-  for (const id of EFFECT_IDS) {
+  // Los de un plugin están en su ventana.
+  for (const id of EFFECT_IDS.filter((id) => id !== 'plugin')) {
     const all = presetsOf(id).flatMap((g) => g.presets);
     expect(all.length).toBeGreaterThan(4);
     const known = new Set<string>(paramsOf(id).map((p) => p.id));

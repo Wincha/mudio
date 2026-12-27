@@ -34,7 +34,7 @@ const OWN: Partial<Record<SynthPresetName, number>> = {
 const CATEGORIES: Partial<Record<string, number>> = {
   basses: 38, leads: 81, pads: 89, keys: 4, plucks: 98, effects: 102, acoustic: 25, electric: 27, plucked: 46, voices: 53, choirs: 52, bells: 14, winds: 73, guitars: 27, acid: 38, stabs: 62, hoovers: 81,
 };
-const OTHERWISE: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0, drum: 0, grain: 89 };
+const OTHERWISE: Readonly<Record<SynthId, number>> = { trio: 81, wave: 81, guitar: 25, voice: 52, multi: 0, fm: 5, kick: 0, drum: 0, grain: 89, plugin: 81 };
 
 /** El sonido General MIDI de un canal: el que traía de su archivo, si sigue con el mismo preset; el de su equipo, o el que más se parezca. */
 export function programOf({ synth, preset, midi }: Pick<ChannelState, 'synth' | 'preset' | 'midi'>): number {

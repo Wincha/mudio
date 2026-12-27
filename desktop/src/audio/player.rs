@@ -115,6 +115,8 @@ struct Crew {
     /// Lo que dura un bloque, en segundos.
     block: f64,
     helped: bool,
+    /// Sin mirar lo que pesa: fuera del tiempo real, cuanto antes mejor.
+    always: bool,
     /// Lo que se tarda sin ayuda, sobre lo que dura, suavizado.
     alone: f64,
     /// Bloques con ayuda desde que se probó sin ella.
@@ -124,7 +126,7 @@ struct Crew {
 impl Crew {
     /// Si el bloque que viene se hace con ayuda.
     fn next(&self) -> bool {
-        self.helped && self.since * self.block < PROBE
+        self.always || (self.helped && self.since * self.block < PROBE)
     }
     /// Lo que ha tardado uno, en segundos.
     fn took(&mut self, helped: bool, seconds: f64) {
@@ -155,13 +157,24 @@ impl Player {
         dsp::set_helpers(helpers, start);
         Player {
             frame: 0.0, shared, bell, orders, trash, mail: Vec::with_capacity(4096), arriving: Vec::new(), feeding: Vec::new(), input: None,
-            told: (0, 0), crew: Crew { block: BLOCK as f64 / rate, helped: false, alone: 0.0, since: 0.0 }, left: VecDeque::with_capacity(2 * BLOCK),
+            told: (0, 0), crew: Crew { block: BLOCK as f64 / rate, always: false, helped: false, alone: 0.0, since: 0.0 }, left: VecDeque::with_capacity(2 * BLOCK),
         }
     }
 
     /// El frame que toca pedir.
     pub fn frame(&self) -> f64 {
         self.frame - self.left.len() as f64
+    }
+
+    pub fn always_helped(&mut self) {
+        self.crew.always = true;
+    }
+
+    /// Aplica lo que quepa de lo que haya llegado, sin calcular nada: para tenerlo todo antes de empezar. Si ya no queda nada.
+    pub fn load(&mut self) -> bool {
+        self.read();
+        self.feed();
+        self.shared.inbox().len() == 0 && self.feeding.iter().all(|f| f.sample.is_none() && f.bank.is_none())
     }
 
     /// Aplica lo que haya llegado.
@@ -461,6 +474,7 @@ mod tests {
 
     #[test]
     fn lo_que_manda_la_pagina_suena_y_lo_que_pide_se_contesta() {
+        let _one = super::super::ENGINE.lock();
         const PONG: usize = 0;
         const CLOSED: usize = 1;
         const NOTE: usize = 0;
@@ -508,7 +522,7 @@ mod tests {
 
     #[test]
     fn se_pide_ayuda_solo_cuando_pesa_y_se_deja_de_pedir_cuando_ya_no() {
-        let mut crew = Crew { block: 0.002, helped: false, alone: 0.0, since: 0.0 };
+        let mut crew = Crew { block: 0.002, always: false, helped: false, alone: 0.0, since: 0.0 };
         let run = |crew: &mut Crew, load: f64, seconds: f64| {
             let mut helped = 0;
             let blocks = (seconds / crew.block) as usize;

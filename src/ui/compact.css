@@ -161,6 +161,7 @@ html { touch-action: manipulation; }
 [data-compact] .envelope-box { width: auto; }
 [data-compact=wide] .window .envelope { width: 100%; }
 [data-compact=tall] .window .envelope { width: 100%; }
+[data-compact] .plugin-page { width: 100%; }
 [data-compact=tall] .envelope-row { flex-direction: column; gap: 8px; }
 [data-compact=tall] .bends { width: 100%; gap: 8px; margin-bottom: 10px; }
 [data-compact=tall] .knobs { justify-content: space-between; gap: 0; }

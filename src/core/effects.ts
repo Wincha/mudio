@@ -2,6 +2,7 @@ import { SCALES } from './melody.ts';
 import { DYNAMIC_EQ_PARAMS } from './dynamic-eq.ts';
 import { MULTIBAND_PARAMS } from './multiband.ts';
 import { PARAMETRIC_PARAMS } from './parametric.ts';
+import { plugins, readPlugin, type PluginState } from './plugins.ts';
 import { readMark, type PresetMark } from './presets.ts';
 import { impulseSeconds, SPACES, type ImpulseShape } from './impulse.ts';
 
@@ -347,6 +348,8 @@ export const EFFECTS = {
       { id: 'smoothing', ...percent, reset: 0.5 },
     ],
   },
+  // Un plugin instalado, en la aplicación de escritorio. Sus mandos son suyos: aquí no hay ninguno.
+  plugin: { kind: 31, mix: 1, params: [] },
 } as const satisfies Record<string, { kind: number; mix: number; params: readonly Spec[]; meter?: true; scope?: true }>;
 
 export type EffectId = keyof typeof EFFECTS;
@@ -361,7 +364,7 @@ type OfMultiband = 'range' | 'threshold' | 'ratio' | 'below' | 'lift' | 'attack'
 /** Cómo se llama un parámetro: los de las bandas, igual en todas. */
 export const nameOfParam = (id: ParamId) => id.replace(/^(type|freq|gain|q)\d$/, 'band.$1').replace(/^(range|threshold|ratio|below|lift|attack|release)\d$/, '$1') as
   Exclude<ParamId, `${OfBand | OfMultiband}${number}`> | `band.${OfBand}` | OfMultiband;
-/** Los efectos por lo que hacen, para el menú. Todos están en uno. */
+/** Los efectos por lo que hacen, para el menú. Todos están en uno, menos los plugins, que tienen sus propias clases. */
 export const EFFECT_GROUPS = {
   tone: ['eq', 'parametric', 'dynamicEq', 'exciter', 'tape', 'amp', 'distortion', 'crusher'],
   dynamics: ['compressor', 'multiband', 'limiter', 'clipper', 'transient', 'gate', 'deEsser'],
@@ -385,6 +388,8 @@ export interface Effect {
   params: Partial<Record<ParamId, number>>;
   /** El archivo de la reverb por convolución, si tiene uno. */
   impulse?: ImpulseFile;
+  /** El de `plugin`, cuál es. */
+  plugin?: PluginState;
   /** El preset que se eligió. */
   preset?: PresetMark;
 }
@@ -398,8 +403,8 @@ export const impulseShape = ({ params, impulse }: Pick<Effect, 'params' | 'impul
 export const impulseTime = (e: Pick<Effect, 'params' | 'impulse'>) => impulseSeconds(impulseShape(e), e.impulse?.seconds);
 export interface EffectState extends Effect { slot: number }
 
-export const createEffect = (id: EffectId): Effect => ({
-  id, on: true, mix: EFFECTS[id].mix, params: Object.fromEntries(paramsOf(id).map((p) => [p.id, p.reset])),
+export const createEffect = (id: EffectId, plugin?: PluginState): Effect => ({
+  id, on: true, mix: EFFECTS[id].mix, params: Object.fromEntries(paramsOf(id).map((p) => [p.id, p.reset])), ...(plugin && { plugin }),
 });
 
 /** Última posición de su mando, contando desde 0. */
@@ -416,7 +421,7 @@ export function valueAt(p: Range, position: number): number {
 }
 
 /** Los parámetros como los quiere el motor: en orden y con los tiempos musicales en segundos. */
-export const toDsp = (e: Effect, bpm: number): number[] => paramsOf(e.id).map((p) => paramToDsp(p, e.params[p.id] ?? p.reset, bpm));
+export const toDsp = (e: Effect, bpm: number): number[] => (e.plugin ? [plugins.numberOf(e.plugin.key)] : []).concat(paramsOf(e.id).map((p) => paramToDsp(p, e.params[p.id] ?? p.reset, bpm)));
 export const paramToDsp = (p: ParamSpec, value: number, bpm: number) => (p.unit === 'steps' ? Math.min(LONGEST, value * 15 / bpm) : value);
 export const followsTempo = (e: Effect) => paramsOf(e.id).some((p) => p.unit === 'steps');
 
@@ -440,13 +445,16 @@ function readImpulse(raw: unknown): ImpulseFile | undefined {
 export function readEffects(raw: unknown): EffectState[] {
   const found = new Map<number, EffectState>();
   for (const item of Array.isArray(raw) ? raw : []) {
-    const { slot, id, on, mix, params, impulse, preset } = (item ?? {}) as Record<string, unknown>;
+    const { slot, id, on, mix, params, impulse, preset, plugin: raw } = (item ?? {}) as Record<string, unknown>;
     const known = EFFECT_IDS.find((e) => e === id);
     if (!known || !Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= SLOTS || found.has(slot as number)) continue;
+    const plugin = known === 'plugin' ? readPlugin(raw) : undefined;
+    if (known === 'plugin' && !plugin) continue;
     found.set(slot as number, {
       slot: slot as number, id: known, on: on === true, mix: number(mix, 0, 1, EFFECTS[known].mix),
       params: readParams(known, (params ?? {}) as Record<string, unknown>),
       ...(known === 'convolver' && readImpulse(impulse) && { impulse: readImpulse(impulse) }),
+      ...(plugin && { plugin }),
       ...(readMark(preset) && { preset: readMark(preset) }),
     });
   }

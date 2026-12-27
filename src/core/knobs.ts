@@ -7,6 +7,7 @@ import { SHAPE_PARAMS } from './sampler-shape.ts';
 import { TIME_KNOBS, type Song } from './song.ts';
 import { NOTE_FX_KNOBS } from './note-fx.ts';
 import { knobFraction, knobPosition, type NoteKnob } from './note-knobs.ts';
+import { plugins, type PluginState } from './plugins.ts';
 import { SYNTHS } from './synth.ts';
 import { bpmOf, fractionOfBpm, TEMPO_MAX, TEMPO_MIN } from './tempo.ts';
 
@@ -46,6 +47,12 @@ function noteHandle<T>(knobs: readonly NoteKnob<T>[], param: string, read: () =>
   return k && handle(read, write, (v) => knobFraction(k, v), (v) => k.set(read(), knobPosition(k, v)));
 }
 
+/** Uno de un plugin, por su número. */
+function pluginHandle({ key }: PluginState, id: string): Handle | undefined {
+  const knob = plugins.knob(key, Number(id));
+  return knob && handle(() => knob.value, (v) => plugins.set(key, knob.id, v), same, same);
+}
+
 /** El mando de ese identificador, si existe ahora mismo. Ver `automation.ts`. Sin la canción, su swing no está, ni el tempo sin `tempo`. */
 export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Channel | undefined, song?: Song, tempo?: { bpm: number }): Handle | undefined {
   const target = parseTarget(id);
@@ -71,6 +78,7 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
     if (param === 'muted') return handle(() => c.muted, (v) => { c.muted = v; }, Number, isOn);
     const s = c.synth ? undefined : SHAPE_PARAMS.find((x) => `sampler.${x.id}` === param);
     if (s) return handle(() => c.params.shape[s.id], (v) => c.setParams({ shape: { [s.id]: v } }), (v) => fractionOf(s, v), (v) => atFraction(s, v), scaleOf(s));
+    if (c.synth?.plugin) return param.startsWith('synth.') ? pluginHandle(c.synth.plugin, param.slice(6)) : undefined;
     const p = c.synth && param.startsWith('synth.') && SYNTHS[c.synth.id].params.find((x) => `synth.${x.id}` === param);
     if (!p) return undefined;
     return handle(() => c.synth?.params[p.id] ?? p.reset, (v) => c.setSynth({ [p.id]: v }), (v) => fractionOf(p, v), (v) => atFraction(p, v), scaleOf(p));
@@ -87,6 +95,7 @@ export function handleOf(id: string, mixer: Mixer, channelOf: (id: number) => Ch
   if (!effect) return undefined;
   if (param === 'on') return handle(() => effect.on, (on) => mixer.changeEffect(track, slot, { on }), Number, isOn);
   if (param === 'mix') return handle(() => effect.mix, (mix) => mixer.changeEffect(track, slot, { mix }), same, same);
+  if (effect.plugin) return pluginHandle(effect.plugin, param);
   const p = paramsOf(effect.id).find((x) => x.id === param);
   return p && handle(() => effect.params[p.id] ?? p.reset, (v) => mixer.changeEffect(track, slot, { params: { [p.id]: v } }),
     (v) => fractionOf(p, v), (v) => atFraction(p, v), scaleOf(p));

@@ -6,6 +6,7 @@ import { GRAIN_PARAMS } from './grain.ts';
 import { GUITAR_PARAMS, pedalTail } from './guitar.ts';
 import { KICK_PARAMS } from './kick.ts';
 import { MULTI_PARAMS } from './multi.ts';
+import { plugins, readPlugin, type PluginState } from './plugins.ts';
 import { adsr, DRIVES, FILTERS, inEngine, LFO_SHAPES, list, MODES, percent, readSpecs, seconds, SYNTH_SHAPES, TABLES, type SynthSpec } from './synth-spec.ts';
 import { OSCILLATORS, WAVE_PARAMS } from './wave.ts';
 import { factoryTable } from './wave-tables.ts';
@@ -68,6 +69,8 @@ export const SYNTHS = {
   fm: { kind: 6, params: FM_PARAMS },
   drum: { kind: 7, params: DRUM_PARAMS },
   grain: { kind: 8, params: GRAIN_PARAMS },
+  // Un plugin instalado, en la aplicación de escritorio. Sus mandos son suyos: aquí no hay ninguno.
+  plugin: { kind: 9, params: [] },
 } as const satisfies Record<string, { kind: number; params: readonly SynthSpec[] }>;
 export type SynthId = keyof typeof SYNTHS;
 
@@ -75,22 +78,30 @@ export type SynthId = keyof typeof SYNTHS;
 export const playsSample = (id: SynthId) => id === 'multi' || id === 'grain';
 
 /** Un instrumento con sus ajustes. */
-export interface SynthState { readonly id: SynthId; readonly params: SynthParams }
+export interface SynthState {
+  readonly id: SynthId;
+  readonly params: SynthParams;
+  /** El de `plugin`, cuál es. */
+  readonly plugin?: PluginState;
+}
 
 /** Todos los parámetros, con los que falten o no valgan como de fábrica. */
 export const readSynthParams = (id: SynthId, raw: Readonly<Record<string, unknown>> = {}): SynthParams =>
   readSpecs(SYNTHS[id].params, raw);
-export const createSynth = (id: SynthId, changes?: SynthParams): SynthState => ({ id, params: readSynthParams(id, changes) });
+export const createSynth = (id: SynthId, changes?: SynthParams, plugin?: PluginState): SynthState => ({ id, params: readSynthParams(id, changes), ...(plugin && { plugin }) });
 
 /** El instrumento de un canal guardado. Nada si el canal no tiene, o si es uno que aquí no se conoce. */
 export function readSynth(raw: unknown): SynthState | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const { id, params } = raw as Record<string, unknown>;
   if (typeof id !== 'string' || !Object.hasOwn(SYNTHS, id)) return undefined;
-  return { id: id as SynthId, params: readSynthParams(id as SynthId, (params ?? {}) as Record<string, unknown>) };
+  const plugin = id === 'plugin' ? readPlugin((raw as Record<string, unknown>).plugin) : undefined;
+  if (id === 'plugin' && !plugin) return undefined;
+  return createSynth(id as SynthId, (params ?? {}) as SynthParams, plugin);
 }
 
-export const synthToDsp = ({ id, params }: SynthState) => ({ kind: SYNTHS[id].kind, params: SYNTHS[id].params.filter(inEngine).map((p) => params[p.id]) });
+export const synthToDsp = ({ id, params, plugin }: SynthState) =>
+  ({ kind: SYNTHS[id].kind, params: plugin ? [plugins.numberOf(plugin.key)] : (SYNTHS[id].params as readonly SynthSpec[]).filter(inEngine).map((p) => params[p.id]) });
 
 /** Las tablas de ondas que usa cada oscilador, si usa. Mientras sean las mismas, es el mismo objeto. */
 export const tablesOf = ({ id, params }: SynthState): Float32Array[] =>
@@ -107,6 +118,8 @@ export function synthSeconds({ id, params: p }: SynthState, key: number): number
   if (id === 'voice') return key + p.release + 0.4;
   // Sin mirar lo que diga cada zona: eso, `bankSeconds`.
   if (id === 'drum') return (p.mode === 1 ? Math.min(key, drumSeconds(p)) : drumSeconds(p)) + p.release;
+  // No se sabe: lo que dejaría sonar un delay suyo.
+  if (id === 'plugin') return key + 5;
   if (id === 'fm') return key + fmRelease(p);
   if (id === 'multi') return key + p.release;
   if (id !== 'kick') return key + p.ampRelease;

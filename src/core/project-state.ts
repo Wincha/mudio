@@ -204,6 +204,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 83: el amplificador. Las versiones anteriores dejan vacía su ranura.
   (p) => p,
+  // 84: los plugins, en un canal o en una ranura (`plugin`: cuál es y su estado). Las versiones anteriores dejan el canal sin sonido y la ranura vacía.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

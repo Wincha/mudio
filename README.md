@@ -212,6 +212,8 @@ Mezclar y masterizar.
   > **Kick Synth**: kicks with pitch sweep, click, noise, tail and saturation. 81 presets: house, techno, makina, hardcore, uptempo, hardstyle, drum & bass and drum machines (808, 909, 707, 606, CR-78). The frequency also reads and types as a note ("C2"), and the long 808s are tuned to C so they can play the bass line.
 - **Tono general**, junto al swing: sube o baja todos los canales que lo siguen.
   > **Main pitch**, next to the swing knob: shifts every channel that follows it.
+- **Plugins VST 3**, en la aplicación de Windows: los instrumentos y los efectos que tengas instalados, ordenados por lo que hacen. [Cómo se usan](#plugins-vst-3).
+  > **VST 3 plugins**, in the Windows app: the instruments and effects you have installed, sorted by what they do. [How to use them](#plugins-vst-3).
 - **Equipos externos**: un canal puede tocar un sintetizador o una caja de ritmos de verdad, y mandarle el tempo.
   > **External gear**: a channel can play a real synth or drum machine, and send it the tempo.
 
@@ -611,6 +613,28 @@ pnpm desktop:build   # el instalador, en desktop/target/release/bundle / the ins
 
 - En Windows el sonido no pasa por la página: el mismo motor, compilado para el procesador y repartido entre varios núcleos, le habla directamente a la tarjeta. Gasta la mitad y se oye antes. Si en tu equipo no va bien, la variable de entorno `MUDIO_WEB_AUDIO=1` vuelve al del navegador.
   > On Windows, sound does not go through the page: the same engine, compiled for the processor and spread over several cores, talks straight to the sound card. It uses half as much and you hear it sooner. If it misbehaves on your machine, the environment variable `MUDIO_WEB_AUDIO=1` goes back to the browser's.
+#### Plugins VST 3
+> VST 3 plugins
+
+Solo en Windows.
+> Windows only.
+
+- En la configuración, «Buscar plugins» mira en las carpetas donde los dejan los instaladores y en las que añadas. Cada uno se abre aparte: si alguno falla, se dice cuál y se sigue con los demás.
+  > In the settings, "Find plugins" looks in the folders installers use and in any you add. Each one is opened on its own: if one fails, you are told which and the rest go on.
+- Salen por clases (sintetizadores, baterías, ecualización, dinámica, reverb…) en el navegador de archivos, los instrumentos en «+» y en «Reemplazar por», y los efectos en las ranuras del mixer.
+  > They are listed by class (synths, drums, EQ, dynamics, reverb…) in the file browser, instruments under "+" and "Replace with", and effects in the mixer slots.
+- Cada plugin corre en su propio proceso, con su ventana: si se cierra solo, la canción sigue y se puede volver a abrir. No añade retraso al sonido.
+  > Each plugin runs in its own process, with its own window: if it crashes, the song goes on and you can open it again. It adds no delay to the sound.
+- Sus mandos se graban, se automatizan y se enlazan como los demás. Cómo está cada uno va con la canción.
+  > Their knobs can be recorded, automated and linked like any other. The state of each plugin is saved with the song.
+- También suenan en lo exportado y al pasar un canal a audio. Donde no estén, en un navegador por ejemplo, el instrumento calla, el efecto deja pasar y lo suyo no se pierde: pasa antes el canal a audio.
+  > They are also heard in exports and when turning a channel into audio. Where they are missing, such as in a browser, the instrument is silent, the effect lets the sound through and nothing of theirs is lost: turn the channel into audio first.
+- Todavía no: VST 2, CLAP, los de 32 bits y las notas que deslizan.
+  > Not yet: VST 2, CLAP, 32-bit plugins and slide notes.
+
+#### Los tres sistemas
+> The three systems
+
 - Probada en Windows, en Linux (Ubuntu 24.04), donde salen un `.deb`, un `.rpm` y un AppImage, y en macOS (26, con Apple Silicon), donde sale un `.dmg` que vale también para Intel, desde macOS 13.3. En Linux y macOS suena por la página. El AppImage tarda unos segundos más la primera vez.
   > Tested on Windows, on Linux (Ubuntu 24.04), where you get a `.deb`, an `.rpm` and an AppImage, and on macOS (26, on Apple Silicon), where you get a `.dmg` that works on Intel too, from macOS 13.3 on. On Linux and macOS, sound goes through the page. The AppImage takes a few seconds longer the first time.
 - El `.dmg` no lleva la firma de una cuenta de desarrollador de Apple, así que la primera vez macOS no deja abrir mudio: se permite en Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».

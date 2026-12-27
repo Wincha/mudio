@@ -4,6 +4,7 @@
 pub mod conductor;
 pub mod host;
 pub mod fx;
+pub mod guest;
 pub mod guitar;
 pub mod instrument;
 pub mod kick;
@@ -554,7 +555,8 @@ pub extern "C" fn mix_track(track: usize, frames: usize) {
 }
 
 /// Dónde va la canción al empezar el bloque, para los efectos que van al compás. Parada, `step` es NaN.
-fn mix_clock(step: f64, step_frames: f64) {
+fn mix_clock(frame: f64, step: f64, step_frames: f64) {
+    guest::set_clock(frame, fx::Clock { step, step_frames });
     engine().mixer.set_clock(fx::Clock { step, step_frames });
 }
 

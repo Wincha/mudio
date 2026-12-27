@@ -51,6 +51,8 @@ export interface FileAction {
 /** Lo que la aplicación pone de su parte. */
 export interface ProjectHost {
   capture(): ProjectState;
+  /** Pone al día lo que se guarda y no avisa al cambiar: el estado de los plugins. */
+  beforeSave(): Promise<void>;
   /**
    * Deja la aplicación en ese estado, con ese patrón elegido si existe. Si `fresh`, es otro
    * proyecto y no se aprovecha nada del anterior. Si falla, no ha tocado nada.
@@ -346,14 +348,19 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
   /** Guarda. Con `as`, siempre pregunta dónde. `then`, lo que se hace si se ha guardado. */
   function save(as = false, then?: () => Promise<void>): void {
     host.settle();
-    commit();
-    const { state } = history;
+    /** Lo que hay que guardar, con lo último de los plugins. */
+    const latest = async () => {
+      await host.beforeSave();
+      commit();
+      return history.state;
+    };
     const proposed = name || t('file.untitled');
     if (canSave()) {
       // El selector se abre ya: el navegador solo lo permite justo después del gesto.
       const picked = !as && handle ? handle : pickDestination(KIND, proposed);
       return enqueue(async () => {
         const to = await picked;
+        const state = await latest();
         try {
           await writeFile(to, await encode(state));
         } catch (e) {
@@ -367,6 +374,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       });
     }
     const done = (as: string) => enqueue(async () => {
+      const state = await latest();
       await download(await encode(state), as + EXTENSION);
       markSaved(state, as + EXTENSION);
       await then?.();
@@ -537,6 +545,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */
     async settle(): Promise<void> {
       host.settle();
+      await host.beforeSave();
       commit();
       await storing;
     },

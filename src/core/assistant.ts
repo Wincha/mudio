@@ -179,7 +179,7 @@ function findPreset(id: SynthId, name: string) {
 }
 
 /** Los que tocan un sample no suenan a nada sin un archivo del usuario, y desde aquí no se les puede dar. */
-const INSTRUMENTS = (Object.keys(SYNTHS) as SynthId[]).filter((id) => !playsSample(id));
+const INSTRUMENTS = (Object.keys(SYNTHS) as SynthId[]).filter((id) => !playsSample(id) && id !== 'plugin');
 
 function addChannel(ctx: AssistantContext, args: Args): ToolOutcome {
   const state = copy(ctx.state);

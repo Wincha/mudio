@@ -7,9 +7,13 @@
 mod audio;
 #[cfg(any(not(windows), test))]
 mod files;
+#[cfg(windows)]
+mod offline;
 #[cfg(any(not(windows), test))]
 mod midi;
 mod open;
+#[cfg(windows)]
+mod vst;
 #[cfg(windows)]
 mod webview2;
 
@@ -148,6 +152,12 @@ fn settle_plugins() -> std::io::Result<()> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    {
+        vst::scan_if_asked();
+        vst::run_if_asked();
+        offline::render_if_asked();
+    }
     #[cfg(target_os = "linux")]
     if let Err(e) = settle_plugins() {
         eprintln!("{e}");
@@ -164,7 +174,18 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(open::Waiting::default());
     #[cfg(windows)]
-    let app = app.manage(audio::Audio::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_devices, audio_output, audio_input]);
+    let app = {
+        use offline::commands::*;
+        use vst::commands::*;
+        app.manage(audio::Audio::default()).manage(Rack::default()).manage(Renders::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_devices,
+            audio_output, audio_input, plugin_folders, plugin_pick_folder, plugin_files, plugin_scan, plugin_open, plugin_close, plugin_ask, plugin_answer,
+            render_open, render_feed, render_run, render_cancel])
+            // Al recargar la página, los plugins de antes ya no son de nadie.
+            .on_page_load(|view, load| if load.event() == tauri::webview::PageLoadEvent::Started {
+                view.state::<Rack>().clear();
+                view.state::<Renders>().clear();
+            })
+    };
     #[cfg(not(windows))]
     let app = {
         use files::commands::*;

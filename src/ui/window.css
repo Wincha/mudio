@@ -433,6 +433,18 @@ button.preset-name { cursor: pointer; }
 .window .effect .led { height: 36px; margin-right: 6px; }
 .effect .control { height: auto; min-width: 76px; gap: 9px; }
 .effect .select-box { height: 36px; }
+.plugin { display: flex; flex: 1 1 100%; flex-direction: column; gap: 12px; min-width: 0; }
+.plugin-page { box-sizing: border-box; width: min(520px, 100vw - 24px); padding: 16px; }
+.plugin .line { flex-wrap: wrap; }
+.plugin-about { flex: 1; min-width: 120px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.plugin-trouble { color: var(--warning); line-height: 1.4; }
+.plugin-query { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--sunk); color: var(--ink); font: inherit; }
+.plugin-knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 8px; }
+.plugin-knobs.opening { min-height: 300px; }
+.plugin-knobs .control { justify-content: flex-start; height: auto; min-width: 0; gap: 7px; }
+.plugin-name, .plugin-knobs .effect-value { max-width: 100%; overflow: hidden; font-size: 11px; line-height: 13px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-name { color: var(--dim); }
+.plugin [hidden] { display: none; }
 .effect-value { margin-top: -3px; font-size: 12px; line-height: 14px; font-variant-numeric: tabular-nums; }
 /* La reducción cae desde arriba, como en los compresores de siempre. */
 .effect .reduction { min-width: 60px; }

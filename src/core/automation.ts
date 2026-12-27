@@ -1,6 +1,7 @@
 import { paramsOf, paramToDsp, positionOf, positionsOf, SLOTS, valueAt as valueOf, type Effect, type Range } from './effects.ts';
 import { SHAPE_PARAMS, type SamplerShape } from './sampler-shape.ts';
 import { inEngine, type SynthSpec } from './synth-spec.ts';
+import { plugins, type PluginState } from './plugins.ts';
 import type { SynthState } from './synth.ts';
 import { SYNTHS } from './synth.ts';
 import { gainsOf, MAX_VOLUME, TRACKS, type MixerTrack } from './mixer.ts';
@@ -146,6 +147,12 @@ export function channelGains(volume: number, pan: number): [number, number] {
   return [level * Math.min(1, 1 - pan), level * Math.min(1, 1 + pan)];
 }
 
+/** Un mando de un plugin: su número, detrás del del propio plugin, y su valor tal cual. */
+function pluginMoves({ key }: PluginState, id: string, points: readonly Point[], put: (step: number, param: number, value: number) => void): void {
+  const knob = Number(id);
+  if (Number.isInteger(knob)) together(new Map([[id, points]]), { [id]: plugins.valueOf(key, knob) ?? points[0]?.[1] ?? 0 }, (step, now) => put(step, knob + 1, now[id]));
+}
+
 /** Las órdenes de un canal. `lanes`, por el parámetro. */
 export function compileChannel(base: ChannelBase, lanes: ReadonlyMap<string, readonly Point[]>): Float64Array {
   const out: Command[] = [];
@@ -159,7 +166,9 @@ export function compileChannel(base: ChannelBase, lanes: ReadonlyMap<string, rea
     const id = `${prefix}.${p.id}`;
     together(lanes, { [id]: fractionOf(p, values[p.id]) }, (step, now) => out.push([step, op, index, atFraction(p, now[id]), 0]));
   });
-  if (synth) each('synth', OPS.synth, SYNTHS[synth.id].params.filter(inEngine), synth.params);
+  if (synth?.plugin) {
+    for (const [id, points] of lanes) if (id.startsWith('synth.')) pluginMoves(synth.plugin, id.slice(6), points, (step, param, value) => out.push([step, OPS.synth, param, value, 0]));
+  } else if (synth) each('synth', OPS.synth, SYNTHS[synth.id].params.filter(inEngine), synth.params);
   else if (base.params) each('sampler', OPS.shape, SHAPE_PARAMS, base.params.shape);
   return pack(out);
 }
@@ -208,6 +217,7 @@ export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: 
 
 function compileEffect(out: Command[], effect: Effect | undefined, place: number, param: string, points: readonly Point[], bpm: number): void {
   if (!effect) return;
+  if (effect.plugin) return pluginMoves(effect.plugin, param, points, (step, index, value) => out.push([step, OPS.effect, place, index, value]));
   const one = new Map([[param, points]]);
   const params = paramsOf(effect.id);
   const index = params.findIndex((p) => p.id === param);

@@ -13,6 +13,7 @@ import { renderSample, stretchSample } from './sample-renderer.ts';
 import { sameTuned, type TunedNote } from './retune.ts';
 import { ratioOf, type Stretch } from './stretch.ts';
 import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
+import type { PluginState } from './plugins.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
@@ -654,9 +655,15 @@ export class Channel {
   setSynth(changes: SynthParams = {}, id: SynthId = this.synth?.id ?? 'trio'): void {
     this.midi = undefined;
     this.visual = undefined;
-    this.synth = this.synth?.id === id ? { id, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
+    this.synth = this.synth?.id === id ? { ...this.synth, params: { ...this.synth.params, ...changes } } : createSynth(id, changes);
     this.instrument.setSynth(this.synth);
     this.changed();
+  }
+
+  /** Lo toca ese plugin. Con el que ya tenía, lo que haya cambiado de él. */
+  setPlugin(plugin: PluginState): void {
+    this.synth = createSynth('plugin', {}, plugin);
+    this.setSynth({}, 'plugin');
   }
 
   /** El tempo mientras está parado, para lo que va al compás. */

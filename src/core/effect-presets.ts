@@ -465,6 +465,8 @@ export const EFFECT_PRESETS = {
       tunerQuick: { tolerance: 5, smoothing: 0 },
     },
   },
+  // Los de un plugin van en su ventana.
+  plugin: {},
 } as const satisfies Record<EffectId, Record<string, Record<string, Params>>>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;

@@ -20,7 +20,7 @@ import { MediaFiles } from './media.ts';
 import { shiftLyrics, type LyricLine } from '../core/lyrics.ts';
 import type { LyricsHost } from './lyrics.ts';
 import { MAIN_PITCH, packArrangement, packNote, PROJECT_VERSION, readInfo, restoreSong, settingsOf, type Place, type ProjectInfo, type ProjectState } from '../core/project-state.ts';
-import { nameOfParam, paramsOf, type ParamId } from '../core/effects.ts';
+import { nameOfParam, paramsOf, SLOTS, type ParamId } from '../core/effects.ts';
 import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
@@ -66,7 +66,9 @@ import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { pickPreset, refreshPresets, usePresets } from './presets.ts';
 import { createMixerFiles } from './mixer-files.ts';
-import { openEffect } from './effects.ts';
+import { plugins } from '../core/plugins.ts';
+import { connectPlugins, placePlugin } from './plugins.ts';
+import { effectName, openEffect } from './effects.ts';
 import { createMixerView, freeTrack, mixerNames, type MixerView } from './mixer.ts';
 import { makeMovable, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
@@ -269,7 +271,7 @@ export async function startApp(): Promise<void> {
     if ('main' in target) return t(param === 'volume' ? 'main.volume' : param === 'tempo' ? 'tempo' : 'swing');
     if ('channel' in target) {
       const channel = channelOf(target.channel);
-      const own = param.startsWith('synth.') ? channel?.synth && synthParamName(channel.synth.id, param.slice(6))
+      const own = param.startsWith('synth.') ? channel?.synth && (channel.synth.plugin ? plugins.knob(channel.synth.plugin.key, Number(param.slice(6)))?.name : synthParamName(channel.synth.id, param.slice(6)))
         : param.startsWith('sampler.') ? shapeParamName(param.slice(8))
         : param in NOTE_KNOB_LABELS ? t(NOTE_KNOB_LABELS[param])
         : { volume: t('volume'), pan: t('pan'), pitch: t('pitch'), muted: t('on') }[param];
@@ -279,8 +281,8 @@ export async function startApp(): Promise<void> {
     const name = trackName(track, mixer.tracks[track].name);
     if (slot === undefined) return `${name} · ${{ volume: t('volume'), pan: t('pan'), separation: t('mixer.separation'), muted: t('on') }[param] ?? param}`;
     const effect = mixer.tracks[track].effects[slot];
-    const own = param === 'mix' ? t('effect.mix') : param === 'on' ? t('on') : effect && paramsOf(effect.id).some((p) => p.id === param) ? `${t(`param.${nameOfParam(param as ParamId)}`)}${/^(?:type|freq|gain|q)(\d)$/.exec(param)?.[1].padStart(2, ' ') ?? ''}` : param;
-    return `${name} · ${effect ? t(`effect.${effect.id}`) : slot + 1} · ${own}`;
+    const own = effect?.plugin && /^\d+$/.test(param) ? plugins.knob(effect.plugin.key, Number(param))?.name ?? param : param === 'mix' ? t('effect.mix') : param === 'on' ? t('on') : effect && paramsOf(effect.id).some((p) => p.id === param) ? `${t(`param.${nameOfParam(param as ParamId)}`)}${/^(?:type|freq|gain|q)(\d)$/.exec(param)?.[1].padStart(2, ' ') ?? ''}` : param;
+    return `${name} · ${effect ? effectName(effect) : slot + 1} · ${own}`;
   }
 
   let graph: GraphEditor | undefined;
@@ -322,6 +324,8 @@ export async function startApp(): Promise<void> {
         select: () => { if (selected !== entry) select(entry); },
         open() {
           select(entry);
+          // La que se quiere ver de un plugin es la suya.
+          if (channel.synth?.plugin && !findWindow(windowOf(entry))) plugins.show(channel.synth.plugin.key);
           openChannel(entry);
         },
         menu(x, y) {
@@ -384,6 +388,7 @@ export async function startApp(): Promise<void> {
     entry.row.setVisible(isCompact() ? STEPS : env.rackSteps);
     entry.row.scrollTo(first);
     channel.onChange(project.touch);
+    channel.onChange(pluginsMoved);
     song.addChannel(channel);
     // Si ya está sonando, entra en el compás.
     for (const s of transport.segments) channel.follow(s);
@@ -399,6 +404,7 @@ export async function startApp(): Promise<void> {
     entries.splice(at, 1);
     entry.row.el.remove();
     song.removeChannel(entry.channel);
+    pluginsMoved();
     rename((id) => {
       const target = parseTarget(id);
       return target && 'channel' in target && target.channel === entry.id ? undefined : id;
@@ -585,7 +591,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on, pattern: () => song.current.id, isTyping, hint,
     opened() {
       // Abrir algo ya es empezar por algún sitio.
       findWindow('welcome')?.close();
@@ -611,8 +617,21 @@ export async function startApp(): Promise<void> {
   onPlaced(project.keepLayout);
   onFront(project.keepLayout);
   mixer.onChange(project.touch);
+  const pluginsMoved = connectPlugins({
+    mixer, knobs, hint: showDone, sampleRate: ctx.sampleRate, touch: project.touch, channels: () => entries,
+    settings: () => showSettings('plugins'),
+  });
+  mixer.onChange(pluginsMoved);
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
+  /** Abre la configuración por esa caja. */
+  function showSettings(box: 'midi' | 'plugins'): void {
+    const opened = findWindow('settings');
+    if (opened) opened.raise();
+    else settings.toggle();
+    // Cuando la ventana ya tiene su tamaño: antes no hay nada que desplazar.
+    requestAnimationFrame(() => document.querySelector(`.box.${box}`)?.scrollIntoView({ block: 'center' }));
+  }
   const sender = new MidiSender({
     outputs: () => midi.outputs, transport, parts: () => entries.map((e) => e.channel),
     heard: () => heardClock.at(), now: () => performance.now(),
@@ -620,13 +639,7 @@ export async function startApp(): Promise<void> {
   sender.clock = env.midi.clock;
   const devices = {
     names: () => [...new Set(midi.outputs.map((o) => o.name))],
-    connect() {
-      const opened = findWindow('settings');
-      if (opened) opened.raise();
-      else settings.toggle();
-      // Cuando la ventana ya tiene su tamaño: antes no hay nada que desplazar.
-      requestAnimationFrame(() => document.querySelector('.box.midi')?.scrollIntoView({ block: 'center' }));
-    },
+    connect: () => showSettings('midi'),
   };
   // En segundo plano el navegador solo despierta la página una vez por segundo: se manda con más adelanto.
   const sendAhead = () => {
@@ -885,7 +898,18 @@ export async function startApp(): Promise<void> {
   let edge = $('workspace').getBoundingClientRect().left;
   browser = createBrowser(env, {
     files: project.files, factory: createKit().map(({ name }) => ({ name, source: `kit:${name}` })),
-    preview: (sound) => report(preview(sound)), use, hint,
+    preview: (sound) => report(preview(sound)), hint, findPlugins: () => showSettings('plugins'),
+    use(sound, x, y) {
+      const { plugin } = sound;
+      if (!plugin || plugin.instrument) return use(sound, x, y);
+      // Un efecto, a la pista que se esté mirando, en su primera ranura libre.
+      const track = mixerView?.current() ?? selected?.channel.mixerTrack ?? MASTER;
+      const slot = Array.from({ length: SLOTS }, (_, i) => i).find((i) => !mixer.tracks[track].effects[i]);
+      const args = { name: plugin.name, track: trackName(track, mixer.tracks[track].name) };
+      if (slot === undefined) return showError(t('plugins.full', args));
+      mixer.setEffect(track, slot, 'plugin', placePlugin(plugin));
+      showDone(t('plugins.placed', args));
+    },
     openSong: ({ open, handle }, opened) => project.openFile(open, handle, opened),
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
@@ -1314,7 +1338,7 @@ export async function startApp(): Promise<void> {
     const curve = curveOf(id);
     if (curve) return patternName(curve);
     const found = effectOf(id);
-    return entryOf(id)?.channel.name ?? (found && t(`effect.${found.effect.id}`));
+    return entryOf(id)?.channel.name ?? (found && effectName(found.effect));
   }
   onReopen((id) => {
     if (Object.hasOwn(PLAIN, id)) return PLAIN[id].open();
@@ -1644,6 +1668,8 @@ export async function startApp(): Promise<void> {
   // Al perder el foco no llega el keyup: sin esto, las notas se quedarían sonando.
   addEventListener('blur', releaseKeys);
 
+  // Antes que la canción, para que encuentre los suyos.
+  await plugins.load(env.pluginFolders).catch(console.error);
   await project.start();
   goOffline(project.settle);
   // Un archivo abierto desde el sistema, con mudio instalado.

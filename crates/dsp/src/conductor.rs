@@ -571,8 +571,8 @@ impl Conductor {
             self.segments.remove(0);
         }
         match self.segments.first().filter(|s| now >= s.time) {
-            Some(s) => crate::mix_clock(s.step + (now - s.time) / s.step_seconds, s.step_seconds * self.rate),
-            None => crate::mix_clock(f64::NAN, 0.0),
+            Some(s) => crate::mix_clock(now * self.rate, s.step + (now - s.time) / s.step_seconds, s.step_seconds * self.rate),
+            None => crate::mix_clock(now * self.rate, f64::NAN, 0.0),
         }
     }
 

@@ -76,7 +76,7 @@
 
 /* --- navegador de archivos --- */
 [data-touch] .file-bar .key { height: 40px; }
-[data-touch] .browser-query { min-height: 38px; }
+[data-touch] :is(.browser-query, .plugin-query) { min-height: 38px; }
 [data-touch] .entry { min-height: 44px; font-size: 15px; }
 [data-touch] .use { width: 48px; height: 44px; padding: 14px 16px; }
 [data-touch] :is(.folder-list, .midi-list) li { min-height: 44px; }
