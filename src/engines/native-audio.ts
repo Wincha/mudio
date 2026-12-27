@@ -69,6 +69,7 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
   const devices = async (input: boolean) => (await invoke<string[]>('audio_devices', { input })).map((name) => ({ id: name, name }));
   /** Para el navegador, el micro que se llama así. Sin haber abierto ninguno, no dice cómo se llaman. */
   const webMic = async (name: string) => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.label === name)?.deviceId;
+  let chosen = output?.name;
   const system: AudioSystem = {
     own: true, ctx, master, devices,
     watch(smoothing) {
@@ -136,7 +137,14 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
         throw e;
       }
     },
-    setOutput: (device) => invoke('audio_output', { name: device?.name }),
+    async setOutput(device) {
+      await invoke('audio_output', { name: device?.name });
+      chosen = device?.name;
+    },
+    async reopen() {
+      await invoke('audio_output', { name: chosen });
+      return true;
+    },
   };
   const failed = output && !(await devices(false)).some((d) => d.name === output.name) ? output.name : undefined;
   return { system, failed };

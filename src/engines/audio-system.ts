@@ -1,4 +1,5 @@
 import type { OutputClock } from '../core/live-clock.ts';
+import type { SoundKeeper } from '../core/sound-keeper.ts';
 import type { SampleData } from '../core/types.ts';
 import type { Link } from './link.ts';
 
@@ -75,13 +76,17 @@ export interface AudioSystem {
   watch(smoothing: number): Watcher;
   /** Toca un sonido que no es de ningún canal, por la pista Master. */
   play(sample: SampleData, options?: PlayOptions): Promise<Playing>;
-  /** Vacío, el del sistema. */
-  openInput(device: string): Promise<OpenInput>;
+  /** Vacío, el del sistema. `lost`, si se va después; sin avisar, vuelve solo. */
+  openInput(device: string, lost: () => void): Promise<OpenInput>;
   /** El mismo micro, para mirarlo desde la página: `size` muestras de cada vez. */
   listen(device: string, size: number): Promise<Ear>;
   devices(input: boolean): Promise<AudioDevice[]>;
   /** Solo donde se puede elegir. */
   setOutput?(device: AudioDevice | undefined): Promise<void>;
+  /** Cierra la salida y la vuelve a abrir. Contesta si suena. */
+  reopen(): Promise<boolean>;
+  /** Quien hace que vuelva el sonido si se va la tarjeta. El de la aplicación lo hace solo. */
+  readonly keeper?: SoundKeeper;
 }
 
 /** El micro tal cual llega: sin quitar eco ni ruido ni igualar el volumen, que es para tocar y cantar y no para una llamada. */

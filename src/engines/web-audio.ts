@@ -1,11 +1,12 @@
 import type { AudioOptions } from '../core/environment.ts';
 import { avoidHang } from '../core/live-clock.ts';
 import { toAudioBuffer } from '../core/decode.ts';
+import { SoundKeeper, type Sink } from '../core/sound-keeper.ts';
 import { earOf, micOf, latencyOf, openMic, stopMic, tellSession, type AudioSystem } from './audio-system.ts';
 import { createMaster } from './worklet.ts';
 
 /** Elegir la tarjeta solo se puede en Chromium, y TypeScript todavía no lo conoce. */
-type Context = AudioContext & { setSinkId?(id: string): Promise<void> };
+type Context = AudioContext & Pick<Sink, 'setSinkId'>;
 
 /** Un móvil baja la velocidad de su procesador cuando puede, y con el búfer más corto se oyen cortes. En segundos. */
 const MOBILE_LATENCY = 0.04;
@@ -34,6 +35,11 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
     }
   }
   const master = await createMaster(ctx);
+  const chosen = (ctx.setSinkId && output?.id) ?? '';
+  const keeper = new SoundKeeper(ctx, chosen, failed ? '' : chosen, async () =>
+    (await navigator.mediaDevices?.enumerateDevices() ?? []).filter((d) => d.kind === 'audiooutput').length);
+  for (const type of ['statechange', 'error']) ctx.addEventListener(type, () => void keeper.look());
+  navigator.mediaDevices?.addEventListener('devicechange', () => keeper.changed());
   const system: AudioSystem = {
     own: false, ctx, master,
     watch(smoothing) {
@@ -75,11 +81,13 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
         },
       };
     },
-    async openInput(device) {
+    async openInput(device, lost) {
       const stream = await openMic({ ...micOf(device), channelCount: { ideal: 2 } });
       try {
         const source = ctx.createMediaStreamSource(stream);
         source.connect(master, 0, 1);
+        // Cerrarla no cuenta: solo si se va.
+        stream.getAudioTracks()[0].onended = lost;
         return {
           latency: latencyOf(stream),
           close() {
@@ -97,7 +105,8 @@ export async function openWebAudio({ output, rate, buffer }: AudioOptions): Prom
       // La «default» es la del sistema, que ya está en la lista; en Windows, «communications» es la de las llamadas.
       .filter((d) => d.kind === (input ? 'audioinput' : 'audiooutput') && d.label && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
       .map((d) => ({ id: d.deviceId, name: d.label })),
-    ...(ctx.setSinkId && { setOutput: (device) => ctx.setSinkId!(device?.id ?? '') }),
+    ...(ctx.setSinkId && { setOutput: (device) => keeper.choose(device?.id ?? '') }),
+    keeper, reopen: () => keeper.reopen(),
   };
   return { system, failed };
 }

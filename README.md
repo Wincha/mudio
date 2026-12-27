@@ -567,6 +567,8 @@ Un tema solo contiene datos: no puede ejecutar código ni conectarse a internet.
   > Safari, and every browser on iPhone and iPad, deletes what a page stores if you use it for seven days without opening that page. Save your songs to a file, or add mudio to the Dock or the Home Screen and open it from there. mudio reminds you in the welcome window and in the settings.
 - Elegir la tarjeta de sonido depende del navegador: donde no se puede, suena por la del sistema.
   > Choosing the audio device depends on the browser: where it can't, the system one is used.
+- Si la tarjeta se desconecta (unos cascos Bluetooth, por ejemplo), el sonido vuelve solo al conectarla, sin recargar. Si la que se va es la elegida y hay otra, suena por la del sistema hasta que vuelva. A mano, «Reiniciar el sonido», en los ajustes de audio.
+  > If the sound card disconnects (Bluetooth headphones, for example), sound returns by itself when it is back, without reloading. If the chosen one leaves and there is another, the system one is used until it returns. By hand, "Restart the sound" in the audio settings.
 - El micro y la entrada de audio, como el MIDI, solo en `https` o `localhost`.
   > The microphone and audio input, like MIDI, only on `https` or `localhost`.
 - MIDI por cable: Chrome, Edge y Firefox. Por Bluetooth: Chrome y Edge, en PC y Android. Safari no deja usar MIDI y, en iPhone y iPad, ningún navegador; la aplicación de macOS sí.

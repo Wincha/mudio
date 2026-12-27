@@ -5,6 +5,7 @@ import { openWebAudio } from '../engines/web-audio.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { isDesktop } from './desktop.ts';
 import type { Control } from './drag-value.ts';
+import { showDone } from './hint.ts';
 import { createSelect, type Choice } from './select.ts';
 import { button, make, text } from './settings.ts';
 
@@ -57,6 +58,13 @@ export function createAudioSettings(
     refresh();
   })()));
   const findTip = text('audio.output.tip', 'dim');
+  const reopen = button('audio.reopen', () => report((async () => {
+    if (!await system.reopen()) throw new Error(t('audio.lost'));
+    refresh();
+    showDone(t('audio.back'));
+  })()));
+  // Lo que se enchufa o se quita con la ventana abierta.
+  navigator.mediaDevices?.addEventListener('devicechange', () => { if (now.isConnected) refresh(); });
 
   const number = (key: 'rate' | 'buffer', label: Key, values: number[], name: (v: number) => string) => {
     const choices: Choice<number | undefined>[] = [
@@ -112,6 +120,7 @@ export function createAudioSettings(
     el: make('section', 'box audio', make('h3', '', text('audio')),
       ...(setOutput ? [row('audio.output', make('div', 'line', output.el, find)), findTip]
         : [row('audio.output', text('audio.output.fixed', 'dim'))]),
+      row('audio.reopen.row', make('div', 'line', reopen)), text('audio.reopen.tip', 'dim'),
       row('audio.input', input.el), text('audio.input.tip', 'dim'),
       row('audio.rate', rate.el), row('audio.buffer', buffer.el), again, now, text(system.own ? 'audio.tip.own' : 'audio.tip', 'dim')),
     refresh,

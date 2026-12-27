@@ -185,7 +185,11 @@ export async function startApp(): Promise<void> {
   const library = new SampleLibrary(ctx);
   const media = new MediaFiles(library);
   let started = false;
-  const wake = () => { if (started && ctx.state !== 'running') void ctx.resume(); };
+  const wake = () => {
+    if (!started || ctx.state === 'running') return;
+    void ctx.resume();
+    void system.keeper?.look(true);
+  };
   // Con el dedo, los navegadores no cuentan como gesto el `pointerdown`, sino levantarlo.
   for (const type of ['pointerdown', 'pointerup', 'click']) addEventListener(type, wake, true);
 
@@ -1016,7 +1020,8 @@ export async function startApp(): Promise<void> {
   /** Sigue donde se dejó, o empieza. */
   async function resume(): Promise<void> {
     await ctx.resume();
-    start(0, paused ?? startIndex());
+    // Sin tarjeta, esto no acaba hasta que vuelve: que lo pulsado mientras tanto no empiece varias veces.
+    if (!transport.playing) start(0, paused ?? startIndex());
   }
   function pause(): void {
     // Lo lanzado no se puede retomar a medias.
@@ -1651,4 +1656,9 @@ export async function startApp(): Promise<void> {
   // Parado hasta el primer gesto: los navegadores lo exigen y así no gasta CPU.
   await ctx.suspend();
   started = true;
+  system.keeper?.start({
+    lost: () => showError(t('audio.lost')),
+    back: () => showDone(t('audio.back')),
+    fell: () => showError(t('audio.output.failed', { name: env.audio.output?.name ?? '' })),
+  });
 }

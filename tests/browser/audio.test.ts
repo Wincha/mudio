@@ -63,14 +63,15 @@ for (const [name, userAgent, want] of [
 test('la tarjeta de sonido se elige al momento y se recuerda', async ({ page }) => {
   await fakeCards(page);
   await open(page);
-  expect(await page.evaluate('sinks')).toEqual([]);
+  // La del sistema, para que el navegador sepa desde el principio cuáles hay.
+  await expect.poll(() => page.evaluate('sinks')).toEqual(['']);
   await page.locator('#settings').click();
   await audio(page).getByRole('button', { name: 'Buscar tarjetas…' }).click();
   // El micrófono no se queda abierto.
   await expect.poll(() => page.evaluate('micClosed')).toBe(1);
   await expect(audio(page).getByRole('button', { name: 'Buscar tarjetas…' })).toBeHidden();
   await pick(page, 'Tarjeta de sonido', 'Interfaz USB');
-  await expect.poll(() => page.evaluate('sinks')).toEqual(['abc']);
+  await expect.poll(() => page.evaluate('sinks')).toEqual(['', 'abc']);
   await page.waitForTimeout(500);
   await open(page);
   await expect.poll(() => page.evaluate('sinks')).toEqual(['abc']);
@@ -164,4 +165,67 @@ test('la frecuencia y el búfer se aplican al recargar, sin perder el proyecto',
   // Sigue sonando a esa frecuencia.
   await page.keyboard.press('Space');
   await expect(page.locator('.meter-max')).not.toHaveText('-∞');
+});
+
+/** La salida de la aplicación, en `window.out`; con `dead` puesto, su reloj está parado hasta que se cierre y se abra. */
+const watchOutput = (page: Page) => page.addInitScript(() => {
+  const Real = AudioContext;
+  const w = window as unknown as { out?: AudioContext; dead: boolean };
+  w.dead = false;
+  window.AudioContext = class extends Real {
+    private stopped = 0;
+    constructor(options?: AudioContextOptions) {
+      super(options);
+      w.out ??= this;
+    }
+    override get currentTime() {
+      if (!w.dead) this.stopped = super.currentTime;
+      return this.stopped;
+    }
+    override suspend() {
+      // Donde no se puede elegir tarjeta, es lo que la cierra.
+      if (!('setSinkId' in Real.prototype)) w.dead = false;
+      return super.suspend();
+    }
+    async setSinkId(id: unknown) {
+      if (typeof id === 'object') w.dead = false;
+      await (Real.prototype as unknown as { setSinkId(id: unknown): Promise<void> }).setSinkId.call(this, id);
+    }
+  };
+  if (!('setSinkId' in Real.prototype)) Reflect.deleteProperty(window.AudioContext.prototype, 'setSinkId');
+});
+const clock = (page: Page) => page.evaluate(() => (window as unknown as { out: AudioContext }).out.currentTime);
+const runs = async (page: Page) => {
+  const before = await clock(page);
+  await page.waitForTimeout(300);
+  return await clock(page) > before;
+};
+
+test('si el navegador para el sonido, o se le queda el reloj parado, vuelve solo', async ({ page }) => {
+  test.slow();
+  await watchOutput(page);
+  await open(page);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.keyboard.press('Space');
+  await expect.poll(() => runs(page)).toBe(true);
+  // Que haya dado tiempo a verlo sonar.
+  await page.waitForTimeout(1500);
+  for (const how of ['out.suspend().then(() => out.state)', 'dead = true, "suspended"']) {
+    expect(await page.evaluate(how)).toBe('suspended');
+    await expect.poll(() => runs(page), { timeout: 15000 }).toBe(true);
+    await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+  }
+  // Y la música sigue: el medidor se mueve.
+  await expect(page.locator('.meter-max')).not.toHaveText('-∞');
+  await expect(page.locator('.notice')).toBeHidden();
+});
+
+test('el sonido se puede reiniciar desde la configuración', async ({ page }) => {
+  await watchOutput(page);
+  await open(page);
+  await page.locator('#settings').click();
+  await page.evaluate('dead = true');
+  await audio(page).getByRole('button', { name: 'Reiniciar el sonido' }).click();
+  await expect(page.locator('#hint')).toContainText('El sonido ha vuelto');
+  expect(await runs(page)).toBe(true);
 });
