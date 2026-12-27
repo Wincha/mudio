@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { snapToBeats } from './stored.ts';
@@ -204,4 +205,64 @@ test('con la base en el patrón, las tomas quedan encima de ella', async ({ page
   expect((await takesOf(page)).slice(0, 2)).toEqual([[1, 0, 32, true], [2, 0, 32, false]]);
   const base = page.getByRole('dialog', { name: 'Playlist' }).locator('.clip').filter({ hasText: 'Patrón 1' });
   await expect(base).toHaveAttribute('data-length', '32');
+});
+
+test('lo que se toca encima de lo que se oye queda grabado en su sitio', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Se mide con el micro de Chromium');
+  test.slow();
+  // El músico perfecto: su micro recoge lo que sale por los altavoces, cuando sale.
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+    // Lo que tardan unos cascos Bluetooth.
+    Object.defineProperty(AudioContext.prototype, 'outputLatency', { value: 0.15 });
+    const real = AudioNode.prototype.connect as (this: AudioNode, ...to: unknown[]) => AudioNode;
+    let out: AudioNode | undefined;
+    AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+      if (to[0] instanceof AudioDestinationNode && this.context instanceof AudioContext) out ??= this;
+      return real.apply(this, to);
+    } as typeof AudioNode.prototype.connect;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = out!.context as AudioContext;
+      const room = new DelayNode(ctx, { delayTime: ctx.outputLatency });
+      const air = new GainNode(ctx, { gain: 0.3 });
+      const mic = ctx.createMediaStreamDestination();
+      real.call(out!, room);
+      room.connect(air).connect(mic);
+      return mic.stream;
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().locator('.step').nth(4).click();
+  await chooseInput(page);
+  await start(page);
+  await page.waitForTimeout(3000);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.channel')).toHaveCount(5);
+
+  const led = (n: number) => page.locator('.channel').nth(n).locator('.led');
+  /** El primer golpe del archivo exportado, en segundos. */
+  const first = async () => {
+    await page.getByRole('button', { name: 'Navegador' }).click();
+    await page.getByRole('button', { name: 'Exportar…' }).click();
+    const win = page.getByRole('dialog', { name: 'Exportar', exact: true });
+    const download = page.waitForEvent('download');
+    await win.getByRole('button', { name: 'Exportar', exact: true }).click();
+    const bytes = [...await readFile(await (await download).path())];
+    await win.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('button', { name: 'Navegador' }).click();
+    return page.evaluate(async (bytes) => {
+      const x = (await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer)).getChannelData(0);
+      const top = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return x.findIndex((v) => Math.abs(v) > top / 10) / 48000;
+    }, bytes);
+  };
+  await led(4).click();
+  const played = await first();
+  await led(4).click();
+  await led(0).click();
+  const recorded = await first();
+  expect(played).toBeCloseTo((4 * 15) / 130, 2);
+  // El paso del micro por el navegador ya lleva unos 10 ms, y este no lo dice.
+  expect(Math.abs(recorded - played)).toBeLessThan(0.03);
 });
