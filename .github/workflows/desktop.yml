@@ -2,7 +2,14 @@
 # The desktop app installers, each built on its own system. Run by hand from the Actions tab.
 name: desktop
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Sistema / System
+        type: choice
+        options: [todos, windows-latest, ubuntu-24.04, macos-latest]
+        default: todos
 
 permissions:
   contents: read
@@ -12,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: ${{ fromJSON(inputs.system == 'todos' && '["windows-latest", "macos-latest", "ubuntu-24.04"]' || format('["{0}"]', inputs.system)) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

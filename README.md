@@ -595,8 +595,14 @@ pnpm dev     # http://localhost:5173
 La misma mudio en su propia ventana, sin navegador ni conexión. La hace [Tauri](https://tauri.app) con lo que ya trae el sistema, así que ocupa unos 32 MB, voces grabadas incluidas. Abre los `.mudio` con doble clic y guarda encima.
 > The same mudio in its own window, with no browser and no connection. [Tauri](https://tauri.app) builds it on top of what the system already has, so it takes about 32 MB, recorded voices included. It opens `.mudio` files with a double click and saves over them.
 
-Además de lo de arriba, hace falta [lo que pide Tauri en cada sistema](https://tauri.app/start/prerequisites/).
-> On top of the above, you need [what Tauri asks for on each system](https://tauri.app/start/prerequisites/).
+**[Descargar los instaladores](https://github.com/Wincha/mudio/releases/latest)**: `.exe` o `.msi` para Windows; `.deb`, `.rpm` o AppImage para Linux; `.dmg` para macOS, en las versiones que lo llevan.
+> **[Download the installers](https://github.com/Wincha/mudio/releases/latest)**: `.exe` or `.msi` for Windows; `.deb`, `.rpm` or AppImage for Linux; `.dmg` for macOS, in the releases that include it.
+
+No llevan la firma de un certificado de pago, así que Windows puede avisar de un editor desconocido: se sigue con «Más información» › «Ejecutar de todas formas». Lo de macOS, más abajo.
+> They are not signed with a paid certificate, so Windows may warn about an unknown publisher: go on with "More info" › "Run anyway". For macOS, see below.
+
+Para hacerla tú, además de lo de arriba hace falta [lo que pide Tauri en cada sistema](https://tauri.app/start/prerequisites/).
+> To build it yourself, on top of the above you need [what Tauri asks for on each system](https://tauri.app/start/prerequisites/).
 
 ```sh
 pnpm desktop         # con los cambios al momento / with live changes
@@ -611,8 +617,8 @@ pnpm desktop:build   # el instalador, en desktop/target/release/bundle / the ins
   > The `.dmg` is not signed with an Apple developer account, so the first time macOS will not open mudio: allow it in System Settings › Privacy & Security › "Open Anyway".
 - Los equipos MIDI funcionan en los tres. En Windows los da la ventana; en macOS y Linux, mudio habla directamente con el sistema (CoreMIDI y ALSA), también con los que ponen otros programas y, en macOS, con los de Bluetooth que tenga emparejados.
   > MIDI gear works on all three. On Windows the window provides it; on macOS and Linux, mudio talks straight to the system (CoreMIDI and ALSA), including the ports other programs open and, on macOS, the Bluetooth gear it has paired.
-- En `Actions` › `desktop` se hacen los instaladores de los tres sistemas en GitHub, a mano.
-  > `Actions` › `desktop` builds the installers for all three systems on GitHub, run by hand.
+- En `Actions` › `desktop` se hacen los instaladores en GitHub, a mano: los de los tres sistemas o los de uno.
+  > `Actions` › `desktop` builds the installers on GitHub, run by hand: for all three systems or just one.
 - `pnpm test:desktop` la compila y la prueba de verdad (solo en Windows): abrir un proyecto, tocarlo, guardarlo y cerrarla.
   > `pnpm test:desktop` builds it and tests the real thing (Windows only): opening a project, playing it, saving it and closing the app.
 
