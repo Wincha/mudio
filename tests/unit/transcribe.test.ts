@@ -77,7 +77,8 @@ describe('acordes', () => {
     expect(notes.filter((n) => n.start === 0).map((n) => n.note % 12).sort((a, b) => a - b)).toEqual([0, 4, 9]);
     expect(notes[0].length).toBe(16);
   });
-  test('en cualquier tono', () => {
+  // Son 24 cálculos seguidos: con el equipo cargado, pasa de los 5 s de siempre.
+  test('en cualquier tono', { timeout: 30_000 }, () => {
     for (let root = 48; root < 60; root++) for (const minor of [false, true]) {
       const [heard] = heardChords(render(chord(root, minor, 0, 8), 8), RATE, STEP);
       expect(heard, `${root} ${minor}`).toMatchObject({ root: root % 12, intervals: minor ? [0, 3, 7] : [0, 4, 7] });

@@ -41,6 +41,6 @@ export async function openDialog(page: Page): Promise<FileChooser> {
 
 /** Pone el ajuste del playlist en «Tiempo»: de fábrica va por compases. */
 export async function snapToBeats(page: Page): Promise<void> {
-  await page.locator('.playlist').getByRole('button', { name: 'Ajuste' }).click();
+  await page.locator('.playlist').getByRole('button', { name: 'Ajuste' }).click({ timeout: 10_000 });
   await page.getByRole('menuitemcheckbox', { name: 'Tiempo', exact: true }).click();
 }

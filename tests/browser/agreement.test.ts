@@ -44,11 +44,12 @@ test('sin aceptar el acuerdo no hay programa, ni quitando el aviso de la página
   await expect(agreement(page)).toBeVisible();
 });
 
+// La primera vez se monta todo, y son de las que arrancan a la vez que los demás navegadores.
 test('se puede leer en otro idioma, y queda elegido', async ({ page }) => {
   await agreement(page).getByRole('button', { name: 'Idioma' }).click();
   await page.getByRole('menu').getByText('English').click();
   await page.getByRole('button', { name: 'Accept and start' }).click();
-  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(page.locator('.channel')).toHaveCount(4, { timeout: 15_000 });
   await page.reload();
   await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
   await expect(page.locator('.channel')).toHaveCount(4);
@@ -57,7 +58,7 @@ test('se puede leer en otro idioma, y queda elegido', async ({ page }) => {
 
 test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyectos y entornos', async ({ page }) => {
   await page.getByRole('button', { name: 'Aceptar y empezar' }).click();
-  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(page.locator('.channel')).toHaveCount(4, { timeout: 15_000 });
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(agreement(page)).toHaveCount(0);
