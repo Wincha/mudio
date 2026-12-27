@@ -88,3 +88,14 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
   expect((await manifest(await download)).agreement).toEqual(expected);
 });
+
+test('mientras no está el tema no se enseña nada a medio pintar', async ({ page }) => {
+  let go = () => {};
+  const loading = new Promise<void>((resolve) => { go = resolve; });
+  await page.route((url) => /\.(ts|js)$/.test(url.pathname), async (route) => { await loading; await route.continue(); });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#play')).toBeAttached();
+  await expect(page.locator('#play')).toBeHidden();
+  go();
+  await expect(page.locator('#play')).toBeVisible();
+});

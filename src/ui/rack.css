@@ -8,6 +8,8 @@
   --raised: inset 0 1px 0 #ffffffb3, inset 0 -2px 0 #00000024, 0 2px 3px #141a2640;
   --key: color-mix(in srgb, var(--ink) 4%, var(--panel)); --hover: color-mix(in srgb, var(--ink) 10%, var(--panel)); --box: var(--panel); }
 html { background: var(--background); accent-color: var(--accent); }
+/* Hasta que está el tema, nada: sería la página sin colores ni formas. */
+:root:not([data-scheme]) body { visibility: hidden; }
 /* Al menos lo que ocupa la consola: si no cabe, la página se desplaza y el fondo la acompaña. */
 body { margin: 0; min-width: min-content; min-height: 100vh; min-height: 100dvh; color: var(--ink); font: 14px/1.4 var(--font); }
 /* Sin `position`: el rack y las ventanas se colocan en coordenadas de página. */

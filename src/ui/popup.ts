@@ -31,6 +31,13 @@ export function openPopup(el: HTMLElement, x: number, y: number): () => void {
   return close;
 }
 
+/** Cierra el que esté abierto. Dice si había alguno. */
+export function closePopup(): boolean {
+  const there = closeCurrent !== undefined;
+  closeCurrent?.();
+  return there;
+}
+
 export interface MenuItem {
   label: string;
   shortcut?: string;

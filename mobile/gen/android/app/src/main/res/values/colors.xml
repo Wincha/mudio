@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El fondo del tema de fábrica: se ve mientras arranca. -->
+    <color name="back">#251a30</color>
+    <color name="bars">#35263f</color>
+</resources>

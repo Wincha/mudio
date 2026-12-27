@@ -1,8 +1,11 @@
-import { asHandle, installPickers } from '../core/shell-files.ts';
+import { asHandle, installPickers, isAndroid } from '../core/shell-files.ts';
 import { installMidi } from '../core/shell-midi.ts';
 import { shell, webview } from '../core/shell.ts';
 import { t } from '../i18n/index.ts';
 import { openChoice } from './forms.ts';
+import { leaveFullScreen } from './full-screen.ts';
+import { closePopup } from './popup.ts';
+import { closeFront } from './window.ts';
 
 /** Si la página va dentro de la aplicación: ya está instalada, y no hay nada que guardar para usarla sin conexión. */
 export const isDesktop = shell !== undefined;
@@ -17,6 +20,10 @@ export function connectDesktop({ open, saved }: { open(file: FileSystemFileHandl
   });
   // Donde la ventana no da archivos del navegador.
   addEventListener('desktop-open', (e) => open(asHandle((e as CustomEvent).detail)));
+  // El botón o el gesto de Android. Si no hay nada que cerrar, es suyo.
+  addEventListener('desktop-back', (e) => { if (closePopup() || leaveFullScreen() || closeFront()) e.preventDefault(); });
+  // Las barras de Android no las quita la ventana.
+  if (isAndroid) document.addEventListener('fullscreenchange', () => void shell!.invoke('full_screen', { on: document.fullscreenElement !== null }).catch(console.warn));
   // El menú de un navegador (volver, recargar, imprimir) no pinta nada aquí. En los textos sí: copiar y pegar.
   addEventListener('contextmenu', (e) => {
     if (!(e.target as Element).closest('input, textarea, [contenteditable]')) e.preventDefault();

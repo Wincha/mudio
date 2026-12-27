@@ -25,6 +25,7 @@ import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
+import { tellPlaying } from '../core/shell-files.ts';
 import { Song, type Player } from '../core/song.ts';
 import { refreshCurves } from './curve-window.ts';
 import { Transport } from '../core/transport.ts';
@@ -984,7 +985,11 @@ export async function startApp(): Promise<void> {
     sender.follow(segment);
     sendAhead();
   };
-  const awake = keepAwake(() => transport.playing);
+  const screen = keepAwake(() => transport.playing);
+  const awake = () => {
+    screen();
+    tellPlaying(transport.playing);
+  };
   addEventListener('visibilitychange', awake);
   /** Con `live`, lo que se lance en él, en vez del patrón o la canción. */
   function start(delay = 0, from = startIndex(), live?: Launcher): void {

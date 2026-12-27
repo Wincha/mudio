@@ -367,7 +367,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       });
     }
     const done = (as: string) => enqueue(async () => {
-      download(await encode(state), as + EXTENSION);
+      await download(await encode(state), as + EXTENSION);
       markSaved(state, as + EXTENSION);
       await then?.();
     });

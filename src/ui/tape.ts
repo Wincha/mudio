@@ -28,7 +28,7 @@ export function createTape({ mixer, sampleRate, name, info, hint, report, change
     changed();
     await stop();
     const file = `${name() || t('file.untitled')}.wav`;
-    download(tape.finish(sampleRate, info()), file.replace(/[\\/:*?"<>|]/g, '_'));
+    await download(tape.finish(sampleRate, info()), file.replace(/[\\/:*?"<>|]/g, '_'));
     hint(t('record.tape.saved', { file, seconds: Math.round(tape.frames / sampleRate) }));
   }
   function toggle(): void {

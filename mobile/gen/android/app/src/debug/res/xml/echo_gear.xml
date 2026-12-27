@@ -1,0 +1,6 @@
+<devices>
+    <device manufacturer="mudio" product="Eco" tags="prueba">
+        <input-port name="entra" />
+        <output-port name="sale" />
+    </device>
+</devices>

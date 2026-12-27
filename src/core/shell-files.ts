@@ -7,6 +7,9 @@ import { shell } from './shell.ts';
 interface Picked { name: string; path: string }
 interface Listed { name: string; folder: boolean }
 
+/** La aplicación de Android (`mobile/`). Tiene las mismas órdenes, con direcciones suyas en vez de rutas. */
+export const isAndroid = shell !== undefined && /Android/.test(navigator.userAgent);
+
 /** Lo que dice `desktop/src/files.rs` de un fallo, con el nombre que le daría un navegador. */
 const ask = async <T>(command: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> => {
   try {
@@ -15,6 +18,21 @@ const ask = async <T>(command: string, args?: Record<string, unknown> | Uint8Arr
     throw new DOMException(String(e), 'NotFoundError');
   }
 };
+
+const base64 = (piece: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+  reader.onerror = () => reject(reader.error!);
+  reader.readAsDataURL(piece);
+});
+const PIECE = 1 << 20;
+/** Una orden con el contenido de un archivo. En Android la ventana no deja leer lo que lleva una petición: va antes, a trozos y como texto. */
+async function send(command: string, content: Blob, args: Record<string, string>): Promise<void> {
+  if (!isAndroid) return ask(command, new Uint8Array(await content.arrayBuffer()), { path: encodeURIComponent(args.path) });
+  const staged = await ask<number>('bytes_start');
+  for (let at = 0; at < content.size; at += PIECE) await ask('bytes_more', { staged, data: await base64(content.slice(at, at + PIECE)) });
+  await ask(command, { ...args, staged });
+}
 
 abstract class ShellEntry {
   abstract readonly kind: 'file' | 'directory';
@@ -31,10 +49,7 @@ export class ShellFile extends ShellEntry {
     const parts: BlobPart[] = [];
     return {
       write: async (part) => void parts.push(part),
-      close: async () => {
-        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-        await ask('file_write', bytes, { path: encodeURIComponent(this.path) });
-      },
+      close: () => send('file_write', new Blob(parts), { path: this.path }),
     };
   }
   /** Solo si está vacío: es lo que deja un diálogo al elegir dónde guardar. */
@@ -60,6 +75,19 @@ export function revive<T extends FileSystemHandle>(handle: T | undefined): T | u
   return new (kind === 'file' ? ShellFile : ShellFolder)(name, path) as unknown as T;
 }
 
+/** En Android, la ventana no descarga nada: lo deja la aplicación en las descargas del móvil. */
+export const toDownloads = isAndroid ? (content: Blob, name: string) => send('file_download', content, { path: name }) : undefined;
+
+/** Mientras suena, Android tiene que saberlo: a una aplicación que no lo dice le quita el sonido al apagar la pantalla o salir de ella. */
+export const tellPlaying = (() => {
+  let told = false;
+  return (on: boolean) => {
+    if (!isAndroid || on === told) return;
+    told = on;
+    void ask('playing', { on }).catch(console.warn);
+  };
+})();
+
 interface Options { types?: { description: string; accept: Record<string, string[]> }[]; suggestedName?: string }
 const chosen = <T>(value: T | null): T => {
   if (value === null) throw new DOMException('', 'AbortError');
@@ -69,9 +97,14 @@ const pick = async (save: boolean, { types = [], suggestedName }: Options) => as
   save, name: suggestedName, label: types[0]?.description ?? '', extensions: Object.values(types[0]?.accept ?? {}).flat(),
 })));
 
-/** Los selectores de Chromium con los diálogos del sistema, si la ventana no los tiene. */
+/** Los selectores de Chromium con los diálogos del sistema, si la ventana no los tiene. La de Android dice que sí, pero no hacen nada. */
 export function installPickers(): void {
-  if (!shell || 'showSaveFilePicker' in window) return;
+  if (!shell || ('showSaveFilePicker' in window && !isAndroid)) return;
+  // Compartir tampoco lo tiene.
+  if (isAndroid) Object.assign(navigator, {
+    canShare: ({ files = [] }: ShareData) => files.length === 1,
+    share: ({ files: [file] = [] }: ShareData) => send('file_share', file, { name: file.name, kind: file.type }),
+  });
   Object.assign(window, {
     showSaveFilePicker: (options: Options) => pick(true, options),
     showOpenFilePicker: async (options: Options) => [await pick(false, options)],

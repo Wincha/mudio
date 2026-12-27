@@ -258,7 +258,7 @@ export function createExport(host: ExportHost) {
         bar.removeAttribute('value');
         signal.throwIfAborted();
         if (to) await writeFile(to, file);
-        else download(file, name + kind.extension);
+        else await download(file, name + kind.extension);
         written = true;
         const ready = new File([file], to?.name ?? name + kind.extension, { type: kind.type });
         if (navigator.canShare?.({ files: [ready] })) done = ready;

@@ -2,6 +2,7 @@ node_modules/
 dist/
 target/
 desktop/gen/
+mobile/gen/schemas/
 test-results/
 playwright-report/
 src/wasm/

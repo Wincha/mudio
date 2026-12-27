@@ -211,9 +211,11 @@ const changed = () => { for (const listener of frontListeners) listener(); };
 export const onFront = (listener: () => void) => void frontListeners.add(listener);
 /** La que está por delante de las demás. */
 export const frontWindow = (): string | undefined => stacked().at(-1)?.id;
-export function closeFront(): void {
+/** La cierra. Dice si había alguna. */
+export function closeFront(): boolean {
   const front = frontWindow();
   if (front) open.get(front)!.close();
+  return front !== undefined;
 }
 
 /** Cierra las que estén editando eso. */

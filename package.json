@@ -2,7 +2,7 @@
   "name": "mudio",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.153.1",
+  "version": "0.154.0",
   "type": "module",
   "dependencies": {
     "tone": "^15.1.22"
@@ -30,9 +30,10 @@
     "test:safari": "pnpm build && playwright test --project=safari && playwright test --project=\"safari tiempo real\"",
     "test": "pnpm test:unit && pnpm test:rust && pnpm test:browser",
     "shots": "node scripts/shots.mjs",
-    "desktop": "tauri dev",
-    "desktop:build": "tauri build",
-    "test:desktop": "tauri build --no-bundle && playwright test -c playwright.desktop.config.ts",
+    "desktop": "cd desktop && tauri dev",
+    "desktop:build": "cd desktop && tauri build",
+    "test:desktop": "pnpm desktop:build --no-bundle && playwright test -c playwright.desktop.config.ts",
+    "android": "cd mobile && tauri android build --apk --target aarch64",
     "bench": "pnpm build && playwright test --project=banco"
   }
 }

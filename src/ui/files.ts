@@ -1,5 +1,6 @@
 import { NewerFileError } from '../core/container.ts';
 import type { FolderKind, UserFolder } from '../core/environment.ts';
+import { toDownloads } from '../core/shell-files.ts';
 import { CompressionError } from '../core/zip.ts';
 import { t, type Key } from '../i18n/index.ts';
 
@@ -58,11 +59,12 @@ export async function saveAs(kind: FileKind, name: string, content: Promise<Blob
     await writeFile(to, await content);
     return to.name;
   }
-  download(await content, clean + kind.extension);
+  await download(await content, clean + kind.extension);
   return clean + kind.extension;
 }
 
-export function download(content: Blob, name: string): void {
+export async function download(content: Blob, name: string): Promise<void> {
+  if (toDownloads) return toDownloads(content, name);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(content);
   link.download = name;

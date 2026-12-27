@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "La página no necesita nada de Tauri: solo las órdenes de main.rs",
+  "windows": ["main"],
+  "permissions": []
+}

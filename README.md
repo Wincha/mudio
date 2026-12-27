@@ -622,6 +622,31 @@ pnpm desktop:build   # el instalador, en desktop/target/release/bundle / the ins
 - `pnpm test:desktop` la compila y la prueba de verdad (solo en Windows): abrir un proyecto, tocarlo, guardarlo y cerrarla.
   > `pnpm test:desktop` builds it and tests the real thing (Windows only): opening a project, playing it, saving it and closing the app.
 
+### Aplicación de Android
+> Android app
+
+La misma mudio como aplicación, sin conexión: también la hace Tauri, con la ventana del sistema. Es para móviles y tabletas de 64 bits con Android 7 o posterior y el «WebView del sistema» al día.
+> The same mudio as an app, with no connection: Tauri builds it too, on the system's own web view. It is for 64-bit phones and tablets with Android 7 or later and an up-to-date "Android System WebView".
+
+El `.apk` está con [los instaladores](https://github.com/Wincha/mudio/releases/latest), en las versiones que lo llevan. No está en Google Play: al abrirlo, Android pide permiso para instalar aplicaciones de ese origen.
+> The `.apk` comes with [the installers](https://github.com/Wincha/mudio/releases/latest), in the releases that include it. It is not on Google Play: when you open it, Android asks for permission to install apps from that source.
+
+- Abre y guarda con el selector de archivos de Android, también en tarjetas y en la nube, y recuerda las carpetas de sonidos. Una canción se abre también desde el gestor de archivos.
+  > It opens and saves with Android's file picker, on cards and cloud storage too, and remembers your sound folders. You can also open a song from the file manager.
+- Sigue sonando con la pantalla apagada o con otra aplicación delante. «Atrás» cierra lo que tengas abierto y, si no hay nada, deja mudio detrás.
+  > It keeps playing with the screen off or another app in front. "Back" closes whatever is open and, if nothing is, leaves mudio in the background.
+- Lo exportado se puede pasar a otra aplicación con «Compartir», y lo que grabas de la salida queda en las descargas.
+  > You can hand exports to another app with "Share", and what you record from the output goes to your downloads.
+- Los equipos MIDI, por cable. El Bluetooth MIDI de mudio todavía no está en la aplicación: con el navegador Chrome sí.
+  > MIDI gear works over USB. mudio's Bluetooth MIDI is not in the app yet: in the Chrome browser it is.
+
+Para hacerla tú hacen falta el SDK y el NDK de Android, un JDK 17 o posterior y `rustup target add aarch64-linux-android`, con `JAVA_HOME`, `ANDROID_HOME` y `NDK_HOME` puestas. Sale sin firmar, y así Android no la instala: `MUDIO_KEY` es la ruta de un archivo con `storeFile`, `keyAlias` y `password`. Con `--debug` se firma sola, para probar.
+> To build it yourself you need the Android SDK and NDK, a JDK 17 or later and `rustup target add aarch64-linux-android`, with `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` set. It comes out unsigned, and Android will not install it like that: `MUDIO_KEY` is the path to a file with `storeFile`, `keyAlias` and `password`. With `--debug` it signs itself, for testing.
+
+```sh
+pnpm android   # el .apk, en mobile/gen/android/app/build/outputs/apk / the .apk
+```
+
 ## Tests
 > Tests
 
