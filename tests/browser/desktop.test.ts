@@ -7,6 +7,8 @@ const inside = () => {
   const webview = new EventTarget();
   Object.assign(window, { asked, webview, __TAURI_INTERNALS__: { invoke: async (command: string) => {
     if (command === 'audio_open') throw 'solo en Windows';
+    // Un equipo sin plugins.
+    if (command.startsWith('plugin_')) return [];
     asked.push(command);
   } } });
   Object.defineProperty(window, 'chrome', { value: { webview } });

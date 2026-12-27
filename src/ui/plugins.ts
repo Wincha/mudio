@@ -141,7 +141,6 @@ export function pluginPanel(find: () => PluginState | undefined, target: (knob: 
   query.type = 'search';
   query.className = 'plugin-query';
   tag(query, 'label', 'plugin.search');
-  query.placeholder = t('plugin.search');
   const grid = div('plugin-knobs');
   const more = div('dim');
   /** Los últimos que se han movido, primero: así lo que se toca en su ventana queda a mano aquí. */
@@ -199,6 +198,7 @@ export function pluginPanel(find: () => PluginState | undefined, target: (knob: 
     grid.classList.toggle('opening', status === 'opening');
     retry.hidden = status !== 'failed' && status !== 'gone';
     open.disabled = !plugins.hasWindow(key);
+    query.placeholder = t('plugin.search');
     query.hidden = plugins.knobs(key).length <= MOST;
     list();
   }
@@ -232,7 +232,7 @@ export function createPluginTab(channel: Channel, hint: Hint, put: (c: Control) 
 }
 
 /** Los plugins en la configuración: dónde se buscan, buscarlos y los que no se han podido abrir. */
-export function createPluginSettings(env: Environment, changed: () => void, report: (work: Promise<unknown>) => void): Control {
+export function createPluginSettings(env: Environment, changed: () => void, report: (work: Promise<unknown>) => void): Control & { destroy(): void } {
   const folders = document.createElement('ul');
   folders.className = 'folder-list';
   const count = div('dim');
@@ -249,8 +249,11 @@ export function createPluginSettings(env: Environment, changed: () => void, repo
   const row = (name: string, ...more: Node[]) => {
     const text = div('folder-name');
     text.textContent = text.title = name;
+    return line(text, ...more);
+  };
+  const line = (...parts: Node[]) => {
     const li = document.createElement('li');
-    li.append(text, ...more);
+    li.append(...parts);
     return li;
   };
   const box = document.createElement('section');
@@ -259,7 +262,7 @@ export function createPluginSettings(env: Environment, changed: () => void, repo
     div('line', add, keyButton('plugins.scan', () => scan()), keyButton('plugins.again', () => scan(true))), count, trouble);
   box.hidden = !plugins.available;
   function refresh(): void {
-    folders.replaceChildren(row(t('plugins.usual')), ...env.pluginFolders.map((path) => {
+    folders.replaceChildren(line(tag(tag(div('folder-name'), 'text', 'plugins.usual'), 'title', 'plugins.usual')), ...env.pluginFolders.map((path) => {
       const forget = document.createElement('button');
       forget.type = 'button';
       forget.className = 'window-button';
@@ -273,13 +276,13 @@ export function createPluginSettings(env: Environment, changed: () => void, repo
       return row(path, forget);
     }));
     const instruments = plugins.list.filter((p) => p.instrument).length;
-    count.textContent = [
-      plugins.list.length > 0 ? t('plugins.count', { instruments, effects: plugins.list.length - instruments }) : t('plugins.none'),
-      ...(plugins.unknown > 0 ? [t('plugins.unknown', { n: plugins.unknown })] : []),
-    ].join(' ');
+    const said = () => document.createElement('span');
+    count.replaceChildren(
+      plugins.list.length > 0 ? tag(said(), 'text', 'plugins.count', { instruments, effects: plugins.list.length - instruments }) : tag(said(), 'text', 'plugins.none'),
+      ...(plugins.unknown > 0 ? [' ', tag(said(), 'text', 'plugins.unknown', { n: plugins.unknown })] : []),
+    );
     trouble.hidden = plugins.failed.length === 0;
     failed.replaceChildren(...plugins.failed.map(({ path, why }) => row(`${path.split(/[\\/]/).at(-1)}: ${why}`)));
   }
-  plugins.onChange(refresh);
-  return { el: box, refresh };
+  return { el: box, refresh, destroy: plugins.onChange(refresh) };
 }

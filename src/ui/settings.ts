@@ -88,6 +88,7 @@ export interface SettingsHost {
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
 export function createSettings(env: Environment, { hint, onChange, audio, midi, linking, assistant, welcome }: SettingsHost): Settings {
   let refresh = () => {};
+  let destroy = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
     if (e.name === 'AbortError') return;
     console.error(e);
@@ -281,6 +282,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
     const plugins = createPluginSettings(env, changed, report);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
+    destroy = plugins.destroy;
     refresh = () => {
       themes.splice(0, Infinity,
         ...(Object.keys(BUILTIN) as BuiltinId[]).map((id): Choice<string> => ({ value: id, label: `theme.${id}` })),
@@ -333,7 +335,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       }
       openWindow({
         id: 'settings', title: () => t('settings'),
-        tabs: [{ id: 'settings', label: () => t('settings'), icon: '', createGui, destroyGui: () => { refresh = () => {}; } }],
+        tabs: [{ id: 'settings', label: () => t('settings'), icon: '', createGui, destroyGui: () => { destroy(); refresh = destroy = () => {}; } }],
       });
     },
   };
