@@ -94,6 +94,7 @@ import { isPlain, newJam } from '../core/jam.ts';
 import { createLauncher, type LauncherHost, type LauncherView } from './launcher.ts';
 import type { Launcher } from '../core/launcher.ts';
 import { openSeparate } from './separate.ts';
+import { openSilences } from './silences.ts';
 import { openTranscribe } from './transcribe.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
@@ -353,6 +354,8 @@ export async function startApp(): Promise<void> {
               : () => openPitchEditor(channel, { play: system.play, hint, report, hold: project.hold, key: song.key }),
             separate: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openSeparate(channel, { song, mixer, hint, report, hold: project.hold, insert: audioClips.insert, toPlaylist: audioClips.toPlaylist, alive: (c) => entries.some((e) => e.channel === c) }, x, y),
+            silences: channel.synth || channel.midi || channel.visual || isEmpty(channel) || !song.clips.some((c) => c.audio === channel) ? undefined
+              : () => openSilences(channel, { song, hint, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
             detectTempo: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined : () => openDetectTempo(channel, { hint, setBpm: putBpm }, x, y),
@@ -614,7 +617,7 @@ export async function startApp(): Promise<void> {
       report(saveEnvironment(env));
     },
   });
-  const useTemplate = (id: TemplateId) => project.openState(buildTemplate(id, kitNames), '', () => setMode('pattern'));
+  const useTemplate = (id: TemplateId) => project.openState(buildTemplate(id, kitNames), '', () => setMode(id === 'podcast' ? 'song' : 'pattern'));
   onPlaced(project.keepLayout);
   onFront(project.keepLayout);
   mixer.onChange(project.touch);

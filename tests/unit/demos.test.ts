@@ -156,8 +156,21 @@ describe('canciones de fábrica', () => {
   });
 });
 
+it('la del podcast trae las voces tratadas y juntas en una pista, y la música que baja con ellas', () => {
+  const state = buildTemplate('podcast', KIT);
+  expect(state.channels.map((c) => [c.name, c.sample])).toEqual([['Voice', 'empty'], ['Guest', 'empty'], ['Music', 'empty']]);
+  const [voice, guest, music] = state.channels.map((c) => state.mixer.find((t) => t.track === c.mixerTrack)!);
+  const bus = state.mixer.find((t) => t.name === 'Voices')!.track;
+  for (const t of [voice, guest]) {
+    expect(t.sends).toEqual([{ track: bus, level: 1 }]);
+    expect(t.effects.map((e) => e.id)).toContain('deEsser');
+  }
+  expect(music.effects[0].params.sidechain).toBe(bus);
+});
+
 it('cada plantilla trae sus canales, con un ritmo que ya suena y sitio para lo demás', () => {
   for (const id of TEMPLATES) {
+    if (id === 'podcast') continue;
     const state = buildTemplate(id, KIT);
     const played = state.channels.filter((c) => (state.patterns[0].notes[c.id]?.length ?? 0) > 0);
     expect(played.length, id).toBeGreaterThanOrEqual(3);

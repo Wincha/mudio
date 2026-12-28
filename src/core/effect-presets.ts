@@ -115,6 +115,8 @@ export const EFFECT_PRESETS = {
       pumpSoft: { threshold: -24, ratio: 4, attack: 0.002, release: 0.15, knee: 6, sidechain: 1 },
       pumpHard: { threshold: -36, ratio: 20, attack: 0.001, release: 0.25, knee: 0, sidechain: 1 },
       pumpFast: { threshold: -30, ratio: 10, attack: 0.001, release: 0.08, knee: 3, sidechain: 1 },
+      // La música, debajo de quien habla: baja con calma y no vuelve entre palabra y palabra.
+      underVoice: { threshold: -38, ratio: 2.5, attack: 0.05, release: 1.2, knee: 10, sidechain: 1, listenFrom: 120 },
     },
     master: {
       busGlue: { threshold: -16, ratio: 1.8, attack: 0.03, release: 0.25, knee: 10, makeup: 1.5, listenFrom: 90 },

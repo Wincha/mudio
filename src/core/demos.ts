@@ -2,6 +2,7 @@ import { parseNote } from './assistant.ts';
 import { Demo, FOUR, hits, line, OFFBEATS, perBar, type Note } from './demo-builder.ts';
 import { CLUB } from './demo-club.ts';
 import { TOUR } from './demo-tour.ts';
+import { EFFECT_PRESETS } from './effect-presets.ts';
 import type { PatternNote } from './notes.ts';
 import { readInfo, type ProjectState } from './project-state.ts';
 import { playSession, SESSION_DEFAULTS, styleChords, styleOptions } from './session.ts';
@@ -528,7 +529,7 @@ export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): P
   ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
 
 /** Plantillas: los canales de un estilo, con su mezcla y un ritmo para empezar. Los demás, por escribir. */
-export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock'] as const;
+export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock', 'podcast'] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectState> = {
   house(kit) {
@@ -644,6 +645,16 @@ const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectS
     d.chords(chords.map((c) => [c.start, c.name]));
     // Para la guitarra de quien toca: solo falta elegir su entrada en esta pista.
     d.track('Guitar in', 'pluggedGuitar');
+    return d.done();
+  },
+  podcast(kit) {
+    const d = new Demo(kit, 120);
+    // Sin ritmo: las voces ya tratadas, y la música que baja cuando habla cualquiera de las dos.
+    const voices = [d.empty('Voice'), d.empty('Guest')];
+    const music = d.empty('Music');
+    for (const voice of voices) d.chain(voice, 'speech');
+    d.effect(music, 'compressor', { ...EFFECT_PRESETS.compressor.pump.underVoice, sidechain: d.bus('Voices', voices) });
+    d.open({ id: 'playlist', left: 420, top: 8, width: 0 });
     return d.done();
   },
 };

@@ -735,6 +735,7 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: min(820px, 
 .melody-foot .key:first-child { margin-right: auto; }
 .melody-foot .primary { background: var(--accent); color: var(--on-accent); }
 /* Relleno avanzado: los pasos de la secuencia, como los del rack. */
+.silences-result { font-variant-numeric: tabular-nums; }
 .tab-fill { width: min(640px, var(--room) - 34px); }
 .launcher { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(720px, var(--room) - 34px); padding: 10px 12px 12px; }
 .launcher .dim { margin: 0; contain: inline-size; }

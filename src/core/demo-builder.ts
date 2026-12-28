@@ -130,6 +130,29 @@ export class Demo {
     state.mixer.push({ ...readTrack({ track }), name, effects: chainEffects(chain) });
   }
 
+  /** Un canal sin sonido todavía, con su pista: para lo que se suelte en él. */
+  empty(name: string): number {
+    return this.run('add_channel', { instrument: 'sample', name }).channel as number;
+  }
+
+  /** Los efectos de una cadena de fábrica, en la pista del canal. */
+  chain(channel: number, chain: ChainId): void {
+    this.trackVolume(channel, 1);
+    this.ctx.state.mixer.find((t) => t.track === this.trackOf(channel))!.effects = chainEffects(chain);
+  }
+
+  /** Una pista del mixer, detrás de las demás, por la que salen juntas las de esos canales. Da su número. */
+  bus(name: string, channels: number[]): number {
+    const { state } = this.ctx;
+    const track = Math.max(...state.channels.map((c) => c.mixerTrack)) + 1;
+    state.mixer.push({ ...readTrack({ track }), name });
+    for (const channel of channels) {
+      this.trackVolume(channel, 1);
+      state.mixer.find((t) => t.track === this.trackOf(channel))!.sends = [{ track, level: 1 }];
+    }
+    return track;
+  }
+
   /** Un instrumento que toca un sonido: el granular, o el de muchos samples. */
   playing(name: string, synth: 'grain' | 'multi', sample: string, params: Record<string, number>, volume: number): number {
     const { channel } = this.run('add_channel', { instrument: 'sample', name });

@@ -763,6 +763,45 @@ export class Song {
     return rest;
   }
 
+  /**
+   * De los clips de ese canal, deja solo esos trozos del sample (en segundos de `skip`, en orden). Con `close`, juntos y
+   * trayendo lo que venga detrás en su pista; si no, cada uno donde sonaba.
+   */
+  keepParts(audio: Player, parts: readonly (readonly [from: number, to: number])[], close: boolean): void {
+    const stretch = audio.clipStretch ?? 1;
+    for (const clip of this.clips.filter((c): c is AudioClip => c.audio === audio).sort((a, b) => a.start - b.start)) {
+      const skip = clip.skip ?? 0;
+      const end = clip.start + this.clipLength(clip);
+      const last = skip + this.seconds(clip.start, end) / stretch;
+      const kept: (AudioClip & { length: number })[] = [];
+      let reached = clip.start;
+      for (const [from, to] of parts) {
+        let [a, b] = [Math.max(from, skip), Math.min(to, last)];
+        if (b <= a) continue;
+        // Los clips se guardan en pasos justos: juntos, se deja hasta el siguiente; en su sitio, se coge desde el anterior.
+        const start = close ? Math.ceil(reached - 1e-6) : Math.floor(clip.start + this.stepsIn((a - skip) * stretch, clip.start) + 1e-6);
+        if (!close) a = skip + this.seconds(clip.start, start) / stretch;
+        const before = kept.at(-1);
+        if (before && start <= before.start) {
+          before.length = Math.max(before.length, start + this.stepsIn((b - a) * stretch, start) - before.start);
+          continue;
+        }
+        if (before) before.length = Math.min(before.length, start - before.start);
+        const { fadeIn: _in, fadeOut: _out, ...rest } = clip;
+        kept.push({ ...rest, start, skip: a, length: Math.max(1, this.stepsIn((b - a) * stretch, start)) });
+        reached = start + kept.at(-1)!.length;
+      }
+      if (kept.length > 0) {
+        if (clip.fadeIn) kept[0].fadeIn = clip.fadeIn;
+        if (clip.fadeOut) kept.at(-1)!.fadeOut = clip.fadeOut;
+      }
+      this.clips.splice(this.clips.indexOf(clip), 1, ...kept);
+      const by = Math.floor(end - reached);
+      if (close && by > 0) for (const c of this.clips) if (c.track === clip.track && c.start >= end - 1e-6 && !(kept as Clip[]).includes(c)) c.start -= by;
+    }
+    this.update();
+  }
+
   removeClip(clip: Clip): void {
     const at = this.clips.indexOf(clip);
     if (at < 0) return;
