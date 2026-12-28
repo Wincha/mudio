@@ -11,7 +11,7 @@ import type { ListenJob } from '../worklets/listen.worker.ts';
 import { div, keyButton } from './dom.ts';
 import { knob, labelled, type Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
-import { exactNote, NOTE_NAMES, noteName } from '../core/note-name.ts';
+import { exactNote, isBlackKey, noteName, rootNames } from '../core/note-name.ts';
 import type { AudioSystem, Playing } from '../engines/audio-system.ts';
 import { openMenu } from './popup.ts';
 import { createSelect } from './select.ts';
@@ -123,7 +123,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
     const row = rowHeight();
     const degrees: readonly number[] = SCALES[options.scale];
     // Las filas de la escala, claras; con todas, las teclas blancas.
-    const lit = (n: number) => (options.scale === 'chromatic' ? !NOTE_NAMES[(n + 120) % 12].includes('#') : degrees.includes((n - options.key + 120) % 12));
+    const lit = (n: number) => (options.scale === 'chromatic' ? !isBlackKey(n) : degrees.includes((n - options.key + 120) % 12));
     g.fillStyle = dim;
     for (let n = top; n > top - rows - 1; n--) {
       g.globalAlpha = lit(n) ? 0.14 : 0.04;
@@ -354,7 +354,7 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
 
   // ---- La ventana
 
-  const key = use(labelled('melody.root', createSelect('melody.root', NOTE_NAMES.map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })),
+  const key = use(labelled('melody.root', createSelect('melody.root', rootNames().map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })),
     () => options.key, (value) => { options.key = value; refresh(); })));
   const scale = use(labelled('melody.scale', createSelect('melody.scale', (Object.keys(SCALES) as ScaleId[]).map((value) => ({ value, label: `scale.${value}` as const })),
     () => options.scale, (value) => { options.scale = value; refresh(); })));

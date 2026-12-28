@@ -172,3 +172,24 @@ test('el rendimiento se elige y se recuerda', async ({ page }) => {
   await expect(settings(page).getByRole('button', { name: 'Varios núcleos' })).toContainText('Uno solo');
   await expect(settings(page).getByRole('button', { name: 'Fluidez de lo que se mueve' })).toContainText('Ahorro');
 });
+
+test('las notas se llaman como se quiera, en todas partes y a la vez', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#open-roll').click();
+  const key = page.locator('.piano-key[data-note="60"]');
+  await expect(key).toHaveText('C5');
+  await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
+  await settings(page).getByRole('button', { name: 'Notas y acordes' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Do Re Mi Fa Sol La Si' }).click();
+  await expect(key).toHaveText('Do5');
+  await settings(page).getByRole('button', { name: 'Octava del Do central' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '4', exact: true }).click();
+  await expect(key).toHaveText('Do4');
+  await settings(page).getByLabel('Nombre en todas las teclas blancas').check();
+  await expect(page.locator('.piano-key[data-note="67"]')).toHaveText('Sol4');
+  await expect(page.locator('.piano-key[data-note="61"]')).toHaveText('');
+  await page.reload();
+  await expect(key).toHaveText('Do4');
+});

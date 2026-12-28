@@ -216,3 +216,6 @@ export function sceneAt(clips: readonly Clip[], step: number, lengthOf: (c: Clip
   for (const c of clips) if (!c.muted && step >= c.start && step < c.start + lengthOf(c)) scene.set(c.track, padOf(c));
   return scene;
 }
+
+/** La nota del primer pad: los demás, seguidos. */
+export const FIRST_PAD = 36;

@@ -1,4 +1,4 @@
-import { boundary, Launcher, launchTracks, padKey, QUANTA, sceneAt, toPlaylist, type LaunchTrack, type Pad } from '../core/launcher.ts';
+import { boundary, FIRST_PAD, Launcher, launchTracks, padKey, QUANTA, sceneAt, toPlaylist, type LaunchTrack, type Pad } from '../core/launcher.ts';
 import type { LauncherOptions } from '../core/environment.ts';
 import { orderTarget, type Order } from '../core/midi/links.ts';
 import type { Player, Song } from '../core/song.ts';
@@ -21,8 +21,6 @@ const QUANTUM_NAMES: Record<(typeof QUANTA)[number], { label: Key; n: number }> 
   4: { label: 'launcher.beat', n: 1 }, 16: { label: 'pattern.bar', n: 1 }, 32: { label: 'pattern.bars', n: 2 }, 64: { label: 'pattern.bars', n: 4 },
 };
 
-/** La nota del primer botón: donde empiezan los pads de los equipos. */
-const FIRST_PAD = 36;
 /** Las teclas del ordenador, por orden, de arriba abajo. Por su sitio, no por su letra. */
 const KEYS = [...'1234567890QWERTYUIOPASDFGHJKLZXCVBNM'];
 const CODES = KEYS.map((k) => (/\d/.test(k) ? `Digit${k}` : `Key${k}`));

@@ -2,7 +2,7 @@ import { fitToChords, type ChordSpan } from '../core/chords.ts';
 import type { Channel } from '../core/channel.ts';
 import { CONTOURS, generateMelody, GRIDS, MELODY_DEFAULTS, SCALES, type MelodyOptions, type ScaleId } from '../core/melody.ts';
 import type { SongKey } from '../core/song-key.ts';
-import { NOTE_NAMES } from '../core/note-name.ts';
+import { rootNames } from '../core/note-name.ts';
 import type { PatternNote } from '../core/notes.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
@@ -114,7 +114,7 @@ export function openMelody(channel: Channel, host: MelodyHost): void {
       div('line melody-line',
         count('octave', 'melody.octave', 0, 9),
         count('range', 'melody.range', 1, 4, (v) => t('melody.octaves', { n: v })),
-        select('melody.root', NOTE_NAMES.map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })), () => options.root, (root) => set({ root })),
+        select('melody.root', rootNames().map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })), () => options.root, (root) => set({ root })),
         select('melody.scale', (Object.keys(SCALES) as ScaleId[]).map((value) => ({ value, label: `scale.${value}` as const })), () => options.scale, (scale) => set({ scale })),
         count('bars', 'melody.bars', 1, 8),
         select('melody.grid', GRIDS.map((value, i) => ({ value: value as number, label: (i === 2 ? 'melody.triplet' : 'melody.name') as Key, args: { name: GRID_NAMES[i] } })), () => options.grid, (grid) => set({ grid }))),

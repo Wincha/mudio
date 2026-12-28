@@ -1,6 +1,7 @@
+import { noteName } from '../core/note-name.ts';
 import type { Channel } from '../core/channel.ts';
 import { stepNote, type PatternNote } from '../core/notes.ts';
-import { SLICE_MODES, sliceSample, sliceSteps, type SliceOptions } from '../core/slicer.ts';
+import { SLICE_MODES, SLICE_ROOT, sliceSample, sliceSteps, type SliceOptions } from '../core/slicer.ts';
 import { monoOf } from '../core/types.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
@@ -136,7 +137,7 @@ export function openSlicer(channel: Channel, host: SlicerHost): void {
       close();
     }), ...trial.buttons());
   const createGui = () => div('tab-slicer', view, count, div('line slicer-line', mode, sensitivity, minimum, every, parts, write),
-    tag(div('dim slicer-tip'), 'text', 'slicer.tip'), foot);
+    tag(div('dim slicer-tip'), 'text', 'slicer.tip', { root: noteName(SLICE_ROOT) }), foot);
 
   openWindow({
     id: 'slicer', of: channel, title: () => t('slicer'), subtitle: () => channel.name, over: 'piano-roll',

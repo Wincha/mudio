@@ -7,6 +7,7 @@ import { migrate, openContainer, pack, readJson, type Format, type Step } from '
 import type { SampleRef } from './project-file.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPresets } from './presets.ts';
+import { readNaming, type NoteNaming } from './note-name.ts';
 import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from './console.ts';
 import { revive } from './shell-files.ts';
 import { connect, done } from './storage.ts';
@@ -118,6 +119,8 @@ export interface Environment {
   overflow: boolean;
   /** Los pasos que enseña el rack de una vez. */
   rackSteps: number;
+  /** Cómo se llaman las notas. */
+  notes: NoteNaming;
   audio: AudioOptions;
   performance: PerformanceOptions;
   midi: MidiOptions;
@@ -202,6 +205,8 @@ const STEPS: Step[] = [
   // 22: seguir la reproducción tiene tres formas. Lo que estaba puesto de fábrica pasa a la de ahora. Y la onda de los patrones (`waves`) y si la página crece (`overflow`).
   (p) => ({ ...p, follow: (p as { follow?: unknown }).follow === false ? 'off' : 'smooth' }),
   // 23: la precisión con la que se leen los samples, al componer y al exportar, el rendimiento y sonar por ALSA. Sin ello, lo de fábrica.
+  (p) => p,
+  // 24: cómo se llaman las notas. Sin ello, con letras y el Do central en C5.
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -317,6 +322,7 @@ function readEnvironment(from: object, version: number): Environment {
     ...(typeof raw.waves === 'boolean' && { waves: raw.waves }),
     overflow: raw.overflow === true,
     rackSteps: readRackSteps(raw.rackSteps),
+    notes: readNaming(raw.notes),
     audio: readAudio(raw.audio),
     performance: readPerformance(raw.performance),
     midi: readMidi(raw.midi),

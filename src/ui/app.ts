@@ -34,7 +34,8 @@ import { Song, type Player } from '../core/song.ts';
 import { refreshCurves } from './curve-window.ts';
 import { Transport } from '../core/transport.ts';
 import { VERSION } from '../core/version.ts';
-import { onLanguage, setLanguage, t, tag, type Key } from '../i18n/index.ts';
+import { showNotes } from '../core/note-name.ts';
+import { language, onLanguage, setLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
@@ -143,6 +144,7 @@ export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
   showTheme(env);
   setGrows(env.overflow);
+  showNotes(env.notes);
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
@@ -782,6 +784,8 @@ export async function startApp(): Promise<void> {
     listenWell();
     speedUp();
     setGrows(env.overflow);
+    // Se vuelve a leer todo, como al cambiar de idioma.
+    if (showNotes(env.notes)) void setLanguage(language());
     widen();
     listen();
     sender.clock = env.midi.clock;

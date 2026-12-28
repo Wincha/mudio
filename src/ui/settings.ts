@@ -3,6 +3,7 @@ import {
   type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
 import type { Midi } from '../core/midi/midi.ts';
+import { MIDDLES, NOTE_STYLES, type NoteNaming } from '../core/note-name.ts';
 import { CORES, SMOOTHNESS, type Cores, type Smoothness } from '../core/performance.ts';
 import { createAudioSettings, type AudioState } from './audio-settings.ts';
 import type { Linking } from './linking.ts';
@@ -288,6 +289,15 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       env.performance = { ...env.performance, smooth: value };
       changed();
     });
+    const naming = (change: Partial<NoteNaming>) => {
+      env.notes = { ...env.notes, ...change };
+      changed();
+    };
+    const names = createSelect('notes.names', NOTE_STYLES.map((value): Choice<NoteNaming['names']> => ({ value, label: `notes.names.${value}` })), () => env.notes.names, (value) => naming({ names: value }));
+    const middle = createSelect('notes.middle', MIDDLES.map((value): Choice<NoteNaming['middle']> => ({ value, label: 'notes.middle.of', args: { n: value } })), () => env.notes.middle, (value) => naming({ middle: value }));
+    const everyKey = make('input', '');
+    everyKey.type = 'checkbox';
+    everyKey.onchange = () => naming({ all: everyKey.checked });
     const overflow = make('input', '');
     overflow.type = 'checkbox';
     overflow.onchange = () => {
@@ -335,6 +345,9 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       cores.refresh();
       smooth.refresh();
       overflow.checked = env.overflow;
+      names.refresh();
+      middle.refresh();
+      everyKey.checked = env.notes.all;
       compression.refresh();
       sound.refresh();
       devices.refresh();
@@ -359,6 +372,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       look: [
         box('theme', make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
           text('theme.tip', 'dim'), make('div', 'audio-row', text('knobs'), knobs.el)),
+        box('notes.title', make('div', 'audio-row', text('notes.names'), names.el), make('div', 'audio-row', text('notes.middle'), middle.el), make('label', 'line', everyKey, text('notes.all'))),
         box('workspace', make('label', 'line', overflow, text('overflow')), text('overflow.tip', 'dim')),
         box('console', make('div', 'audio-row', text('clock'), clock.el), make('div', 'audio-row', text('visualizer'), visualizer.el)),
       ],

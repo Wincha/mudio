@@ -1,5 +1,5 @@
 import type { Channel } from '../core/channel.ts';
-import { noteName } from '../core/note-name.ts';
+import { isBlackKey, noteName } from '../core/note-name.ts';
 import { t, tag } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { onMenu } from './long-press.ts';
@@ -40,12 +40,11 @@ export function createPiano(channel: Channel, hint: (text: string) => void, zone
   let whites = 0;
   const keys = Array.from({ length: 128 }, (_, note) => {
     const key = document.createElement('div');
-    const black = noteName(note).includes('#');
+    const black = isBlackKey(note);
     key.className = black ? 'black' : 'white';
     key.dataset.note = String(note);
     key.style.left = `${whites * WHITE - (black ? 5 : 0)}px`;
     if (!black) whites++;
-    if (note % 12 === 0) key.dataset.label = noteName(note);
     return key;
   });
   strip.style.width = `${whites * WHITE}px`;
@@ -131,6 +130,7 @@ export function createPiano(channel: Channel, hint: (text: string) => void, zone
   const refresh = () => {
     const { root, keyFrom, keyTo } = channel.params;
     keys.forEach((key, n) => {
+      if (n % 12 === 0) key.dataset.label = noteName(n);
       key.classList.toggle('root', n === root);
       key.classList.toggle('out', zone && (n < keyFrom || n > keyTo));
     });

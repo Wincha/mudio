@@ -4,12 +4,12 @@ import { chordNotes, fitToChords, inChord, type ChordSpan } from '../core/chords
 import { arpeggiate, chop, chord, CHORDS, duplicate, flam, flip, glue, legato, quantize, strum, unoverlap, type ChordName } from '../core/note-tools.ts';
 import { openFeel } from './feel.ts';
 import { SCALES, type ScaleId } from '../core/melody.ts';
-import { fitToKey, inKey, isRoot, ROOTS, toKey, type SongKey } from '../core/song-key.ts';
+import { fitToKey, inKey, isRoot, toKey, type SongKey } from '../core/song-key.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { createGridEditor, type Following } from './grid-editor.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
-import { noteName } from '../core/note-name.ts';
+import { isBlackKey, labelled, noteName, rootNames } from '../core/note-name.ts';
 import { noteAction } from './video.ts';
 import { openMenu, type MenuGroup } from './popup.ts';
 import { createSelect } from './select.ts';
@@ -69,7 +69,6 @@ export interface PianoRoll {
   destroy(): void;
 }
 
-const isBlack = (note: number) => noteName(note).includes('#');
 /** Un paso del rack no dura nada, pero se dibuja y se coge como si durara un paso. */
 const shownLength = (n: PatternNote) => n.length || 1;
 
@@ -224,9 +223,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     const { key } = host.song;
     const pick = (title: string, items: MenuGroup) => openMenu(left, bottom, title, [[items]], true);
     const scales = [
-      { label: key ? `${t('melody.root')}: ${ROOTS[key.root]}` : t('key.none'), run: () => pick(t('melody.root'), [
+      { label: key ? `${t('melody.root')}: ${rootNames()[key.root]}` : t('key.none'), run: () => pick(t('melody.root'), [
         { label: t('key.none'), checked: !key, run: () => { host.song.key = undefined; } },
-        ...ROOTS.map((name, root) => ({ label: t('melody.name', { name }), checked: key?.root === root, run: () => { host.song.key = { scale: 'major', ...key, root }; } })),
+        ...rootNames().map((name, root) => ({ label: t('melody.name', { name }), checked: key?.root === root, run: () => { host.song.key = { scale: 'major', ...key, root }; } })),
       ]) },
       { label: key ? `${t('melody.scale')}: ${t(`scale.${key.scale}`)}` : t('melody.scale'), disabled: !key, run: () => pick(t('melody.scale'), (Object.keys(SCALES) as ScaleId[]).map((scale) => (
         { label: t(`scale.${scale}`), checked: key?.scale === scale, run: () => { host.song.key = { ...key!, scale }; } }))) },
@@ -345,7 +344,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
 
   // Filas más oscuras para las teclas negras; el dibujo se repite cada octava.
   const stripes = Array.from({ length: 12 }, (_, i) => {
-    const color = isBlack(ROWS - 1 - i) ? 'var(--lane-alt)' : 'var(--lane)';
+    const color = isBlackKey(ROWS - 1 - i) ? 'var(--lane-alt)' : 'var(--lane)';
     const at = (rows: number, px = 0) => `calc(var(--row) * ${rows}px - ${px}px)`;
     return `${color} ${at(i)} ${at(i + 1, 1)}, color-mix(in srgb, var(--line) 60%, #0000) ${at(i + 1, 1)} ${at(i + 1)}`;
   });
@@ -366,9 +365,8 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   };
   for (let note = ROWS - 1; note >= 0; note--) {
     const key = document.createElement('div');
-    key.className = isBlack(note) ? 'piano-key black' : 'piano-key';
+    key.className = isBlackKey(note) ? 'piano-key black' : 'piano-key';
     key.dataset.note = String(note);
-    if (note % 12 === 0) key.textContent = noteName(note);
     heads.append(key);
   }
   const playKey = (e: PointerEvent) => {
@@ -405,7 +403,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
       const note = Number(key.dataset.note);
       const action = noteAction(channel, note);
       key.classList.toggle('action', action !== undefined);
-      key.textContent = action ?? (note % 12 === 0 ? noteName(note) : '');
+      key.textContent = action ?? (labelled(note) ? noteName(note) : '');
     }
   }
 

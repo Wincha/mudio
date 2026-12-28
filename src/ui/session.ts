@@ -1,6 +1,6 @@
 import type { Channel } from '../core/channel.ts';
 import { PROGRESSIONS, type ChordSpan, type ProgressionId } from '../core/chords.ts';
-import { NOTE_NAMES } from '../core/note-name.ts';
+import { chordLabel, rootNames } from '../core/note-name.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { defaultProject } from '../core/project-state.ts';
 import { guessRole, guessStyle, playSession, ROLES, SESSION_DEFAULTS, SESSION_STYLES, styleChords, STYLE_IDS, styleOptions, type Role, type SessionOptions, type StyleId } from '../core/session.ts';
@@ -155,7 +155,7 @@ export function openSession(host: SessionHost): void {
       const chords = songChords();
       const { bpm } = SESSION_STYLES[options.style];
       about.textContent = [
-        ...(untouched ? [t('session.untouched')] : []), t('session.tempo', { bpm }), chords.length > 0 ? t('session.following', { chords: chords.map((c) => c.name).join(' ') }) : t('session.tip'),
+        ...(untouched ? [t('session.untouched')] : []), t('session.tempo', { bpm }), chords.length > 0 ? t('session.following', { chords: chords.map((c) => chordLabel(c.name)).join(' ') }) : t('session.tip'),
       ].join(' ');
     } });
     return div('tab-melody tab-session',
@@ -168,7 +168,7 @@ export function openSession(host: SessionHost): void {
         use(only(labelled('session.progression', createSelect('session.progression',
           (Object.keys(PROGRESSIONS) as ProgressionId[]).map((value) => ({ value, label: `chords.${value}` as const })),
           () => options.progression, (progression) => set({ progression }))), own)),
-        use(only(labelled('melody.root', createSelect('melody.root', NOTE_NAMES.map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })),
+        use(only(labelled('melody.root', createSelect('melody.root', rootNames().map((name, value) => ({ value, label: 'melody.name' as const, args: { name } })),
           () => options.root, (root) => set({ root }))), own))),
       div('box session-band', ...ROLES.map(player)),
       about,

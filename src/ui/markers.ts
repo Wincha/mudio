@@ -1,7 +1,7 @@
 import { clockText, readTime } from '../core/console.ts';
 import { TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { parseChord, progression, PROGRESSIONS, type ProgressionId } from '../core/chords.ts';
-import { NOTE_NAMES } from '../core/note-name.ts';
+import { chordLabel, readChordName, rootNames } from '../core/note-name.ts';
 import { STEPS } from '../core/notes.ts';
 import { loopRegion, type Marker, type MarkerKind } from '../core/markers.ts';
 import type { Song } from '../core/song.ts';
@@ -32,7 +32,7 @@ export interface MarkersHost {
 /** Lo que dice un marcador: su nombre, o lo que es. */
 export function markerLabel(m: Marker): string {
   if (m.kind === 'meter') return `${m.beats}/${m.unit}`;
-  if (m.kind === 'chord') return m.name;
+  if (m.kind === 'chord') return chordLabel(m.name);
   return m.name || t(m.kind === 'loop' ? 'marker.loop' : 'marker.jump');
 }
 
@@ -53,7 +53,7 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, ba
 
   /** Pide un acorde por su nombre. */
   const askChord = (now: string, x: number, y: number, done: (name: string) => void) =>
-    openName(now, t('accept'), x, y, done, (name) => (parseChord(name) ? undefined : t('chords.unknown', { name })));
+    openName(chordLabel(now), t('accept'), x, y, (name) => done(readChordName(name)), (name) => (parseChord(readChordName(name)) ? undefined : t('chords.unknown', { name })));
   /** Una progresión desde ese paso, a un compás por acorde: primero cuál, y después en qué tónica. */
   function progressionMenu(x: number, y: number, step: number): void {
     const place = (id: ProgressionId, root: number) => {
@@ -62,8 +62,8 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, ba
       set([...song.markers.filter((m) => !(m.kind === 'chord' && gone.has(m.step))), ...added]);
     };
     openMenu(x, y, t('chords.progression'), [[(Object.keys(PROGRESSIONS) as ProgressionId[]).map((id) => ({
-      label: `${t(`chords.${id}`)} · ${progression(id, PROGRESSIONS[id].minor ? 9 : 0).join(' ')}`,
-      run: () => openMenu(x, y, t('melody.root'), [[NOTE_NAMES.map((name, root) => ({ label: name, run: () => place(id, root) }))]]),
+      label: `${t(`chords.${id}`)} · ${progression(id, PROGRESSIONS[id].minor ? 9 : 0).map(chordLabel).join(' ')}`,
+      run: () => openMenu(x, y, t('melody.root'), [[rootNames().map((name, root) => ({ label: name, run: () => place(id, root) }))]]),
     }))]]);
   }
 

@@ -1,3 +1,4 @@
+import { noteName } from '../core/note-name.ts';
 import type { Lanes } from '../core/automation.ts';
 import type { Channel } from '../core/channel.ts';
 import {
@@ -5,7 +6,7 @@ import {
   type Jam, type JamPad, type Plays,
 } from '../core/jam.ts';
 import type { Knobs } from '../core/knobs.ts';
-import { entry, Launcher, padKey, padsOf, PRESS_MODES, type PressMode } from '../core/launcher.ts';
+import { entry, FIRST_PAD, Launcher, padKey, padsOf, PRESS_MODES, type PressMode } from '../core/launcher.ts';
 import { orderTarget, type Order } from '../core/midi/links.ts';
 import { DEFAULT_VELOCITY, stepNote, type PatternNote } from '../core/notes.ts';
 import type { Pattern } from '../core/song.ts';
@@ -467,7 +468,7 @@ export function createJam(host: JamHost): JamView {
   });
   const editTitle = document.createElement('strong');
   const panel = div('box jam-edit', div('line', editTitle, listen, reset), div('line jam-own', ...padControls.map((c) => c.el)));
-  const about = tag(document.createElement('p'), 'text', 'jam.tip');
+  const about = tag(document.createElement('p'), 'text', 'jam.tip', { pads: noteName(FIRST_PAD) });
   about.className = 'dim';
 
   const tools = div('line jam-tools', ...general.map((c) => c.el));

@@ -11,7 +11,7 @@ import { EMPTY } from './sample-library.ts';
 import { TRACKS } from './mixer.ts';
 import { parseChord } from './chords.ts';
 import type { Marker } from './markers.ts';
-import { noteName } from './note-name.ts';
+import { letterName } from './note-name.ts';
 import { channelTarget, MAIN_PARAMS, mainTarget } from './automation.ts';
 import { MAX_CURVE_POINTS } from './curve.ts';
 import { SHAPE_PARAMS } from './sampler-shape.ts';
@@ -298,7 +298,7 @@ const TOOLS: Record<string, Tool> = {
     const channel = findChannel(ctx.state, args);
     const pattern = findPattern(ctx.state, args, ctx.pattern);
     const notes = (pattern.notes[channel.id] ?? []).map(([start, length, note, fine, velocity, pan, chance = 1, text, slide]) =>
-      ({ start, length, note, name: noteName(note), velocity, pan, fine, chance, ...(text && { text }), ...(slide && { slide: true }) }));
+      ({ start, length, note, name: letterName(note), velocity, pan, fine, chance, ...(text && { text }), ...(slide && { slide: true }) }));
     return { result: { channel: ctx.state.channels.indexOf(channel) + 1, pattern: pattern.id, notes } };
   },
 
