@@ -7,6 +7,7 @@ import { div } from './dom.ts';
 import { trackName } from './names.ts';
 import type { ProjectState } from '../core/project-state.ts';
 import { encodeFlac } from '../core/flac.ts';
+import { isCompact, isTouch } from './layout.ts';
 import { encodeMp3, mp3Rate } from '../core/mp3.ts';
 import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
@@ -71,7 +72,8 @@ export function createExport(host: ExportHost) {
   // Se recuerda hasta que se recarga la página.
   let source: Source = 'song';
   let ending: Ending = 'tail';
-  let format: Format = '24';
+  // En un teléfono es para mandarlo: un wav ocupa seis veces más.
+  let format: Format = isCompact() && isTouch() ? 'mp3320' : '24';
   let split: Split = 'mix';
   let size: VideoSize = '720p';
   let sound = true;

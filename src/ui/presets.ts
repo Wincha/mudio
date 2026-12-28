@@ -1,6 +1,7 @@
 import type { Compression } from '../core/codecs.ts';
 import { decodePreset, encodePreset, PRESET_EXTENSION, PRESET_TYPE, presetTarget, type PresetFile, type PresetSample } from '../core/preset-file.ts';
 import { sameValues, withoutPreset, withPreset, type PresetMark, type UserPresets, type Values } from '../core/presets.ts';
+import { markOf, type NamedPreset, type SynthPreset } from '../core/synth-presets.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import type { Control } from './drag-value.ts';
 import { explain, pickFile, saveAs, type FileKind } from './files.ts';
@@ -58,6 +59,15 @@ const OWN = 'own:';
 const FILE_OF = 'file:';
 
 const FILE: FileKind = { name: () => t('presets.kind'), extension: PRESET_EXTENSION, type: PRESET_TYPE };
+
+/** Cómo se llama uno de fábrica de un instrumento. */
+export const presetLabel = ({ name, family, n = 0 }: SynthPreset) => (family ? t(`family.${family}`, { n }) : t(`preset.${name as NamedPreset}`));
+
+/** Apunta que los ajustes de `owner` son los de ese, de fábrica. */
+export function markFactory(owner: PresetOwner, { name }: SynthPreset): void {
+  owner.preset = markOf(name);
+  refreshPresets();
+}
 
 /** Dice dónde están los del usuario. Se lee cada vez, así que se pueden cambiar todos de golpe. */
 export function usePresets(where: Store, changed: () => void): void {

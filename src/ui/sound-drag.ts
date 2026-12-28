@@ -1,3 +1,4 @@
+import type { SynthPreset } from '../core/synth-presets.ts';
 import type { PluginInfo } from '../core/plugins.ts';
 import { opensAnywhere, type FileNode } from '../core/folders.ts';
 
@@ -10,6 +11,9 @@ export interface Sound {
   near?: FileNode['near'];
   /** No es un archivo, sino un plugin instalado. */
   plugin?: PluginInfo;
+  /** Ni eso, sino un preset de fábrica: con qué notas se prueba. */
+  preset?: SynthPreset;
+  trial?: { notes: readonly number[]; seconds: number };
 }
 
 export const soundOf = (file: File): Sound => ({ name: file.name, source: async () => file });

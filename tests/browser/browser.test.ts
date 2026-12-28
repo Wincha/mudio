@@ -287,3 +287,34 @@ test('lo que cambie otra pestaña no pliega las carpetas', async ({ page, contex
   await page.waitForTimeout(500);
   await expect(entry(page, 'seno.wav')).toBeVisible();
 });
+
+test('un instrumento de fábrica se elige por lo que es: se oye al pulsarlo y se pone en un canal', async ({ page }) => {
+  await page.locator('#open-mixer').click();
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: 'Elegir un sonido…' }).click();
+  await entry(page, 'Bajos').click();
+  const sub = panel(page).locator('.browser-file', { hasText: 'Sub' }).first();
+  await sub.locator('.entry').click();
+  // Se oye sin entrar en el proyecto.
+  await expect.poll(() => page.locator('.strip .meter-cover').first().evaluate((el) => 1 - new DOMMatrix(getComputedStyle(el).transform).d), { intervals: [50] }).toBeGreaterThan(0.1);
+  expect(await names(page)).toHaveLength(4);
+  await sub.locator('.use:not(.star)').click();
+  await page.getByRole('button', { name: 'En un canal nuevo' }).click();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await expect(page.locator('.channel .name').last()).toHaveText(/Sub/);
+  // Otro, encima del mismo: el canal pasa a llamarse como él.
+  await page.locator('.channel .name').last().click();
+  await entry(page, 'Guitarras').click();
+  const clean = panel(page).locator('.branch', { hasText: 'Guitarras' }).last().locator('.browser-file').first();
+  const name = await clean.locator('.entry-name').textContent();
+  await clean.locator('.use:not(.star)').click();
+  await page.getByRole('button', { name: 'Sobrescribir' }).click();
+  await expect(page.locator('.channel .name').last()).toHaveText(name!);
+  await expect(page.locator('.channel')).toHaveCount(5);
+});
+
+test('los instrumentos de fábrica salen al buscar, por su nombre o por lo que son', async ({ page }) => {
+  await page.locator('#open-browser').click();
+  await page.locator('.browser-query').fill('campanas');
+  await expect.poll(() => panel(page).locator('.tree:not([hidden]) .entry').count()).toBeGreaterThan(3);
+});

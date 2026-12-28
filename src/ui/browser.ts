@@ -2,11 +2,13 @@ import { isReadable, saveEnvironment, type Environment, type FolderKind, type Us
 import { isPreset } from '../core/preset-file.ts';
 import { browse, isFont, isSfz, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
 import { groupPlugins, plugins, type PluginInfo } from '../core/plugins.ts';
+import { SOUND_KINDS, soundsOf, type SoundGroup, type SoundKind } from '../core/sound-kinds.ts';
 import { songInfo } from '../core/project-file.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { isCompact, onLayout } from './layout.ts';
 import type { FileAction } from './project.ts';
 import { make } from './settings.ts';
+import { presetLabel } from './presets.ts';
 import { dragSound, type Sound } from './sound-drag.ts';
 import { findWindow, openWindow } from './window.ts';
 import { showError } from './hint.ts';
@@ -40,6 +42,8 @@ export interface Browser {
   refresh(): void;
   /** Se abre por las canciones de fábrica. */
   showDemos(): void;
+  /** Por los instrumentos de fábrica, para elegir uno por lo que es. */
+  showInstruments(): void;
   /** Lo que hay abierto ya no es la canción que se abrió desde aquí. */
   songGone(): void;
 }
@@ -155,7 +159,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       tag(name, 'title', 'browser.use', { name: sound.name });
       name.onclick = () => use.click();
     } else {
-      tag(name, 'title', 'browser.sound.tip', { name: sound.name });
+      tag(name, 'title', sound.preset ? 'browser.preset.tip' : 'browser.sound.tip', { name: sound.name });
       name.onclick = () => {
         mark('sound', path);
         host.preview(sound);
@@ -235,6 +239,16 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
 
   const factory = branch(label(make('button', 'entry'), 'folder', known('browser.factory')),
     async () => host.factory.map((s) => soundRow(s, String(s.source))));
+  /** Los presets de fábrica por lo que son: un bajo, un piano… */
+  const presetRow = ({ synth, notes, seconds }: SoundGroup) => (preset: SoundGroup['presets'][number]) => {
+    const el = soundRow({ name: presetLabel(preset), source: '', preset, trial: { notes, seconds } }, `preset:${preset.name}`);
+    el.querySelector<HTMLElement>('.entry')!.append(genreOf(t(`synth.${synth}`)));
+    return el;
+  };
+  const folder = (name: HTMLElement, list: () => Node[]) => branch(label(make('button', 'entry'), 'folder', name), async () => list());
+  const kindRows = (kind: SoundKind) => soundsOf(kind).flatMap((group) => (group.of
+    ? [folder(plain(t('presets.makinaOf', { kind: t(`presets.${group.of}`) })), () => group.presets.map(presetRow(group))).el] : group.presets.map(presetRow(group))));
+  const instruments = folder(known('browser.instruments'), () => SOUND_KINDS.map((kind) => folder(known(`presets.${kind}`), () => kindRows(kind)).el));
   const demos = branch(label(make('button', 'entry'), 'folder', known('browser.demos')),
     async () => host.demos.map(demoRow));
 
@@ -267,7 +281,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     add.type = 'button';
     add.onclick = () => report(host.addFolder(kind).then((folder) => { if (folder) root(kind, folder, true).open(); }));
     const own = make('div', '');
-    const el = make('section', '', tag(make('h3', ''), 'text', kind), (kind === 'folders' ? factory : demos).el, own, add);
+    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [instruments.el, factory.el] : [demos.el]), own, add);
     return { kind, own, el };
   });
   const tree = make('div', 'tree', ...sections.map(({ el }) => el), pluginSection);
@@ -318,6 +332,10 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const favorites = new Set(env.favorites);
     const take = (path: string, name = path) => fits(name) && (!only || favorites.has(path));
     const nodes: Node[] = host.factory.filter((s) => take(String(s.source), s.name)).map((s) => soundRow(s, String(s.source)));
+    // Los numerados no: son cientos, y taparían lo de las carpetas.
+    nodes.push(...SOUND_KINDS.flatMap((kind) => soundsOf(kind).flatMap((group) => group.presets
+      .filter((p) => (!group.of || favorites.has(`preset:${p.name}`)) && take(`preset:${p.name}`, `${presetLabel(p)} ${t(`synth.${group.synth}`)} ${t(`presets.${kind}`)}`))
+      .map(presetRow(group)))));
     nodes.push(...plugins.list.filter((p) => take(`plugin:${p.id}`, `${p.name} ${p.vendor} ${p.kinds.join(' ')}`)).map(pluginRow));
     if (!only) nodes.push(...host.demos.filter((d) => fits(`${t(d.name)} ${d.genre}`)).map(demoRow));
     found.replaceChildren(...nodes);
@@ -399,6 +417,17 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     document.getElementById('open-browser')!.setAttribute('aria-pressed', String(docked));
     host.moved();
   }
+  function show(this: Browser, { el, open }: Branch): void {
+    if (isCompact() ? !findWindow('browser') : !env.browser) this.toggle();
+    open();
+    // Cuando ya esté dentro, y tras volver a donde se iba.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const head = el.firstElementChild as HTMLElement;
+      // En pantallas pequeñas los botones se quedan arriba, encima de lo que se desplaza.
+      head.style.scrollMarginTop = isCompact() ? `${bar.offsetHeight}px` : '';
+      head.scrollIntoView({ block: 'start' });
+    }));
+  }
   onLayout(arrange);
   arrange();
   refresh();
@@ -406,10 +435,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   return {
     refresh,
     songGone: () => mark('song'),
-    showDemos() {
-      if (isCompact() ? !findWindow('browser') : !env.browser) this.toggle();
-      demos.open();
-    },
+    showDemos() { show.call(this, demos); },
+    showInstruments() { show.call(this, instruments); },
     toggle() {
       refresh();
       if (isCompact()) {

@@ -31,6 +31,7 @@ export function openPopup(el: HTMLElement, x: number, y: number): () => void {
   return close;
 }
 
+export const hasPopup = () => closeCurrent !== undefined;
 /** Cierra el que esté abierto. Dice si había alguno. */
 export function closePopup(): boolean {
   const there = closeCurrent !== undefined;

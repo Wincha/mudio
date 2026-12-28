@@ -10,7 +10,7 @@ import { specKnob } from './effects.ts';
 import { movingSelect } from './knobs.ts';
 import { noteName } from '../core/note-name.ts';
 import { createPiano, followsMain } from './piano.ts';
-import { createPresetBar, presetValue, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
+import { createPresetBar, presetLabel, presetValue, type PresetBar, type PresetGroup, type PresetHost } from './presets.ts';
 import { createSelect } from './select.ts';
 import { createWaveTabs } from './wave.ts';
 import { LANGUAGES as READ } from '../core/languages.ts';
@@ -82,9 +82,10 @@ const factory = (id: SynthId): PresetGroup[] => [
   { presets: [{ name: 'preset.default', values: readSynthParams(id) }] },
   ...synthPresets(id).map(({ category, of, presets }): PresetGroup => ({
     ...(category ? { category: `presets.${category}` } : { family: () => t('presets.makinaOf', { kind: t(`presets.${of}`) }) }),
-    presets: presets.map(({ name, params, family, n = 0 }) => {
+    presets: presets.map((preset) => {
+      const { name, params, family } = preset;
       const values = readSynthParams(id, params);
-      return family ? { name, values, label: () => t(`family.${family}`, { n }) } : { name: `preset.${name as NamedPreset}` as const, values };
+      return family ? { name, values, label: () => presetLabel(preset) } : { name: `preset.${name as NamedPreset}` as const, values };
     }),
   })),
 ];

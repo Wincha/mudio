@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
 import { reload, saved } from './stored.ts';
 
-const win = (page: Page) => page.getByRole('dialog', { name: 'Lanzador' });
+const win = (page: Page) => page.getByRole('dialog', { name: 'Modo JAM' });
 const pad = (page: Page, n: number) => win(page).locator('.jam-pad').and(page.locator(`[aria-label^="${n}:"]`));
 const tool = (page: Page, name: string) => win(page).locator('.jam-tools').getByRole('button', { name, exact: true });
 const choose = async (page: Page, name: string, value: string) => {

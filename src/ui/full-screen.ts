@@ -1,12 +1,14 @@
 /** Lo que se quedan los botones a la vista sin que nadie toque nada, en ms. */
 const REST = 2500;
 
+const covering = () => document.querySelector<HTMLElement>('[popover]:popover-open');
+export const hasFullScreen = () => covering() !== null || document.fullscreenElement !== null;
 /** Quita lo que esté a pantalla completa. Dice si había algo. */
 export function leaveFullScreen(): boolean {
-  const over = document.querySelector<HTMLElement>('[popover]:popover-open');
-  over?.hidePopover();
+  const was = hasFullScreen();
+  covering()?.hidePopover();
   if (document.fullscreenElement) void document.exitFullscreen();
-  return over !== null || document.fullscreenElement !== null;
+  return was;
 }
 
 export interface FullScreen {

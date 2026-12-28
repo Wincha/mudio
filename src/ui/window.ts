@@ -23,7 +23,8 @@ export interface WindowTab {
 
 export interface WindowSpec {
   id: string;
-  title(): string;
+  /** `tab`, la pestaña que se ve. */
+  title(tab?: string): string;
   subtitle?(): string;
   /** Controles comunes, a la derecha de las pestañas. */
   header?: HTMLElement;
@@ -220,6 +221,7 @@ const changed = () => { for (const listener of frontListeners) listener(); };
 export const onFront = (listener: () => void) => void frontListeners.add(listener);
 /** La que está por delante de las demás. */
 export const frontWindow = (): string | undefined => stacked().at(-1)?.id;
+export const windowCount = () => open.size;
 /** La cierra. Dice si había alguna. */
 export function closeFront(): boolean {
   const front = frontWindow();
@@ -295,10 +297,11 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   const el = div('window', title, body);
   el.setAttribute('role', 'dialog');
 
+  let showing = (spec.tabs.find((x) => x.id === spec.first) ?? spec.tabs[0])?.id;
   const refresh = () => {
-    name.textContent = spec.title();
+    name.textContent = spec.title(showing);
     sub.textContent = spec.subtitle ? `(${spec.subtitle()})` : '';
-    el.setAttribute('aria-label', spec.title());
+    el.setAttribute('aria-label', spec.title(showing));
     spec.presets?.refresh();
     for (const { tab, b, page } of tabs) {
       b.title = tab.label();
@@ -356,6 +359,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     };
     b.onclick = () => {
       void chosen();
+      refresh();
       placed();
     };
     return { tab, b, page, show: chosen };
@@ -444,7 +448,6 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   addEventListener('resize', refit);
 
   const first = tabs.find((x) => x.tab.id === spec.first) ?? tabs[0];
-  let showing = first?.tab.id;
   let content: Promise<void> | undefined;
   const handle: Opened = {
     id: spec.id, el, refresh, of: spec.of, over: spec.over, title: spec.title, key: () => spec.keep?.(),
@@ -464,6 +467,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     },
     restore(w) {
       tabs.find((x) => x.tab.id === w.tab)?.show();
+      refresh();
       if (w.width > 0) places.set(spec.id, { left: w.left, top: w.top, width: w.width, ...(w.out && { out: true }) });
       if (unplaced) {
         wide = w;

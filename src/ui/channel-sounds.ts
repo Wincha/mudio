@@ -12,8 +12,8 @@ import { EMPTY, type SampleLibrary } from '../core/sample-library.ts';
 import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
 import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
 import type { ChannelSound } from '../core/session.ts';
-import { markOf, synthPreset, type SynthPresetName } from '../core/synth-presets.ts';
-import { createSynth, playsSample, readSynthParams } from '../core/synth.ts';
+import { markOf, synthPreset, synthPresets, type SynthPreset, type SynthPresetName } from '../core/synth-presets.ts';
+import { createSynth, playsSample, readSynthParams, type SynthId } from '../core/synth.ts';
 import type { SampleData } from '../core/types.ts';
 import { createVisual, isVisual } from '../core/visual.ts';
 import { LANGUAGES } from '../core/languages.ts';
@@ -26,7 +26,7 @@ import { MediaFiles } from './media.ts';
 import { freeTrack } from './mixer.ts';
 import { keepLanguage, type BankHost } from './synth.ts';
 import { fontSource, sfzSource, type BankSource } from './banks.ts';
-import { markOpened, readPresetFile } from './presets.ts';
+import { markFactory, markOpened, presetLabel, readPresetFile } from './presets.ts';
 import type { PluginInfo } from '../core/plugins.ts';
 import { placePlugin } from './plugins.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
@@ -131,7 +131,21 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     return plugin;
   }
 
+  /** Pone uno de fábrica. El canal se llama como lo que suena, mientras no se le haya puesto otro nombre. */
+  async function putFactory(entry: Entry, preset: SynthPreset): Promise<void> {
+    const { channel } = entry;
+    const id = preset.name.split('.')[0] as SynthId;
+    const name = presetLabel(preset);
+    if (channel.synth?.id === id) {
+      const was = synthPresets(id).flatMap((g) => g.presets).find((p) => markOf(p.name).id === channel.preset?.id);
+      if (channel.name === kindName(id as Exclude<SynthId, 'plugin'>) || (was && channel.name === presetLabel(was))) channel.describe(name, channel.color);
+    }
+    await openPreset(entry, { kind: `synth.${id}`, name, values: readSynthParams(id, preset.params) });
+    if (entries.includes(entry)) markFactory(channel, preset);
+  }
+
   async function load(entry: Entry, sound: Sound): Promise<void> {
+    if (sound.preset) return putFactory(entry, sound.preset);
     if (sound.plugin) return void await replace(entry, playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
     if (isBank(sound)) return setBank(entry, await sourceOf(sound));
@@ -269,6 +283,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     return [seen, (await insert(title(sound), audio)).channel];
   }
   async function insertSound(sound: Sound): Promise<void> {
+    if (sound.preset) return putFactory(await insert(sound.name, await library.get(EMPTY)), sound.preset);
     if (sound.plugin) return void await insertNew(playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
     if (isBank(sound)) {
@@ -291,15 +306,27 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
   let heard: Playing | undefined;
   let previews = 0;
+  /** El que toca los presets de fábrica antes de ponerlos: un canal fuera del rack, que solo existe si se usa. */
+  let trying: Promise<Channel> | undefined;
   function stopPreview(): void {
     previews++;
     heard?.stop();
     heard = undefined;
+    void trying?.then((channel) => channel.silence());
   }
   async function preview(sound: Sound): Promise<void> {
     stopPreview();
     const mine = previews;
-    const { source } = sound;
+    const { source, preset, trial } = sound;
+    if (preset && trial) {
+      trying ??= library.get(EMPTY).then((sample) => Channel.create(ctx, '', sample, master));
+      const [channel] = await Promise.all([trying, ctx.resume()]);
+      if (mine !== previews) return;
+      const { id, params } = synthPreset(preset.name);
+      channel.setSynth(params, id);
+      for (const note of trial.notes) channel.noteOn(note, { preview: true, duration: trial.seconds, velocity: trial.notes.length > 1 ? 0.6 : 1 });
+      return;
+    }
     const sample = await decoding(sound, typeof source === 'string' ? library.get(source)
       : source().then(async (file) => decodeSample(ctx, await file.arrayBuffer())));
     if (mine !== previews) return;

@@ -881,7 +881,8 @@ export async function startApp(): Promise<void> {
     const { left, bottom } = $('add').getBoundingClientRect();
     // Si no cabe debajo, el menú se recoloca solo.
     const { current } = song;
-    openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)), undefined, current.curve ? [] : [[{ label: t('session.menu'), run: () => playSession(current) }]]);
+    openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)), undefined, current.curve ? [] : [[{ label: t('session.menu'), run: () => playSession(current) }]],
+      [{ label: t('channel.pick'), run: () => browser?.showInstruments() }]);
   };
 
   dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report((async () => {
@@ -1524,7 +1525,7 @@ export async function startApp(): Promise<void> {
   /** Tocar los patrones en directo: con los botones del JAM, o por las pistas del playlist. */
   function openLauncher(first: 'jam' | 'tracks'): void {
     openWindow({
-      id: 'launcher', keep: () => 'launcher', title: () => t('launcher'), first,
+      id: 'launcher', keep: () => 'launcher', title: (tab) => t(tab === 'tracks' ? 'launcher' : 'jam'), first,
       tabs: [{
         id: 'jam', label: () => t('jam'), icon: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="currentColor"/></svg>',
         createGui() {

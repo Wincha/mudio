@@ -49,6 +49,26 @@ test.describe('teléfono', () => {
     await expect(page.getByRole('dialog', { name: 'Piano roll' })).toContainText('Hat');
   });
 
+  test('«atrás» cierra lo de delante, y sin nada abierto se va de la página', async ({ page }) => {
+    await page.goto('about:blank');
+    await start(page);
+    await page.locator('.channel .name').nth(2).click();
+    await expect(page.locator('.window')).toContainText('Hat');
+    await page.locator('.window .preset-name').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.locator('.window')).toHaveCount(1);
+    await page.goBack();
+    await expect(page.locator('.window')).toHaveCount(0);
+    // Lo que se cierra con su botón no deja nada pendiente.
+    await tab(page, 'Notas').click();
+    await page.locator('.window').getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.locator('.window')).toHaveCount(0);
+    await page.goBack();
+    await expect.poll(() => page.url()).toBe('about:blank');
+  });
+
   test('los pasos van en dos filas de ocho, con sitio para el dedo', async ({ page }) => {
     const boxes = await page.locator('.channel').first().locator('.step').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().toJSON()));
     expect(new Set(boxes.slice(0, 8).map((b) => b.top)).size).toBe(1);
@@ -272,6 +292,12 @@ test.describe('con el dedo', () => {
     await page.locator('#workspace').evaluate((el) => { el.scrollTop = 0; });
     await drag(page, x, y, step.width * 2, 0);
     await expect.poll(() => on(page)).toBe(before + 3);
+  });
+
+  test('en el teléfono se exporta en MP3, que es para mandarlo', async ({ page }) => {
+    await tab(page, 'Archivos').click();
+    await page.getByRole('button', { name: 'Exportar…' }).click();
+    await expect(page.getByRole('dialog', { name: 'Exportar', exact: true }).getByRole('button', { name: 'Formato' })).toContainText('MP3');
   });
 
   test('deslizar sobre un mando desplaza la ventana; de lado, o esperando un poco, lo gira', async ({ page }) => {
