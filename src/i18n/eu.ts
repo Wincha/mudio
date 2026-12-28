@@ -61,6 +61,7 @@ export const messages: Messages = {
   'demo.corrosive': 'Korrosiboa',
   'demo.sunday': 'Igande arratsaldea',
   'demo.hangar': 'Hangarra',
+  'demo.turn': 'erredoblea',
   'demo.lights': 'Argiak · bideoa',
   'demo.dancefloor': 'Dantza-pista · bideoa',
   'demo.karaoke': 'Abestu nirekin · bideoa',

@@ -64,6 +64,7 @@ export const es = {
   'demo.corrosive': 'Corrosiva',
   'demo.sunday': 'Domingo por la tarde',
   'demo.hangar': 'Nave industrial',
+  'demo.turn': 'redoble',
   'demo.lights': 'Luces · vídeo',
   'demo.dancefloor': 'Pista de baile · vídeo',
   'demo.karaoke': 'Canta conmigo · vídeo',

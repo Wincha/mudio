@@ -61,6 +61,7 @@ export const messages: Messages = {
   'demo.corrosive': '腐蚀',
   'demo.sunday': '周日下午',
   'demo.hangar': '机库',
+  'demo.turn': '加花',
   'demo.lights': '灯光 · 视频',
   'demo.dancefloor': '舞池 · 视频',
   'demo.karaoke': '一起唱 · 视频',

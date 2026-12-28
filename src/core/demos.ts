@@ -1,10 +1,11 @@
 import { parseNote } from './assistant.ts';
 import { Demo, FOUR, hits, line, OFFBEATS, perBar, type Note } from './demo-builder.ts';
 import { CLUB } from './demo-club.ts';
+import { splitDemo } from './demo-split.ts';
 import { TOUR } from './demo-tour.ts';
 import { EFFECT_PRESETS } from './effect-presets.ts';
 import type { PatternNote } from './notes.ts';
-import { readInfo, type ProjectState } from './project-state.ts';
+import { readInfo, readProject, type ProjectState } from './project-state.ts';
 import { playSession, SESSION_DEFAULTS, styleChords, styleOptions } from './session.ts';
 
 // Canciones de fábrica, para oír lo que hace el motor nada más abrirlo. Se montan con las mismas
@@ -524,9 +525,17 @@ const BUILDERS: Record<DemoId, (kit: readonly string[]) => ProjectState> = {
   ode, elise, mountain, canon, toccata, acid, gymnopedie, lofi, sunset, neon, ...TOUR, ...CLUB,
 };
 
-/** El proyecto de una canción de fábrica. `kit`, los samples que trae el programa; `title`, su nombre en el idioma de la página. */
-export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): ProjectState =>
-  ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
+/** Las que no van en 4/4: los pasos de sus compases. */
+const BARS: Partial<Record<DemoId, number>> = { gymnopedie: 12 };
+
+/** Una canción tal como está escrita: un patrón por parte, con todos sus instrumentos. */
+export const writtenDemo = (id: DemoId, kit: readonly string[]): ProjectState => BUILDERS[id](kit);
+/**
+ * El proyecto de una canción de fábrica, con cada instrumento en sus patrones. `kit`, los samples que trae el programa;
+ * `title` y `fill`, su nombre y cómo se llama un redoble, en el idioma de la página.
+ */
+export const buildDemo = (id: DemoId, kit: readonly string[], title?: string, fill = 'fill'): ProjectState =>
+  readProject({ ...splitDemo(writtenDemo(id, kit), fill, BARS[id]), info: readInfo({ title, ...DEMO_INFO[id] }) });
 
 /** Plantillas: los canales de un estilo, con su mezcla y un ritmo para empezar. Los demás, por escribir. */
 export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock', 'chiptune', 'podcast'] as const;

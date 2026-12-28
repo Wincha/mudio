@@ -61,6 +61,7 @@ export const messages: Messages = {
   'demo.corrosive': '腐食',
   'demo.sunday': '日曜の午後',
   'demo.hangar': '格納庫',
+  'demo.turn': 'フィル',
   'demo.lights': '光・ビデオ',
   'demo.dancefloor': 'ダンスフロア・ビデオ',
   'demo.karaoke': '一緒に歌おう・ビデオ',

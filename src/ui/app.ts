@@ -966,11 +966,14 @@ export async function startApp(): Promise<void> {
       name: `demo.${id}` as const,
       genre: DEMO_INFO[id].genre,
       open(opened) {
-        const state = buildDemo(id, kitNames, t(`demo.${id}`));
+        const state = buildDemo(id, kitNames, t(`demo.${id}`), t('demo.turn'));
         project.openState(state, t(`demo.${id}`), () => {
           opened();
           // Las que dicen qué ventanas llevan ya las abren solas.
-          if (!state.open) arranged();
+          if (state.open) return;
+          arranged();
+          // La de vídeo de la canción anterior se quedaría abierta y vacía.
+          if (!state.channels.some((c) => c.visual)) findWindow('video')?.close();
         });
       },
     })),

@@ -61,6 +61,7 @@ export const messages: Messages = {
   'demo.corrosive': 'Corrosive',
   'demo.sunday': 'Dimanche après-midi',
   'demo.hangar': 'Hangar',
+  'demo.turn': 'roulement',
   'demo.lights': 'Lumières · vidéo',
   'demo.dancefloor': 'Piste de danse · vidéo',
   'demo.karaoke': 'Chante avec moi · vidéo',

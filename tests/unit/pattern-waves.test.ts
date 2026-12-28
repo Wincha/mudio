@@ -1,10 +1,10 @@
 import { expect, test, vi } from 'vitest';
-import { buildDemo } from '../../src/core/demos.ts';
+import { writtenDemo } from '../../src/core/demos.ts';
 import { createKit } from '../../src/core/kit.ts';
 import { PatternWaves, patternPath, waveBatch, waveKey, waveOf, WAVE_POINTS } from '../../src/core/pattern-waves.ts';
 import type { ProjectState } from '../../src/core/project-state.ts';
 
-const song = () => buildDemo('ode', createKit().map((k) => k.name));
+const song = () => writtenDemo('ode', createKit().map((k) => k.name));
 
 test('la onda de un patrón depende de lo que suena en él, no de cómo se llama ni de si está callado', () => {
   const state = song();
