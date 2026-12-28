@@ -203,8 +203,10 @@ test('lo que dice de los plugins la configuración cambia con el idioma', async 
   await page.locator('#settings-plugins').click();
   const box = page.locator('.box.plugins');
   await expect(box).toContainText('Instrumentos: 1. Efectos: 2.');
+  await page.locator('#settings-general').click();
   await page.getByRole('button', { name: 'Idioma' }).click();
   await page.getByRole('menu').getByText('English').click();
+  await page.locator('#settings-plugins').click();
   await expect(box).toContainText('Instruments: 1. Effects: 2.');
   await expect(box).not.toContainText('La de siempre');
 });

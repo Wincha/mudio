@@ -27,6 +27,8 @@ test('el graph editor se abre bajo la fila y cambia los valores de cada paso', a
   const r = (await row(page, 1).boundingBox())!;
   const g = (await graph(page).boundingBox())!;
   expect(Math.abs(g.y - (r.y + r.height))).toBeLessThan(2);
+  // Entero a la vista: el rack le hace sitio también cuando sobresale por debajo.
+  await expect(graph(page).getByRole('tab').first()).toBeInViewport({ ratio: 1 });
   // Cada columna, justo debajo de su paso.
   const column = (n: number) => graph(page).getByRole('slider', { name: `Paso ${n}`, exact: true });
   expect((await column(3).boundingBox())!.x).toBeCloseTo((await step(page, 1, 3).boundingBox())!.x, 0);

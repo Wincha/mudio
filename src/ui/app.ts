@@ -1298,6 +1298,7 @@ export async function startApp(): Promise<void> {
       graph = createGraphEditor(hint, first, visibleSteps());
       $('channels').append(graph.el);
       graph.show(selected.channel, selected.row.el);
+      if (!isCompact() && !grows()) graph.el.scrollIntoView({ block: 'nearest' });
     }
     $('open-graph').setAttribute('aria-pressed', String(graph !== undefined));
   }

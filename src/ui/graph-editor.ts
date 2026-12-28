@@ -78,6 +78,10 @@ export function createGraphEditor(hint: (text: string) => void, start: number, c
       const cell = row.querySelector<HTMLElement>('.steps-cell')!;
       el.style.left = `${cell.offsetLeft}px`;
       el.style.width = `${cell.offsetWidth}px`;
+      // Lo que sobresale por debajo de los canales: el rack le hace sitio, o su lista lo recortaría.
+      const list = el.parentElement;
+      const end = [...list?.querySelectorAll<HTMLElement>('.channel') ?? []].at(-1);
+      if (end) list!.style.setProperty('--below', `${Math.max(0, el.offsetTop + el.offsetHeight - end.offsetTop - end.offsetHeight)}px`);
     }
     buttons.forEach((b, i) => b.setAttribute('aria-selected', String(VALUES[i] === value)));
     columns.forEach(({ column, bar }, i) => {

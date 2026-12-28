@@ -51,6 +51,7 @@ test.describe('la primera vez', () => {
     await expect(welcome.getByText('siete días')).toBeVisible();
     await welcome.getByRole('button', { name: 'Cerrar' }).click();
     await page.locator('#settings').click();
+    await page.locator('#settings-info').click();
     await expect(warning).toBeVisible();
   });
   test('abrir una canción también es elegir', async ({ page }) => {

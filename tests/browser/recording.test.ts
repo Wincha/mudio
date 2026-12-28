@@ -11,6 +11,7 @@ async function open(page: Page) {
   await page.goto('/');
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await page.locator('.midi').getByRole('button', { name: 'Conectar' }).click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
   await page.locator('#settings').click();

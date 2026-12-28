@@ -35,12 +35,12 @@ test('las canciones de fábrica van primero entre las canciones y se abren en mo
   await expect(page).toHaveTitle('mudio · Oda a la alegría (Beethoven)');
   expect(await names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Bass', 'Keys', 'Lead']);
   await expect(page.locator('#mode-song')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.clip')).toHaveCount(4);
+  await expect(page.locator('.clip')).toHaveCount(62);
   // Recién abierta no hay nada que deshacer ni que guardar: otra se abre sin preguntar.
   await songs(page).getByRole('button', { name: /^Ácido/ }).click();
   await expect(page).toHaveTitle('mudio · Ácido (original de mudio)');
   expect(await names(page)).toEqual(['Kick', 'Clap', 'Hat', '303', 'Pad']);
-  await expect(page.locator('.clip')).toHaveCount(6);
+  await expect(page.locator('.clip')).toHaveCount(21);
 
   // Suena: el reloj avanza en modo canción.
   const clock = page.locator('.clock');
@@ -83,7 +83,7 @@ test('«El faro» baja su voz grabada, la pone en el playlist y no falta nada', 
   expect((await file).ok()).toBe(true);
   await expect(page).toHaveTitle(/El faro/);
   expect((await names(page))[0]).toBe('Voice');
-  await expect(page.locator('.clip')).toHaveCount(5);
+  await expect(page.locator('.clip')).toHaveCount(14);
   await expect(page.locator('.channel.missing')).toHaveCount(0);
   // Lo que se decodifica suena, y dura lo que dice.
   const heard = await page.evaluate(async (url) => {

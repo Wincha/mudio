@@ -140,6 +140,6 @@ test('lo que no es una imagen de verdad se dice, y no deja un canal a medias', a
     data.items.add(new File([new Uint8Array(50)], 'rota.png', { type: 'image/png' }));
     for (const type of ['dragover', 'drop']) document.getElementById('workspace')!.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
   });
-  await expect(page.locator('#hint')).toContainText('no sabe abrir «rota.png»');
+  await expect(page.locator('#hint')).toContainText('No se puede abrir «rota.png»');
   await expect(page.locator('.channel')).toHaveCount(4);
 });

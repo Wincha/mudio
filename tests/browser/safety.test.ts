@@ -69,10 +69,11 @@ test('dos pestañas no se pisan, y lo que se cambia del programa en una lo sabe 
 
   await page.locator('#open-playlist').click();
   await page.getByRole('button', { name: 'Seguir la reproducción' }).click();
-  await environmentHas(page, '"follow":false');
+  await page.locator('.menu').getByText('No seguir').click();
+  await environmentHas(page, '"follow":"off"');
   await other.locator('.clock').click();
   await environmentHas(other, '"clock":"');
-  await environmentHas(other, '"follow":false');
+  await environmentHas(other, '"follow":"off"');
 
   // Al cerrarla, lo suyo queda de copia para la siguiente vez.
   await other.close();
@@ -151,6 +152,7 @@ test('los atajos valen con Cmd y por su letra, y el espacio marca la casilla que
   await expect(page.locator('.roll .note.chosen')).toHaveCount(2);
 
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   const box = page.getByRole('dialog', { name: 'Configuración' }).getByRole('checkbox').first();
   const before = await box.isChecked();
   await box.focus();

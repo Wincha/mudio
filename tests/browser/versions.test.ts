@@ -47,6 +47,7 @@ test('la compresión se elige en la configuración, y todo se abre sin importar 
   await page.locator('#settings').click();
   const saved: Uint8Array<ArrayBuffer>[] = [];
   for (const [label, name, method] of [['Zstandard', 'zstd', 93], ['Sin comprimir', 'store', 0], ['Deflate', 'deflate', 8]] as const) {
+    await page.locator('#settings-files').click();
     await settings(page).getByRole('button', { name: 'Compresión' }).click();
     await page.getByRole('menu').getByText(label).click();
     const file = await saveProject(page);
@@ -56,6 +57,7 @@ test('la compresión se elige en la configuración, y todo se abre sin importar 
     const view = new DataView(file.buffer);
     const second = 30 + view.getUint32(18, true) + view.getUint16(26, true);
     expect(view.getUint16(second + 8, true)).toBe(method);
+    await page.locator('#settings-general').click();
     const env = await save(page, () => settings(page).getByRole('button', { name: 'Guardar entorno…' }).click());
     expect(new TextDecoder().decode(env.slice(0, 600))).toContain(`"compression": "${name}"`);
   }
@@ -85,7 +87,7 @@ test('un proyecto más nuevo se abre avisando si es compatible; si no, pide actu
   await expect(page.locator('#hint')).toContainText('9.8.7');
 });
 
-test('la versión del programa está en «Acerca de»', async ({ page }) => {
+test('la versión del programa está en «Información»', async ({ page }) => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));
   await page.locator('#settings').click();
   await expect(settings(page).getByText(`mudio ${version}`)).toBeAttached();
