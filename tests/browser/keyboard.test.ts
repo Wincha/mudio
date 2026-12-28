@@ -145,3 +145,20 @@ test('un mando va a saltos con Re Pág y Av Pág, y a sus extremos con Inicio y 
   await volume.press('End');
   await expect(volume).toHaveAttribute('aria-valuenow', (await volume.getAttribute('aria-valuemax'))!);
 });
+
+test('las pistas del playlist son una sola parada, y se recorren con las flechas', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('F8');
+  const leds = page.locator('.playlist .head .led');
+  const stops = () => page.locator('.playlist .head button').evaluateAll((all) => all.filter((b) => (b as HTMLElement).tabIndex === 0).length);
+  expect(await stops()).toBe(1);
+  await leds.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(leds.nth(2)).toBeFocused();
+  expect(await stops()).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect(leds.nth(2)).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Home');
+  await expect(leds.first()).toBeFocused();
+});

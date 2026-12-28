@@ -7,6 +7,7 @@ import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight, openConfirm, openName, openRename } from './forms.ts';
 import { createGridEditor } from './grid-editor.ts';
+import { moveIn, oneStop } from './keyboard.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
 import { patternTint } from './theme.ts';
@@ -439,14 +440,27 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   };
   el.append(picker, main);
 
-  const leds = Array.from({ length: TRACKS }, (_, track) => {
+  /** Donde se para el tabulador. */
+  let stop: HTMLButtonElement | undefined;
+  const leds: HTMLButtonElement[] = Array.from({ length: TRACKS }, (_, track) => {
     const head = make('div', 'head');
     const led = make('button', 'led');
     led.type = 'button';
     tag(led, 'title', 'playlist.track', { n: track + 1 });
     led.onclick = () => song.toggleTrack(track);
+    // El tabulador se para una vez en todas las pistas; plegar está también en su menú.
+    led.onkeydown = (e) => {
+      const to = moveIn(e, rowOf.get(track) ?? 0, shown.length, 'ArrowUp', 'ArrowDown');
+      if (to === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stop = leds[shown[to]];
+      oneStop(leds, stop);
+      stop.focus();
+    };
     const fold = make('button', 'fold');
     fold.type = 'button';
+    fold.tabIndex = -1;
     fold.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 3l3 4 3-4z"/></svg>';
     fold.onclick = () => song.foldTrack(track, !song.tracks.get(track)?.folded);
     head.append(fold, make('span', 'track-name'), led);
@@ -548,6 +562,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       if (color) head.style.setProperty('--tint', color);
       else head.style.removeProperty('--tint');
     });
+
+    oneStop(leds, stop?.parentElement!.hidden ? undefined : stop);
 
     const end = song.clips.reduce((m, c) => Math.max(m, c.start + song.clipLength(c)), 0);
     setBars(Math.max(64, Math.ceil(end / STEPS / 16) * 16 + 16));
