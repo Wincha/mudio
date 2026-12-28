@@ -146,6 +146,8 @@ test('la consola cabe entera en cualquier ancho, a los dos lados de cada corte',
 });
 
 test('el fondo y la consola llegan hasta donde llegue la página', async ({ page }) => {
+  // Solo si se ha elegido que crezca.
+  await page.evaluate(() => document.documentElement.toggleAttribute('data-overflow', true));
   await page.setViewportSize({ width: 1000, height: 500 });
   await page.locator('#open-roll').click();
   const title = (await page.locator('.window-title').boundingBox())!;

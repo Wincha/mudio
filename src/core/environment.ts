@@ -77,6 +77,10 @@ export interface RecordOptions {
   back: (typeof BACKS)[number];
 }
 
+/** Seguir la reproducción: nada; de página en página, al salirse de lo que se ve; o deslizándose, con el cabezal quieto. Por nombre: solo se añade. */
+export const FOLLOW_MODES = ['off', 'page', 'smooth'] as const;
+export type FollowMode = (typeof FOLLOW_MODES)[number];
+
 /** Las listas de carpetas del entorno. */
 export type FolderKind = 'folders' | 'songFolders';
 
@@ -99,8 +103,12 @@ export interface Environment {
   browser: boolean;
   /** Si el piano roll enseña detrás las notas de los otros canales. */
   ghosts: boolean;
-  /** Si el playlist y el piano roll siguen la reproducción cuando se sale de lo que se ve. */
-  follow: boolean;
+  /** Cómo siguen el playlist y el piano roll la reproducción. */
+  follow: FollowMode;
+  /** Si los clips de patrón enseñan su onda en vez de sus notas. Sin decidir, según el equipo. */
+  waves?: boolean;
+  /** Si la página crece con las ventanas que se salen, con barras para llegar. Si no, se quedan dentro del espacio de trabajo. */
+  overflow: boolean;
   /** Los pasos que enseña el rack de una vez. */
   rackSteps: number;
   audio: AudioOptions;
@@ -183,6 +191,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 21: el lanzador por pistas: cada cuánto entra lo que se lanza y si lo tocan los pads.
   (p) => p,
+  // 22: seguir la reproducción tiene tres formas. Lo que estaba puesto de fábrica pasa a la de ahora. Y la onda de los patrones (`waves`) y si la página crece (`overflow`).
+  (p) => ({ ...p, follow: (p as { follow?: unknown }).follow === false ? 'off' : 'smooth' }),
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -289,7 +299,9 @@ function readEnvironment(from: object, version: number): Environment {
     browser: raw.browser !== false,
     ghosts: raw.ghosts !== false,
     favorites: Array.isArray(raw.favorites) ? raw.favorites.filter((x): x is string => typeof x === 'string' && x.length < 1000).slice(0, 5000) : [],
-    follow: raw.follow !== false,
+    follow: FOLLOW_MODES.find((v) => v === raw.follow) ?? 'smooth',
+    ...(typeof raw.waves === 'boolean' && { waves: raw.waves }),
+    overflow: raw.overflow === true,
     rackSteps: readRackSteps(raw.rackSteps),
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),

@@ -35,6 +35,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   /** Los clips de audio que toca. Sin ninguno en el playlist, nada. */
   setClips?(clips: ClipSequence | undefined): void;
 };
+/** Pasos de un tiempo. */
+const BEAT = 4;
 /** Los mandos de un canal que se mueven solos, por parámetro. */
 type Moves = ReadonlyMap<string, readonly Point[]>;
 
@@ -1259,7 +1261,38 @@ export class Song {
     this.onAutomation(moves, this.lap, offset + this.base);
   }
 
+  /** Dónde empieza cada nota, en orden, por lista de notas. Se rehace al cambiar algo. */
+  private readonly onsets = new Map<readonly PatternNote[], number[]>();
+  /** Si en el patrón empieza algo entre esos dos pasos suyos. */
+  strikes(pattern: Pattern, from: number, to: number, heard: (channel: Player) => boolean = () => true): boolean {
+    for (const [channel, notes] of pattern.notes) {
+      if (notes.length === 0 || !heard(channel)) continue;
+      let starts = this.onsets.get(notes);
+      if (!starts) this.onsets.set(notes, starts = notes.map((n) => n.start).sort((a, b) => a - b));
+      let [low, high] = [0, starts.length];
+      while (low < high) {
+        const half = (low + high) >> 1;
+        if (starts[half] < from) low = half + 1;
+        else high = half;
+      }
+      if (starts[low] < to) return true;
+    }
+    return false;
+  }
+  /** Los clips que suenan en los que empieza algo entre esos dos pasos de la canción. Los de audio, mientras duran, cada tiempo. */
+  struck(from: number, to: number, heard: (channel: Player) => boolean = () => true): Clip[] {
+    return this.clips.filter((c) => {
+      if (c.muted || c.start >= to || this.mutedTracks.has(c.track) || c.start + this.clipLength(c) <= from) return false;
+      if (c.audio) return heard(c.audio) && (c.start >= from || Math.ceil(from / BEAT) * BEAT < to);
+      return this.turnsOf(c).some((x) => {
+        const by = (x.offset ?? 0) - x.start;
+        return x.start < to && x.start + x.length > from && this.strikes(c.pattern, Math.max(from, x.start) + by, Math.min(to, x.start + x.length) + by, heard);
+      });
+    });
+  }
+
   private compileNotes(clips: (PatternClip & { length: number })[], moves: Lanes): void {
+    this.onsets.clear();
     const { offset, base: from, lap: loop } = this;
     const span = this.live ? ENDLESS : this.length;
     const patternSteps = this.patternLength(this.current);

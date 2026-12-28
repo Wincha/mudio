@@ -206,6 +206,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 84: los plugins, en un canal o en una ranura (`plugin`: cuál es y su estado). Las versiones anteriores dejan el canal sin sonido y la ranura vacía.
   (p) => p,
+  // 85: si una ventana asoma por el borde a propósito (`out`). Las versiones anteriores la dejan donde esté.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -340,6 +342,8 @@ export interface Place {
   left: number;
   top: number;
   width: number;
+  /** Asoma por un borde de la pantalla porque se ha dejado así: al volver no se mete dentro. */
+  out?: true;
 }
 
 /** Una ventana abierta. `id`, su nombre fijo: `mixer`, `channel-3`, `effect:1:0`… Lo que no se conozca, no se abre. */
@@ -359,11 +363,12 @@ const isPlace = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && M
 function readOpen(raw: unknown): OpenWindow[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw.slice(0, MAX_OPEN).flatMap((x): OpenWindow[] => {
-    const { id, left, top, width, size, state, tab } = (x ?? {}) as Record<string, unknown>;
+    const { id, left, top, width, size, state, tab, out } = (x ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string' || id.length > 100 || ![left, top, width].every(isPlace)) return [];
     return [{
       id, left: left as number, top: top as number, width: width as number,
       ...(Array.isArray(size) && size.length === 2 && size.every((n) => isPlace(n) && n > 0) && { size: size as [number, number] }),
+      ...(out === true && { out: true as const }),
       ...((state === 'maximised' || state === 'minimised') && { state }),
       ...(typeof tab === 'string' && tab.length <= 100 && { tab }),
     }];
@@ -375,7 +380,7 @@ function readPlaces(raw: unknown): Record<string, Place> | undefined {
   const places = Object.entries(raw).slice(0, MAX_PLACES).flatMap(([id, p]): [string, Place][] => {
     if (typeof p !== 'object' || p === null || id.length > 100) return [];
     const { left, top, width } = p as Record<string, unknown>;
-    return isPlace(left) && isPlace(top) && isPlace(width) ? [[id, { left: left as number, top: top as number, width: width as number }]] : [];
+    return isPlace(left) && isPlace(top) && isPlace(width) ? [[id, { left: left as number, top: top as number, width: width as number, ...((p as Place).out === true && { out: true as const }) }]] : [];
   });
   return Object.fromEntries(places);
 }

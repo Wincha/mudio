@@ -7,7 +7,7 @@ import { SCALES, type ScaleId } from '../core/melody.ts';
 import { fitToKey, inKey, isRoot, ROOTS, toKey, type SongKey } from '../core/song-key.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
-import { createGridEditor } from './grid-editor.ts';
+import { createGridEditor, type Following } from './grid-editor.ts';
 import { paintBar, VALUES, valueAt, VELOCITY } from './note-values.ts';
 import { noteName } from '../core/note-name.ts';
 import { noteAction } from './video.ts';
@@ -33,7 +33,7 @@ export interface RollHost {
   /** Si se enseñan las de los demás. Es del programa: se guarda en el entorno. */
   ghosts: { get(): boolean; set(on: boolean): void };
   /** Si sigue la reproducción. También es del programa. */
-  follow: { get(): boolean; set(on: boolean): void };
+  follow: Following;
   /** Con `true`, lo que cambie es un solo paso del historial hasta que se llame con `false`. */
   hold(on: boolean): void;
   /** El patrón empieza a sonar en ese paso: se ha pulsado ahí en la regla. */
@@ -64,7 +64,8 @@ export interface PianoRoll {
   released(channel: Channel, note: number): void;
   chooseAll(): void;
   /** Sin valor, no hay nada sonando que seguir. */
-  setPosition(step: number | undefined): void;
+  /** Con `running`, está sonando. */
+  setPosition(step: number | undefined, running?: boolean): void;
   destroy(): void;
 }
 
@@ -553,9 +554,9 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
   return {
     drawGuides, pressed, released, chooseAll,
     el, show,
-    setPosition(step) {
+    setPosition(step, running) {
       playhead.hidden = step === undefined;
-      if (step !== undefined) setPosition(step);
+      if (step !== undefined) setPosition(step, running);
     },
     destroy: () => stop(),
   };

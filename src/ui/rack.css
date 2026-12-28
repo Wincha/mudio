@@ -12,6 +12,13 @@ html { background: var(--background); accent-color: var(--accent); }
 :root:not([data-scheme]) body { visibility: hidden; }
 /* Al menos lo que ocupa la consola: si no cabe, la página se desplaza y el fondo la acompaña. */
 body { margin: 0; min-width: min-content; min-height: 100vh; min-height: 100dvh; color: var(--ink); font: 14px/1.4 var(--font); }
+/* Nada se sale del espacio de trabajo, salvo que se prefiera que la página crezca: lo alto se desplaza por dentro. */
+:root:not([data-overflow], [data-compact]) { overflow: hidden; }
+:root:not([data-overflow], [data-compact]) body { position: relative; min-width: 0; height: 100vh; height: 100dvh; min-height: 0; overflow: clip; }
+:root:not([data-overflow], [data-compact]) .rack { display: flex; flex-direction: column; max-width: calc(var(--room) - 8px); max-height: calc(100vh - 56px); max-height: calc(100dvh - 56px); }
+:root:not([data-overflow], [data-compact]) .rack > * { flex: none; }
+:root:not([data-overflow], [data-compact]) .rack > .channels { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--dim) #0000; }
+:root:not([data-overflow], [data-compact]) .rack.tall > .channels { scrollbar-gutter: stable; }
 /* Sin `position`: el rack y las ventanas se colocan en coordenadas de página. */
 #workspace { min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); }
 /* Navegador de archivos: el espacio de trabajo le deja sitio, y las ventanas se ajustan al que queda (`--room`), o la página

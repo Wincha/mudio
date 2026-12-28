@@ -4,7 +4,9 @@ import { div } from './dom.ts';
 import { onLongPress, SLACK } from './long-press.ts';
 import { createFling } from './fling.ts';
 import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
+import { FOLLOW_MODES, type FollowMode } from '../core/environment.ts';
 import { say } from './keyboard.ts';
+import { openMenu } from './popup.ts';
 import { isMod, letterOf } from './keys.ts';
 
 /** Dónde está y cuánto ocupa algo en la rejilla, en pasos y filas. */
@@ -66,11 +68,18 @@ export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZ
   press?(hit: T | undefined, step: number, row: number): boolean;
   /** El cursor que pone la herramienta, si no es el de siempre. */
   cursor?(): string | undefined;
-  /** Seguir la reproducción: si se activa, al salirse de lo que se ve la rejilla salta a donde va. */
-  follow?: { get(): boolean; set(on: boolean): void };
+  /** Cómo sigue la reproducción. */
+  follow?: Following;
 }
 
-export interface GridEditor<T> extends Timeline {
+/** Cómo se sigue la reproducción. Es del programa: se guarda en el entorno. */
+export interface Following { get(): FollowMode; set(mode: FollowMode): void }
+
+export interface GridEditor<T> extends Omit<Timeline, 'setPosition'> {
+  /** Pone el cabezal. Con `running`, está sonando: si hay que deslizar la rejilla con él, es ahora. */
+  setPosition(step: number, running?: boolean): void;
+  /** Lo que se ve de un elemento, si está dibujado. */
+  shown(item: T): HTMLElement | undefined;
   selection: Set<T>;
   /** Barra con la duración y las acciones de lo elegido. Solo se ve al usar el dedo. */
   bar: HTMLElement;
@@ -91,6 +100,11 @@ type Drag<T> =
   | { kind: 'paint'; start: number; row: number; length: number }
   | { kind: 'frame'; step: number; row: number; base: Set<T> }
   | { kind: 'erase' };
+
+/** Dónde se queda el cabezal al deslizarse la rejilla, de lo que se ve: casi todo es lo que viene. */
+const HEAD_AT = 0.22;
+/** Lo que tarda en ponerse a su paso, y lo que espera si se está tocando la rejilla, en ms. */
+const [CATCH_UP, LET_GO] = [400, 2500];
 
 const LENGTHS: [string, number][] = [['¼', 0.25], ['½', 0.5], ['1', 1], ['2', 2], ['4', 4]];
 const ICONS = {
@@ -234,21 +248,65 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     button('zoom.in', ICONS.zoomIn, () => timeline.zoom(1)), manyButton);
   if (o.follow) {
     const { follow } = o;
+    const show = () => followButton.setAttribute('aria-pressed', String(follow.get() !== 'off'));
     const followButton = button('follow', ICONS.follow, () => {
-      follow.set(!follow.get());
-      followButton.setAttribute('aria-pressed', String(follow.get()));
+      const { left, bottom } = followButton.getBoundingClientRect();
+      openMenu(left, bottom, t('follow'), [[FOLLOW_MODES.map((mode) => ({
+        label: t(`follow.${mode}`), checked: follow.get() === mode,
+        run() {
+          follow.set(mode);
+          show();
+        },
+      }))]]);
     });
-    followButton.setAttribute('aria-pressed', String(follow.get()));
+    followButton.setAttribute('aria-haspopup', 'menu');
+    show();
     tools.append(followButton);
   }
 
-  /** Lleva la rejilla a donde está sonando si se ha salido de lo que se ve, dejándolo cerca del borde izquierdo. */
-  function setPosition(step: number): void {
+  /** Hasta cuándo se deja quieta: mientras se toca, y un rato después. */
+  let still = 0;
+  /** Lo que le faltaba para estar en su sitio al empezar a deslizarse, y cuándo fue. */
+  let gap = 0;
+  let since: number | undefined;
+  const release = () => {
+    removeEventListener('pointerup', release);
+    removeEventListener('pointercancel', release);
+    still = performance.now() + LET_GO;
+  };
+  scroll.addEventListener('pointerdown', () => {
+    still = Infinity;
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+  }, { capture: true });
+  for (const type of ['wheel', 'keydown'] as const) scroll.addEventListener(type, () => { if (still < Infinity) still = performance.now() + LET_GO; }, { passive: true });
+
+  /** Lleva la rejilla a donde está sonando: deslizándose con ello o, si se ha salido de lo que se ve, de un salto. */
+  function setPosition(step: number, running = false): void {
     timeline.setPosition(step);
-    if (!o.follow?.get()) return;
+    const mode = o.follow?.get() ?? 'off';
+    if (mode === 'off') return;
     const x = step * view.px;
     const left = scroll.scrollLeft;
     const [width] = timeline.seen();
+    if (mode === 'smooth' && running) {
+      const now = performance.now();
+      if (now < still) {
+        since = undefined;
+        return;
+      }
+      // Al mismo píxel que el cabezal: si no, temblaría.
+      const ratio = devicePixelRatio || 1;
+      const goal = Math.max(0, Math.min(scroll.scrollWidth - scroll.clientWidth, Math.round((x - width * HEAD_AT) * ratio) / ratio));
+      if (width <= 0) return;
+      if (since === undefined) [gap, since] = [goal - left, now];
+      // Si no se ve (al empezar otra vuelta), de un salto.
+      if (x < left || x > left + width) gap = 0;
+      const to = goal - gap * (1 - Math.min(1, (now - since) / CATCH_UP)) ** 3;
+      if (Math.abs(to - left) >= 0.5 / ratio) scroll.scrollLeft = to;
+      return;
+    }
+    since = undefined;
     if (width > 0 && (x < left || x > left + width - 8)) scroll.scrollLeft = Math.max(0, x - 8);
   }
 
@@ -699,5 +757,5 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     for (const p of presets) p.b.setAttribute('aria-pressed', String([...selection].every((item) => model.read(item).length === p.length)));
   }
 
-  return { ...timeline, setPosition, selection, bar, tools, draw, onkeydown, chooseAll };
+  return { ...timeline, setPosition, shown: (item) => drawn.get(item)?.el, selection, bar, tools, draw, onkeydown, chooseAll };
 }

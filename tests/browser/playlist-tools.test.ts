@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { snapToBeats } from './stored.ts';
+import { reload, saved, snapToBeats } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -136,7 +136,28 @@ test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ 
   await page.keyboard.press('Space');
   await expect.poll(() => scroll.evaluate((e) => e.scrollLeft), { timeout: 10000 }).toBeGreaterThan(100);
   await page.keyboard.press('Space');
+  // Deslizándose, el cabezal se queda quieto y casi todo lo que se ve es lo que viene.
+  await scroll.evaluate((e) => { e.scrollLeft = 0; });
+  await page.waitForTimeout(2600);
+  await page.keyboard.press('Space');
+  await expect.poll(() => scroll.evaluate((e) => e.scrollLeft), { timeout: 10000 }).toBeGreaterThan(150);
+  const places = await page.evaluate(async () => {
+    const [head, heads, box] = ['.playhead', '.heads', '.timeline'].map((s) => document.querySelector(`.playlist ${s}`)!);
+    const all: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      await new Promise(requestAnimationFrame);
+      const from = heads.getBoundingClientRect().right;
+      all.push((head.getBoundingClientRect().left - from) / (box.getBoundingClientRect().right - from));
+    }
+    return all;
+  });
+  expect(Math.min(...places)).toBeGreaterThan(0.15);
+  expect(Math.max(...places)).toBeLessThan(0.3);
+  // Y el clip que suena se enciende.
+  await expect.poll(() => playlist(page).locator('.clip-light').evaluateAll((all) => all.some((e) => Number((e as HTMLElement).style.opacity) > 0)), { intervals: [20] }).toBe(true);
+  await page.keyboard.press('Space');
   await follow.click();
+  await page.locator('.menu').getByText('No seguir').click();
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   await scroll.evaluate((e) => { e.scrollLeft = 0; });
   await page.keyboard.press('Space');
@@ -192,4 +213,26 @@ test('un clip de patrón estirado se repite, y con su botón deja de hacerlo', a
   await page.waitForTimeout(700);
   await page.reload();
   await expect(playlist(page).locator('.clip-turn')).toHaveCount(2);
+});
+
+test('los clips enseñan la onda de lo que suena su patrón, y se puede quitar', async ({ page }) => {
+  await step(page, 0, 1).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  const wave = playlist(page).locator('.clip .pattern-wave path');
+  await expect(wave).toHaveCount(1);
+  const before = await wave.getAttribute('d');
+  // Otro golpe, otra onda. Y al deshacer, la de antes.
+  await step(page, 0, 9).click();
+  await expect(wave).not.toHaveAttribute('d', before!);
+  await page.keyboard.press('Control+z');
+  await expect(wave).toHaveAttribute('d', before!);
+  const button = playlist(page).getByRole('button', { name: 'Onda de los patrones' });
+  // El rack está delante.
+  await button.press('Enter');
+  await expect(wave).toHaveCount(0);
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await saved(page);
+  await reload(page);
+  await expect(wave).toHaveCount(0);
 });

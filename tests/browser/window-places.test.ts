@@ -238,3 +238,37 @@ test('la ventana de un canal nuevo se abre al lado del rack, sin tapar sus pasos
   await page.setViewportSize({ width: 1280, height: 800 });
   expect((await add('FM Synth'))[1]).toBe(1280);
 });
+
+test('en una pantalla baja nada saca barras: lo que se abre queda dentro, y el rack se desplaza por dentro', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  const outside = () => page.evaluate(() => {
+    const { scrollWidth, scrollHeight } = document.documentElement;
+    const over = [...document.querySelectorAll('#rack, .window')].map((e) => e.getBoundingClientRect()).filter((r) => r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < 47);
+    return [scrollWidth - innerWidth, scrollHeight - innerHeight, over.length];
+  });
+  await page.keyboard.press('F5');
+  await page.keyboard.press('F9');
+  await expect(page.getByRole('dialog', { name: 'Mixer' })).toBeVisible();
+  await expect.poll(outside).toEqual([0, 0, 0]);
+  await page.keyboard.press('F9');
+  await page.keyboard.press('F5');
+  await expect(page.locator('.window')).toHaveCount(0);
+  for (let i = 0; i < 12; i++) {
+    await page.locator('#add').click();
+    await page.locator('.menu').getByRole('menuitem', { name: 'Kick Synth', exact: true }).click();
+  }
+  await expect(page.locator('.channel')).toHaveCount(16);
+  await expect.poll(outside).toEqual([0, 0, 0]);
+  // El último, recién añadido, a la vista; y el botón de añadir, siempre.
+  await expect(page.locator('.channel').last().locator('.name')).toBeInViewport();
+  await expect(page.locator('#add')).toBeInViewport();
+  // Con la pantalla más pequeña, siguen dentro.
+  await page.keyboard.press('F5');
+  await page.setViewportSize({ width: 1100, height: 540 });
+  await expect.poll(outside).toEqual([0, 0, 0]);
+  // Quien prefiera que la página crezca, puede.
+  await page.evaluate(() => document.documentElement.toggleAttribute('data-overflow', true));
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+});

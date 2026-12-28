@@ -370,6 +370,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     return x + width >= GRIP && x <= clientWidth - GRIP && y >= 0 && y <= clientHeight - title.offsetHeight;
   };
   // En el centro de lo que se ve del espacio de trabajo o al lado de `beside`, y un poco más allá si ya hay otra justo ahí.
+  const where = (): Place => ({ left: position.left, top: position.top, width: el.offsetWidth, ...(position.out && { out: true }) });
   const placeDefault = () => {
     const { clientWidth, clientHeight } = document.documentElement;
     const area = workspace();
@@ -391,6 +392,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       top += STEP;
     }
     position.place(left, top);
+    position.contain();
   };
   minimise.onclick = () => {
     body.hidden = !body.hidden;
@@ -462,7 +464,7 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     },
     restore(w) {
       tabs.find((x) => x.tab.id === w.tab)?.show();
-      if (w.width > 0) places.set(spec.id, { left: w.left, top: w.top, width: w.width });
+      if (w.width > 0) places.set(spec.id, { left: w.left, top: w.top, width: w.width, ...(w.out && { out: true }) });
       if (unplaced) {
         wide = w;
         return;
@@ -470,6 +472,8 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       const put = () => {
         position.put(w.left, w.top);
         if (!reachable(el.offsetWidth)) placeDefault();
+        else if (w.out) position.out = true;
+        else position.contain();
         // Solo si hay algo que la tape: con el ratón puede asomar por el borde de la pantalla.
         if (workspace().left > 0 || isTouch()) handle.uncover();
       };
@@ -483,11 +487,13 @@ export function openWindow(spec: WindowSpec): WindowHandle {
         if (w.state === 'maximised') setMaximised(true);
       });
     },
-    place: () => (unplaced ? undefined : { left: position.left, top: position.top, width: el.offsetWidth }),
+    place: () => (unplaced ? undefined : where()),
     moveTo(p: Place) {
       if (unplaced) return;
       position.put(p.left, p.top);
       if (!reachable(el.offsetWidth)) placeDefault();
+      else if (p.out) position.out = true;
+      else position.contain();
       handle.uncover();
     },
     relocate() {
@@ -526,9 +532,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       closed = true;
       const inside = el.contains(document.activeElement);
       removeEventListener('resize', refit);
+      position.forget();
       positions.delete(position);
       open.delete(spec.id);
-      if (!unplaced) places.set(spec.id, { left: position.left, top: position.top, width: el.offsetWidth });
+      if (!unplaced) places.set(spec.id, where());
       for (const { tab, gui } of guis) release(tab, gui);
       el.remove();
       spec.presets?.destroy();
@@ -551,7 +558,10 @@ export function openWindow(spec: WindowSpec): WindowHandle {
   document.body.append(el);
   const last = places.get(spec.id);
   // Con `put`: la ventana aún no tiene su ancho definitivo y `place` la ajustaría mal.
-  if (last) position.put(last.left, last.top);
+  if (last) {
+    position.put(last.left, last.top);
+    position.out = last.out === true;
+  }
   positions.add(position);
   open.set(spec.id, handle);
   changed();

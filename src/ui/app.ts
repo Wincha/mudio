@@ -70,8 +70,11 @@ import { plugins } from '../core/plugins.ts';
 import { connectPlugins, placePlugin } from './plugins.ts';
 import { effectName, openEffect } from './effects.ts';
 import { createMixerView, freeTrack, mixerNames, type MixerView } from './mixer.ts';
-import { makeMovable, workspace } from './movable.ts';
+import { grows, makeMovable, setGrows, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
+import type { Following } from './grid-editor.ts';
+import { renderProject } from '../core/export.ts';
+import { PatternWaves, WAVE_RATE } from '../core/pattern-waves.ts';
 import { createPlaylist, type AudioLook, type Playlist } from './playlist.ts';
 import { openMenu } from './popup.ts';
 import { createProject } from './project.ts';
@@ -119,6 +122,8 @@ function isTyping(e: KeyboardEvent): boolean {
   return el.isContentEditable || el.matches('textarea, select');
 }
 
+/** Lo que ocupa un paso en el rack, en píxeles, y los de un tiempo. */
+const [STEP_PX, STEPS_PER_BEAT] = [26, 4];
 /** Si el foco está en una casilla: el espacio es suyo, que no tiene otra tecla. */
 const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['checkbox', 'radio'].includes(e.target.type);
 
@@ -131,6 +136,7 @@ const windowOf = (entry: Entry) => `channel-${entry.id}`;
 export async function startApp(): Promise<void> {
   const env = await loadEnvironment();
   showTheme(env);
+  setGrows(env.overflow);
   await setLanguage(env.language);
   $('version').textContent = `v${VERSION}`;
   await askAgreement(env);
@@ -432,7 +438,7 @@ export async function startApp(): Promise<void> {
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
     // Donde se ve una cosa cada vez, el elegido puede quedar fuera de la pantalla: también el que se acaba de crear.
-    if (isCompact()) entry?.row.el.scrollIntoView({ block: 'nearest' });
+    if (isCompact() || !grows()) entry?.row.el.scrollIntoView({ block: 'nearest' });
     tint();
     mixerView?.refresh();
     recording?.refresh();
@@ -578,6 +584,8 @@ export async function startApp(): Promise<void> {
     setWindowPlaces(windows);
     if (!at) return;
     rack.place(workspace().left + at.left, at.top);
+    if (at.out) rack.out = true;
+    else rack.contain();
     placed = true;
   }
   const infoEditor = createInfoEditor({
@@ -596,7 +604,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on || song.live !== undefined, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), rested: () => waves.touch(), busy: () => (recording?.capturing ?? false) || tape.on || song.live !== undefined, pattern: () => song.current.id, isTyping, hint,
     opened() {
       // Abrir algo ya es empezar por algún sitio.
       findWindow('welcome')?.close();
@@ -606,7 +614,7 @@ export async function startApp(): Promise<void> {
     editInfo: () => infoEditor.open(), arranged, templates: () => TEMPLATES.map((id) => ({ label: t(`template.${id}`), run: () => useTemplate(id) })), filesChanged: () => browser?.refresh(),
     // El rack, desde el borde del espacio de trabajo: se mueve con él al abrir o cerrar el panel.
     layout: () => ({
-      windows: { ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0 } }) },
+      windows: { ...windowPlaces(), ...(placed && { rack: { left: rack.left - workspace().left, top: rack.top, width: 0, ...(rack.out && { out: true }) } }) },
       open: openWindows(), mode: song.mode,
     }),
   }, library, env);
@@ -728,16 +736,28 @@ export async function startApp(): Promise<void> {
     }
   };
   const kitNames = createKit().map(({ name }) => name);
-  /** Si el playlist y el piano roll siguen la reproducción. Es del programa: va en el entorno. */
-  const follow = {
+  /** Cómo siguen el playlist y el piano roll la reproducción. Es del programa: va en el entorno. */
+  const follow: Following = {
     get: () => env.follow,
-    set(on: boolean) {
-      env.follow = on;
+    set(mode) {
+      env.follow = mode;
       report(saveEnvironment(env));
     },
   };
+  /** La onda de los patrones del playlist. De fábrica, donde calcularlas no se nota: ni en un móvil ni con dos núcleos. */
+  const wantsWaves = () => env.waves ?? (navigator.hardwareConcurrency >= 4 && !matchMedia('(pointer: coarse)').matches);
+  const waves = new PatternWaves({
+    capture,
+    wanted: () => [...new Set(song.clips.flatMap((c) => (c.pattern && !c.pattern.curve ? [c.pattern] : [])))].map((p) => ({ id: p.id, length: song.patternLength(p) })),
+    render: (state, signal) => renderProject(state, (id) => library.get(id), { ending: 'cut', sampleRate: WAVE_RATE, signal }),
+    // Con pocos núcleos, no mientras suena.
+    busy: () => !playlist || (transport.playing && navigator.hardwareConcurrency < 8),
+    ready: () => playlist?.refresh(),
+  });
   const assistant = createAssistant(env, useTool);
   function environmentChanged(): void {
+    setGrows(env.overflow);
+    widen();
     listen();
     sender.clock = env.midi.clock;
     links.list = [...links.list.filter((l) => !orderOf(l.target)), ...env.midi.links];
@@ -865,7 +885,14 @@ export async function startApp(): Promise<void> {
   }, hint);
   $('foot').append(stepScroll.el);
   /** Los pasos a la vista: en pantallas pequeñas, siempre un compás. */
-  const visibleSteps = () => (isCompact() ? STEPS : env.rackSteps);
+  const visibleSteps = () => (isCompact() ? STEPS : grows() ? env.rackSteps : Math.min(env.rackSteps, stepsThatFit()));
+  /** Los que caben a lo ancho en el espacio de trabajo. */
+  const stepsThatFit = () => {
+    const { left, right } = workspace();
+    // Lo que va antes de los pasos, y el borde de detrás.
+    const around = stepScroll.el.getBoundingClientRect().left - $('rack').getBoundingClientRect().left + 20;
+    return Math.max(STEPS, Math.floor((right - left - around - 8) / (STEP_PX * STEPS_PER_BEAT)) * STEPS_PER_BEAT);
+  };
   function widen(): void {
     const count = visibleSteps();
     $('rack').style.setProperty('--steps', String(count));
@@ -910,6 +937,15 @@ export async function startApp(): Promise<void> {
     graph?.refresh();
   }
   onLayout(layOut);
+  // Con sitio de menos se ven menos pasos, y los canales que no caben se desplazan dentro del rack.
+  let fitted = visibleSteps();
+  const refit = () => {
+    if (!isCompact() && !grows() && fitted !== visibleSteps()) widen();
+    fitted = visibleSteps();
+    $('rack').classList.toggle('tall', !isCompact() && $('channels').scrollHeight > $('channels').clientHeight + 1);
+  };
+  addEventListener('resize', refit);
+  new ResizeObserver(refit).observe($('channels'));
   let edge = $('workspace').getBoundingClientRect().left;
   browser = createBrowser(env, {
     files: project.files, factory: createKit().map(({ name }) => ({ name, source: `kit:${name}` })),
@@ -944,8 +980,9 @@ export async function startApp(): Promise<void> {
       if (isCompact() || left === edge) return;
       // El rack se mueve con el espacio de trabajo: así vuelve a su sitio al cerrar el panel.
       if (placed) rack.place(rack.left + left - edge, rack.top);
-      if (isTouch()) rack.uncover();
+      rack.uncover();
       edge = left;
+      refit();
       uncoverWindows();
     },
   });
@@ -1095,11 +1132,16 @@ export async function startApp(): Promise<void> {
     knobs.show(exact);
     applyTempo(transport.playing ? transport.bpmAt(position) : transport.bpm);
     // Con un bucle, parado, se ve dónde empezará: dentro de él.
-    playlist?.setPosition(song.mode === 'song' && !song.live ? exact ?? startIndex() : song.start);
+    playlist?.setPosition(song.mode === 'song' && !song.live ? exact ?? startIndex() : song.start, index >= 0);
+    if (index >= 0 && !song.live && heard > shown) {
+      const [from, to] = [song.indexAt(shown), song.indexAt(heard)];
+      // Al dar la vuelta, desde su principio.
+      playlist?.light(to < from ? song.mode === 'song' ? song.loopStart : 0 : from, to);
+    }
     launcher?.tick();
     jamView?.tick();
     // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
-    roll?.setPosition(song.mode === 'pattern' && !song.live ? exact ?? stoppedRoll() : undefined);
+    roll?.setPosition(song.mode === 'pattern' && !song.live ? exact ?? stoppedRoll() : undefined, index >= 0);
     events?.setPosition(song.live ? undefined : exact);
     // Hasta que suena el primer paso, el reloj se queda donde empieza.
     showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
@@ -1392,11 +1434,25 @@ export async function startApp(): Promise<void> {
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
             shifted: (from, by) => { if (lyrics.length > 0) setLyrics(shiftLyrics(lyrics, from, by)); },
+            heard: (player) => !(player as Channel).muted,
+            waves: {
+              get: wantsWaves, of: (pattern) => waves.get(pattern.id),
+              set(on) {
+                env.waves = on;
+                waves.on = on;
+                playlist?.refresh();
+                report(saveEnvironment(env));
+              },
+            },
             seek: seekSong, timeOf: songSeconds, setBpm: putBpm,
           });
+          waves.on = wantsWaves();
           return playlist.el;
         },
-        destroyGui: () => { playlist = undefined; },
+        destroyGui: () => {
+          playlist = undefined;
+          waves.on = false;
+        },
       }],
     });
   };
@@ -1541,6 +1597,7 @@ export async function startApp(): Promise<void> {
     events?.refresh();
     findWindow('piano-roll')?.refresh();
     playlist?.refresh();
+    waves.touch();
     roll?.drawGuides();
     exporter.refresh();
     if (!transport.playing) showClock(paused);

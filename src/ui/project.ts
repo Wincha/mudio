@@ -61,6 +61,8 @@ export interface ProjectHost {
   apply(state: ProjectState, pattern: number, fresh: boolean): Promise<void>;
   /** Identificador del patrón elegido. */
   pattern(): number;
+  /** Se ha apuntado un cambio: nadie está tocando nada. */
+  rested(): void;
   /** Deja de grabar, si se estaba grabando. */
   settle(): void;
   /** Se ha abierto un proyecto de un archivo. */
@@ -215,6 +217,7 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       if (same) history.amend(next, host.pattern(), name);
       else history.push(next, host.pattern(), name);
       started = held > 0 && name !== undefined;
+      host.rested();
     }
     show();
     store();

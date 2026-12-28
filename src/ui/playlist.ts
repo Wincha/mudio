@@ -7,7 +7,8 @@ import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
 import { t, tag } from '../i18n/index.ts';
 import { isLight, openConfirm, openName, openRename } from './forms.ts';
-import { createGridEditor } from './grid-editor.ts';
+import { flash } from './flash.ts';
+import { createGridEditor, type Following } from './grid-editor.ts';
 import { moveIn, oneStop } from './keyboard.ts';
 import { onMenu } from './long-press.ts';
 import { patternName } from './names.ts';
@@ -16,6 +17,7 @@ import { barsUntil, barSteps } from '../core/markers.ts';
 import { createMarkers } from './markers.ts';
 import type { View } from './timeline.ts';
 import { dropSound, type Sound } from './sound-drag.ts';
+import { patternPath, type PatternWave } from '../core/pattern-waves.ts';
 import { wavePath } from './waveform.ts';
 import type { SampleData } from '../core/types.ts';
 
@@ -63,14 +65,20 @@ export interface PlaylistEvents {
   timeOf(step: number): number;
   /** Cambia el tempo de la canción. */
   setBpm(bpm: number): void;
-  /** Si sigue la reproducción. Es del programa: se guarda en el entorno. */
-  follow: { get(): boolean; set(on: boolean): void };
+  follow: Following;
+  /** La onda de los patrones: la de cada uno, si está calculada, y si se quieren ver. */
+  waves: { get(): boolean; set(on: boolean): void; of(pattern: Pattern): PatternWave | undefined };
+  /** Si ese canal se oye: si no está callado. */
+  heard(player: Player): boolean;
 }
 
 export interface Playlist {
   el: HTMLElement;
   refresh(): void;
-  setPosition(step: number): void;
+  /** Con `running`, está sonando. */
+  setPosition(step: number, running?: boolean): void;
+  /** Enciende los clips en los que empieza algo entre esos dos pasos de la canción o, en modo patrón, el patrón en la lista. */
+  light(from: number, to: number): void;
   chooseAll(): void;
 }
 
@@ -100,6 +108,17 @@ export function preview(channels: Iterable<readonly PatternNote[]>, turns: { at:
   svg.setAttribute('viewBox', `0 0 ${whole} ${Math.max(1, band)}`);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', d);
+  return svg;
+}
+
+/** La onda de lo que suena un patrón, en lo que enseña de él. */
+function patternWave(wave: PatternWave, from: number, length: number, width: number, whole?: number): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'pattern-wave');
+  svg.setAttribute('viewBox', '0 0 1 1');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', patternPath(wave, from, length, Math.max(8, Math.min(600, Math.round(width / 2))), whole));
   return svg;
 }
 
@@ -137,7 +156,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted, timeOf, setBpm }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted, timeOf, setBpm, heard, waves }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
@@ -244,7 +263,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, chooseAll, selection } = createGridEditor<Clip>(view, {
+  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, chooseAll, selection, shown: shownOf } = createGridEditor<Clip>(view, {
     rows: TRACKS, follow, bars: (until) => barsUntil(song.markers, until), rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: 'bar' }, clipboard,
@@ -289,7 +308,8 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           return `${place} ${c.skip} ${c.audio.clipSeconds} ${c.audio.clipStretch} ${numberOf(sample)} ${from} ${to} ${color} ${name}${takeName(c)} ${thumb?.length} ${c.gain} ${song.fades(c)}`;
         }
         const { pattern } = c;
-        return `${place} ${c.offset} ${c.repeats} ${song.patternLength(pattern)} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
+        const heard = pattern.curve ? undefined : waves.of(pattern);
+        return `${place} ${heard ? numberOf(heard) : ''} ${c.offset} ${c.repeats} ${song.patternLength(pattern)} ${pattern.color ?? patternTint(pattern.id)} ${contents(pattern)} ${patternName(pattern)}`;
       },
       draw(c) {
         const length = song.clipLength(c);
@@ -307,8 +327,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
           const whole = song.patternLength(c.pattern);
           clip.append(make('span', '', patternName(c.pattern)), curveView(c.pattern.curve, (c.offset ?? 0) / whole, ((c.offset ?? 0) + length) / whole, length * view.px, c.repeats), ...turns(c, length));
         } else {
-          clip.append(make('span', '', patternName(c.pattern)),
-            preview([busiest(c.pattern)], song.turnsOf(c).map((x) => ({ at: x.start - c.start, from: x.offset ?? 0, length: x.length })), length), ...turns(c, length));
+          const wave = waves.of(c.pattern);
+          const whole = song.patternLength(c.pattern);
+          clip.append(make('span', '', patternName(c.pattern)), wave ? patternWave(wave, c.offset ?? 0, length, length * view.px, c.repeats ? whole : undefined)
+            : preview([busiest(c.pattern)], song.turnsOf(c).map((x) => ({ at: x.start - c.start, from: x.offset ?? 0, length: x.length })), length), ...turns(c, length));
         }
         clip.classList.toggle('audio', c.audio !== undefined);
         Object.assign(clip.dataset, { start: c.start, length, track: c.track });
@@ -420,7 +442,15 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     hint(t('playlist.crossfade'));
     crossButton.blur();
   };
-  toolGroup.after(curveButton, crossButton, launchButton);
+  const waveButton = make('button', 'tool');
+  waveButton.type = 'button';
+  waveButton.innerHTML = '<svg viewBox="0 0 16 16"><path d="M1.5 8h1.5M5 5v6M7.5 2.5v11M10 5.5v5M12.5 7v2M14.5 8h0"/></svg>';
+  tag(tag(waveButton, 'label', 'playlist.waves'), 'title', 'playlist.waves.tip');
+  waveButton.onclick = () => {
+    waves.set(!waves.get());
+    waveButton.blur();
+  };
+  toolGroup.after(curveButton, crossButton, waveButton, launchButton);
   function choose(next: Tool): void {
     tool = next;
     TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
@@ -513,6 +543,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     const fresh = editing() ? undefined : newCurve();
     curveButton.hidden = !editing() && !fresh;
     crossButton.setAttribute('aria-pressed', String(song.crossfade));
+    waveButton.setAttribute('aria-pressed', String(waves.get()));
     // Sin clips de audio no hay nada que fundir.
     crossButton.hidden = !song.crossfade && !song.clips.some((c) => c.audio);
     for (const what of ['label', 'title'] as const) tag(curveButton, what, fresh ? 'curve.add' : 'curve.edit', { name: fresh?.name ?? '' });
@@ -576,6 +607,28 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     draw();
   }
 
+  /** Las luces puestas: solo las llevan los que están sonando, que cada una es una capa. */
+  const lights = new Map<HTMLElement, HTMLElement>();
+  function lightUp(el: HTMLElement | undefined): void {
+    if (!el) return;
+    let light = lights.get(el);
+    if (!light) lights.set(el, light = el.appendChild(make('i', 'clip-light')));
+    flash(light);
+  }
+  function light(from: number, to: number): void {
+    for (const [on, light] of lights) {
+      if (light.style.opacity !== '0') continue;
+      const { start, length } = on.dataset;
+      // Las de la lista se quedan: son pocas.
+      if (on.isConnected && (start === undefined || (Number(start) < to && Number(start) + Number(length) > from))) continue;
+      light.remove();
+      lights.delete(on);
+    }
+    if (song.mode === 'pattern') {
+      if (song.strikes(song.current, from, to, heard)) lightUp(picker.children[song.patterns.indexOf(song.current)] as HTMLElement | undefined);
+    } else for (const c of song.struck(from, to, heard)) lightUp(shownOf(c));
+  }
+
   dropSound(lanes, (sound, e) => {
     const { step, row } = at(e);
     drop(sound, trackAt(row), Math.max(0, grid(step, Math.floor)));
@@ -618,5 +671,5 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   });
   setPosition(song.start);
   refresh();
-  return { el, refresh, setPosition, chooseAll };
+  return { el, refresh, setPosition, light, chooseAll };
 }

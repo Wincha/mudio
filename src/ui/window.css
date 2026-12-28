@@ -149,7 +149,7 @@ button.preset-name { cursor: pointer; }
 
 .playlist, .roll { display: flex; box-sizing: border-box; width: clamp(705px, var(--room) - 64px, 960px); height: 340px; min-width: 400px; min-height: 160px; max-width: max(705px, var(--room) - 34px); overflow: hidden; resize: both; }
 .picker { flex: none; box-sizing: border-box; width: 120px; padding: 4px; overflow-y: auto; background: var(--sunk); }
-.pick { display: block; width: 100%; height: 28px; margin-bottom: 3px; padding: 0 8px; border: 0; border-left: 6px solid var(--tint); border-radius: 3px; overflow: hidden;
+.pick { position: relative; display: block; width: 100%; height: 28px; margin-bottom: 3px; padding: 0 8px; border: 0; border-left: 6px solid var(--tint); border-radius: 3px; overflow: hidden;
   background: none; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .pick[aria-pressed=true] { background: var(--hover); font-weight: 600; }
 .playlist-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
@@ -245,6 +245,10 @@ button.preset-name { cursor: pointer; }
 .clip-handle.gain { cursor: ns-resize; }
 .clip-handle:hover, .clip.chosen .clip-handle { opacity: 1; }
 .clip svg { display: block; width: 100%; height: calc(var(--row) * 1px - 18px); fill: currentColor; }
+/* La onda, desde debajo del nombre; suele empezar con un golpe, y no se pisan. */
+.clip svg.pattern-wave { height: calc(var(--row) * 1px - 14px); opacity: 0.75; }
+/* Se enciende con cada golpe, como la luz de un canal. */
+.clip-light { position: absolute; inset: 0; border-radius: inherit; background: #ffffff66; box-shadow: inset 0 0 0 1.5px #ffffffd0; opacity: 0; will-change: opacity; pointer-events: none; }
 /* El icono, en medio: el botón puede ser más ancho que él (con el dedo, o con texto). */
 .tool { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 6px; font-size: 13px; line-height: 1; }
 .tool svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

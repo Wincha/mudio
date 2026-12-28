@@ -517,3 +517,32 @@ test('la vuelta en la que se graba manda sobre todo, y llega más allá de lo qu
   s.takeLap = undefined;
   expect([s.loopStart, s.length]).toEqual([16, 16]);
 });
+
+test('dice en qué clips empieza algo entre dos pasos, para encenderlos', () => {
+  const { s, kick, hat } = song();
+  kick.on(0, 4);
+  const first = s.current;
+  const second = s.addPattern();
+  s.select(second);
+  hat.on(2);
+  const a = s.place(first, 0, 0);
+  const b = s.place(second, 1, 0);
+  const far = s.place(first, 2, 16);
+  expect(s.struck(0, 1)).toEqual([a]);
+  expect(s.struck(1, 5)).toEqual([a, b]);
+  expect(s.struck(5, 16)).toEqual([]);
+  expect(s.struck(19.9, 20.1)).toEqual([far]);
+  // Lo que no se oye no se enciende.
+  expect(s.struck(1, 5, (p) => p !== hat)).toEqual([a]);
+  a.muted = true;
+  s.edited();
+  expect(s.struck(1, 5)).toEqual([b]);
+  // Repetido, en cada vuelta; y lo que se añade después, también.
+  far.length = 48;
+  far.repeats = true;
+  s.edited();
+  expect(s.struck(48, 49)).toEqual([far]);
+  s.select(first);
+  kick.on(9);
+  expect(s.struck(57, 58)).toEqual([far]);
+});

@@ -258,6 +258,12 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       changed();
       report(setLanguage(code));
     });
+    const overflow = make('input', '');
+    overflow.type = 'checkbox';
+    overflow.onchange = () => {
+      env.overflow = overflow.checked;
+      changed();
+    };
     const installer = make('div', 'line', button('install', install), text('install.tip', 'dim'));
     const offer = () => { installer.hidden = !installable(); };
     onInstallable(offer);
@@ -294,6 +300,7 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       removeTheme.disabled = isBuiltin(env.theme);
       language.refresh();
       embed.checked = env.embedSamples;
+      overflow.checked = env.overflow;
       compression.refresh();
       sound.refresh();
       devices.refresh();
@@ -307,7 +314,8 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       make('section', 'box', make('h3', '', text('language')), language.el),
       make('section', 'box', make('h3', '', text('theme')),
         make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
-        text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el)),
+        text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el),
+        make('label', 'line', overflow, text('overflow')), text('overflow.tip', 'dim')),
       make('section', 'box', make('h3', '', text('console')),
         make('div', 'line', text('clock'), clock.el), make('div', 'line', text('visualizer'), visualizer.el)),
       sound.el, devices.el, ai.el, folders.el, songFolders.el, plugins.el,

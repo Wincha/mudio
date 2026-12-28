@@ -33,6 +33,7 @@ test('el nombre del canal abre y cierra su ventana, y los mandos van a la par co
 });
 
 test('la ventana se arrastra, se minimiza y pasa delante al pulsarla', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   const win = await openKick(page);
   const before = (await win.boundingBox())!;
   const title = win.locator('.window-title');
