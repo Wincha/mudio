@@ -24,6 +24,16 @@ test('al reproducir, el cabezal del playlist no va hacia atrás aunque el reloj 
   await expect(playlist.locator('.clip')).toHaveCount(1);
   await page.getByRole('button', { name: 'Modo canción' }).click();
   await page.keyboard.press('Space');
+  // Se pinta en su sitio, no solo lo dice.
+  const off = () => playlist.locator('.playhead').evaluate((head) => {
+    const lanes = head.closest('.lanes')!;
+    const px = Number(getComputedStyle(lanes).getPropertyValue('--px'));
+    return Math.abs(head.getBoundingClientRect().left + 1 - lanes.getBoundingClientRect().left - Number((head as HTMLElement).dataset.step) * px);
+  });
+  for (let i = 0; i < 5; i++) {
+    await page.waitForTimeout(150);
+    expect(await off()).toBeLessThan(1.5);
+  }
   // Dónde está el cabezal en cada fotograma, durante un segundo y medio.
   const steps = await playlist.locator('.playhead').evaluate((head) => new Promise<number[]>((done) => {
     const seen: number[] = [];
