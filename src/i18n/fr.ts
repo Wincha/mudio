@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Lecture ou pause',
   'play.alone': 'Lecture ou arrêt',
   stop: 'Arrêt',
-  'stop.tip': 'Arrêter et revenir au début',
+  'stop.tip': 'Arrêter et revenir au point de départ ; une deuxième fois, au début',
   record: 'Enregistrer',
   'record.tip': 'Enregistrer ce que vous jouez et les boutons que vous tournez',
   'record.start': 'Commencer l’enregistrement',

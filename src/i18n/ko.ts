@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': '재생 또는 일시 정지',
   'play.alone': '재생 또는 정지',
   stop: '정지',
-  'stop.tip': '정지하고 처음으로 돌아가기',
+  'stop.tip': '정지하고 시작한 위치로 돌아가기. 한 번 더 누르면 맨 처음으로',
   record: '녹음',
   'record.tip': '연주와 움직인 노브를 녹음',
   'record.start': '녹음 시작',

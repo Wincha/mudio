@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Reprodueix o fa una pausa',
   'play.alone': 'Reprodueix o atura',
   stop: 'Atura',
-  'stop.tip': 'Atura i torna al principi',
+  'stop.tip': 'Atura i torna on ha començat; un altre cop, al principi',
   record: 'Grava',
   'record.tip': 'Gravar el que toques i els comandaments que mous',
   'record.start': 'Comença a gravar',

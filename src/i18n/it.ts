@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Riproduci o metti in pausa',
   'play.alone': 'Riproduci o ferma',
   stop: 'Ferma',
-  'stop.tip': 'Ferma e torna all’inizio',
+  'stop.tip': 'Ferma e torna dove era partito; premuto di nuovo, all’inizio',
   record: 'Registra',
   'record.tip': 'Registra ciò che suoni e le manopole che muovi',
   'record.start': 'Inizia a registrare',

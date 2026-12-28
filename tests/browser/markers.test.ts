@@ -203,3 +203,33 @@ test('la regla dice a qué hora suena cada sitio, y uno se lleva a un segundo ju
   await page.locator('#bpm').press('Enter');
   await expect(page.locator('#bpm')).toHaveValue('124.5');
 });
+
+test('parar vuelve a donde se había puesto a empezar, y pulsado otra vez, al principio', async ({ page }) => {
+  const { at, lane } = await openRuler(page);
+  // Una canción de cuatro compases, que empieza en el tercero.
+  await page.mouse.click(...lane(0, 0));
+  await page.mouse.click(...lane(48, 0));
+  await page.locator('#mode-song').click();
+  await page.mouse.click(...at(32));
+  const head = () => playlist(page).locator('.playhead').evaluate((e) => Number((e as HTMLElement).dataset.step));
+  const [play, stop] = [page.locator('#play'), page.locator('#stop')];
+  await play.click();
+  await expect.poll(head).toBeGreaterThan(32);
+  await stop.click();
+  await expect.poll(head).toBe(32);
+  await stop.click();
+  await expect.poll(head).toBe(0);
+  await play.click();
+  await expect.poll(head).toBeGreaterThan(0);
+  expect(await head()).toBeLessThan(16);
+  await stop.click();
+  // En pausa pasa lo mismo: primero a donde empezó.
+  await page.mouse.click(...at(32));
+  await play.click();
+  await expect.poll(head).toBeGreaterThan(32);
+  await play.click();
+  await stop.click();
+  await expect.poll(head).toBe(32);
+  await stop.click();
+  await expect.poll(head).toBe(0);
+});

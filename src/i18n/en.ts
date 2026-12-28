@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Play or pause',
   'play.alone': 'Play or stop',
   stop: 'Stop',
-  'stop.tip': 'Stop and go back to the start',
+  'stop.tip': 'Stop and return to where it started; press again to go to the beginning',
   record: 'Record',
   'record.tip': 'Record what you play and the knobs you move',
   'record.start': 'Start recording',

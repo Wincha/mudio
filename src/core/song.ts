@@ -1295,6 +1295,8 @@ export class Song {
     this.onsets.clear();
     const { offset, base: from, lap: loop } = this;
     const span = this.live ? ENDLESS : this.length;
+    // Lo que se retrasa hasta pasar del final de la canción se pierde: por el principio sonaría suelto, ya en la primera vuelta.
+    const around = this.inPattern || this.looping || !this.useLoop ? loop : Infinity;
     const patternSteps = this.patternLength(this.current);
     const { channels: own } = splitLanes(moves);
     const swings = moves.get(mainTarget('swing'));
@@ -1331,9 +1333,9 @@ export class Song {
         }
       }
       const mine = channel.id === undefined ? undefined : own.get(channel.id);
-      const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, loop, mine);
+      const played = noteFxEvents(events, channel.noteFx ?? NO_NOTE_FX, around, mine);
       const words = [''];
-      const packed = pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, loop, mine, swings), words);
+      const packed = pack(timeEvents(played, channel.time ?? STRAIGHT, this.swung, around, mine, swings).filter((e) => e.start < loop), words);
       channel.setSequence({ events: packed, ...(words.length > 1 && { words }), length: loop, offset: offset + from, seed: channel.id ?? 0 });
     }
   }

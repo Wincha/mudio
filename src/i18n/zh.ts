@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': '播放或暂停',
   'play.alone': '播放或停止',
   stop: '停止',
-  'stop.tip': '停止并回到开头',
+  'stop.tip': '停止并回到开始播放的位置；再按一次回到最开头',
   record: '录制',
   'record.tip': '录制你弹奏的内容和转动的旋钮',
   'record.start': '开始录制',

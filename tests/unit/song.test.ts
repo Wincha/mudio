@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Song, type Player } from '../../src/core/song.ts';
+import { Song, STRAIGHT, type Player } from '../../src/core/song.ts';
 import { stepNote } from '../../src/core/notes.ts';
 import { NO_NOTE_FX } from '../../src/core/note-fx.ts';
 import { channelTarget, mainTarget } from '../../src/core/automation.ts';
@@ -217,6 +217,28 @@ test('el arpegiador y el eco de un canal se aplican al compilar, antes del swing
   kick.noteFx = { ...NO_NOTE_FX, echo: { ...NO_NOTE_FX.echo, count: 1, time: 8 } };
   kick.onNotesChange();
   expect(timed(kick).filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 8, 8, 8]);
+});
+
+test('en la canción, el eco y el retraso que pasan del final no suenan al principio; en un patrón o un bucle dan la vuelta', () => {
+  const { s, kick } = song();
+  Object.assign(kick, { id: 1 });
+  kick.notes.push({ start: 14, length: 1, note: 60, fine: 0, velocity: 0.78, pan: 0 });
+  kick.noteFx = { ...NO_NOTE_FX, echo: { ...NO_NOTE_FX.echo, count: 1, time: 4 } };
+  kick.onNotesChange();
+  const starts = () => timed(kick).filter((_, i) => i % 2 === 0);
+  expect(starts()).toEqual([2, 14]);
+  s.place(s.current, 0, 0);
+  s.mode = 'song';
+  s.rewind();
+  expect(starts()).toEqual([14]);
+  kick.noteFx = NO_NOTE_FX;
+  kick.time = { ...STRAIGHT, shift: 2 };
+  s.rewind();
+  expect(starts()).toEqual([]);
+  // Exportada para que dé vueltas, el final va al principio.
+  s.useLoop = false;
+  s.rewind();
+  expect(starts()).toEqual([0]);
 });
 
 test('el swing grabado y los mandos de tiempo grabados de un canal se aplican nota a nota', () => {

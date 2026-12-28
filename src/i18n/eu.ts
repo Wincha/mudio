@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Erreproduzitu edo pausatu',
   'play.alone': 'Erreproduzitu edo gelditu',
   stop: 'Gelditu',
-  'stop.tip': 'Gelditu eta hasierara itzuli',
+  'stop.tip': 'Gelditu eta hasi den lekura itzuli; berriro sakatuta, hasierara',
   record: 'Grabatu',
   'record.tip': 'Jotzen duzuna eta mugitzen dituzun aginteak grabatu',
   'record.start': 'Hasi grabatzen',

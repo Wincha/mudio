@@ -276,8 +276,8 @@
 ## Interfaz
 > Interface
 
-- **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio, con su gráfica del último minuto al pulsarla.
-  > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load, with a graph of the last minute when you click it.
+- **Consola**: reproducir, parar, reloj, nivel, volumen general, espectro y carga del audio, con su gráfica del último minuto al pulsarla. Parar vuelve a donde se había empezado; pulsado otra vez, al principio.
+  > **Console**: play, stop, clock, output meter, main volume, spectrum and audio load, with a graph of the last minute when you click it. Stop goes back to where playback started; press it again to go to the beginning.
 - **Configuración por pestañas**: general, aspecto, audio, MIDI, archivos, plugins, asistente e información, que dice la versión, las licencias y lo que gasta mudio.
   > **Settings in tabs**: general, appearance, audio, MIDI, files, plugins, assistant and about, which shows the version, the licenses and what mudio is using.
 - **Precisión del sonido** (Configuración › Audio): cómo se calcula un sample a otro tono, de lineal a sinc de 256 puntos, una para componer y otra para exportar.

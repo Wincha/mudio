@@ -186,7 +186,7 @@ export const es = {
   'play.tip': 'Reproducir o pausar',
   'play.alone': 'Reproducir o parar',
   stop: 'Parar',
-  'stop.tip': 'Parar y volver al principio',
+  'stop.tip': 'Parar y volver a donde empezó; pulsado otra vez, al principio',
   record: 'Grabar',
   'record.tip': 'Grabar lo que tocas y los mandos que mueves',
   'record.start': 'Empezar a grabar',

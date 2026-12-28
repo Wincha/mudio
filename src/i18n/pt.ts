@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': 'Reproduzir ou pausar',
   'play.alone': 'Reproduzir ou parar',
   stop: 'Parar',
-  'stop.tip': 'Parar e voltar ao início',
+  'stop.tip': 'Parar e voltar ao ponto de partida; premido outra vez, ao início',
   record: 'Gravar',
   'record.tip': 'Gravar o que toca e os botões que move',
   'record.start': 'Começar a gravar',

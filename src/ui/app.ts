@@ -1126,7 +1126,7 @@ export async function startApp(): Promise<void> {
     showFollows(true);
     awake();
   }
-  /** Para. Con `at`, en pausa ahí; si no, vuelve al principio. */
+  /** Para. Con `at`, en pausa ahí; si no, vuelve a donde se había empezado. */
   function halt(at?: number): void {
     recording?.stop();
     launcher?.tick();
@@ -1191,7 +1191,14 @@ export async function startApp(): Promise<void> {
     if (transport.playing) frame = nextFrame(showPosition);
   }
   play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
-  $('stop').onclick = () => halt();
+  $('stop').onclick = () => {
+    // Ya parado, olvida dónde se había puesto a empezar: vuelve al principio del todo.
+    if (!transport.playing && paused === undefined) {
+      if (song.mode === 'song') song.start = 0;
+      else patternStart = 0;
+    }
+    halt();
+  };
 
   const modes = { pattern: $('mode-pattern'), song: $('mode-song') };
   /** Lo que se abre hecho se oye entero: en modo canción y con el playlist a la vista. */

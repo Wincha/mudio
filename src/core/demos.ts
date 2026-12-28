@@ -158,6 +158,8 @@ function mountain(kit: readonly string[]): ProjectState {
     boost1: 4, boostFreq1: 120, drive1: 18, driveShape1: 0, sub: 0, tone: 7000, toneTail: 1500, toneTime: 0.15,
   });
   d.root(punch, 59);
+  // Los dos juntos, a -3,8 dB: con más, saturan.
+  d.trackVolume(kick, 0.86);
   const clap = d.channel('Clap', 'sample', 'Clap', { volume: 0.65 });
   const hat = d.channel('Hat', 'sample', 'Hat', { volume: 0.5 });
   const bass = d.channel('Bass', 'wave', 'robot', { volume: 0.62 });

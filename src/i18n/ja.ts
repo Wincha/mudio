@@ -183,7 +183,7 @@ export const messages: Messages = {
   'play.tip': '再生または一時停止',
   'play.alone': '再生または停止',
   stop: '停止',
-  'stop.tip': '停止して先頭に戻る',
+  'stop.tip': '停止して再生開始位置に戻る。もう一度押すと先頭へ',
   record: '録音',
   'record.tip': '演奏と、動かしたつまみを録音',
   'record.start': '録音を始める',
