@@ -106,6 +106,7 @@ test('los plugins instalados se buscan, suenan en un canal y en el mixer, y vuel
   const { page } = app;
   await page.keyboard.press('Escape');
   await page.locator('#settings').click();
+  await page.locator('#settings-plugins').click();
   const box = page.locator('.box.plugins');
   await box.getByRole('button', { name: 'Buscar plugins', exact: true }).click();
   await expect(page.locator('.job')).toHaveCount(0, { timeout: 120_000 });
