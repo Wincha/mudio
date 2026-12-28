@@ -82,7 +82,7 @@ test('el piloto del canal se enciende con cada sonido, del teclado o de los paso
     const flashes = [0, 0, 0, 0];
     Object.assign(window, { flashes });
     document.querySelectorAll<HTMLElement>('.pilot').forEach((light, i) =>
-      new MutationObserver(() => { if (light.style.opacity === '1') flashes[i]++; }).observe(light, { attributeFilter: ['style'] }));
+      new MutationObserver(() => { if (light.style.opacity === '0.99') flashes[i]++; }).observe(light, { attributeFilter: ['style'] }));
   });
   const flashes = () => page.evaluate(() => (window as unknown as { flashes: number[] }).flashes);
   await page.keyboard.press('z');

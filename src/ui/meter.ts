@@ -4,6 +4,7 @@ import type { Levels, Mixer } from '../core/mixer.ts';
 import { FLOOR, MeterChannel, toDb } from '../core/meter.ts';
 import { div } from './dom.ts';
 import { dropFrame, nextFrame } from './frames.ts';
+import { createMover } from './mover.ts';
 
 // Por encima de 0 dB queda sitio para ver cuánto se pasa.
 const TOP = 6;
@@ -57,7 +58,7 @@ export function createMeter(ctx: AudioOutput, mixer: Mixer, hint: (text: string)
     const mark = div('meter-mark');
     bar.append(cover, mark);
     scale.append(bar);
-    return { cover, mark, state: new MeterChannel() };
+    return { cover: createMover(cover, 'scaleX(0)', 'scaleX(1)'), slide: createMover(mark, 'translateX(-100%)', 'translateX(0%)'), mark, state: new MeterChannel() };
   });
   for (const db of [-48, -36, -24, -12, -6, 0]) {
     const tick = div('meter-tick');
@@ -86,10 +87,10 @@ export function createMeter(ctx: AudioOutput, mixer: Mixer, hint: (text: string)
   }
   function draw(now: number): boolean {
     let moving = false;
-    for (const { cover, mark, state } of sides) {
+    for (const { cover, slide, mark, state } of sides) {
       const hold = state.hold(now);
-      cover.style.transform = `scaleX(${1 - place(state.level(now))})`;
-      mark.style.transform = `translateX(${(place(hold) - 1) * 100}%)`;
+      cover.to(1 - place(state.level(now)));
+      slide.to(place(hold));
       mark.hidden = hold <= FLOOR;
       moving ||= hold > FLOOR;
     }

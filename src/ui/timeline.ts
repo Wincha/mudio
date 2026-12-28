@@ -2,9 +2,13 @@ import { barAround, barsUntil, meterZones, type Bar } from '../core/markers.ts';
 import { STEPS } from '../core/notes.ts';
 import { tag } from '../i18n/index.ts';
 import { div } from './dom.ts';
+import { createMover } from './mover.ts';
 import { addScrollBars } from './scroll-bars.ts';
 import { createSelect, type Choice } from './select.ts';
 import { isMod } from './keys.ts';
+
+/** Píxeles que puede recorrer el cabezal: ninguna canción llega, ni ampliada del todo. */
+const FAR = 1e8;
 
 /** Lo que se recuerda de una rejilla al cerrar su ventana y volver a abrirla. */
 export interface View {
@@ -80,16 +84,13 @@ export function createTimeline(view: View, { rows, rowHeight, zooms, snaps, bars
   let bars = 0;
   let zones = '';
   let position = 0;
-  let shownAt = '';
+  const head = createMover(playhead, 'translateX(0px)', `translateX(${FAR}px)`);
   function setPosition(step: number): void {
     position = step;
     playhead.dataset.step = String(step);
     // De píxel en píxel de la pantalla: recolocarlo entre medias no se ve, y cuesta lo mismo que moverlo.
     const ratio = devicePixelRatio || 1;
-    const at = `translateX(${Math.round(step * view.px * ratio) / ratio}px)`;
-    if (at === shownAt) return;
-    shownAt = at;
-    playhead.style.transform = at;
+    head.to(Math.round(step * view.px * ratio) / ratio / FAR);
   }
   function layout(): void {
     scroll.style.setProperty('--px', String(view.px));

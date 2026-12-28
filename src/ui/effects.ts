@@ -4,6 +4,7 @@ import {
 } from '../core/effects.ts';
 import { analyzerView } from './analyzer.ts';
 import { div } from './dom.ts';
+import { createMover } from './mover.ts';
 import { pickAny } from './files.ts';
 import { followTuning, tunerScope, tuningKnob } from './tuner.ts';
 import { formatPan } from './channel-controls.ts';
@@ -276,6 +277,7 @@ const FALL = 0.4;
 /** Cuánto baja la señal un efecto de dinámica: una barra que cae desde arriba, y el número. */
 function reductionMeter(): Control & { show(db: number): void } {
   const fill = div('reduction-fill');
+  const fall = createMover(fill, 'scaleY(0)', 'scaleY(1)');
   const bar = tag(div('reduction-bar', fill), 'label', 'effect.reduction');
   bar.setAttribute('role', 'meter');
   bar.setAttribute('aria-valuemin', '0');
@@ -289,7 +291,7 @@ function reductionMeter(): Control & { show(db: number): void } {
     const next = Math.max(0, db, shown - FALL);
     if (next === shown) return;
     shown = next;
-    fill.style.transform = `scaleY(${Math.min(1, shown / REDUCTION)})`;
+    fall.to(Math.min(1, shown / REDUCTION));
     bar.setAttribute('aria-valuenow', shown.toFixed(1));
     value.textContent = `${shown >= 0.05 ? '-' : ''}${shown.toFixed(1)} dB`;
   };

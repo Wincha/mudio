@@ -41,3 +41,33 @@ test('al reproducir, el cabezal del playlist no va hacia atrás aunque el reloj 
   const back = steps.flatMap((s, i) => (i > 0 && s < steps[i - 1] && !(steps[i - 1] > 14 && s < 2) ? [[steps[i - 1], s]] : []));
   expect(back).toEqual([]);
 });
+
+test('al reproducir, lo que se mueve sin parar no escribe «transform» en su estilo', async ({ page }) => {
+  // Cada vez que se escribe, el navegador vuelve a repartir la página en capas: era la mitad de lo que costaba un fotograma.
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().getByRole('button', { name: 'Paso 1', exact: true }).click();
+  await page.keyboard.press('F5');
+  await page.keyboard.press('F9');
+  const scale = () => page.locator('.meter-scale .meter-cover').first().evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  await expect.poll(scale).toBe(1);
+  await page.keyboard.press('Space');
+  await expect.poll(scale).toBeLessThan(0.7);
+  const written = await page.evaluate(() => new Promise<string[]>((done) => {
+    const seen = new Set<string>();
+    const watch = new MutationObserver((all) => {
+      for (const { target } of all) {
+        const { style, className } = target as HTMLElement;
+        if (style.transform) seen.add(className);
+        if (style.opacity === '1') seen.add(`${className} (opacidad)`);
+      }
+    });
+    watch.observe(document.body, { subtree: true, attributeFilter: ['style'] });
+    setTimeout(() => done([...seen]), 1200);
+  }));
+  expect(written).toEqual([]);
+  // Y callado, cada pista vuelve a quedarse sin su capa.
+  await page.keyboard.press('Space');
+  await expect(page.locator('.strip.live')).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector('.mixer')!.getAnimations({ subtree: true }).length)).toBe(0);
+});

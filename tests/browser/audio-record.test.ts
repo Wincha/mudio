@@ -100,7 +100,7 @@ test('con una base en el patrón y el playlist vacío, la base suena mientras se
   for (const step of [0, 4, 8, 12]) await page.locator('.channel').first().locator('.step').nth(step).click();
   await page.evaluate(() => {
     Object.assign(window, { hits: 0 });
-    new MutationObserver(([{ target }]) => { if ((target as HTMLElement).style.opacity === '1') (window as unknown as { hits: number }).hits++; })
+    new MutationObserver(([{ target }]) => { if ((target as HTMLElement).style.opacity === '0.99') (window as unknown as { hits: number }).hits++; })
       .observe(document.querySelector('.pilot')!, { attributeFilter: ['style'] });
   });
   await chooseInput(page);

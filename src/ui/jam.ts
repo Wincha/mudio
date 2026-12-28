@@ -10,6 +10,7 @@ import { orderTarget, type Order } from '../core/midi/links.ts';
 import { DEFAULT_VELOCITY, stepNote, type PatternNote } from '../core/notes.ts';
 import type { Pattern } from '../core/song.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { createMover } from './mover.ts';
 import { div, keyButton } from './dom.ts';
 import { labelled, type Control } from './drag-value.ts';
 import { isLight } from './forms.ts';
@@ -389,7 +390,7 @@ export function createJam(host: JamHost): JamView {
       // Con el dedo es una pulsación larga, que aquí es tocar.
       if ((e as PointerEvent).pointerType !== 'touch') edit(index());
     };
-    return { el, name, icon, key, progress, shown: undefined as string | undefined, at: -1 };
+    return { el, name, icon, key, progress: createMover(progress, 'scaleX(0)', 'scaleX(1)'), shown: undefined as string | undefined, at: -1 };
   });
   // El 1, abajo a la izquierda, como en los samplers.
   const grid = div('jam-grid', ...[3, 2, 1, 0].flatMap((row) => cells.slice(row * 4, row * 4 + 4).map((c) => c.el)));
@@ -561,7 +562,8 @@ export function createJam(host: JamHost): JamView {
       const at = p?.pad && state && launcher ? Math.floor(launcher.placeOf(trackOfPad(jam(), i), p.pad, now, song.padLength(p.pad)) * 40) / 40 : 0;
       if (at !== c.at) {
         c.at = at;
-        c.progress.style.transform = `scaleX(${at})`;
+        if (at > 0) c.progress.to(at);
+        else c.progress.rest();
       }
     });
     banks.forEach((b, i) => b.classList.toggle('busy', busy.has(i)));

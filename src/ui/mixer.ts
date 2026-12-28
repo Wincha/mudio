@@ -13,6 +13,7 @@ import { createEffectList, type TrackNames } from './effects.ts';
 import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
 import { dropFrame, nextFrame } from './frames.ts';
+import { createMover } from './mover.ts';
 import { moveIn } from './keyboard.ts';
 import { movingLed } from './knobs.ts';
 import { onMenu } from './long-press.ts';
@@ -204,7 +205,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
 
     const sides = [0, 1].map(() => {
       const cover = div('meter-cover');
-      return { cover, bar: div('strip-bar', cover), state: new MeterChannel() };
+      return { cover: createMover(cover, 'scaleY(0)', 'scaleY(1)'), bar: div('strip-bar', cover), state: new MeterChannel() };
     });
     const strip = div('strip', name, div('strip-row', led, pan.el), div('strip-body', fader, div('strip-meter', ...sides.map((s) => s.bar))), value);
     strip.setAttribute('role', 'group');
@@ -273,12 +274,14 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       let sounding = false;
       for (const { cover, state } of strips[track].sides) {
         const level = state.level(now);
-        cover.style.transform = `scaleY(${1 - place(level)})`;
+        cover.to(1 - place(level));
         sounding ||= level > FLOOR;
       }
       if (sounding) continue;
       moving.delete(track);
       strips[track].strip.classList.remove('live');
+      // Tapado del todo, como sin nada: con 125 pistas, ninguna callada se queda con su capa.
+      for (const { cover } of strips[track].sides) cover.rest();
     }
     return moving.size > 0;
   });
