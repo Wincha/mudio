@@ -264,7 +264,13 @@ function drawDancer(g: Canvas2D, f: Frame): void {
     }))
     : poseAt('', 0);
   // Quieto, respira.
-  if (!moves.length) pose.y += 0.004 * Math.sin(f.time * 2.2);
+  if (!moves.length) pose.y += 0.004 * Math.sin(f.time * 2.2) + 0.006;
+  // Al cambiar de sitio va andando: un pie y luego el otro.
+  if (f.blend < 1 && f.from !== f.scene) {
+    const walk = Math.sin(f.blend * Math.PI * 4) * 0.045;
+    pose.leftLift += Math.max(0, walk);
+    pose.rightLift += Math.max(0, -walk);
+  }
   const tall = h * (0.4 + params.size * 0.5);
   const body = skeleton(pose, tall);
   const u = tall / 8;

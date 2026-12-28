@@ -69,6 +69,9 @@ function head(f: Figure, scale = 1) {
   return { r, angle, center, at, front: pose.turn > 0.3, side: Math.sign(pose.turn) || 1, turn: pose.turn };
 }
 
+/** Donde va el zapato: la punta, un poco hacia fuera. */
+const toe = (f: Figure, side: Limb, out: number): Point => ({ x: side.foot.x + (side === f.body.left ? -1 : 1) * f.pose.turn * out * f.u, y: side.foot.y });
+
 interface Clothes {
   skin: string;
   /** Muslo, espinilla y calzado; sin calzado, el pie es la espinilla. */
@@ -99,7 +102,7 @@ function figure(f: Figure, c: Clothes, extra: { beforeHead?: () => void; legs?: 
       limb(side, () => {
         line(g, c.legs[0], u * c.leg, side.hip, side.knee);
         line(g, c.legs[1], u * c.leg * 0.9, side.knee, side.foot);
-        if (c.shoes) dot(g, c.shoes, { x: side.foot.x + (side.foot.x - side.knee.x) * 0.15, y: side.foot.y }, u * 0.42, 0.55);
+        if (c.shoes) dot(g, c.shoes, toe(f, side, 0.16), u * 0.42, 0.55);
       });
     }
   }
@@ -160,9 +163,10 @@ function anime(f: Figure): void {
       const hem = mix(body.left.knee, body.right.knee, 0.5);
       const swing = Math.sin(f.time * 5) * 0.08 * u;
       shape(g, '#2a2f4a', [
-        { x: body.left.hip.x - u * 0.25, y: body.hip.y - u * 0.1 }, { x: body.right.hip.x + u * 0.25, y: body.hip.y - u * 0.1 },
+        { x: Math.min(body.left.hip.x, body.right.hip.x) - u * 0.25, y: body.hip.y - u * 0.1 }, { x: Math.max(body.left.hip.x, body.right.hip.x) + u * 0.25, y: body.hip.y - u * 0.1 },
         { x: hem.x + u * 1.15 + swing, y: hem.y - u * 0.55 }, { x: hem.x - u * 1.15 + swing, y: hem.y - u * 0.55 },
       ]);
+      if (f.pose.turn <= 0) return;
       const knot = mix(body.neck, body.hip, 0.12);
       shape(g, '#e23b4a', [knot, { x: knot.x - u * 0.3, y: knot.y + u * 0.55 }, { x: knot.x + u * 0.3, y: knot.y + u * 0.55 }]);
     },
@@ -267,6 +271,7 @@ function disco(f: Figure): void {
           { x: side.foot.x + across.x * 0.6, y: side.foot.y + across.y * 0.6 }, { x: side.foot.x - across.x * 0.6, y: side.foot.y - across.y * 0.6 },
         ]);
       }
+      if (f.pose.turn <= 0) return;
       const n = f.body.neck;
       for (const s of [-1, 1]) shape(g, '#fff', [n, { x: n.x + s * u * 0.75, y: n.y + u * 0.15 }, { x: n.x + s * u * 0.2, y: n.y + u * 0.7 }]);
       // Lentejuelas que brillan por turnos.
@@ -291,12 +296,22 @@ function hiphop(f: Figure): void {
   const hoodie = hsl(tint(f, 0.3), 60, 42);
   const skin = '#b07850';
   figure(f, {
-    skin, legs: ['#33558a', '#33558a'], shoes: '#f2f2f2', torso: hoodie, arms: [hoodie, hoodie], leg: 0.85, arm: 0.68, waist: 1.15, chest: 0.85,
+    skin, legs: ['#33558a', '#33558a'], torso: hoodie, arms: [hoodie, hoodie], leg: 0.72, arm: 0.62, waist: 1.05, chest: 0.85,
   }, {
     beforeHead() {
+      // El pantalón, ancho, cae arrugado sobre unas zapatillas de suela gorda.
+      for (const side of sides(f)) {
+        const at = toe(f, side, 0.18);
+        const cuff = mix(side.knee, side.foot, 0.6);
+        line(g, '#d23c3c', u * 0.42, { x: at.x - u * 0.24, y: at.y - u * 0.12 }, { x: at.x + u * 0.24, y: at.y - u * 0.12 });
+        line(g, '#f2f2f2', u * 0.16, { x: at.x - u * 0.36, y: at.y + u * 0.08 }, { x: at.x + u * 0.36, y: at.y + u * 0.08 });
+        line(g, side === sides(f)[0] ? '#28446c' : '#33558a', u * 0.8, mix(side.knee, side.foot, 0.4), cuff);
+        line(g, '#26406a', u * 0.07, { x: cuff.x - u * 0.3, y: cuff.y + u * 0.05 }, { x: cuff.x + u * 0.3, y: cuff.y + u * 0.12 });
+      }
       // La capucha a la espalda y la cadena.
       const n = f.body.neck;
       dot(g, hoodie, { x: n.x, y: n.y - u * 0.05 }, u * 0.62, 0.55);
+      if (f.pose.turn <= 0) return;
       const chest = mix(f.body.neck, f.body.hip, 0.3);
       g.strokeStyle = '#e8c040';
       g.lineWidth = u * 0.1;

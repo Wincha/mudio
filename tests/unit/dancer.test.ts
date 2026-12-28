@@ -40,3 +40,24 @@ test('el esqueleto: la cabeza arriba, los pies abajo y los brazos colgando quiet
   expect(s.left.hand.x).toBeLessThan(s.right.hand.x);
   expect(s.left.hand.y).toBeGreaterThan(s.neck.y);
 });
+
+test('los pies: siempre alguno en el suelo salvo al saltar, sin hundirse, patinar ni cruzarse, y las piernas no se estiran', () => {
+  const long = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  const bone = (1.72 / 8) * 100;
+  for (const [move, { beats }] of Object.entries(MOVES)) {
+    let before: ReturnType<typeof skeleton> | undefined;
+    for (let k = 0; k <= 60; k++) {
+      const s = skeleton(poseAt(move, (beats * k) / 60), 100);
+      for (const side of ['left', 'right'] as const) {
+        const { hip, knee, foot } = s[side];
+        expect(foot.y, move).toBeLessThanOrEqual(0);
+        for (const part of [long(hip, knee), long(knee, foot)]) expect(part, move).toBeLessThanOrEqual(bone + 0.01);
+        // Girando, los pies dan la vuelta con el cuerpo.
+        if (before && move !== 'spin' && foot.y > -0.3 && before[side].foot.y > -0.3) expect(Math.abs(foot.x - before[side].foot.x), move).toBeLessThan(0.7);
+      }
+      if (move !== 'jump') expect(Math.max(s.left.foot.y, s.right.foot.y), move).toBeGreaterThan(-0.5);
+      if (move !== 'spin') expect(s.right.foot.x - s.left.foot.x, move).toBeGreaterThan(10);
+      before = s;
+    }
+  }
+});
