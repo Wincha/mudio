@@ -197,7 +197,10 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   const all = () => new Set(notes.keys());
   /** Las elegidas o, sin ninguna, todas. */
   const aimed = () => (chosen.size > 0 ? chosen : all());
+  /** Si ya se ha corregido algo a mano. */
+  let touched = false;
   function put(to: readonly TunedNote[]): void {
+    touched = true;
     notes = to;
     channel.tuned = changesTune(notes) ? notes : undefined;
     refresh();
@@ -381,7 +384,17 @@ export function openPitchEditor(channel: Channel, host: PitchEditorHost): void {
   const foot = div('melody-foot',
     keyButton('retune.reset', () => back(all())),
     ...trial.buttons());
-  const createGui = () => div('tab-retune',
+  const createGui = () => {
+    const gui = layout();
+    // Escape cierra las ventanas de probar, pero aquí se perdería lo corregido nota a nota: suelta lo elegido, y nada más.
+    gui.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || (chosen.size === 0 && !touched)) return;
+      e.preventDefault();
+      pick(new Set());
+    });
+    return gui;
+  };
+  const layout = () => div('tab-retune',
     div('line retune-line', key, scale, amount, correctButton, keep),
     scroll,
     div('line retune-line', listenButton, step('−', 'retune.farther', 1 / 1.5), step('+', 'retune.closer', 1.5), status),

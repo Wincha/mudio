@@ -126,8 +126,11 @@ test('se arrastra una nota, se corta, se junta, se escucha y se deshace en un pa
   await win.getByRole('button', { name: 'Restablecer todas' }).click();
   await view.click({ button: 'right', position: { x: box.width * 0.75, y: (top - 64.3) * row } });
   await page.getByRole('menuitem', { name: 'Cortar aquí' }).click();
+  // Con algo corregido, Escape solo suelta lo elegido: no se pierde nada.
+  await view.focus();
   await page.keyboard.press('Escape');
-  await view.click({ position: { x: 3, y: 3 } });
+  await expect(status).toHaveText('Notas: 3');
+  await page.keyboard.press('Escape');
   await expect(status).toHaveText('Notas: 3');
   await view.click({ button: 'right', position: { x: box.width * 0.6, y: (top - 64.3) * row } });
   await page.getByRole('menuitem', { name: 'Juntar con la siguiente' }).click();
