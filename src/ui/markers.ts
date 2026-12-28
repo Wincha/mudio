@@ -1,3 +1,5 @@
+import { clockText, readTime } from '../core/console.ts';
+import { TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { parseChord, progression, PROGRESSIONS, type ProgressionId } from '../core/chords.ts';
 import { NOTE_NAMES } from '../core/note-name.ts';
 import { STEPS } from '../core/notes.ts';
@@ -23,6 +25,8 @@ export interface MarkersHost {
   barAt(step: number): [number, number];
   /** Se ha metido (o quitado, en negativo) tiempo ahí: la letra también se mueve. */
   shifted(from: number, by: number): void;
+  timeOf(step: number): number;
+  setBpm(bpm: number): void;
 }
 
 /** Lo que dice un marcador: su nombre, o lo que es. */
@@ -33,7 +37,7 @@ export function markerLabel(m: Marker): string {
 }
 
 /** Los marcadores del playlist sobre su regla: se ponen y se cambian con el menú, y se salta a ellos con un clic. */
-export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted }: MarkersHost): { refresh(): void; cut(): boolean } {
+export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted, timeOf, setBpm }: MarkersHost): { refresh(): void; cut(): boolean } {
   const set = (markers: readonly Marker[]) => { song.markers = markers; };
   const add = (kind: MarkerKind, step: number, more: Partial<Marker> = {}) =>
     set([...song.markers.filter((m) => !(m.kind === kind && m.step === step)), { step, kind, name: '', ...more }]);
@@ -91,12 +95,27 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, ba
     ];
   }
 
+  /** El tempo con el que ese paso suena en el segundo que se escriba: para que un golpe caiga en su sitio de un vídeo. */
+  function askTime(step: number, x: number, y: number): void {
+    const { time, hundredths } = clockText(timeOf(step));
+    const now = `${time}.${hundredths}`;
+    // Con más decimales no se nota ni en una hora.
+    const bpmAt = (text: string) => Math.round((step * 15000) / readTime(text)!) / 1000;
+    openName(now, t('accept'), x, y, (text) => { if (text !== now) setBpm(bpmAt(text)); }, (text) => {
+      if (!readTime(text)) return t('ruler.badTime');
+      const bpm = bpmAt(text);
+      return bpm < TEMPO_MIN || bpm > TEMPO_MAX ? t('ruler.badTempo', { bpm: Math.round(bpm * 10) / 10, min: TEMPO_MIN, max: TEMPO_MAX }) : undefined;
+    }, t('ruler.when'));
+  }
+
   onMenu(ruler, (x, y) => {
     const step = stepAt(x, y);
     openMenu(x, y, t('markers'), [[{ title: t('range.title'), items: timeItems(step) }], [[
       { label: t('marker.add'), run: () => openName(t('marker.jump'), t('accept'), x, y, (name) => add('jump', step, { name: named(name) })) },
       { label: t('marker.addLoop'), run: () => add('loop', step) },
       { label: t('marker.addMeter'), run: () => meterMenu(x, y, undefined, (beats, unit) => add('meter', step, { beats, unit })) },
+      // Con el tempo grabado, la hora sale de sus cambios.
+      { label: t('ruler.setTime'), disabled: step <= 0 || song.tempoPoints.length > 0, run: () => askTime(step, x, y) },
     ], [
       { label: t('chords.add'), run: () => askChord('C', x, y, (name) => add('chord', step, { name })) },
       { label: t('chords.progression'), run: () => progressionMenu(x, y, step) },

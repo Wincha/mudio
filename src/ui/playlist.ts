@@ -1,3 +1,4 @@
+import { clockText } from '../core/console.ts';
 import { openMenu } from './popup.ts';
 import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
 import { isMod } from './keys.ts';
@@ -58,6 +59,10 @@ export interface PlaylistEvents {
   drop(sound: Sound, track: number, start: number): void;
   /** Se ha metido tiempo en la canción en ese paso o, en negativo, se ha quitado. */
   shifted(from: number, by: number): void;
+  /** A qué segundo suena ese paso, con los cambios de tempo. */
+  timeOf(step: number): number;
+  /** Cambia el tempo de la canción. */
+  setBpm(bpm: number): void;
   /** Si sigue la reproducción. Es del programa: se guarda en el entorno. */
   follow: { get(): boolean; set(on: boolean): void };
 }
@@ -132,7 +137,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted, timeOf, setBpm }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
@@ -595,13 +600,15 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       return;
     }
     const step = grid(at(e).step, Math.floor);
+    const { time, hundredths } = clockText(timeOf(step));
+    hint(`${t('ruler.at', { bar: barsUntil(song.markers, step + 1).at(-1)!.bar, time: `${time}.${hundredths}` })} · ${t('ruler.tip')}`);
     if (ruler.hasPointerCapture(e.pointerId) && step !== song.start) seek(step);
   };
   ruler.onpointerenter = () => hint(t('ruler.tip'));
   ruler.onpointerleave = () => hint('');
 
   const markers = createMarkers(song, {
-    marks, ruler, hint, seek, shifted,
+    marks, ruler, hint, seek, shifted, timeOf, setBpm,
     barAt(step) {
       const bars = barsUntil(song.markers, step + 1);
       const { step: from, beats, unit } = bars[bars.length - 1];

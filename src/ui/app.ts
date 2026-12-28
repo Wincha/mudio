@@ -1392,7 +1392,7 @@ export async function startApp(): Promise<void> {
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
             shifted: (from, by) => { if (lyrics.length > 0) setLyrics(shiftLyrics(lyrics, from, by)); },
-            seek: seekSong,
+            seek: seekSong, timeOf: songSeconds, setBpm: putBpm,
           });
           return playlist.el;
         },
@@ -1576,14 +1576,17 @@ export async function startApp(): Promise<void> {
   function showTempo(): void {
     show(bpm, tempo, showTempo);
     if (document.activeElement !== bpm) bpm.value = String(tempo.get());
+    // Con decimales no cabría entero.
+    bpm.toggleAttribute('data-long', bpm.value.length > 5);
   }
   // Se graba y se mueve solo como cualquier mando: es `main.tempo`.
   const tempo = moving({ min: TEMPO_MIN, max: TEMPO_MAX, get: () => transport.bpm, change: setBpm, target: () => mainTarget('tempo') });
   bpm.oninput = () => {
-    if (bpmValid()) tempo.change(bpm.valueAsNumber);
+    if (bpmValid()) tempo.change(Math.round(bpm.valueAsNumber * 1000) / 1000);
   };
   bpm.onchange = () => {
     if (!bpmValid()) bpm.value = String(transport.bpm);
+    bpm.toggleAttribute('data-long', bpm.value.length > 5);
     tempo.release();
   };
   showTempo();

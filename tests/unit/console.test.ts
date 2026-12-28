@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bands, clockText, LoadMeter } from '../../src/core/console.ts';
+import { bands, clockText, LoadMeter, readTime } from '../../src/core/console.ts';
 
 test('el reloj: minutos, segundos y centésimas, lo que ha pasado o lo que queda', () => {
   expect(clockText(0)).toEqual({ time: '0:00', hundredths: '00' });
@@ -42,4 +42,11 @@ test('la carga del audio: tiempo ocupado sobre el que hay, aunque el reloj vaya 
   // Medio segundo son 188 bloques.
   expect(reports).toHaveLength(2);
   for (const load of reports) expect(Math.abs(load - 0.2625)).toBeLessThan(0.02);
+});
+
+test('una hora se lee como se escriba', () => {
+  for (const [text, seconds] of [['12,4', 12.4], ['12.4', 12.4], ['0:12,40', 12.4], ['1:02.5', 62.5], ['90', 90], [' 1:00:01 ', 3601], ['2:3', 123]] as const) {
+    expect(readTime(text), text).toBeCloseTo(seconds, 6);
+  }
+  for (const bad of ['', 'doce', '1:', ':3', '1:75', '-4', '1:2:3:4', '3s4']) expect(readTime(bad), bad).toBeUndefined();
 });

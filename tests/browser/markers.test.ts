@@ -166,3 +166,40 @@ test('un tramo se elige con Mayús en la regla, se quita con Ctrl+Supr, y se exp
   expect(await starts()).toEqual([0, 16, 32]);
   await expect(list.locator('.time-range')).toBeHidden();
 });
+
+test('la regla dice a qué hora suena cada sitio, y uno se lleva a un segundo justo cambiando el tempo', async ({ page }) => {
+  const { at } = await openRuler(page);
+  // A 130, el tercer compás empieza a los 3,69 s.
+  await page.mouse.move(...at(36));
+  await page.mouse.move(...at(32));
+  await expect(page.locator('#hint')).toContainText('Compás 3 · 0:03.69');
+  await menuAt(page, at(32), 'Que suene en el segundo…');
+  const when = page.getByLabel('Segundo en el que suena');
+  await expect(when).toHaveValue('0:03.69');
+  await when.fill('0:01');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(page.locator('#bpm')).toHaveValue('480');
+  await menuAt(page, at(32), 'Que suene en el segundo…');
+  await when.fill('4,1');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(page.locator('#bpm')).toHaveValue('117.073');
+  // Se lee entero.
+  expect(await page.locator('#bpm').evaluate((e: HTMLInputElement) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await page.mouse.move(...at(36));
+  await page.mouse.move(...at(32));
+  await expect(page.locator('#hint')).toContainText('Compás 3 · 0:04.10');
+
+  // Lo que no puede ser, se dice.
+  await menuAt(page, at(32), 'Que suene en el segundo…');
+  await when.fill('600');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(page.getByRole('alert')).toContainText('0.8 BPM');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#bpm')).toHaveValue('480');
+
+  // El campo también lleva decimales.
+  await page.locator('#bpm').fill('124.5');
+  await page.locator('#bpm').press('Enter');
+  await expect(page.locator('#bpm')).toHaveValue('124.5');
+});

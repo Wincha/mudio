@@ -102,6 +102,8 @@ button, input { font: inherit; color: inherit; }
 .tempo input, .track { border: 0; border-radius: var(--control-radius); background: var(--sunk); color: var(--ink);
   box-shadow: var(--well); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
 .tempo input { width: 56px; height: 28px; }
+:root:not([data-compact]) .tempo input[data-long]:not(:focus) { padding: 0 4px; font-size: 12px; -moz-appearance: textfield; appearance: textfield; }
+:root:not([data-compact]) .tempo input[data-long]:not(:focus)::-webkit-inner-spin-button { display: none; }
 .clock { min-width: 78px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--control-radius); background: var(--sunk); box-shadow: var(--well);
   color: var(--ink); font: 600 15px/1 inherit; font-variant-numeric: tabular-nums; text-align: right; cursor: pointer; }
 /* Lo que cambia sin parar al reproducir, en su propia capa: si no, cada cambio repasa la página entera. */

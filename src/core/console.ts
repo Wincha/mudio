@@ -17,6 +17,16 @@ export function clockText(seconds: number, remaining = false): { time: string; h
   };
 }
 
+/** Los segundos de una hora escrita a mano: «12,4», «1:02.5» o «1:00:01». Sin entenderla, nada. */
+export function readTime(text: string): number | undefined {
+  const found = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:[.,]\d+)?)$/.exec(text.trim());
+  if (!found) return undefined;
+  const [hours, minutes] = [Number(found[1] ?? 0), Number(found[2] ?? 0)];
+  const seconds = Number(found[3].replace(',', '.'));
+  if ((found[2] && seconds >= 60) || (found[1] && minutes >= 60)) return undefined;
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
 const [LOWEST, HIGHEST] = [30, 16000];
 /** En dB por punto. Un seno a toda escala da −14 con la ventana del `AnalyserNode`. */
 const [QUIET, LOUD] = [-100, -20];
