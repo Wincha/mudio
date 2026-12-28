@@ -3,6 +3,7 @@ import { isRoll, stepOf, STEPS } from '../core/notes.ts';
 import { tag, type Key } from '../i18n/index.ts';
 import { flash } from './flash.ts';
 import { isLight } from './forms.ts';
+import { moveIn, oneStop } from './keyboard.ts';
 import { isCompact } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { preview } from './playlist.ts';
@@ -169,6 +170,27 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     if (b && e.detail === 0) set(b, !isOn(b));
   };
 
+  // Para el tabulador, los pasos son uno solo: dentro se va con las flechas, y arriba y abajo cambian de canal.
+  let stop: HTMLButtonElement | undefined;
+  steps.addEventListener('focusin', (e) => {
+    stop = target(e) ?? undefined;
+    oneStop(buttons, stop);
+  });
+  cell.onkeydown = (e) => {
+    const at = buttons.indexOf(target(e) as HTMLButtonElement);
+    const row = { ArrowUp: el.previousElementSibling, ArrowDown: el.nextElementSibling }[e.key];
+    if (row !== undefined && moveIn(e, 0, 1, 'ArrowUp', 'ArrowDown') !== undefined) {
+      e.preventDefault();
+      // El mismo paso o, si ese canal tiene notas, su dibujo.
+      const there = [...row?.querySelectorAll<HTMLElement>('.steps:not([hidden]) .step, .overview:not([hidden])') ?? []];
+      return (there[at] ?? there[0])?.focus();
+    }
+    const to = at < 0 ? undefined : moveIn(e, at, buttons.length, 'ArrowLeft', 'ArrowRight');
+    if (to === undefined) return;
+    e.preventDefault();
+    buttons[to].focus();
+  };
+
   // Con una cosa a la vista cada vez, lo que se toca es lo que se edita en las otras pantallas.
   el.addEventListener('click', () => { if (isCompact()) events.select(); }, true);
 
@@ -184,6 +206,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     if (count === buttons.length) return;
     while (buttons.length > count) buttons.pop()!.remove();
     while (buttons.length < count) steps.appendChild(buttons[buttons.push(button('step')) - 1]);
+    oneStop(buttons, stop);
     scrollTo(first);
   };
   setVisible(STEPS);

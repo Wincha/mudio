@@ -161,10 +161,13 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
       return typeValue(o, put, left, bottom);
     }
     const move = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    const step = o.step ?? 1;
+    const far = { PageUp: 1, PageDown: -1 }[e.key];
+    const end = { Home: o.min, End: o.max }[e.key];
     // Con Ctrl, las flechas son de los atajos.
-    if (!move || isMod(e)) return;
+    if ((!move && !far && end === undefined) || isMod(e)) return;
     e.preventDefault();
-    set(o.get() + move * (o.step ?? 1));
+    set(end ?? o.get() + (far ? far * Math.max(step, Math.round(range / 10)) : move! * step));
     later();
   };
   refresh();

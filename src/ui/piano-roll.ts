@@ -141,6 +141,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
     },
     refresh: () => refresh(),
     hover: (_, row) => hint(t('roll.notes', { note: noteAction(channel, ROWS - 1 - row) ?? noteName(ROWS - 1 - row) })),
+    spoken: { title: 'roll', row: (row) => noteAction(channel, ROWS - 1 - row) ?? noteName(ROWS - 1 - row), item: (n) => (channel.synth?.id === 'voice' && n.text ? n.text : t('say.note')) },
     picked(n) {
       last.velocity = n.velocity;
       last.pan = n.pan;

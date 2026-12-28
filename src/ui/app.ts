@@ -99,7 +99,8 @@ import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
 import { refreshTuner, tuning } from './tuner.ts';
 import { useMic } from './mic.ts';
-import { closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, onReopen, openWindow, openWindows, parkWindows, setOpenWindows, setWindowPlaces, uncoverWindows, windowPlaces } from './window.ts';
+import { closeWindowsOf, findWindow, frontWindow, onFront, onPlaced, onReopen, openWindow, openWindows, parkWindows, setOpenWindows, setWindowPlaces, turnWindow, uncoverWindows, windowPlaces } from './window.ts';
+import { menuOfFocused, say } from './keyboard.ts';
 import { isMod, letterOf } from './keys.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1104,6 +1105,7 @@ export async function startApp(): Promise<void> {
   function setMode(mode: 'pattern' | 'song'): void {
     if (mode === song.mode) return;
     switchMode(mode);
+    say(t(`mode.${mode}`));
     project.keepLayout();
   }
   function switchMode(mode: 'pattern' | 'song'): void {
@@ -1183,7 +1185,9 @@ export async function startApp(): Promise<void> {
   onMenu(current, (x, y) => patternMenu(song.current, x, y));
   const turnPattern = (by: number) => {
     const next = song.patterns[song.patterns.indexOf(song.current) + by];
-    if (next) song.select(next);
+    if (!next) return;
+    song.select(next);
+    say(patternName(next));
   };
   $('pattern-previous').onclick = () => turnPattern(-1);
   $('pattern-next').onclick = () => turnPattern(1);
@@ -1206,6 +1210,7 @@ export async function startApp(): Promise<void> {
   }
   $('open-graph').onclick = toggleGraph;
 
+  const gridOf = (editor: string) => () => document.querySelector<HTMLElement>(`${editor} .lanes`) ?? undefined;
   /** `open`: solo abrirlo, sin cerrarlo si ya lo está. */
   function toggleRoll(open = false): void {
     const opened = findWindow('piano-roll');
@@ -1216,6 +1221,7 @@ export async function startApp(): Promise<void> {
     if (!selected) return;
     openWindow({
       id: 'piano-roll', keep: () => (selected ? `piano-roll:${selected.id}` : undefined), title: () => t('roll'), subtitle: () => `${selected?.channel.name}, ${patternName(song.current)}`,
+      focus: gridOf('.roll'),
       tabs: [{
         id: 'piano-roll', label: () => t('roll'), icon: '',
         createGui() {
@@ -1361,6 +1367,7 @@ export async function startApp(): Promise<void> {
     }
     openWindow({
       id: 'playlist', keep: () => 'playlist', title: () => t('playlist'), subtitle: () => patternName(song.current),
+      focus: gridOf('.playlist'),
       tabs: [{
         id: 'playlist', label: () => t('playlist'), icon: '',
         createGui() {
@@ -1611,7 +1618,20 @@ export async function startApp(): Promise<void> {
       if (!e.repeat) void (transport.playing ? pause() : resume());
       return;
     }
+    if (e.ctrlKey && e.code === 'F6') {
+      e.preventDefault();
+      return turnWindow(e.shiftKey ? -1 : 1, () => {
+        if ($('rack').classList.contains('closed')) toggleRack();
+        $('rack').querySelector<HTMLElement>('.channel.selected .name')?.focus();
+      });
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Como la tecla de menú, que muchos portátiles no tienen. En un texto, el del navegador.
+    if (e.shiftKey && e.code === 'F10') {
+      if (isTyping(e)) return;
+      e.preventDefault();
+      return menuOfFocused();
+    }
     if (e.code === 'F6') {
       e.preventDefault();
       return toggleRack();

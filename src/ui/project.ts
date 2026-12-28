@@ -14,6 +14,7 @@ import type { SampleLibrary } from '../core/sample-library.ts';
 import { adoptTabs, claimSession, keepCopy, listCopies, loadSession, saveSession, setAside, type Copy, type Session } from '../core/session-store.ts';
 import type { Environment } from '../core/environment.ts';
 import { language, t, type Key } from '../i18n/index.ts';
+import { say } from './keyboard.ts';
 import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
 import { openChoice, openName } from './forms.ts';
 import { onMenu } from './long-press.ts';
@@ -245,10 +246,13 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     commit();
     // Lo que se siga cambiando será otro paso.
     started = false;
+    const was = history.position;
     const entry = typeof way === 'number' ? history.goTo(way) : history[way]();
     if (!entry) return;
     await apply(JSON.parse(entry.state) as ProjectState, entry.pattern, false);
     show();
+    const back = history.position < was;
+    say(`${t(back ? 'undo' : 'redo')}: ${stepName(history.steps[back ? was : history.position].name)}`);
     store();
   });
 

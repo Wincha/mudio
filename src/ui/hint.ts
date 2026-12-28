@@ -1,4 +1,5 @@
 import { tag } from '../i18n/index.ts';
+import { say } from './keyboard.ts';
 
 const PIXELS_PER_SECOND = 45;
 /** Milisegundos quieto en cada extremo, para poder leerlo. */
@@ -87,10 +88,14 @@ export function showError(text: string): void {
 
 /** Cuenta cómo ha acabado algo que se ha pedido. Si no cabe entero en la ayuda, sale también en un aviso, el tiempo de leerlo. */
 export function showDone(text: string): void {
+  let noticed = false;
   showHint(text, () => {
+    noticed = true;
     const gone = notify(text);
     leaving = window.setTimeout(gone, 3000 + 60 * text.length);
   });
+  // El aviso ya lo lee el lector de pantalla; la ayuda, no. Se sabe cuál es después de medirla.
+  requestAnimationFrame(() => { if (!noticed) say(text); });
 }
 
 /** Algo que se ofrece, sin prisa: se queda hasta que se elige o se cierra. */

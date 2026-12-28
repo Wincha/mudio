@@ -13,6 +13,7 @@ import { createEffectList, type TrackNames } from './effects.ts';
 import { createRouting } from './routing.ts';
 import { openRename } from './forms.ts';
 import { dropFrame, nextFrame } from './frames.ts';
+import { moveIn } from './keyboard.ts';
 import { movingLed } from './knobs.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
@@ -215,6 +216,16 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       files.open(file, i);
     });
 
+    // El tabulador entra solo en la elegida: hay 126. Con las flechas se cambia de una a otra.
+    const stops = [name, led, pan.el, fader];
+    name.onkeydown = (e) => {
+      const to = moveIn(e, i, strips.length, 'ArrowLeft', 'ArrowRight');
+      if (to === undefined) return;
+      e.preventDefault();
+      current = to;
+      strips[to].name.focus();
+      later();
+    };
     const controls: Control[] = [on, pan, volume];
     const refresh = () => {
       const own = title();
@@ -233,8 +244,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       if (track.color) strip.style.setProperty('--tint', track.color);
       else strip.style.removeProperty('--tint');
       for (const c of controls) c.refresh();
+      for (const el of stops) el.tabIndex = i === current ? 0 : -1;
     };
-    return { strip, sides, refresh };
+    return { strip, name, sides, refresh };
   });
   area.append(...strips.map((s) => s.strip));
 

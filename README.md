@@ -374,6 +374,8 @@ Mezclar y masterizar.
   > **AI assistant**: with mudio's MCP server, an assistant can compose in the open song while you listen.
 - **Sin conexión e instalable**: tras abrirlo una vez, mudio funciona sin internet. En Chrome y Edge se puede instalar (Configuración › Acerca de) y abrir los `.mudio` y `.mid` con doble clic; en Safari, con «Añadir al Dock» o, en iPhone y iPad, «Añadir a pantalla de inicio». Cuando hay una versión nueva, avisa y cambias cuando quieras. En el móvil, la pantalla no se apaga mientras suena.
   > **Offline and installable**: after opening it once, mudio works without internet. In Chrome and Edge you can install it (Settings › About) and open `.mudio` and `.mid` files with a double click; in Safari, with "Add to Dock" or, on iPhone and iPad, "Add to Home Screen". When there is a new version it tells you, and you switch when you like. On phones, the screen stays on while it plays.
+- **Sin ratón y con lector de pantalla**: las ventanas se abren con el foco dentro, los pasos y las pistas del mixer se recorren con las flechas, y el piano roll y el playlist dicen en voz alta dónde está el cursor y qué hay ahí.
+  > **No mouse, and with a screen reader**: windows open with the focus inside, steps and mixer tracks are reached with the arrow keys, and the piano roll and playlist announce where the cursor is and what is there.
 
 ### Por dentro
 > Under the hood
@@ -399,6 +401,8 @@ Mezclar y masterizar.
 | Grabar · metrónomo | `Alt` + `R` · `Ctrl` + `M` |
 | Recuperar lo tocado sin grabar | `Alt` + `Mayús` + `R` |
 | Ver todos los atajos | `?` |
+| Ir a la ventana siguiente o al rack · menú de lo que tiene el foco | `Ctrl` + `F6` · `Mayús` + `F10` |
+| En el rack: de paso en paso · de canal en canal | `←` `→` · `↑` `↓` |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
 | En la rejilla (piano roll y playlist): moverse · poner o elegir | `←` `↑` `→` `↓` · `Enter` |
 | Mover lo elegido en el tiempo · alargarlo o acortarlo | `Shift` + `←` `→` · `Alt` + `←` `→` |
@@ -416,6 +420,8 @@ Mezclar y masterizar.
 > | Record · metronome | `Alt` + `R` · `Ctrl` + `M` |
 > | Recover what you played without recording | `Alt` + `Shift` + `R` |
 > | See every shortcut | `?` |
+> | Go to the next window or the rack · menu of the focused item | `Ctrl` + `F6` · `Shift` + `F10` |
+> | In the rack: step by step · channel by channel | `←` `→` · `↑` `↓` |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 > | On the grid (piano roll and playlist): move around · add or select | `←` `↑` `→` `↓` · `Enter` |
 > | Move the selection in time · lengthen or shorten it | `Shift` + `←` `→` · `Alt` + `←` `→` |

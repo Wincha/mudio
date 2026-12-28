@@ -314,6 +314,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
       },
     },
     refresh: () => refresh(),
+    spoken: { title: 'playlist', row: (row) => trackName(trackAt(row)), item: (c) => (c.audio ? `${audio(c.audio).name}${takeName(c)}` : patternName(c.pattern)) },
     picked(c) {
       if (c.audio === brush && (c.audio || c.pattern === song.current)) return;
       brush = c.audio;

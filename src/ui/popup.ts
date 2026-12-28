@@ -99,10 +99,16 @@ export function openMenu(x: number, y: number, label: string, columns: MenuGroup
   }
   el.onkeydown = (e) => {
     const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!move) return;
+    const end = { Home: 0, End: -1 }[e.key];
+    const letter = e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey ? e.key.toLowerCase() : undefined;
+    if (!move && end === undefined && !letter) return;
     e.preventDefault();
     const all = [...el.querySelectorAll<HTMLButtonElement>('button:enabled')].filter((b) => b.checkVisibility());
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (end !== undefined) return all.at(end)?.focus();
+    // Con una letra, la siguiente que empiece por ella.
+    if (letter) return [...all.slice(at + 1), ...all.slice(0, at + 1)].find((b) => b.textContent!.trim().toLowerCase().startsWith(letter))?.focus();
+    if (!move) return;
     all[at < 0 ? (move > 0 ? 0 : all.length - 1) : (at + move + all.length) % all.length].focus();
   };
   const close = openPopup(el, x, y);

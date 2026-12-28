@@ -1,8 +1,10 @@
-import { tag, type Key } from '../i18n/index.ts';
+import { barsUntil } from '../core/markers.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
 import { onLongPress, SLACK } from './long-press.ts';
 import { createFling } from './fling.ts';
 import { createTimeline, type Timeline, type TimelineOptions, type View } from './timeline.ts';
+import { say } from './keyboard.ts';
 import { isMod, letterOf } from './keys.ts';
 
 /** Dónde está y cuánto ocupa algo en la rejilla, en pasos y filas. */
@@ -53,6 +55,8 @@ export interface GridOptions<T> extends Omit<TimelineOptions, 'rowHeight' | 'onZ
   refresh(): void;
   /** El puntero pasa por ahí sin pulsar. */
   hover?(step: number, row: number): void;
+  /** Lo que es la rejilla, cómo se llama una fila y qué es un elemento: para quien no la ve. */
+  spoken: { title: Key; row(row: number): string; item(item: T): string };
   /** Se ha cogido o se ha cambiado la duración. */
   picked?(item: T): void;
   /** Se está moviendo, o acaba de crearse. */
@@ -129,6 +133,9 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
   let many = false;
   let touching = false;
   lanes.tabIndex = 0;
+  // Las flechas son suyas, no del lector de pantalla.
+  lanes.setAttribute('role', 'application');
+  tag(lanes, 'label', o.spoken.title);
 
   const frame = div('frame');
   frame.hidden = true;
@@ -611,7 +618,25 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     choose(model.items());
     o.refresh();
   }
+  const barsOf = o.bars ?? ((until: number) => barsUntil([], until));
+  /** Dice dónde está el cursor y qué hay ahí; si acaba de cambiar lo elegido, lo dice de eso. */
+  function speak(changed: boolean): void {
+    const one = changed ? [...selection].at(-1) : spot && itemAt(spot.step, spot.row);
+    const at = one ? model.read(one) : spot && { start: spot.step, row: spot.row, length: 0 };
+    if (!at) return;
+    const bar = barsOf(at.start + 1).findLast((b) => b.step <= at.start) ?? { step: 0, bar: 1 };
+    const place = t('say.place', { what: o.spoken.row(at.row), bar: bar.bar, step: Math.round((at.start - bar.step + 1) * 100) / 100 });
+    say(one ? `${place}: ${o.spoken.item(one)}, ${t('say.length', { n: Math.round(at.length * 100) / 100 })}${selection.has(one) ? `, ${t('say.chosen')}` : ''}` : place);
+  }
   function onkeydown(e: KeyboardEvent): void {
+    const count = selection.size;
+    onKey(e);
+    if (!e.defaultPrevented) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (count > 0) say(t('say.removed'));
+    } else speak(e.shiftKey || e.altKey || isMod(e));
+  }
+  function onKey(e: KeyboardEvent): void {
     const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (onCursorKey(e)) {
       e.preventDefault();

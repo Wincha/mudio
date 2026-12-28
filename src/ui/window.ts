@@ -1,5 +1,6 @@
 import { onLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { div } from './dom.ts';
+import { byKeyboard } from './keyboard.ts';
 import { isCompact, isTouch, onLayout } from './layout.ts';
 import { GRIP, makeMovable, workspace, type Movable } from './movable.ts';
 import type { OpenWindow, Place } from '../core/project-state.ts';
@@ -41,6 +42,8 @@ export interface WindowSpec {
   of?: object;
   /** Con qué nombre se guarda en el proyecto que está abierta, para volver a abrirla. Sin él, no se guarda. */
   keep?(): string | undefined;
+  /** Lo que se lleva el foco al abrirla con el teclado. Sin ello, la propia ventana. */
+  focus?(): HTMLElement | undefined;
 }
 
 export interface WindowHandle {
@@ -69,6 +72,7 @@ interface Opened extends WindowHandle {
   /** Cómo está, para dejarla igual otro día. */
   describe(): OpenWindow | undefined;
   restore(w: OpenWindow): void;
+  focus(): void;
 }
 const open = new Map<string, Opened>();
 const placedListeners = new Set<() => void>();
@@ -171,8 +175,12 @@ export function showParked(id: string): void {
   else [...open.values()].find((o) => o.key() === id)?.raise();
 }
 
+/** Al abrir un proyecto salen sus ventanas, pero nadie las ha pedido: el foco no se mueve. */
+let reopening = false;
+
 /** Las de otro proyecto, en lugar de las que haya. `title`, para las que se queden apartadas. */
 export function setOpenWindows(list: readonly OpenWindow[], title: (id: string) => string | undefined): void {
+  reopening = true;
   for (const w of [...open.values()]) if (w.key()) w.close();
   parked.clear();
   const known = list.filter((w) => title(w.id) !== undefined);
@@ -181,6 +189,7 @@ export function setOpenWindows(list: readonly OpenWindow[], title: (id: string) 
     for (const w of known.slice(0, -1)) parked.set(w.id, { ...w, title: () => title(w.id) ?? w.id });
     if (known.length > 0) reopenWindow(known.at(-1)!);
   }
+  reopening = false;
   changed();
 }
 /**
@@ -218,6 +227,19 @@ export function closeFront(): boolean {
   return front !== undefined;
 }
 
+/**
+ * Lleva el foco a la siguiente ventana (`by` 1) o a la anterior (-1), en el orden en que se abrieron; entre la última y la
+ * primera está `home`, lo que no es una ventana.
+ */
+export function turnWindow(by: 1 | -1, home: () => void): void {
+  const all = [...open.values()];
+  const at = all.findIndex((w) => w.el.contains(document.activeElement));
+  const next = at < 0 ? (by > 0 ? 0 : all.length - 1) : at + by;
+  if (!all[next]) return home();
+  all[next].raise();
+  all[next].focus();
+}
+
 /** Cierra las que estén editando eso. */
 export function closeWindowsOf(what: object): void {
   for (const w of [...open.values()]) if (w.of === what) w.close(true);
@@ -250,6 +272,8 @@ function button(className: string, label?: Key, content = ''): HTMLButtonElement
 
 /** Abre una ventana. Si ya hay una con ese `id`, la cierra antes. */
 export function openWindow(spec: WindowSpec): WindowHandle {
+  // Desde dónde se ha pedido: ahí vuelve el foco al cerrarla.
+  const from = byKeyboard() && !reopening ? document.activeElement : undefined;
   open.get(spec.id)?.close();
   // Solo se ve una: cerrar las demás evita que aparezcan al cerrar esta.
   if (isCompact()) for (const [id, w] of [...open]) if (id !== spec.over) park(w);
@@ -493,9 +517,14 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       position.raise();
       return true;
     },
+    focus() {
+      el.tabIndex = -1;
+      (spec.focus?.() ?? el).focus({ preventScroll: true });
+    },
     close(gone = false) {
       if (closed) return;
       closed = true;
+      const inside = el.contains(document.activeElement);
       removeEventListener('resize', refit);
       positions.delete(position);
       open.delete(spec.id);
@@ -505,8 +534,15 @@ export function openWindow(spec: WindowSpec): WindowHandle {
       spec.presets?.destroy();
       spec.onClose?.(gone);
       changed();
+      if (inside && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
     },
   };
+  // Las de la canción no: ahí, Escape calla lo que suena.
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || spec.keep?.()) return;
+    e.stopPropagation();
+    handle.close();
+  });
   close.onclick = () => handle.close();
 
   refresh();
@@ -533,5 +569,9 @@ export function openWindow(spec: WindowSpec): WindowHandle {
     parked.delete(was.id);
     handle.restore({ ...was, tab: spec.first ?? was.tab });
   }
+  // Si lo que aloja ya se ha llevado el foco, se queda ahí.
+  if (from !== undefined) void content?.then(() => {
+    if (!closed && (document.activeElement === from || document.activeElement === document.body)) handle.focus();
+  });
   return handle;
 }
