@@ -472,14 +472,17 @@ const SHOTS = {
   },
   async lanzador() {
     const page = await app(1280, 720, 1);
-    await demo(page, 'Luces');
+    await demo(page, 'Circuito');
     await page.getByRole('button', { name: 'Lanzador', exact: true }).click();
     const win = dialog(page, 'Lanzador');
-    await dialog(page, 'Vídeo').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    // El primer botón de cada pista, y van entrando de una en una.
+    const pad = (track) => win.locator('.launch-row').nth(track).locator('.pad').first();
     await win.locator('.pad').first().click();
     const recording = gif(page, win, 'lanzador', { seconds: 9 });
-    await page.waitForTimeout(1500);
-    await win.locator('.pad').nth(1).click();
+    for (const track of [1, 2, 3]) {
+      await page.waitForTimeout(1500);
+      await pad(track).click();
+    }
     await recording;
     await page.context().close();
   },
