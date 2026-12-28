@@ -53,7 +53,7 @@ let lastPage: PageId = 'effects';
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
 export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression }: MixerHost): MixerView {
   const area = div('strips');
-  const { describe, used, contents } = mixerNames(mixer, channels);
+  const { describe, used } = mixerNames(mixer, channels);
   const effects = createEffectList(mixer, hint, { describe, used });
   const routing = createRouting(mixer, { hint, describe, used });
   const files = createMixerFiles(mixer, compression, hint);
@@ -228,23 +228,31 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       later();
     };
     const controls: Control[] = [on, pan, volume];
-    const refresh = () => {
+    let written = '';
+    /** `inside`, los canales que entran en cada pista; `from`, las pistas. */
+    const refresh = (inside: Map<number, string>, from: Map<number, number[]>) => {
+      for (const c of controls) c.refresh();
       const own = title();
+      const inward = i === MASTER ? '' : inside.get(i) || (from.get(i) ?? []).map((x) => `← ${x}`).join(' ');
+      const [target, source] = [mixer.tracks[current].sends.some((s) => s.track === i), current !== MASTER && track.sends.some((s) => s.track === current)];
+      // Casi siempre ha cambiado una, y son 126.
+      const now = JSON.stringify([own, t('master'), track.name, inward, track.muted, i === current, target, source, track.effects.some(Boolean), track.color]);
+      if (now === written) return;
+      written = now;
       strip.setAttribute('aria-label', own);
       number.textContent = i === MASTER ? t('master') : String(i);
       // Sin nombre propio, dice qué canales entran en ella y, si no hay, qué pistas.
-      label.textContent = track.name || (i === MASTER ? '' : contents(i) || mixer.sourcesOf(i).map((x) => `← ${x}`).join(' '));
+      label.textContent = track.name || inward;
       name.title = label.textContent && label.textContent !== own ? `${own}: ${label.textContent}` : own;
       led.title = t(i === MASTER ? 'mixer.master' : 'mixer.track', { name: own });
       led.setAttribute('aria-label', led.title);
       strip.classList.toggle('off', track.muted);
       strip.classList.toggle('selected', i === current);
-      strip.classList.toggle('target', mixer.tracks[current].sends.some((s) => s.track === i));
-      strip.classList.toggle('source', current !== MASTER && track.sends.some((s) => s.track === current));
+      strip.classList.toggle('target', target);
+      strip.classList.toggle('source', source);
       strip.classList.toggle('fx', track.effects.some(Boolean));
       if (track.color) strip.style.setProperty('--tint', track.color);
       else strip.style.removeProperty('--tint');
-      for (const c of controls) c.refresh();
       for (const el of stops) el.tabIndex = i === current ? 0 : -1;
     };
     return { strip, name, sides, refresh };
@@ -293,7 +301,11 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     const routed = selected()?.mixerTrack;
     if (routed !== undefined && routed !== followed) current = routed;
     followed = routed;
-    for (const s of strips) s.refresh();
+    const inside = new Map<number, string>();
+    for (const c of channels()) inside.set(c.mixerTrack, inside.has(c.mixerTrack) ? `${inside.get(c.mixerTrack)}, ${c.name}` : c.name);
+    const from = new Map<number, number[]>();
+    mixer.tracks.forEach(({ sends }, i) => { for (const s of sends) from.set(s.track, [...from.get(s.track) ?? [], i]); });
+    for (const s of strips) s.refresh(inside, from);
     effects.show(current);
     routing.show(current);
     input.refresh();

@@ -71,6 +71,7 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   };
   /** Lo que hay pintado. */
   let painted = NaN;
+  let told: string | undefined;
   // Con lo que se mueve solo se llama en cada fotograma: si enseña lo mismo, no se toca.
   const follow = () => {
     show(el, o, follow);
@@ -78,9 +79,12 @@ export function dragValue(el: HTMLElement, options: PaintedOptions): Control {
   };
   const refresh = () => {
     show(el, o, follow);
-    const value = painted = o.get();
-    el.setAttribute('aria-valuenow', String(value));
-    el.setAttribute('aria-valuetext', o.format(value));
+    const value = o.get();
+    const text = o.format(value);
+    // El mixer repasa los de sus 126 pistas: lo que ya está escrito, no se escribe.
+    if (value !== painted) el.setAttribute('aria-valuenow', String(value));
+    if (text !== told) el.setAttribute('aria-valuetext', told = text);
+    painted = value;
     o.paint(el, value, (value - o.min) / range);
   };
   const help = () => o.hint(`${titleOf(o)}: ${o.format(o.get())}`);

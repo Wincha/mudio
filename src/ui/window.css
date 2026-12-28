@@ -362,8 +362,9 @@ button.preset-name { cursor: pointer; }
 .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mixer { display: flex; box-sizing: border-box; width: clamp(705px, var(--room) - 64px, 1160px); height: 380px; min-width: 500px; min-height: 250px; max-width: max(705px, var(--room) - 34px); overflow: hidden; resize: both; background: var(--sunk); user-select: none; }
+/* Lo de las que no se ven, que son casi todas, ni se coloca ni se pinta hasta que llegan. */
 .strips { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: auto hidden; }
-.strip { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 66px; padding: 0 4px 6px; border-right: 1px solid var(--line); background: var(--panel); }
+.strip { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 66px; content-visibility: auto; padding: 0 4px 6px; border-right: 1px solid var(--line); background: var(--panel); }
 /* La general, siempre a la vista. */
 .strip:first-child { position: sticky; z-index: 1; left: 0; width: 76px; border-right: 2px solid var(--edge); background: var(--title); }
 .strip.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
