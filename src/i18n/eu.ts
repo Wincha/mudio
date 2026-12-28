@@ -104,6 +104,7 @@ export const messages: Messages = {
   'export.split': 'Pistak',
   'export.split.mix': 'Dena batera',
   'export.split.stems': 'Pista bakoitza bere aldetik (.zip)',
+  'export.split.practice': 'Entseatzeko: bakoitza aurrean (.zip)',
   'export.split.count': '{n} pista',
   'export.level': 'Ozentasuna',
   'export.level.none': 'Entzuten den bezala',

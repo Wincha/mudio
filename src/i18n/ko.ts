@@ -104,6 +104,7 @@ export const messages: Messages = {
   'export.split': '트랙',
   'export.split.mix': '모두 함께',
   'export.split.stems': '트랙별로 (.zip)',
+  'export.split.practice': '연습용: 각 트랙을 앞으로 (.zip)',
   'export.split.count': '트랙 {n}개',
   'export.level': '라우드니스',
   'export.level.none': '그대로',

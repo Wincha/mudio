@@ -104,6 +104,7 @@ export const messages: Messages = {
   'export.split': 'Pistes',
   'export.split.mix': 'Tout ensemble',
   'export.split.stems': 'Chaque piste à part (.zip)',
+  'export.split.practice': 'Pour répéter : chacune devant (.zip)',
   'export.split.count': '{n} pistes',
   'export.level': 'Sonie',
   'export.level.none': 'Telle quelle',

@@ -260,6 +260,8 @@
   > **MIDI files** (`.mid`): opening one, or dropping it on the page, builds a song with one channel per track, or per piece for drums, the closest matching sound, and its tempo, time signatures and expression. When exporting, the "MIDI (notes only)" format saves what the channels play, with their swing, arpeggios, volume and instrument: the one the file had, or the closest.
 - **Pistas sueltas** (stems): un archivo por pista del mixer, todos igual de largos, juntos en un `.zip`. Cada una suena como en la mezcla: la que se agacha con el bombo lo sigue haciendo, y las que callan no salen.
   > **Stems**: one file per mixer track, all the same length, together in a `.zip`. Each one sounds as it does in the mix: a track ducked by the kick still ducks, and silent tracks are left out.
+  - **Para ensayar**: lo mismo, pero en cada archivo suena la canción entera con esa pista por delante y las demás 12 dB más flojas. Una voz para cada cuerda de un coro, o un instrumento para cada músico, y la mezcla completa.
+    > **For practice**: the same, but each file plays the whole song with that track up front and the others 12 dB lower. One for each choir part or each player in a band, plus the full mix.
 - **Navegador de archivos**: tus carpetas de sonidos, instrumentos (SF2 y SFZ) y canciones. Pulsa para escuchar, arrastra para cargar. El último sonido y la canción abierta quedan marcados.
   > **File browser**: your folders of sounds, instruments (SF2 and SFZ) and songs. Click to preview, drag to load. The last sound and the open song stay highlighted.
   - **Buscar** en todas las carpetas a la vez, por palabras sueltas, y marcar **preferidos** con una estrella. Se pueden soltar varios sonidos de golpe.

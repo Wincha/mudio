@@ -444,6 +444,32 @@ test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y to
   expect(heard.map(([, loud]) => loud)).toEqual([true, true]);
 });
 
+test('para ensayar, en cada archivo suena todo, con lo de esa pista por delante', async ({ page }) => {
+  test.slow();
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.locator('.channel').nth(1).locator('.step').nth(8).click();
+  await openExport(page);
+  await win(page).getByRole('button', { name: 'Pistas' }).click();
+  await page.getByRole('menu').getByText('Para ensayar').click();
+  const download = page.waitForEvent('download');
+  await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+  const inside = openZip(new Uint8Array(await readFile(await (await download).path())));
+  expect([...inside.keys()]).toEqual(['000 Todo junto.wav', '001 Kick.wav', '002 Clap.wav']);
+  const files = await Promise.all([...inside.values()].map(async (read) => [...new Uint8Array(await read())]));
+  // Lo más que suena en la primera mitad, donde está el bombo, y en la segunda, donde está la palma.
+  const [mix, kick, clap] = await page.evaluate(async (files) => Promise.all(files.map(async (f) => {
+    const x = (await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(f).buffer)).getChannelData(0);
+    const half = Math.round((8 * 15 / 130) * 48000);
+    const most = (part: Float32Array) => part.reduce((top, v) => Math.max(top, Math.abs(v)), 0);
+    return [most(x.subarray(0, half)), most(x.subarray(half))];
+  })), files);
+  const db = (a: number, b: number) => 20 * Math.log10(a / b);
+  expect([db(kick[0], mix[0]), db(kick[1], mix[1]), db(clap[0], mix[0]), db(clap[1], mix[1])].map((x) => Math.round(x))).toEqual([0, -12, -12, 0]);
+});
+
 test('con canales de vídeo se exporta un WebM que el navegador abre, con el audio o sin él', async ({ page, browserName }) => {
   test.slow();
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });

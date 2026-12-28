@@ -107,6 +107,7 @@ export const es = {
   'export.split': 'Pistas',
   'export.split.mix': 'Todo junto',
   'export.split.stems': 'Cada pista aparte (.zip)',
+  'export.split.practice': 'Para ensayar: cada una por delante (.zip)',
   'export.split.count': '{n} pistas',
   'export.level': 'Sonoridad',
   'export.level.none': 'Tal como suena',

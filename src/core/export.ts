@@ -82,6 +82,13 @@ export function stemTracks({ channels, mixer }: Pick<ProjectState, 'channels' | 
   return [...found].sort((a, b) => a - b);
 }
 
+/** Lo que baja lo demás en una pista de ensayo: 12 dB. */
+const BEHIND = 10 ** (-12 / 20);
+/** Una pista de ensayo: esa pista como suena en la mezcla, y lo demás detrás. No puede pasarse del techo si ellas no se pasan. */
+export const rehearse = (stem: SampleData, mix: SampleData): SampleData => ({
+  ...mix, channels: mix.channels.map((all, side) => all.map((x, i) => x * BEHIND + (stem.channels[side][i] ?? 0) * (1 - BEHIND))),
+});
+
 /** Los plugins que se oirían en ese proyecto. */
 export const pluginsIn = ({ channels, mixer }: Pick<ProjectState, 'channels' | 'mixer'>): PluginState[] => [
   ...channels.flatMap((c) => (c.synth?.plugin && !c.muted ? [c.synth.plugin] : [])),

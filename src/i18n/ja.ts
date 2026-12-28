@@ -104,6 +104,7 @@ export const messages: Messages = {
   'export.split': 'トラック',
   'export.split.mix': 'まとめて',
   'export.split.stems': 'トラックごと (.zip)',
+  'export.split.practice': '練習用:各トラックを前に (.zip)',
   'export.split.count': '{n} トラック',
   'export.level': 'ラウドネス',
   'export.level.none': 'そのまま',

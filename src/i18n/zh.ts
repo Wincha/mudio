@@ -104,6 +104,7 @@ export const messages: Messages = {
   'export.split': '轨道',
   'export.split.mix': '合并',
   'export.split.stems': '每条轨道单独 (.zip)',
+  'export.split.practice': '练习用:每轨突出 (.zip)',
   'export.split.count': '{n} 条轨道',
   'export.level': '响度',
   'export.level.none': '保持原样',

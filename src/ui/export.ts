@@ -1,5 +1,5 @@
 import type { Precision } from '../core/precision.ts';
-import { cropProject, ENDINGS, isSilent, lapSeconds, pluginsIn, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { cropProject, ENDINGS, isSilent, lapSeconds, pluginsIn, rehearse, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
 import { plugins } from '../core/plugins.ts';
@@ -51,7 +51,8 @@ const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/we
 /** Lo que lleva el audio de un vídeo, en bits por segundo. */
 const SOUND = 192000;
 /** Todo en un archivo, o un archivo por pista del mixer, juntos en un zip. */
-type Split = 'mix' | 'stems';
+/** `practice`: una por pista, con la suya delante y las demás detrás. */
+type Split = 'mix' | 'stems' | 'practice';
 /** Lo que baja el limitador sin que se note, en dB. */
 const AUDIBLE = 1;
 /** Los LUFS a los que se puede llevar: nada, música para bailar, la red, voz y televisión. */
@@ -110,7 +111,7 @@ export function createExport(host: ExportHost) {
     const end = createSelect<Ending>('export.end', ENDINGS.map((value) => ({ value, label: `export.end.${value}` as const })),
       () => ending, (v) => { ending = v; refresh(); });
     const parts = createSelect<Split>('export.split',
-      [{ value: 'mix', label: 'export.split.mix' }, { value: 'stems', label: 'export.split.stems' }],
+      [{ value: 'mix', label: 'export.split.mix' }, { value: 'stems', label: 'export.split.stems' }, { value: 'practice', label: 'export.split.practice' }],
       () => split, (v) => { split = v; refresh(); });
     const quality = createSelect<Format>('export.format', FORMATS.map((value) => ({ value, label: `export.format.${value}` as const })),
       () => format, (v) => { format = v; refresh(); });
@@ -160,13 +161,13 @@ export function createExport(host: ExportHost) {
       const rate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
       const video = format === 'video';
       const midi = format === 'midi';
-      const files = split === 'stems' && !video && !midi ? Math.max(1, stemTracks(state).length) : 1;
+      const files = split !== 'mix' && !video && !midi ? Math.max(1, stemTracks(state).length) + Number(split === 'practice') : 1;
       // Lo que ocupe un vídeo depende de la imagen: se da lo que se espera.
       const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8 : kbps ? files * seconds * kbps * 125
         : files * wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat)) / 1e6;
       splitRow.hidden = video || midi;
       // Las pistas sueltas tienen que seguir sumando lo mismo.
-      levelRow.hidden = video || midi || split === 'stems';
+      levelRow.hidden = video || midi || split !== 'mix';
       endRow.hidden = precisionRow.hidden = midi;
       about.hidden = video;
       tag(about, 'text', midi ? 'export.format.midi.tip' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
@@ -205,7 +206,7 @@ export function createExport(host: ExportHost) {
       const sampleRate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
       const each = kbps ? MP3 : bits ? FLAC : WAV;
       const video = format === 'video';
-      const kind = video ? WEBM : format === 'midi' ? MIDI : split === 'stems' ? ZIP : each;
+      const kind = video ? WEBM : format === 'midi' ? MIDI : split !== 'mix' ? ZIP : each;
       let to: FileSystemFileHandle | undefined;
       let written = false;
       /** Lo que suena de fuerte lo que se ha exportado. */
@@ -238,14 +239,18 @@ export function createExport(host: ExportHost) {
           } finally {
             frames.close();
           }
-        } else if (split === 'stems') {
+        } else if (split !== 'mix') {
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
           const options = { pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal };
-          const first = ending === 'tail' ? 1 : 0;
+          const practice = split === 'practice';
+          const first = practice || ending === 'tail' ? 1 : 0;
           const tell = (part: number) => (done: number) => { bar.value = (part + done) / (tracks.length + first); };
-          // Con su cola, duran lo que dure la mezcla: hay que calcularla antes.
-          const length = ending === 'tail' ? (await renderProject(state, host.sample, { ...options, progress: tell(0) })).channels[0].length : undefined;
+          // Con su cola, duran lo que dure la mezcla: hay que calcularla antes. Y para ensayar, es lo que va detrás.
+          const mix = first ? await renderProject(state, host.sample, { ...options, progress: tell(0) }) : undefined;
+          const length = ending === 'tail' ? mix?.channels[0].length : undefined;
+          const pack = async (audio: SampleData, track: number, label: string): Promise<ZipFile> => (
+            { name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes: new Uint8Array(await (await encode(audio)).arrayBuffer()) });
           // Varias a la vez, si el equipo da para ello. Con plugins, de una en una: cada cálculo abre los suyos.
           const width = plugins.split(pluginsIn(state)).ready.length > 0 ? 1 : host.lanes();
           const parts = tracks.map(() => 0);
@@ -260,9 +265,9 @@ export function createExport(host: ExportHost) {
             // Con su nombre, o el de lo que lleva, como en el mixer.
             const inside = state.channels.filter((c) => c.mixerTrack === track).map((c) => c.name).join(', ');
             const label = state.mixer.find((m) => m.track === track)?.name || inside || trackName(track);
-            const bytes = new Uint8Array(await (await encode(audio)).arrayBuffer());
-            return { silent, name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes };
+            return { silent, ...await pack(practice && !silent ? rehearse(audio, mix!) : audio, track, label) };
           });
+          if (practice) stems.push(await pack(mix!, 0, t('export.split.mix')));
           // Las que no suenan no se llevan, salvo que no suene ninguna.
           const heard = made.filter((s) => !s.silent);
           stems.push(...(heard.length > 0 ? heard : made.slice(-1)));
