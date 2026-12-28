@@ -1,6 +1,7 @@
 import { isLanguage, type Language } from '../i18n/index.ts';
 import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
+import { QUANTA } from './launcher.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
@@ -46,6 +47,14 @@ export interface MidiOptions {
   clock: boolean;
   /** Las órdenes enlazadas a un equipo: reproducir, grabar… Los mandos enlazados van con cada canción. */
   links: Link[];
+}
+
+/** El lanzador por pistas: es del equipo con el que se toca, no de la canción. */
+export interface LauncherOptions {
+  /** Cada cuánto entra lo que se lanza, en pasos. */
+  every: (typeof QUANTA)[number];
+  /** Si las notas de un equipo MIDI lanzan los botones. */
+  pads: boolean;
 }
 
 /** Ajuste de lo que se graba, en pasos. 0, libre. */
@@ -96,6 +105,7 @@ export interface Environment {
   rackSteps: number;
   audio: AudioOptions;
   midi: MidiOptions;
+  launcher: LauncherOptions;
   record: RecordOptions;
   /** Cómo se ve la consola de arriba. */
   console: ConsoleOptions;
@@ -171,6 +181,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 20: las carpetas de plugins. Son de este equipo: no van en el archivo.
   (p) => p,
+  // 21: el lanzador por pistas: cada cuánto entra lo que se lanza y si lo tocan los pads.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -236,6 +248,11 @@ function readMidi(raw: unknown): MidiOptions {
   return { cable: cable === true, clock: clock === true, links: readLinks(links, true) };
 }
 
+function readLauncher(raw: unknown): LauncherOptions {
+  const { every, pads } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return { every: QUANTA.find((v) => v === every) ?? 16, pads: pads === true };
+}
+
 function readRecord(raw: unknown): RecordOptions {
   const { what, metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
@@ -276,6 +293,7 @@ function readEnvironment(from: object, version: number): Environment {
     rackSteps: readRackSteps(raw.rackSteps),
     audio: readAudio(raw.audio),
     midi: readMidi(raw.midi),
+    launcher: readLauncher(raw.launcher),
     record: readRecord(raw.record),
     console: readConsole(raw.console),
     assistant: readAssistant(raw.assistant),

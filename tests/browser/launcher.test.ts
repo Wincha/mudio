@@ -137,6 +137,96 @@ test('con los pads MIDI, las notas de un equipo lanzan los botones por orden', a
   await expect(pad(page, 'Patrón 2')).toHaveAttribute('data-state', '');
 });
 
+/** Con un equipo de pads conectado, que se queda al recargar. */
+async function connectPads(page: Page) {
+  await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Pads');`);
+  await open(page);
+  await page.locator('#settings').click();
+  const settings = page.getByRole('dialog', { name: 'Configuración' });
+  await settings.locator('.midi').getByRole('button', { name: 'Conectar' }).click();
+  await expect(settings.locator('.midi-device')).toHaveText(['Pads']);
+  await settings.getByRole('button', { name: 'Cerrar' }).click();
+}
+const midi = (page: Page, what: 'plug' | 'unplug' | 'play', ...data: number[]) => page.evaluate(([what, data]) => {
+  const { fakeMidi } = window as unknown as { fakeMidi: FakeMidi };
+  if (what === 'play') fakeMidi.play('Pads', ...data);
+  else fakeMidi[what]('Pads');
+}, [what, data] as const);
+
+test('al volver a abrir, los pads y cada cuánto entran siguen como se dejaron, y en directo se pregunta antes de salir', async ({ page }) => {
+  await connectPads(page);
+  await win(page).getByRole('button', { name: 'Pads MIDI' }).click();
+  await win(page).getByRole('button', { name: 'Entran cada' }).click();
+  await page.getByText('4 compases', { exact: true }).click();
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.type());
+    void d.accept();
+  });
+  await midi(page, 'play', 0x99, 36, 100);
+  await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', 'playing');
+  // El navegador solo pregunta si se ha tocado la página.
+  await win(page).locator('.launch-name').first().click();
+  await page.reload();
+  expect(asked).toEqual(['beforeunload']);
+
+  await win(page).getByRole('tab').last().click();
+  await expect(win(page).getByRole('button', { name: 'Pads MIDI' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(win(page).locator('.launch-tools')).toContainText('4 compases');
+  await midi(page, 'play', 0x99, 37, 100);
+  await expect(pad(page, 'Patrón 2')).toHaveAttribute('data-state', 'playing');
+  // Parado no hay nada que perder.
+  await page.locator('#stop').click();
+  await page.reload();
+  expect(asked).toHaveLength(1);
+});
+
+test('si se suelta el equipo lo dice, y también cuando vuelve', async ({ page }) => {
+  await connectPads(page);
+  await midi(page, 'unplug');
+  await expect(page.locator('.notice', { hasText: '«Pads»' })).toContainText('desconectado');
+  await midi(page, 'plug');
+  await expect(page.locator('#hint')).toContainText('«Pads» vuelve a estar conectado');
+});
+
+test('las escenas se lanzan con Mayús y su número, y con un pad enlazado', async ({ page }) => {
+  await connectPads(page);
+  const playlist = page.getByRole('dialog', { name: 'Playlist' });
+  await playlist.locator('.window-title, header').first().click();
+  const lanes = (await playlist.locator('.lanes').boundingBox())!;
+  // Los dos patrones, en el primer compás, y un marcador ahí.
+  for (const [i, name] of ['Patrón 1', 'Patrón 2'].entries()) {
+    await playlist.getByRole('button', { name, exact: true }).first().click();
+    const row = await playlist.locator('.lanes').evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--row')));
+    await page.mouse.click(lanes.x + 4, lanes.y + (i + 0.5) * row);
+  }
+  await expect(playlist.locator('.clip')).toHaveCount(2);
+  const ruler = (await playlist.locator('.ruler').boundingBox())!;
+  await page.mouse.click(lanes.x + 3, ruler.y + 8, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Añadir marcador' }).click();
+  await page.getByLabel('Nombre').fill('Subida');
+  await page.getByRole('button', { name: 'Aceptar' }).click();
+
+  const scene = win(page).locator('.launch-scenes').getByRole('button', { name: 'Subida' });
+  // Delante: con el playlist, los números son suyos.
+  await playlist.getByRole('button', { name: 'Lanzador', exact: true }).click();
+  await page.keyboard.press('Shift+Digit1');
+  for (const name of ['Patrón 1', 'Patrón 2']) await expect(pad(page, name)).toHaveAttribute('data-state', 'playing');
+  await page.locator('#stop').click();
+
+  await page.locator('#settings').click();
+  const settings = page.getByRole('dialog', { name: 'Configuración' });
+  await settings.getByRole('button', { name: 'Enlazar mandos' }).click();
+  await scene.click();
+  await midi(page, 'play', 0x90, 60, 100);
+  await expect(page.locator('.link-bar')).toContainText('Escena 1');
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  await midi(page, 'play', 0x80, 60, 0);
+  await expect(pad(page, 'Patrón 1')).toHaveAttribute('data-state', '');
+  await midi(page, 'play', 0x90, 60, 100);
+  for (const name of ['Patrón 1', 'Patrón 2']) await expect(pad(page, name)).toHaveAttribute('data-state', 'playing');
+});
+
 for (const [width, height] of [[320, 700], [700, 330]]) {
   test(`el lanzador cabe en ${width} × ${height}`, async ({ page }) => {
     await page.goto('/');

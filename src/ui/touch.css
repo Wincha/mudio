@@ -123,7 +123,7 @@
 [data-touch] .lfo-bend { r: 7px; }
 
 /* --- JAM y lanzador --- */
-[data-touch] :is(.jam-pad, .pad) kbd { display: none; }
+[data-touch] :is(.jam-pad, .pad, .launch-scenes) kbd { display: none; }
 [data-touch] .jam-foot .key { height: 40px; }
 [data-touch] .jam-banks button { height: 38px; }
 [data-touch] .launch-stop { width: 36px; height: 36px; }

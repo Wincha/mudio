@@ -591,6 +591,7 @@ export function createJam(host: JamHost): JamView {
   return {
     el, refresh, tick, record: toggleRecord, showBank, silence: stopAll,
     hit: () => false,
+    scene() {},
     note(note, on, time, velocity = 1) {
       const place = note - FIRST_NOTE;
       const source = `m${note}`;

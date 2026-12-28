@@ -65,7 +65,7 @@ export interface ProjectHost {
   settle(): void;
   /** Se ha abierto un proyecto de un archivo. */
   opened(): void;
-  /** Si se está grabando algo que se perdería al cerrar la página. */
+  /** Si cerrar la página cortaría algo: una grabación, que se perdería, o un directo. */
   busy(): boolean;
   /** Cuántos samples faltan en lo que hay abierto. */
   missing(): number;

@@ -55,8 +55,8 @@ export class Midi {
   onChange: () => void = () => {};
   /** Algo ha llegado de ese equipo. */
   onActivity: (id: string) => void = () => {};
-  /** Uno ha desaparecido, y lo que estuviera pulsado no se va a soltar. */
-  onLost: () => void = () => {};
+  /** Uno ha desaparecido, y lo que estuviera pulsado no se va a soltar. Con su nombre, si no lo ha quitado el usuario. */
+  onLost: (name?: string) => void = () => {};
   private access?: MIDIAccess;
   private readonly wired = new Map<MIDIInput, MidiPort>();
   private readonly wireless = new Map<string, Wireless>();
@@ -107,12 +107,12 @@ export class Midi {
 
   private readWired(): void {
     const now = [...this.access!.inputs.values()].filter((i) => i.state === 'connected');
-    let lost = false;
-    for (const input of this.wired.keys()) {
+    const lost: string[] = [];
+    for (const [input, { name }] of this.wired) {
       if (now.includes(input)) continue;
       input.onmidimessage = null;
       this.wired.delete(input);
-      lost = true;
+      lost.push(name);
     }
     for (const input of now) {
       if (this.wired.has(input)) continue;
@@ -120,7 +120,7 @@ export class Midi {
       this.wired.set(input, port);
       input.onmidimessage = (e) => { if (e.data) this.receive(e.data, port, e.timeStamp); };
     }
-    if (lost) this.onLost();
+    for (const name of lost) this.onLost(name);
     this.onChange();
   }
 
@@ -136,7 +136,7 @@ export class Midi {
     device.addEventListener('gattserverdisconnected', () => {
       // Al quitarlo a mano ya no está, y no hay que recuperarlo.
       if (!this.drop(device.id)) return;
-      this.onLost();
+      this.onLost(name);
       void this.recover(device.id, name, open);
     });
     await open();

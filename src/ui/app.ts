@@ -122,7 +122,7 @@ function isTyping(e: KeyboardEvent): boolean {
 /** Si el foco está en una casilla: el espacio es suyo, que no tiene otra tecla. */
 const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['checkbox', 'radio'].includes(e.target.type);
 
-/** Lo que se puede pedir desde un equipo MIDI, menos los bancos del JAM, que llevan letra. */
+/** Lo que se puede pedir desde un equipo MIDI, menos los bancos del JAM y las escenas, que llevan letra o número. */
 const ORDER_NAMES = { play: 'play', stop: 'stop', record: 'record', silence: 'launcher.stopAll', previous: 'pattern.previous', next: 'pattern.next' } as const;
 
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
@@ -266,6 +266,7 @@ export async function startApp(): Promise<void> {
   /** El nombre completo de un mando, con lo que lleva delante. */
   function describe(id: string): string {
     const order = orderOf(id);
+    if (order?.startsWith('scene')) return t('order.scene', { n: order.slice(5) });
     if (order) return order.startsWith('bank') ? t('order.bank', { name: 'ABCD'[Number(order.slice(4)) - 1] }) : t(ORDER_NAMES[order as keyof typeof ORDER_NAMES]);
     const target = parseTarget(id);
     if (!target) return id;
@@ -595,7 +596,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), busy: () => (recording?.capturing ?? false) || tape.on || song.live !== undefined, pattern: () => song.current.id, isTyping, hint,
     opened() {
       // Abrir algo ya es empezar por algún sitio.
       findWindow('welcome')?.close();
@@ -678,6 +679,8 @@ export async function startApp(): Promise<void> {
       entries.forEach(({ channel }) => channel.silence());
     },
     bank1: () => jamView?.showBank(0), bank2: () => jamView?.showBank(1), bank3: () => jamView?.showBank(2), bank4: () => jamView?.showBank(3),
+    scene1: () => launcher?.scene(0), scene2: () => launcher?.scene(1), scene3: () => launcher?.scene(2), scene4: () => launcher?.scene(3),
+    scene5: () => launcher?.scene(4), scene6: () => launcher?.scene(5), scene7: () => launcher?.scene(6), scene8: () => launcher?.scene(7),
   };
   links.onOrder = (order) => orders[order]();
   links.onChange = () => {
@@ -704,8 +707,16 @@ export async function startApp(): Promise<void> {
     if (message.type === 'off' && jamView?.note(message.note, false, time)) return;
     player.receive(message, time);
   };
-  midi.onLost = () => player.reset();
+  /** Los que se han soltado solos: tocando, nadie mira la configuración. */
+  const gone = new Set<string>();
+  midi.onLost = (name) => {
+    player.reset();
+    if (!name) return;
+    gone.add(name);
+    showError(t('midi.lost', { name }));
+  };
   midi.onChange = () => {
+    for (const { name } of midi.inputs) if (gone.delete(name)) showDone(t('midi.back', { name }));
     settings.refresh();
     const names = devices.names().join();
     if (names === known) return;
@@ -1403,6 +1414,13 @@ export async function startApp(): Promise<void> {
   let jam = newJam();
   const launching: LauncherHost = {
     song, hint, report, halt: () => halt(), songMode: () => setMode('song'), audio: lookOf,
+    options: {
+      get: () => env.launcher,
+      set(change) {
+        Object.assign(env.launcher, change);
+        report(saveEnvironment(env));
+      },
+    },
     now: () => transport.positionAt(ctx.currentTime), heard: () => heardPosition(), stepSeconds: () => 15 / transport.bpm,
     async play(live) {
       await ctx.resume();

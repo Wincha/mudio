@@ -1,5 +1,6 @@
 import { boundary, Launcher, launchTracks, padKey, QUANTA, sceneAt, toPlaylist, type LaunchTrack, type Pad } from '../core/launcher.ts';
-import { orderTarget } from '../core/midi/links.ts';
+import type { LauncherOptions } from '../core/environment.ts';
+import { orderTarget, type Order } from '../core/midi/links.ts';
 import type { Player, Song } from '../core/song.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
@@ -20,15 +21,13 @@ const QUANTUM_NAMES: Record<(typeof QUANTA)[number], { label: Key; n: number }> 
   4: { label: 'launcher.beat', n: 1 }, 16: { label: 'pattern.bar', n: 1 }, 32: { label: 'pattern.bars', n: 2 }, 64: { label: 'pattern.bars', n: 4 },
 };
 
-/** Cada cuánto entra lo que se lanza, hasta que se recarga la página. */
-let every: number = 16;
 /** La nota del primer botón: donde empiezan los pads de los equipos. */
 const FIRST_PAD = 36;
 /** Las teclas del ordenador, por orden, de arriba abajo. Por su sitio, no por su letra. */
 const KEYS = [...'1234567890QWERTYUIOPASDFGHJKLZXCVBNM'];
 const CODES = KEYS.map((k) => (/\d/.test(k) ? `Digit${k}` : `Key${k}`));
-/** Si las notas de un equipo MIDI lanzan. */
-let played = false;
+/** Las escenas que se lanzan sin ratón: con Mayús y su número, o enlazadas a un equipo (`scene1`…). */
+const SCENES = 8;
 
 export interface LauncherHost {
   song: Song;
@@ -43,6 +42,7 @@ export interface LauncherHost {
   play(launcher: Launcher): Promise<void>;
   halt(): void;
   songMode(): void;
+  options: { get(): LauncherOptions; set(change: Partial<LauncherOptions>): void };
   /** Cómo se ve un canal con sus clips de audio. */
   audio(player: Player): AudioLook;
 }
@@ -57,6 +57,8 @@ export interface LauncherView {
   silence(): void;
   /** Ha llegado esa nota de un equipo MIDI. Devuelve si era de un botón. */
   hit(note: number): boolean;
+  /** Lanza una escena, por su lugar. */
+  scene(place: number): void;
   destroy(): void;
 }
 
@@ -77,7 +79,7 @@ export function keepButton({ song, hint, halt, songMode }: LauncherHost, get: ()
 
 /** Los patrones y los clips de audio como botones, uno por pista a la vez, que entran y salen a compás. */
 export function createLauncher(host: LauncherHost): LauncherView {
-  const { song } = host;
+  const { song, options } = host;
   /** Lo último que se tocó, para llevarlo al playlist, y hasta dónde. */
   let done: Performance | undefined;
   const pads: { track: number; pad: Pad; el: HTMLElement; press(): void; shown?: string }[] = [];
@@ -85,7 +87,7 @@ export function createLauncher(host: LauncherHost): LauncherView {
   const scenes = div('launch-scenes');
   const keep = keepButton(host, () => done, () => { done = undefined; });
   const quantum = labelled('launcher.every', createSelect('launcher.every', QUANTA.map((value) => (
-    { value: value as number, label: QUANTUM_NAMES[value].label, args: { n: QUANTUM_NAMES[value].n } })), () => every, (value) => { every = value; }));
+    { value, label: QUANTUM_NAMES[value].label, args: { n: QUANTUM_NAMES[value].n } })), () => options.get().every, (every) => options.set({ every })));
   quantum.refresh();
   const silence = () => change((l, at) => l.stopAll(at));
   const stopAll = keyButton('launcher.stopAll', silence);
@@ -95,7 +97,7 @@ export function createLauncher(host: LauncherHost): LauncherView {
   function change(what: (launcher: Launcher, at: number, now: number) => void, starts = false): void {
     if (song.live) {
       const now = host.now();
-      what(song.live, boundary(now, every, REACH / host.stepSeconds()), now);
+      what(song.live, boundary(now, options.get().every, REACH / host.stepSeconds()), now);
       song.edited();
       tick();
     } else if (starts) {
@@ -105,10 +107,10 @@ export function createLauncher(host: LauncherHost): LauncherView {
     }
   }
 
-  const devices = checkButton('launcher.pads', () => played, (on) => {
-    played = on;
+  const devices = checkButton('launcher.pads', () => options.get().pads, (pads) => {
+    options.set({ pads });
     devices.refresh();
-    el.toggleAttribute('data-notes', on);
+    el.toggleAttribute('data-notes', pads);
   });
   tag(devices.el, 'title', 'launcher.pads.tip', { from: noteName(FIRST_PAD) });
   devices.refresh();
@@ -173,11 +175,18 @@ export function createLauncher(host: LauncherHost): LauncherView {
     // Una escena por marcador de sitio: todo lo que suena ahí en el playlist, de una vez.
     const places = song.markers.filter((m) => m.kind === 'jump' || m.kind === 'loop');
     scenes.hidden = places.length === 0;
-    scenes.replaceChildren(...places.map((m) => {
+    scenes.replaceChildren(...places.map((m, i) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'key';
       b.textContent = m.name || t(m.kind === 'loop' ? 'marker.loop' : 'marker.jump');
+      if (i < SCENES) {
+        b.dataset.target = orderTarget(`scene${i + 1}` as Order);
+        const key = document.createElement('kbd');
+        key.append(tag(document.createElement('span'), 'text', 'key.shift'), `+${i + 1}`);
+        b.append(key);
+        b.setAttribute('aria-keyshortcuts', `Shift+${i + 1}`);
+      }
       b.onclick = () => change((l, at, now) => {
         const scene = sceneAt(song.clips, m.step, (c) => song.clipLength(c));
         for (const { track } of tracks) {
@@ -206,28 +215,34 @@ export function createLauncher(host: LauncherHost): LauncherView {
     if (keep.disabled !== !done) keep.disabled = !done;
   }
 
+  const sceneButton = (place: number) => {
+    const b = scenes.children[place] as HTMLElement | undefined;
+    return b && (() => b.click());
+  };
   const onKey = (e: KeyboardEvent) => {
-    const pad = pads[CODES.indexOf(e.code)];
+    const place = CODES.indexOf(e.code);
+    const press = e.shiftKey ? place < SCENES && sceneButton(place) : pads[place]?.press;
     // Con el playlist delante, las letras son sus herramientas.
-    if (!pad || e.ctrlKey || e.metaKey || e.altKey || frontWindow() === 'playlist' || !el.checkVisibility()) return;
+    if (!press || e.ctrlKey || e.metaKey || e.altKey || frontWindow() === 'playlist' || !el.checkVisibility()) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]')) return;
     e.stopImmediatePropagation();
-    if (!e.repeat) pad.press();
+    if (!e.repeat) press();
   };
   addEventListener('keydown', onKey, true);
 
   const about = tag(document.createElement('p'), 'text', 'launcher.tip');
   about.className = 'dim';
   const el = div('launcher', div('line launch-tools', quantum.el, stopAll, keep, devices.el), scenes, rows, about);
-  el.toggleAttribute('data-notes', played);
+  el.toggleAttribute('data-notes', options.get().pads);
   refresh();
   return {
     el, refresh, tick, silence,
     destroy: () => removeEventListener('keydown', onKey, true),
     hit(note) {
-      const pad = played ? pads[note - FIRST_PAD] : undefined;
+      const pad = options.get().pads ? pads[note - FIRST_PAD] : undefined;
       pad?.press();
       return pad !== undefined;
     },
+    scene: (place) => sceneButton(place)?.(),
   };
 }

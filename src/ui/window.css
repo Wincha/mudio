@@ -744,6 +744,7 @@ html:not([data-compact]) .wave-page { box-sizing: border-box; width: min(820px, 
 .launch-tools > .key, .launch-scenes .key { padding: 6px 14px; }
 .launch-tools .key:disabled { opacity: 0.4; cursor: default; }
 .launch-scenes { display: flex; flex-wrap: wrap; gap: 6px; }
+.launch-scenes kbd { margin-left: 8px; border: 0; padding: 0; background: none; color: inherit; font: 600 10px/1 var(--font); opacity: 0.6; }
 .launch-scenes[hidden] { display: none; }
 .launch-rows { display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
 .launch-row { display: grid; grid-template-columns: 30px 84px 1fr; align-items: center; gap: 8px; }
