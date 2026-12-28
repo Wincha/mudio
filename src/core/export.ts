@@ -1,3 +1,4 @@
+import type { Precision } from './precision.ts';
 import type { Master } from '../engines/audio-system.ts';
 import { Link } from '../engines/link.ts';
 import { NativeRender } from '../engines/native-render.ts';
@@ -35,7 +36,7 @@ export const ENDINGS = ['tail', 'cut', 'loop'] as const;
 export type Ending = (typeof ENDINGS)[number];
 
 /** Cómo seguir y cancelar un cálculo. */
-export type Watch = Pick<RenderOptions, 'signal' | 'progress'>;
+export type Watch = Pick<RenderOptions, 'signal' | 'progress' | 'precision'>;
 export interface RenderOptions {
   /** Lo más alto que ha llegado a la salida, antes de su limitador: por encima de 1, ha tenido que bajarlo. */
   onPeak?: (peak: number) => void;
@@ -43,6 +44,8 @@ export interface RenderOptions {
   pattern?: number;
   ending: Ending;
   sampleRate: number;
+  /** Cómo se leen los samples. Sin ella, como al componer. */
+  precision?: Precision;
   /** De 0 a 1. */
   progress?(done: number): void;
   signal?: AbortSignal;
@@ -388,7 +391,7 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
 }
 
 async function render(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak }: RenderOptions,
+  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak, precision }: RenderOptions,
   open: (frames: number, rate: number) => Promise<Renderer>,
 ): Promise<SampleData> {
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
@@ -426,6 +429,7 @@ async function render(
   const mixer = new Mixer(master);
   mixer.bpm = state.bpm;
   mixer.samples = sampleOf;
+  if (precision) mixer.precision = precision;
   mixer.restore(state.mixer);
   if (solo !== undefined) mixer.isolate(solo);
   mixer.volume = state.volume;

@@ -4,11 +4,11 @@ import { join, type Data, type FromEngine, type ToEngine } from './mail.ts';
 // La memoria que comparten la página y el hilo de audio de la aplicación de escritorio. Los sitios son los de
 // `desktop/src/audio/shared.rs`, y los mensajes que solo hay aquí, los de `player.rs`.
 
-const [IN_WRITE, IN_READ, OUT_WRITE, OUT_READ, WAITING, TICKS, WAVE_AT] = [0, 1, 2, 3, 4, 5, 6];
-const CLOCK = 8;
-const [WAVE, WAVE_FRAMES] = [64, 8192];
-const [IN, IN_WORDS] = [8256, 2 ** 20];
-const [OUT, OUT_WORDS] = [IN + IN_WORDS, 2 ** 18];
+export const [IN_WRITE, IN_READ, OUT_WRITE, OUT_READ, WAITING, TICKS, WAVE_AT] = [0, 1, 2, 3, 4, 5, 6];
+export const [CLOCK, CLOCK_SIZE] = [8, 6];
+export const [WAVE, WAVE_FRAMES] = [64, 8192];
+export const [IN, IN_WORDS] = [8256, 2 ** 20];
+export const [OUT, OUT_WORDS] = [IN + IN_WORDS, 2 ** 18];
 export const BYTES = 8 * (OUT + OUT_WORDS);
 
 /** El audio va a trozos, entre los demás mensajes: qué es, cuántos bytes tiene y sus números, y cada trozo. */
@@ -121,7 +121,8 @@ export class NativePort implements EnginePort {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly piece = new Float64Array(PIECE);
 
-  constructor(memory: ArrayBuffer) {
+  /** `wrote`, cada vez que escribe algo: donde la memoria no es la misma, hay que mandarlo. */
+  constructor(memory: ArrayBuffer, private readonly wrote?: () => void) {
     this.counters = new Uint32Array(memory, 0, 8);
     this.inbox = new Ring(this.counters, IN_WRITE, IN_READ, new Float64Array(memory, 8 * IN, IN_WORDS));
     this.outbox = new Ring(this.counters, OUT_WRITE, OUT_READ, new Float64Array(memory, 8 * OUT, OUT_WORDS));
@@ -129,7 +130,7 @@ export class NativePort implements EnginePort {
 
   postMessage(message: ToEngine): void {
     const next = waitingOf(message);
-    if (this.queue.length === 0 && this.write(next)) return;
+    if (this.queue.length === 0 && this.write(next)) return this.wrote?.();
     this.queue.push(next);
     this.pump();
   }
@@ -145,6 +146,7 @@ export class NativePort implements EnginePort {
       else held.add(next.to);
       return true;
     });
+    this.wrote?.();
     if (this.queue.length === 0) return;
     this.timer ??= setTimeout(() => {
       this.timer = undefined;
@@ -211,7 +213,7 @@ export class NativeClock {
 
   constructor(memory: ArrayBuffer) {
     this.ticks = new Uint32Array(memory, 0, 8);
-    this.clock = new Float64Array(memory, 8 * CLOCK, 6);
+    this.clock = new Float64Array(memory, 8 * CLOCK, CLOCK_SIZE);
     this.sides = [0, 1].map((side) => new Float32Array(memory, 4 * (WAVE + side * WAVE_FRAMES), WAVE_FRAMES));
   }
 

@@ -66,6 +66,7 @@ test('la tarjeta de sonido se elige al momento y se recuerda', async ({ page }) 
   // La del sistema, para que el navegador sepa desde el principio cuáles hay.
   await expect.poll(() => page.evaluate('sinks')).toEqual(['']);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await audio(page).getByRole('button', { name: 'Buscar tarjetas…' }).click();
   // El micrófono no se queda abierto.
   await expect.poll(() => page.evaluate('micClosed')).toBe(1);
@@ -76,6 +77,7 @@ test('la tarjeta de sonido se elige al momento y se recuerda', async ({ page }) 
   await open(page);
   await expect.poll(() => page.evaluate('sinks')).toEqual(['abc']);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await expect(audio(page).getByRole('button', { name: 'Tarjeta de sonido' })).toContainText('Interfaz USB');
   await pick(page, 'Tarjeta de sonido', 'La del sistema');
   await expect.poll(() => page.evaluate('sinks')).toEqual(['abc', '']);
@@ -85,11 +87,13 @@ test('la entrada de audio se elige, se recuerda y es la que abren las pistas que
   await fakeCards(page);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await expect(audio(page).getByRole('button', { name: 'Entrada' })).toContainText('La del sistema');
   await pick(page, 'Entrada', 'Micrófono');
   await page.waitForTimeout(500);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await expect(audio(page).getByRole('button', { name: 'Entrada' })).toContainText('Micrófono');
   // Mientras ninguna pista la escucha, no se abre.
   expect(await page.evaluate('asked')).toEqual([]);
@@ -126,6 +130,7 @@ test('si la tarjeta ya no está, avisa y suena por la del sistema', async ({ pag
   await fakeCards(page);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await audio(page).getByRole('button', { name: 'Buscar tarjetas…' }).click();
   await pick(page, 'Tarjeta de sonido', 'Interfaz USB');
   await page.waitForTimeout(500);
@@ -138,7 +143,8 @@ test('sin forma de elegir tarjeta, lo dice', async ({ page }) => {
   await page.addInitScript(() => { Reflect.deleteProperty(AudioContext.prototype, 'setSinkId'); });
   await open(page);
   await page.locator('#settings').click();
-  await expect(audio(page)).toContainText('Este navegador no deja elegirla');
+  await page.locator('#settings-audio').click();
+  await expect(audio(page)).toContainText('Aquí no se puede elegir');
   await expect(audio(page).getByRole('button', { name: 'Tarjeta de sonido' })).toBeHidden();
 });
 
@@ -146,6 +152,7 @@ test('la frecuencia y el búfer se aplican al recargar, sin perder el proyecto',
   await open(page);
   await page.locator('.channel').first().locator('.step').nth(3).click();
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   const apply = audio(page).getByRole('button', { name: 'Aplicar y recargar' });
   await expect(apply).toBeHidden();
   await pick(page, 'Frecuencia de muestreo', '96 kHz');
@@ -160,6 +167,7 @@ test('la frecuencia y el búfer se aplican al recargar, sin perder el proyecto',
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(page.locator('.channel').first().locator('.step').nth(3)).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await expect(audio(page)).toContainText('Ahora: 96 kHz');
   await expect(apply).toBeHidden();
   // Sigue sonando a esa frecuencia.
@@ -224,6 +232,7 @@ test('el sonido se puede reiniciar desde la configuración', async ({ page }) =>
   await watchOutput(page);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
   await page.evaluate('dead = true');
   await audio(page).getByRole('button', { name: 'Reiniciar el sonido' }).click();
   await expect(page.locator('#hint')).toContainText('El sonido ha vuelto');

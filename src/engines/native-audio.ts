@@ -1,9 +1,11 @@
 import { SCOPE, spectrum as analyse } from '../core/analyzer.ts';
 import type { AudioOptions } from '../core/environment.ts';
+import { CORES } from '../core/performance.ts';
 import { shell, webview } from '../core/shell.ts';
 import { createInstrument, DEFAULTS } from '../core/instrument.ts';
 import { decodeAt, earOf, micOf, openMic, stopMic, type AudioOutput, type AudioSystem } from './audio-system.ts';
 import { Link } from './link.ts';
+import { RemoteMemory } from './remote-memory.ts';
 import { NativeClock, NativePort, type Moment } from './native-memory.ts';
 
 /** Lo que espera el primer latido del motor, en ms, para saber qué hora es para él. */
@@ -13,6 +15,12 @@ const SOON = 0.02;
 /** El `AnalyserNode` da −14 dB con un seno a toda escala; el nuestro, 0. */
 const ANALYSER = -14;
 
+/** Lo más que se da por pasado sin noticias del motor, en segundos. */
+const LATE = 0.3;
+
+/** Si la aplicación puede sonar por ALSA: la de Linux. Un móvil lleva también Linux en su nombre. */
+export const hasAlsa = shell !== undefined && webview === undefined && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+
 /** El reloj de la salida de la aplicación. No se para nunca: callado, no gasta casi nada. */
 export class NativeOutput implements AudioOutput {
   readonly state = 'running';
@@ -21,15 +29,22 @@ export class NativeOutput implements AudioOutput {
    * de escribirse: la diferencia es la menor que se haya visto.
    */
   private shift = Infinity;
+  private last = 0;
 
-  constructor(private readonly clock: Pick<NativeClock, 'read'>, readonly sampleRate: number, private readonly now = () => performance.now()) {}
+  constructor(private readonly clock: Pick<NativeClock, 'read'>, readonly sampleRate: number, private readonly now = () => performance.now(), private readonly late = false) {}
 
   look(): Moment {
     const m = this.clock.read();
     if (m.now > 0) this.shift = Math.min(this.shift, this.now() - m.now * 1000);
     return m;
   }
-  get currentTime(): number { return this.look().made / this.sampleRate; }
+  get currentTime(): number {
+    const m = this.look();
+    // Si el reloj llega de vez en cuando, lo que ha pasado desde entonces: el motor va a su paso.
+    const since = this.late && m.now > 0 ? Math.max(0, Math.min(LATE, (this.now() - this.shift) / 1000 - m.now)) : 0;
+    // Nunca hacia atrás: si el motor va retrasado, se le espera.
+    return this.last = Math.max(this.last, m.made / this.sampleRate + since);
+  }
   get baseLatency(): number { return this.look().period / this.sampleRate; }
   get outputLatency(): number {
     const m = this.look();
@@ -49,22 +64,41 @@ export class NativeOutput implements AudioOutput {
  * Rechaza donde no lo hay: entonces suena la página. `failed`, el nombre de la tarjeta elegida, si no está.
  */
 export async function openNativeAudio({ output, rate, buffer }: AudioOptions): Promise<{ system: AudioSystem; failed?: string }> {
-  if (!shell || !webview) throw new Error('Sin audio propio');
+  if (!shell || (!webview && !hasAlsa)) throw new Error('Sin audio propio');
   const { invoke } = shell;
-  const received = new Promise<ArrayBuffer>((resolve) => webview!.addEventListener('sharedbufferreceived', (e) => resolve(e.getBuffer()), { once: true }));
+  const received = new Promise<ArrayBuffer>((resolve) => webview?.addEventListener('sharedbufferreceived', (e) => resolve(e.getBuffer()), { once: true }));
   const sampleRate = await invoke<number>('audio_open', { output: output?.name, rate, buffer });
-  const memory = await received;
-  const [port, clock] = [new NativePort(memory), new NativeClock(memory)];
-  webview.addEventListener('message', ({ data }) => { if (data === 'audio') port.receive(); });
-  const ctx = new NativeOutput(clock, sampleRate);
+  let remote: RemoteMemory | undefined;
+  let [port, clock]: [NativePort?, NativeClock?] = [];
+  if (webview) {
+    const memory = await received;
+    [port, clock] = [new NativePort(memory), new NativeClock(memory)];
+    const mine = port;
+    webview.addEventListener('message', ({ data }) => { if (data === 'audio') mine.receive(); });
+  } else {
+    remote = new RemoteMemory(invoke);
+    ({ port, clock } = remote);
+  }
+  const ctx = new NativeOutput(clock!, sampleRate, undefined, remote !== undefined);
+  if (remote) {
+    await remote.hear();
+    ctx.look();
+    void (async () => {
+      // Sin parar: contesta cuando hay algo, y callado, unas pocas veces por segundo.
+      for (;;) {
+        await remote.hear();
+        ctx.look();
+      }
+    })().catch(console.error);
+  }
   // Cuanto antes se lea lo que acaba de escribir, mejor se sabe la diferencia entre los relojes.
-  for (const from = performance.now(), turn = clock.turn; performance.now() - from < FIRST;) {
-    if (clock.turn === turn) continue;
+  if (!remote) for (const from = performance.now(), turn = clock!.turn; performance.now() - from < FIRST;) {
+    if (clock!.turn === turn) continue;
     ctx.look();
     break;
   }
-  const master = { link: new Link(port), context: ctx };
-  port.receive();
+  const master = { link: new Link(port!), context: ctx };
+  port!.receive();
 
   const devices = async (input: boolean) => (await invoke<string[]>('audio_devices', { input })).map((name) => ({ id: name, name }));
   /** Para el navegador, el micro que se llama así. Sin haber abierto ninguno, no dice cómo se llaman. */
@@ -78,11 +112,11 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
       return {
         wave, spectrum,
         readWave() {
-          clock.wave(both);
+          clock!.wave(both);
           for (let i = 0; i < SCOPE; i++) wave[i] = (both[i] + both[SCOPE + i]) / 2;
         },
         readSpectrum() {
-          clock.wave(both);
+          clock!.wave(both);
           analyse(both, spectrum);
           for (let i = 0; i < spectrum.length; i++) {
             before[i] = smoothing * before[i] + (1 - smoothing) * 10 ** ((spectrum[i] + ANALYSER) / 20);
@@ -141,6 +175,7 @@ export async function openNativeAudio({ output, rate, buffer }: AudioOptions): P
       await invoke('audio_output', { name: device?.name });
       chosen = device?.name;
     },
+    setCores(cores) { void invoke('audio_cores', { mode: CORES.indexOf(cores) }).catch(console.error); },
     async reopen() {
       await invoke('audio_output', { name: chosen });
       return true;

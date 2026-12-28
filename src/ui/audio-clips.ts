@@ -1,3 +1,4 @@
+import type { Precision } from '../core/precision.ts';
 import type { AudioOutput } from '../engines/audio-system.ts';
 import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
@@ -23,6 +24,8 @@ export interface AudioClipsHost {
   ctx: AudioOutput;
   song: Song;
   mixer: Mixer;
+  /** La de exportar: lo que se pasa a audio ya se queda así. */
+  precision(): Precision;
   project: { touch(): void; hold(on: boolean): void };
   hint(text: string): void;
   /** Cuenta el error si ese trabajo falla. */
@@ -127,8 +130,9 @@ export function createAudioClips(host: AudioClipsHost) {
     const state = host.capture();
     const sampleOf = host.sample;
     const { inSong, made } = await runJob(t('freeze.working', { name: from }), async (signal, progress) => {
-      const inSong = state.clips.length > 0 ? await render(state, sampleOf, undefined, { signal, progress }) : undefined;
-      return { inSong, made: inSong ?? await render(state, sampleOf, song.current.id, { signal, progress }) };
+      const watch = { signal, progress, precision: host.precision() };
+      const inSong = state.clips.length > 0 ? await render(state, sampleOf, undefined, watch) : undefined;
+      return { inSong, made: inSong ?? await render(state, sampleOf, song.current.id, watch) };
     });
     if (!made) throw new Error(t('freeze.silent', { name: from }));
     // Mientras se calculaba se ha podido abrir otra canción, o quitar alguno.

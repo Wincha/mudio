@@ -1,3 +1,4 @@
+import { LIVE_PRECISION, type Precision } from './precision.ts';
 import type { InputChunk } from './audio-take.ts';
 import {
   createEffect, EFFECTS, followsTempo, number, readEffects, SLOTS, toDsp, impulseShape, type Effect, type EffectId, type EffectState, type ImpulseFile, type ParamId,
@@ -83,7 +84,9 @@ export type ToMixer =
   /** Mandar lo que entra, tal cual, para grabarlo. Al acabar manda lo que quede y contesta 'captured'. */
   | { type: 'capture'; on: boolean }
   /** Mandar lo que sale, ya con el limitador, para grabarlo. Al acabar, lo mismo: lo que quede y 'taped'. */
-  | { type: 'tape'; on: boolean };
+  | { type: 'tape'; on: boolean }
+  /** Cómo se leen los samples: vale para todo el motor. */
+  | { type: 'precision'; precision: Precision };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
 export type Levels = [time: number, left: number, right: number, ...tracks: number[]];
 /** Lo que hace falta de quien toca: ver `Link`, en `engines/link.ts`. */
@@ -155,6 +158,7 @@ export class Mixer {
   private alone?: { track: number; muted: boolean[] };
   private tempo = 130;
   private main = 1;
+  private reading: Precision = LIVE_PRECISION;
   private moves: { lanes: Lanes; length: number; offset: number } = { lanes: new Map(), length: 16, offset: 0 };
   private automated: Float64Array = new Float64Array();
   /** Avisa de que unos mandos han cambiado de identificador, por mover o quitar un efecto. */
@@ -317,6 +321,13 @@ export class Mixer {
 
   /** Pide también el nivel de cada pista. Solo mientras se estén viendo. */
   watch(on: boolean): void { this.post({ type: 'watch', on }); }
+
+  /** Con qué precisión se leen los samples. No es de la canción: una al componer y otra al exportar. */
+  set precision(precision: Precision) {
+    if (precision === this.reading) return;
+    this.reading = precision;
+    this.post({ type: 'precision', precision });
+  }
 
   /** Volumen general, de 0 a 1: el último paso antes de la salida, también al exportar. Va con el proyecto. */
   get volume(): number { return this.main; }

@@ -27,7 +27,7 @@ const OUT_WORDS: usize = 1 << 18;
 
 pub const BYTES: usize = 8 * (OUT + OUT_WORDS);
 
-/// Por dónde va el audio. Las horas, en segundos del reloj de Windows.
+/// Por dónde va el audio. Las horas, en segundos del reloj del sistema.
 #[derive(Clone, Copy, Default)]
 pub struct Clock {
     /// Lo que ya se ha calculado, en frames.
@@ -47,6 +47,7 @@ pub struct Clock {
 pub struct Shared(*mut u8);
 // SAFETY: cada parte tiene un solo escritor, y los contadores son atómicos.
 unsafe impl Send for Shared {}
+unsafe impl Sync for Shared {}
 
 impl Shared {
     /// # Safety
@@ -86,7 +87,7 @@ impl Shared {
     }
 
     /// Lo que hace la página para que se la avise.
-    #[cfg(test)]
+    #[cfg(any(test, target_os = "linux"))]
     pub fn ask(&self) {
         self.counter(WAITING).store(1, SeqCst);
     }
@@ -103,6 +104,35 @@ impl Shared {
             unsafe { self.0.cast::<f64>().add(CLOCK + i).write_volatile(x) };
         }
         ticks.store(turn.wrapping_add(2), Release);
+    }
+
+    /// Lo último que se ha escrito con `tick`.
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn clock(&self) -> Clock {
+        let ticks = self.counter(TICKS);
+        loop {
+            let turn = ticks.load(Acquire);
+            // SAFETY: es su sitio. Si se escribe mientras tanto, cambia la vuelta y se lee otra vez.
+            let [made, heard, heard_at, now, period, input] = std::array::from_fn(|i| unsafe { self.0.cast::<f64>().add(CLOCK + i).read_volatile() });
+            fence(Acquire);
+            if turn % 2 == 0 && ticks.load(Relaxed) == turn {
+                return Clock { made, heard, heard_at, now, period, input };
+            }
+            std::hint::spin_loop();
+        }
+    }
+
+    /// La onda desde el frame `seen`: hasta cuál llega, y un lado detrás del otro.
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn wave(&self, seen: u32) -> (u32, Vec<f32>) {
+        let at = self.counter(WAVE_AT).load(Acquire);
+        let frames = (at.wrapping_sub(seen) as usize).min(WAVE_FRAMES);
+        let sides = (0..2 * frames).map(|i| {
+            let place = (at as usize).wrapping_sub(frames - i % frames) % WAVE_FRAMES;
+            // SAFETY: dentro de su sitio. Una muestra a medio cambiar solo se vería mal un momento.
+            unsafe { self.0.cast::<f32>().add(WAVE + i / frames * WAVE_FRAMES + place).read_volatile() }
+        }).collect();
+        (at, sides)
     }
 
     /// Lo que acaba de salir, para el visualizador.

@@ -166,6 +166,11 @@ html { touch-action: manipulation; }
 [data-compact=tall] .bends { width: 100%; gap: 8px; margin-bottom: 10px; }
 [data-compact=tall] .knobs { justify-content: space-between; gap: 0; }
 [data-compact] .settings { width: auto; }
+[data-compact] .settings:has(> .settings-tabs) { display: flex; align-items: stretch; width: auto; min-height: 0; }
+/* En una fila que se desplaza, y siempre a la vista. */
+[data-compact] .settings-tabs { top: 0; flex-direction: row; gap: 4px; margin: -10px -12px 0; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; background: var(--panel); }
+[data-compact] .settings-tabs button { padding: 10px 14px; background: var(--hover); }
+[data-compact] .settings-tabs button[aria-selected=true] { background: var(--accent); }
 [data-compact=tall] .audio-row { grid-template-columns: 1fr; gap: 4px; margin: 10px 0; }
 [data-compact] :is(.settings, .box) .line { flex-wrap: wrap; }
 [data-compact=tall] .knobs.line { flex-wrap: nowrap; }

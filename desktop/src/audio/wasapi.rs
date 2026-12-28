@@ -10,9 +10,10 @@ use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject};
-use windows::core::{Interface, PCWSTR, Result, implement, w};
+pub use windows::core::Result;
+use windows::core::{Interface, PCWSTR, implement, w};
 
-use super::input;
+use super::{Format, Source, Wish, input};
 
 /// Lo que se espera al equipo antes de darlo por perdido, en milisegundos.
 const LOST: u32 = 2000;
@@ -41,31 +42,6 @@ pub fn hurry() {
     unsafe {
         let _ = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut 0);
     }
-}
-
-/// Qué equipo, y cómo. Sin nombre, o si ya no está, el de Windows.
-#[derive(Clone, Default)]
-pub struct Wish {
-    pub device: Option<String>,
-    /// Frames por segundo. Si no son los del equipo, los cambia Windows.
-    pub rate: f64,
-    /// Lo que se quiere pedir de cada vez, en segundos. Sin nada, lo menos que se pueda.
-    pub period: Option<f64>,
-}
-
-/// Lo que se sabe del equipo en marcha.
-#[derive(Clone, Copy)]
-pub struct Format {
-    pub channels: usize,
-    /// Lo que se pide de cada vez, en frames.
-    pub period: usize,
-}
-
-/// Quien hace el sonido.
-pub trait Source {
-    fn begin(&mut self, format: Format);
-    /// Llena `out`, intercalado. `heard`, los frames que han sonado desde `begin` y a qué hora, si el equipo lo sabe.
-    fn fill(&mut self, out: &mut [f32], heard: Option<(f64, f64)>);
 }
 
 struct Event(HANDLE);

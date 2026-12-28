@@ -4,6 +4,7 @@
 use crate::instrument::{Instrument, SynthNote};
 use crate::multi::ZONE;
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
+use crate::resample::{cubic, Reader};
 use crate::slide::{Slide, Slides};
 use crate::synth::{next, Envelope, Output, Stage, Svf, DECLICK};
 use crate::math::{exp2, from_db};
@@ -118,18 +119,18 @@ struct Sound {
 
 impl Sound {
     #[inline(always)]
-    fn read(&self, side: usize, pos: f64) -> f32 {
+    fn read(&self, side: usize, pos: f64, reader: Reader) -> f32 {
         let k = pos.floor();
         if k < 1.0 || k as usize + 2 >= self.frames {
             return 0.0;
         }
+        if !reader.cubic() {
+            return reader.of(&self.pcm[side * self.frames..(side + 1) * self.frames], pos);
+        }
         let (at, t) = (k as usize + side * self.frames, (pos - k) as f32);
         let s = &self.pcm[at - 1..at + 3];
         let [a, b, c, d] = [s[0], s[1], s[2], s[3]].map(|x| x as f32 * (1.0 / 32768.0));
-        let c1 = 0.5 * (c - a);
-        let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
-        let c3 = 0.5 * (d - a) + 1.5 * (b - c);
-        ((c3 * t + c2) * t + c1) * t + b
+        cubic(a, b, c, d, t)
     }
 }
 
@@ -255,6 +256,7 @@ fn render(v: &mut Voice, s: &Sound, p: &[f64; PARAMS], rate: f64, tune: f64, l: 
     for g in v.grains.iter_mut().filter(|g| g.length > 0) {
         let from = std::mem::take(&mut g.wait);
         let each = 1.0 / g.length as f32;
+        let reader = Reader::new(g.step);
         for (y, z) in wet_l[from..n].iter_mut().zip(&mut wet_r[from..n]) {
             if g.age >= g.length {
                 g.length = 0;
@@ -264,8 +266,8 @@ fn render(v: &mut Voice, s: &Sound, p: &[f64; PARAMS], rate: f64, tune: f64, l: 
             let edge = (done.min(1.0 - done) * 2.0 / soft).min(1.0);
             // Media campana en cada punta.
             let window = edge * edge * (3.0 - 2.0 * edge);
-            let a = s.read(0, g.pos);
-            let b = if s.stereo { s.read(1, g.pos) } else { a };
+            let a = s.read(0, g.pos, reader);
+            let b = if s.stereo { s.read(1, g.pos, reader) } else { a };
             *y += a * window * g.gain[0];
             *z += b * window * g.gain[1];
             g.pos += g.step;

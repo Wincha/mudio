@@ -121,6 +121,7 @@ test('con los pads MIDI, las notas de un equipo lanzan los botones por orden', a
   await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Pads');`);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
   await settings.locator('.midi').getByRole('button', { name: 'Conectar' }).click();
   await expect(settings.locator('.midi-device')).toHaveText(['Pads']);
@@ -142,6 +143,7 @@ async function connectPads(page: Page) {
   await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Pads');`);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
   await settings.locator('.midi').getByRole('button', { name: 'Conectar' }).click();
   await expect(settings.locator('.midi-device')).toHaveText(['Pads']);
@@ -215,6 +217,7 @@ test('las escenas se lanzan con Mayús y su número, y con un pad enlazado', asy
   await page.locator('#stop').click();
 
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
   await settings.getByRole('button', { name: 'Enlazar mandos' }).click();
   await scene.click();

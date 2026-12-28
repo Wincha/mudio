@@ -297,6 +297,21 @@ pre { white-space: pre-wrap; }
 /* Cede sitio al panel de ayuda. */
 @media (max-width: 1719px) { .meter-scale { width: 74px; } }
 /* Una tablet apaisada: la versión está también en la configuración. */
+/* Lo que entra y sale por MIDI. Donde no cabe el logotipo, solo sus luces, en la esquina. */
+.midi-light { position: relative; display: grid; justify-items: center; gap: 2px; padding: 0 2px; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.midi-light[hidden] { display: none; }
+.midi-light:hover { color: var(--ink); }
+.midi-light svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.midi-light .fill { fill: currentColor; stroke: none; }
+.midi-light span { display: flex; gap: 4px; }
+.midi-light i { width: 8px; height: 4px; border-radius: 2px; background: var(--line); }
+.midi-light i.lit { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.midi-light i + i.lit { background: var(--hot); box-shadow: 0 0 6px var(--hot); }
+@media (max-width: 1599px) {
+  .console { position: relative; }
+  .midi-light { position: absolute; top: 3px; right: 8px; padding: 0; pointer-events: none; }
+  .midi-light svg { display: none; }
+}
 /* El visualizador y la carga, solo donde caben. */
 @media (max-width: 1599px) { .visualizer, .cpu { display: none; } }
 @media (max-width: 1449px) {

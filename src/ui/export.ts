@@ -1,3 +1,4 @@
+import type { Precision } from '../core/precision.ts';
 import { cropProject, ENDINGS, isSilent, lapSeconds, pluginsIn, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
@@ -15,7 +16,9 @@ import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts'
 import type { MediaFiles } from './media.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { canSave, download, pickDestination, writeFile, type FileKind } from './files.ts';
+import { inLanes } from '../core/performance.ts';
 import { createSelect } from './select.ts';
+import { precisionSelect } from './audio-settings.ts';
 import { button } from './settings.ts';
 import { findWindow, openWindow } from './window.ts';
 
@@ -32,6 +35,10 @@ export interface ExportHost {
   /** Samples del proyecto que faltan. */
   missing(): number;
   sampleRate: number;
+  /** Cuántos cálculos caben a la vez en este equipo. */
+  lanes(): number;
+  /** Cómo se leen los samples al exportar. Se recuerda: es del programa. */
+  precision: { get(): Precision; set(precision: Precision): void };
 }
 
 const WAV: FileKind = { name: () => 'WAV', extension: '.wav', type: 'audio/wav' };
@@ -111,6 +118,8 @@ export function createExport(host: ExportHost) {
       () => sound, (v) => { sound = v; refresh(); });
     const levels = createSelect<(typeof LEVELS)[number]>('export.level', LEVELS.map((value) => ({ value, label: value === 0 ? 'export.level.none' : `export.level.${-value}` as Key })),
       () => level, (v) => { level = v; refresh(); });
+    const precision = precisionSelect('precision.export', host.precision.get, host.precision.set);
+    const precisionRow = row('precision', precision.el);
     const levelRow = row('export.level', levels.el);
     const endRow = row('export.end', end.el);
     const splitRow = row('export.split', parts.el);
@@ -156,7 +165,7 @@ export function createExport(host: ExportHost) {
       splitRow.hidden = video || midi;
       // Las pistas sueltas tienen que seguir sumando lo mismo.
       levelRow.hidden = video || midi || split === 'stems';
-      endRow.hidden = midi;
+      endRow.hidden = precisionRow.hidden = midi;
       about.hidden = video;
       tag(about, 'text', midi ? 'export.format.midi.tip' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
@@ -171,7 +180,7 @@ export function createExport(host: ExportHost) {
       go.disabled = empty;
       cancel.hidden = bar.hidden = !busy;
       share.hidden = busy || !done;
-      for (const { el } of [what, end, parts, levels, quality, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
+      for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
     };
     const say = (text: string) => {
       status.textContent = text;
@@ -222,7 +231,7 @@ export function createExport(host: ExportHost) {
           const frames = host.media.frames();
           try {
             file = await renderVideo(state, host.sample, {
-              pattern: pattern?.id, ending, size, audio: sound, signal, progress: (done) => { bar.value = done; }, media: frames.at,
+              pattern: pattern?.id, ending, precision: host.precision.get(), size, audio: sound, signal, progress: (done) => { bar.value = done; }, media: frames.at,
             });
           } finally {
             frames.close();
@@ -230,28 +239,36 @@ export function createExport(host: ExportHost) {
         } else if (split === 'stems') {
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
-          const options = { pattern: pattern?.id, ending, sampleRate, signal };
+          const options = { pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal };
           const first = ending === 'tail' ? 1 : 0;
           const tell = (part: number) => (done: number) => { bar.value = (part + done) / (tracks.length + first); };
           // Con su cola, duran lo que dure la mezcla: hay que calcularla antes.
           const length = ending === 'tail' ? (await renderProject(state, host.sample, { ...options, progress: tell(0) })).channels[0].length : undefined;
-          for (const [i, track] of tracks.entries()) {
+          // Varias a la vez, si el equipo da para ello. Con plugins, de una en una: cada cálculo abre los suyos.
+          const width = plugins.split(pluginsIn(state)).ready.length > 0 ? 1 : host.lanes();
+          const parts = tracks.map(() => 0);
+          const made = await inLanes(width, tracks, async (track, i) => {
             const audio = await renderProject(state, host.sample, {
-              ...options, solo: track, length, progress: tell(i + first),
+              ...options, solo: track, length, progress(done) {
+                parts[i] = done;
+                tell(first)(parts.reduce((sum, x) => sum + x, 0));
+              },
             });
-            // Las que no suenan no se llevan, salvo que no suene ninguna.
-            if (audio.channels.every(isSilent) && (stems.length > 0 || i < tracks.length - 1)) continue;
+            const silent = audio.channels.every(isSilent);
             // Con su nombre, o el de lo que lleva, como en el mixer.
             const inside = state.channels.filter((c) => c.mixerTrack === track).map((c) => c.name).join(', ');
             const label = state.mixer.find((m) => m.track === track)?.name || inside || trackName(track);
             const bytes = new Uint8Array(await (await encode(audio)).arrayBuffer());
-            stems.push({ name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes });
-          }
+            return { silent, name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes };
+          });
+          // Las que no suenan no se llevan, salvo que no suene ninguna.
+          const heard = made.filter((s) => !s.silent);
+          stems.push(...(heard.length > 0 ? heard : made.slice(-1)));
           // El audio apenas se comprime: se guarda tal cual, y así se abre deprisa.
           file = await zip(stems, 'store');
         } else {
           let audio = await renderProject(state, host.sample, {
-            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done * sounding; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
+            pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal, progress: (done) => { bar.value = done * sounding; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
           });
           // Sin tocar el nivel, se mide mientras se codifica.
           const heard = listen(audio);
@@ -294,7 +311,7 @@ export function createExport(host: ExportHost) {
 
     refresh();
     return div('export',
-      row('export.what', what.el), endRow, row('export.format', quality.el), splitRow, levelRow, ...videoRows,
+      row('export.what', what.el), endRow, row('export.format', quality.el), precisionRow, splitRow, levelRow, ...videoRows,
       about, info, div('line', go, share, bar, cancel), status);
   }
 

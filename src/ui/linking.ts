@@ -1,7 +1,11 @@
-import type { Links } from '../core/midi/links.ts';
+import { orderOf, type Link, type Links } from '../core/midi/links.ts';
 import { noteName } from '../core/note-name.ts';
 import { t, tag } from '../i18n/index.ts';
 import { showDone } from './hint.ts';
+
+/** De dónde viene un enlace: el mando o la nota, y su canal. */
+export const sourceName = ({ channel, control, note }: Link) =>
+  (note === undefined ? t('links.control', { n: control!, channel: channel + 1 }) : t('links.note', { note: noteName(note), channel: channel + 1 }));
 
 export interface LinkingHost {
   links: Links;
@@ -92,14 +96,15 @@ export function createLinking({ links, describe }: LinkingHost) {
   return {
     start,
     stop: () => stop?.(),
-    /** Los que hay, para verlos y quitarlos. */
-    rows: () => links.list.map(({ channel, control, note, target }) => {
+    /** Los de los mandos de la canción, para verlos y quitarlos. */
+    rows: () => links.list.filter((l) => !orderOf(l.target)).map((link) => {
+      const { target } = link;
       const name = document.createElement('span');
       name.className = 'link-name';
       name.textContent = name.title = describe(target);
       const from = document.createElement('span');
       from.className = 'dim';
-      from.textContent = note === undefined ? t('links.control', { n: control!, channel: channel + 1 }) : t('links.note', { note: noteName(note), channel: channel + 1 });
+      from.textContent = sourceName(link);
       const remove = button('window-button', () => links.remove(target));
       remove.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
       tag(tag(remove, 'label', 'links.remove', { name: describe(target) }), 'title', 'links.remove', { name: describe(target) });

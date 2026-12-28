@@ -1,10 +1,21 @@
-//! El sonido de la aplicación en Windows: el mismo motor de la página, pero compilado para el procesador y en un hilo suyo, que le
-//! habla directamente a la tarjeta. Con la página comparte memoria (`shared.rs`); en los demás sistemas, suena la página.
+//! El sonido de la aplicación en Windows y, si se elige, en Linux: el mismo motor de la página, pero compilado para el procesador y en un
+//! hilo suyo, que le habla directamente a la tarjeta. Con la página comparte memoria (`shared.rs`), que en Linux es una copia de cada lado
+//! (`remote.rs`). En macOS suena la página.
 
 mod input;
-mod player;
+pub mod player;
+#[cfg(any(test, target_os = "linux"))]
+#[cfg_attr(windows, allow(dead_code))]
+pub mod remote;
 mod shared;
+#[cfg(windows)]
 mod wasapi;
+#[cfg(windows)]
+use wasapi as card;
+#[cfg(target_os = "linux")]
+mod alsa;
+#[cfg(target_os = "linux")]
+use alsa as card;
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel, sync_channel};
@@ -12,13 +23,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-pub use shared::{BYTES, Shared};
-pub use wasapi::Wish;
+#[cfg(windows)]
+pub use shared::BYTES;
+pub use shared::Shared;
 
 pub use player::Player;
 use player::{Order, Trash};
 use shared::Clock;
-use wasapi::{Format, seconds};
+use card::seconds;
 
 /// Lo que se está sin equipo antes de volver a buscar uno.
 const RETRY: Duration = Duration::from_secs(1);
@@ -33,6 +45,31 @@ pub const HELPERS: usize = 3;
 #[cfg(test)]
 pub static ENGINE: Mutex<()> = Mutex::new(());
 
+/// Qué equipo, y cómo. Sin nombre, o si ya no está, el de Windows.
+#[derive(Clone, Default)]
+pub struct Wish {
+    pub device: Option<String>,
+    /// Frames por segundo. Si no son los del equipo, los cambia Windows.
+    pub rate: f64,
+    /// Lo que se quiere pedir de cada vez, en segundos. Sin nada, lo menos que se pueda.
+    pub period: Option<f64>,
+}
+
+/// Lo que se sabe del equipo en marcha.
+#[derive(Clone, Copy)]
+pub struct Format {
+    pub channels: usize,
+    /// Lo que se pide de cada vez, en frames.
+    pub period: usize,
+}
+
+/// Quien hace el sonido.
+pub trait Source {
+    fn begin(&mut self, format: Format);
+    /// Llena `out`, intercalado. `heard`, los frames que han sonado desde `begin` y a qué hora, si el equipo lo sabe.
+    fn fill(&mut self, out: &mut [f32], heard: Option<(f64, f64)>);
+}
+
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// Lo que se comparte con el hilo de audio mientras suena.
@@ -43,7 +80,7 @@ struct Running {
     quit: Arc<AtomicBool>,
     orders: Sender<Order>,
     thread: Option<JoinHandle<()>>,
-    _watch: Option<wasapi::Watch>,
+    _watch: Option<card::Watch>,
 }
 
 impl Drop for Running {
@@ -74,7 +111,7 @@ impl Audio {
         *running = None;
         shared.clear();
         if wish.rate <= 0.0 {
-            wish.rate = wasapi::rate_of(wish.device.as_deref())?;
+            wish.rate = card::rate_of(wish.device.as_deref())?;
         }
         let rate = wish.rate;
         let (orders, inbox) = channel();
@@ -84,7 +121,7 @@ impl Audio {
         let bell = bell(ring);
         let thread = thread::Builder::new().name("audio".into()).spawn(move || {
             let cores = thread::available_parallelism().map_or(1, usize::from);
-            let player = Player::new(rate, shared, bell, inbox, trash(), HELPERS.min(cores / 4), wasapi::hurry);
+            let player = Player::new(rate, shared, bell, inbox, trash(), HELPERS.min(cores / 4), card::hurry);
             run(Output { player, format: Format { channels: 2, period: 0 }, start: 0.0 }, state);
         })?;
         let _watch = watch(wish.clone(), again.clone(), playing).ok();
@@ -114,7 +151,7 @@ impl Audio {
             // Desenchufado, se espera a que vuelva o a que se elija otro.
             while !source.over() {
                 let begun = tell.clone();
-                if let Err(e) = wasapi::listen(&wish, &source, move || drop(begun.try_send(Ok(())))) {
+                if let Err(e) = card::listen(&wish, &source, move || drop(begun.try_send(Ok(())))) {
                     if tell.try_send(Err(e.to_string())).is_ok() {
                         return;
                     }
@@ -129,7 +166,7 @@ impl Audio {
 
 /// Los nombres de los equipos: las salidas o las entradas.
 pub fn devices(input: bool) -> Vec<String> {
-    wasapi::devices(input)
+    card::devices(input)
 }
 
 /// Avisar a la página pasa por el hilo de la ventana, y el de audio no puede esperarlo.
@@ -148,20 +185,20 @@ pub fn trash() -> Sender<Trash> {
 }
 
 /// Vuelve a empezar si el equipo que tocaría ahora es otro.
-fn watch(wish: Arc<Mutex<Wish>>, again: Arc<AtomicBool>, playing: Arc<Mutex<String>>) -> windows::core::Result<wasapi::Watch> {
+fn watch(wish: Arc<Mutex<Wish>>, again: Arc<AtomicBool>, playing: Arc<Mutex<String>>) -> card::Result<card::Watch> {
     let (tell, told) = channel();
     thread::spawn(move || {
         for () in &told {
             thread::sleep(SETTLE);
             while told.try_recv().is_ok() {}
             let device = locked(&wish).device.clone();
-            if wasapi::id_of(false, device.as_deref()).is_ok_and(|id| id != *locked(&playing)) {
+            if card::id_of(false, device.as_deref()).is_ok_and(|id| id != *locked(&playing)) {
                 again.store(true, Relaxed);
             }
         }
     });
     let tell = Mutex::new(tell);
-    wasapi::Watch::new(Arc::new(move || {
+    card::Watch::new(Arc::new(move || {
         let _ = locked(&tell).send(());
     }))
 }
@@ -172,8 +209,8 @@ fn run(mut output: Output, (wish, again, quit, playing): State) {
     while !quit.load(Relaxed) {
         again.store(false, Relaxed);
         let now = locked(&wish).clone();
-        *locked(&playing) = wasapi::id_of(false, now.device.as_deref()).unwrap_or_default();
-        if let Err(e) = wasapi::play(&now, &mut output, &again) {
+        *locked(&playing) = card::id_of(false, now.device.as_deref()).unwrap_or_default();
+        if let Err(e) = card::play(&now, &mut output, &again) {
             eprintln!("audio: {e}");
             silence(&mut output, now.rate, &again);
         }
@@ -185,11 +222,11 @@ fn silence(output: &mut Output, rate: f64, stop: &AtomicBool) {
     const STEP: Duration = Duration::from_millis(10);
     let period = (rate / 100.0) as usize;
     let mut out = vec![0.0; 2 * period];
-    wasapi::Source::begin(output, Format { channels: 2, period });
+    Source::begin(output, Format { channels: 2, period });
     let since = Instant::now();
     let mut turn = 0;
     while !stop.load(Relaxed) && since.elapsed() < RETRY {
-        wasapi::Source::fill(output, &mut out, None);
+        Source::fill(output, &mut out, None);
         turn += 1;
         thread::sleep((STEP * turn).saturating_sub(since.elapsed()));
     }
@@ -203,7 +240,7 @@ struct Output {
     start: f64,
 }
 
-impl wasapi::Source for Output {
+impl Source for Output {
     fn begin(&mut self, format: Format) {
         self.format = format;
         self.start = self.player.frame();

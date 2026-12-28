@@ -3,6 +3,7 @@
 
 use crate::instrument::{Instrument, SynthNote};
 use crate::sampler::{apply_gain, GAIN_SMOOTH};
+use crate::resample::{cubic, Pcm, Reader};
 use crate::slide::{Slide, Slides};
 use crate::synth::{Output, Svf};
 use crate::math::{exp2, from_db};
@@ -189,8 +190,24 @@ pub struct Multi {
 
 /// Lee entre dos muestras, por el camino corto si las cuatro que hacen falta están seguidas.
 #[inline(always)]
-fn read(pcm: &[i16], pos: f64, first: usize, last: usize, wrap: usize) -> f32 {
+fn read(pcm: &[i16], pos: f64, first: usize, last: usize, wrap: usize, reader: Reader) -> f32 {
     let k = pos as usize;
+    if !reader.cubic() {
+        let (back, ahead) = reader.reach();
+        if k >= first + back && k + ahead < last {
+            return reader.of(pcm, pos);
+        }
+        return reader.read(pos, |i| {
+            let i = i.max(first as isize) as usize;
+            if i < last {
+                pcm[i].value()
+            } else if wrap > 0 {
+                pcm[i - ((i - last) / wrap + 1) * wrap].value()
+            } else {
+                0.0
+            }
+        });
+    }
     let t = (pos - k as f64) as f32;
     let [a, b, c, d] = if k > first && k + 2 < last {
         let s = &pcm[k - 1..k + 3];
@@ -209,10 +226,7 @@ fn read(pcm: &[i16], pos: f64, first: usize, last: usize, wrap: usize) -> f32 {
         [at(k.saturating_sub(1).max(first)), at(k), at(k + 1), at(k + 2)]
     }
     .map(|x| x as f32 * (1.0 / 32768.0));
-    let c1 = 0.5 * (c - a);
-    let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
-    let c3 = 0.5 * (d - a) + 1.5 * (b - c);
-    ((c3 * t + c2) * t + c1) * t + b
+    cubic(a, b, c, d, t)
 }
 
 impl Multi {
@@ -307,6 +321,7 @@ impl Multi {
         let mut wave = [0.0f32; CHUNK];
         let wave = &mut wave[..n];
         let mut over = false;
+        let reader = Reader::new(step);
         for x in wave.iter_mut() {
             if v.pos >= last as f64 {
                 if wrap == 0 {
@@ -315,7 +330,7 @@ impl Multi {
                 }
                 v.pos = z.loop_start as f64 + (v.pos - last as f64) % wrap as f64;
             }
-            *x = read(&self.pcm, v.pos, z.start, last, wrap);
+            *x = read(&self.pcm, v.pos, z.start, last, wrap, reader);
             v.pos += step;
         }
 

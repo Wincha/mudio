@@ -2,8 +2,8 @@ import {
   decodeEnvironment, encodeEnvironment, ENVIRONMENT_EXTENSION, ENVIRONMENT_TYPE, isReadable, OLD_ENVIRONMENT_EXTENSION, saveEnvironment,
   type Environment, type FolderKind, type UserFolder,
 } from '../core/environment.ts';
-import { repository } from './agreement.ts';
 import type { Midi } from '../core/midi/midi.ts';
+import { CORES, SMOOTHNESS, type Cores, type Smoothness } from '../core/performance.ts';
 import { createAudioSettings, type AudioState } from './audio-settings.ts';
 import type { Linking } from './linking.ts';
 import { createMidiSettings } from './midi-settings.ts';
@@ -22,17 +22,31 @@ import { createSelect, type Choice } from './select.ts';
 import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from '../core/console.ts';
 import { showTheme } from './theme.ts';
 import { findWindow, openWindow } from './window.ts';
+import { moveIn, oneStop } from './keyboard.ts';
+import { createInfo } from './info.ts';
+import { createMidiLog } from './midi-log.ts';
+import { createMidiShortcuts } from './midi-shortcuts.ts';
+import type { MidiLog } from '../core/midi/log.ts';
+import type { Links } from '../core/midi/links.ts';
 import { showError } from './hint.ts';
 import { openConfirm } from './forms.ts';
 import { toggleShortcuts } from './welcome.ts';
-import { forgets, install, installable, onInstallable } from './install.ts';
 
 const KIND: FileKind = { name: () => t('env.kind'), extension: ENVIRONMENT_EXTENSION, also: [OLD_ENVIRONMENT_EXTENSION], type: ENVIRONMENT_TYPE };
 const THEME: FileKind = { name: () => t('theme.kind'), extension: THEME_EXTENSION, also: [OLD_THEME_EXTENSION], type: THEME_TYPE };
 
+/** Las partes de la ventana, en su orden. */
+const SECTIONS = ['general', 'look', 'audio', 'midi', 'files', 'plugins', 'assistant', 'info'] as const;
+export type SettingsSection = (typeof SECTIONS)[number];
+const SECTION_NAMES: Record<SettingsSection, Key> = {
+  general: 'settings.general', look: 'settings.look', audio: 'audio', midi: 'settings.midi', files: 'settings.files', plugins: 'plugins', assistant: 'settings.assistant', info: 'settings.info',
+};
+
 export interface Settings {
   /** Abre la ventana de configuración o, si ya estaba abierta, la cierra. */
   toggle(): void;
+  /** La abre por esa parte. */
+  show(section: SettingsSection): void;
   /** Pide una carpeta y la añade al entorno. Nada si se cancela. */
   addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
   /** Pide permiso para leer una carpeta que lo tiene pendiente. */
@@ -81,12 +95,20 @@ export interface SettingsHost {
   /** Para enlazar los mandos de los equipos con los de aquí. */
   linking: Linking;
   assistant: Assistant;
+  midiLog: MidiLog;
+  links: Links;
+  describe(id: string): string;
+  /** Lo que tarda en calcularse el audio. Devuelve cómo dejar de oírlo. */
+  onLoad(listener: (load: number) => void): () => void;
   /** Abre la bienvenida. */
   welcome(): void;
 }
 
 /** Ventana de la tuerca: todo lo que es del programa y no de una canción. Cambia y guarda `env`. */
-export function createSettings(env: Environment, { hint, onChange, audio, midi, linking, assistant, welcome }: SettingsHost): Settings {
+export function createSettings(env: Environment, { hint, onChange, audio, midi, linking, assistant, midiLog, links, describe, onLoad, welcome }: SettingsHost): Settings {
+  /** La parte que se ve. Se abre por la última que se miró. */
+  let section: SettingsSection = 'general';
+  let choose = (_: SettingsSection) => {};
   let refresh = () => {};
   let destroy = () => {};
   const report = (work: Promise<unknown>) => void work.catch((e: Error) => {
@@ -258,16 +280,20 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       changed();
       report(setLanguage(code));
     });
+    const cores = createSelect('performance.cores', CORES.map((value): Choice<Cores> => ({ value, label: `performance.cores.${value}` })), () => env.performance.cores, (value) => {
+      env.performance = { ...env.performance, cores: value };
+      changed();
+    });
+    const smooth = createSelect('performance.smooth', SMOOTHNESS.map((value): Choice<Smoothness> => ({ value, label: `performance.smooth.${value}` })), () => env.performance.smooth, (value) => {
+      env.performance = { ...env.performance, smooth: value };
+      changed();
+    });
     const overflow = make('input', '');
     overflow.type = 'checkbox';
     overflow.onchange = () => {
       env.overflow = overflow.checked;
       changed();
     };
-    const installer = make('div', 'line', button('install', install), text('install.tip', 'dim'));
-    const offer = () => { installer.hidden = !installable(); };
-    onInstallable(offer);
-    offer();
     const embed = make('input', '');
     embed.type = 'checkbox';
     embed.onchange = () => {
@@ -280,15 +306,21 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       env.compression = value;
       changed();
     });
-    const version = make('strong', '');
-    version.textContent = `mudio ${VERSION}`;
     const sound = createAudioSettings(env, audio, changed, report);
     const devices = createMidiSettings(env, midi, linking, changed, report);
     const ai = createAssistantSettings(env, assistant, changed);
     const plugins = createPluginSettings(env, changed, report);
+    const info = createInfo(env, { version: VERSION, system: audio.system, onLoad }, report);
+    const log = createMidiLog(midiLog, report);
+    const shortcuts = createMidiShortcuts(links, describe, () => midi.inputs.length > 0);
     const folders = folderBox('folders');
     const songFolders = folderBox('songFolders');
-    destroy = plugins.destroy;
+    destroy = () => {
+      plugins.destroy();
+      shortcuts.destroy();
+      info.destroy();
+      midiLog.onAdd = () => {};
+    };
     refresh = () => {
       themes.splice(0, Infinity,
         ...(Object.keys(BUILTIN) as BuiltinId[]).map((id): Choice<string> => ({ value: id, label: `theme.${id}` })),
@@ -300,33 +332,89 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
       removeTheme.disabled = isBuiltin(env.theme);
       language.refresh();
       embed.checked = env.embedSamples;
+      cores.refresh();
+      smooth.refresh();
       overflow.checked = env.overflow;
       compression.refresh();
       sound.refresh();
       devices.refresh();
+      shortcuts.refresh();
+      log.refresh();
+      info.refresh();
       ai.refresh();
       plugins.refresh();
       folders.refresh();
       songFolders.refresh();
     };
     refresh();
-    return make('div', 'settings',
-      make('section', 'box', make('h3', '', text('language')), language.el),
-      make('section', 'box', make('h3', '', text('theme')),
-        make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
-        text('theme.tip', 'dim'), make('div', 'line', text('knobs'), knobs.el),
-        make('label', 'line', overflow, text('overflow')), text('overflow.tip', 'dim')),
-      make('section', 'box', make('h3', '', text('console')),
-        make('div', 'line', text('clock'), clock.el), make('div', 'line', text('visualizer'), visualizer.el)),
-      sound.el, devices.el, ai.el, folders.el, songFolders.el, plugins.el,
-      make('section', 'box', make('h3', '', text('project')), make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'),
-        make('div', 'line', text('compression'), compression.el), text('compression.tip', 'dim')),
-      make('section', 'box', make('h3', '', text('env')), text('env.tip', 'dim'),
-        make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
-      make('section', 'box', make('h3', '', text('help.title')), text('help', 'dim'), make('div', 'line', button('shortcuts', () => toggleShortcuts()), button('welcome', welcome))),
-      make('section', 'box', make('h3', '', text('about')), version, text('about.tip', 'dim'), installer, ...(forgets() ? [text('install.forgets', 'dim')] : []), repository(),
-        text('agreement.warranty', 'dim'),
-        ...(env.agreement ? [text('about.accepted', 'dim', { date: new Date(env.agreement.date).toLocaleDateString('sv') })] : [])));
+    const box = (title: Key, ...content: Node[]) => make('section', 'box', make('h3', '', text(title)), ...content);
+    const pages: Record<SettingsSection, Node[]> = {
+      general: [
+        box('language', language.el),
+        box('help.title', text('help', 'dim'), make('div', 'line', button('shortcuts', () => toggleShortcuts()), button('welcome', welcome))),
+        box('performance', make('div', 'audio-row', text('performance.cores'), cores.el), text(audio.system.own ? 'performance.cores.tip.own' : 'performance.cores.tip', 'dim'),
+          make('div', 'audio-row', text('performance.smooth'), smooth.el), text('performance.smooth.tip', 'dim')),
+        box('env', text('env.tip', 'dim'), make('div', 'line', button('env.save', () => save(KIND, 'mudio', encodeEnvironment(env))), button('env.load', () => report(load())))),
+      ],
+      look: [
+        box('theme', make('div', 'line', theme.el, button('theme.save', saveTheme), button('theme.load', () => report(loadTheme())), removeTheme),
+          text('theme.tip', 'dim'), make('div', 'audio-row', text('knobs'), knobs.el)),
+        box('workspace', make('label', 'line', overflow, text('overflow')), text('overflow.tip', 'dim')),
+        box('console', make('div', 'audio-row', text('clock'), clock.el), make('div', 'audio-row', text('visualizer'), visualizer.el)),
+      ],
+      audio: [sound.el],
+      midi: [devices.el, shortcuts.el, log.el],
+      files: [
+        folders.el, songFolders.el,
+        box('project', make('label', 'line', embed, text('embed')), text('embed.tip', 'dim'), make('div', 'audio-row', text('compression'), compression.el), text('compression.tip', 'dim')),
+      ],
+      plugins: [plugins.el],
+      assistant: [ai.el],
+      info: [info.el],
+    };
+    // Los plugins, solo donde se puedan cargar.
+    const there = SECTIONS.filter((id) => id !== 'plugins' || !plugins.el.hidden);
+    const tabs = there.map((id) => {
+      const b = tag(make('button', ''), 'text', SECTION_NAMES[id]);
+      b.type = 'button';
+      b.id = `settings-${id}`;
+      b.setAttribute('role', 'tab');
+      b.onclick = () => choose(id);
+      return b;
+    });
+    const panels = there.map((id) => {
+      const page = make('div', 'settings-page', ...pages[id]);
+      page.setAttribute('role', 'tabpanel');
+      page.setAttribute('aria-labelledby', `settings-${id}`);
+      return page;
+    });
+    const nav = make('div', 'settings-tabs', ...tabs);
+    nav.setAttribute('role', 'tablist');
+    tag(nav, 'label', 'settings');
+    nav.onkeydown = (e) => {
+      const at = tabs.indexOf(e.target as HTMLButtonElement);
+      // En lo estrecho van en fila; a lo ancho, en columna.
+      const to = moveIn(e, at, tabs.length, 'ArrowUp', 'ArrowDown') ?? moveIn(e, at, tabs.length, 'ArrowLeft', 'ArrowRight');
+      if (to === undefined) return;
+      e.preventDefault();
+      choose(there[to]);
+      tabs[to].focus();
+    };
+    choose = (id) => {
+      section = id;
+      const at = Math.max(0, there.indexOf(id));
+      for (const [i, b] of tabs.entries()) {
+        b.setAttribute('aria-selected', String(i === at));
+        panels[i].hidden = i !== at;
+      }
+      oneStop(tabs, tabs[at]);
+      nav.closest('.window-pages')?.scrollTo(0, 0);
+      tabs[at].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (id === 'midi') log.refresh();
+      if (id === 'info') info.refresh();
+    };
+    choose(section);
+    return make('div', 'settings', nav, ...panels);
   }
 
   return {
@@ -335,16 +423,24 @@ export function createSettings(env: Environment, { hint, onChange, audio, midi, 
     refresh: () => refresh(),
     openEnvironment: (file) => report(loadEnvironment(file)),
     openTheme: (file) => report(openTheme(file)),
+    show(id) {
+      section = id;
+      const opened = findWindow('settings');
+      if (!opened) return open();
+      opened.raise();
+      choose(id);
+    },
     toggle() {
       const opened = findWindow('settings');
-      if (opened) {
-        if (!opened.rescue()) opened.close();
-        return;
-      }
-      openWindow({
-        id: 'settings', title: () => t('settings'),
-        tabs: [{ id: 'settings', label: () => t('settings'), icon: '', createGui, destroyGui: () => { destroy(); refresh = destroy = () => {}; } }],
-      });
+      if (!opened) open();
+      else if (!opened.rescue()) opened.close();
     },
   };
+
+  function open(): void {
+    openWindow({
+      id: 'settings', title: () => t('settings'),
+      tabs: [{ id: 'settings', label: () => t('settings'), icon: '', createGui, destroyGui: () => { destroy(); refresh = destroy = () => {}; choose = () => {}; } }],
+    });
+  }
 }

@@ -41,6 +41,7 @@ test('el tema y los mandos se eligen por separado, y se recuerdan', async ({ pag
   await expect(root(page)).toHaveAttribute('data-knobs', 'dial');
   await page.locator('.channel').first().locator('.step').first().click();
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   await choose(page, 'Tema', 'Imprenta');
   await choose(page, 'Mandos', 'De arco');
   const check = async () => {
@@ -60,6 +61,7 @@ test('el tema y los mandos se eligen por separado, y se recuerdan', async ({ pag
 
 test('un tema se exporta, se edita añadiendo una imagen y se importa', async ({ page }) => {
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   await expect(settings(page).getByRole('button', { name: 'Eliminar', exact: true })).toBeDisabled();
   const download = page.waitForEvent('download');
   await settings(page).getByRole('button', { name: 'Exportar tema…' }).click();
@@ -95,6 +97,7 @@ test('un tema se exporta, se edita añadiendo una imagen y se importa', async ({
   await check();
 
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   await expect(settings(page).getByRole('button', { name: 'Tema', exact: true })).toHaveText('Mi tema');
   await settings(page).getByRole('button', { name: 'Eliminar', exact: true }).click();
   await page.locator('.popup').getByRole('button', { name: 'Eliminar', exact: true }).click();

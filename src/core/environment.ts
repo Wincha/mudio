@@ -11,6 +11,8 @@ import { CLOCK_MODES, VISUALIZERS, type ClockMode, type Visualizer } from './con
 import { revive } from './shell-files.ts';
 import { connect, done } from './storage.ts';
 import { DEFAULT_PORT } from '../../mcp/tools.ts';
+import { readPerformance, type PerformanceOptions } from './performance.ts';
+import { readPrecision, type Precision } from './precision.ts';
 import { findTheme, isBuiltin, isKnobs, readTheme, themeFiles, withImages, type Knobs, type Theme } from './theme.ts';
 
 /**
@@ -37,6 +39,11 @@ export interface AudioOptions {
   input?: { id: string; name: string };
   rate?: number;
   buffer?: number;
+  /** En la aplicación de Linux, sonar por ALSA y no por la ventana. */
+  alsa?: true;
+  /** Con qué precisión se leen los samples al componer y al exportar. Sin ella, la de fábrica. */
+  precision?: Precision;
+  exportPrecision?: Precision;
 }
 
 /** Los teclados y equipos MIDI. Los de Bluetooth hay que elegirlos cada vez: el navegador no los recuerda. */
@@ -112,6 +119,7 @@ export interface Environment {
   /** Los pasos que enseña el rack de una vez. */
   rackSteps: number;
   audio: AudioOptions;
+  performance: PerformanceOptions;
   midi: MidiOptions;
   launcher: LauncherOptions;
   record: RecordOptions;
@@ -193,6 +201,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 22: seguir la reproducción tiene tres formas. Lo que estaba puesto de fábrica pasa a la de ahora. Y la onda de los patrones (`waves`) y si la página crece (`overflow`).
   (p) => ({ ...p, follow: (p as { follow?: unknown }).follow === false ? 'off' : 'smooth' }),
+  // 23: la precisión con la que se leen los samples, al componer y al exportar, el rendimiento y sonar por ALSA. Sin ello, lo de fábrica.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -239,17 +249,21 @@ const readFolders = (raw: unknown): UserFolder[] => (Array.isArray(raw) ? raw as
   .flatMap((f) => (typeof f?.name === 'string' && f.name ? [{ name: f.name.slice(0, 200) }] : []));
 
 function readAudio(raw: unknown): AudioOptions {
-  const { output, input, rate, buffer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { output, input, rate, buffer, alsa, precision, exportPrecision } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const device = (x: unknown) => {
     const { id, name } = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>;
     return typeof id === 'string' && id && typeof name === 'string' ? { id, name: name.slice(0, 200) } : undefined;
   };
   const [out, into] = [device(output), device(input)];
+  const [live, exported] = [readPrecision(precision), readPrecision(exportPrecision)];
   return {
     ...(out && { output: out }),
     ...(into && { input: into }),
     ...(SAMPLE_RATES.includes(rate as number) && { rate: rate as number }),
     ...(BUFFERS.includes(buffer as number) && { buffer: buffer as number }),
+    ...(alsa === true && { alsa }),
+    ...(live && { precision: live }),
+    ...(exported && { exportPrecision: exported }),
   };
 }
 
@@ -304,6 +318,7 @@ function readEnvironment(from: object, version: number): Environment {
     overflow: raw.overflow === true,
     rackSteps: readRackSteps(raw.rackSteps),
     audio: readAudio(raw.audio),
+    performance: readPerformance(raw.performance),
     midi: readMidi(raw.midi),
     launcher: readLauncher(raw.launcher),
     record: readRecord(raw.record),

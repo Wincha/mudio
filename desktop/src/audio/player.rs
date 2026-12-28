@@ -4,12 +4,13 @@
 //! El motor es uno por programa, y solo lo toca quien tenga el `Player`.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::input::Tap;
 use super::shared::{Clock, Ring, Shared};
-use super::wasapi::seconds;
+use super::card::seconds;
 
 /// Cuántos frames se calculan de una vez, como en un navegador: los mandos que se mueven solos van por bloques.
 const BLOCK: usize = 128;
@@ -110,6 +111,11 @@ pub struct Player {
     left: VecDeque<[f32; 2]>,
 }
 
+/// Lo que se ha elegido en la configuración: con ayuda cuando pesa, siempre o nunca. En el orden de `CORES` de `core/performance.ts`.
+pub static CORES: AtomicU8 = AtomicU8::new(0);
+const ALL: u8 = 1;
+const ONE: u8 = 2;
+
 /// Si hace falta ayuda.
 struct Crew {
     /// Lo que dura un bloque, en segundos.
@@ -166,11 +172,13 @@ impl Player {
         self.frame - self.left.len() as f64
     }
 
+    #[cfg_attr(not(windows), expect(dead_code))]
     pub fn always_helped(&mut self) {
         self.crew.always = true;
     }
 
     /// Aplica lo que quepa de lo que haya llegado, sin calcular nada: para tenerlo todo antes de empezar. Si ya no queda nada.
+    #[cfg_attr(not(windows), expect(dead_code))]
     pub fn load(&mut self) -> bool {
         self.read();
         self.feed();
@@ -387,7 +395,11 @@ impl Player {
         let began = Instant::now();
         self.read();
         self.feed();
-        let helped = self.crew.next();
+        let helped = match CORES.load(Ordering::Relaxed) {
+            ALL => true,
+            ONE if !self.crew.always => false,
+            _ => self.crew.next(),
+        };
         dsp::use_helpers(helped);
         dsp::conduct(self.frame, BLOCK);
         let sound = self.input.as_mut().is_some_and(|tap| {

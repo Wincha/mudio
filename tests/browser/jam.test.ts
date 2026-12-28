@@ -170,6 +170,7 @@ test('los pads MIDI pulsan y sueltan', async ({ page }) => {
   await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Pads');`);
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
   await settings.locator('.midi').getByRole('button', { name: 'Conectar' }).click();
   await expect(settings.locator('.midi-device')).toHaveText(['Pads']);

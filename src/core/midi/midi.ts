@@ -1,4 +1,5 @@
 import { BLE_CHARACTERISTIC, BLE_SERVICE, BleClock, createBleDecoder, encodeBle } from './ble.ts';
+import type { Traffic } from './log.ts';
 import { parseMidi, type MidiMessage } from './messages.ts';
 
 export type MidiKind = 'cable' | 'bluetooth';
@@ -55,6 +56,8 @@ export class Midi {
   onChange: () => void = () => {};
   /** Algo ha llegado de ese equipo. */
   onActivity: (id: string) => void = () => {};
+  /** Todo lo que entra y todo lo que sale, tal cual, también lo que aquí no se usa. */
+  onTraffic: (traffic: Traffic) => void = () => {};
   /** Uno ha desaparecido, y lo que estuviera pulsado no se va a soltar. Con su nombre, si no lo ha quitado el usuario. */
   onLost: (name?: string) => void = () => {};
   private access?: MIDIAccess;
@@ -75,10 +78,21 @@ export class Midi {
       id: o.id, name: o.name ?? '', kind: 'cable',
       send: (data, time) => {
         // Se ha podido desenchufar entre medias.
-        if (o.state === 'connected') o.send([...data], time);
+        if (o.state !== 'connected') return;
+        o.send([...data], time);
+        this.sent(o.name ?? '', data, time);
       },
     }));
-    return [...wired, ...[...this.wireless.values()].map((w) => w.output)];
+    return [...wired, ...[...this.wireless.values()].map(({ output }): MidiOutput => ({
+      ...output,
+      send: (data, time) => {
+        output.send(data, time);
+        this.sent(output.name, data, time);
+      },
+    }))];
+  }
+  private sent(name: string, data: readonly number[], time = performance.now()): void {
+    this.onTraffic({ out: true, name, data, time });
   }
   /** Los de Bluetooth que se han cortado y se están volviendo a conectar. */
   get reconnecting(): MidiPort[] { return [...this.returning].map(([id, name]) => ({ id, name, kind: 'bluetooth' })); }
@@ -198,6 +212,7 @@ export class Midi {
   }
 
   private receive(data: Uint8Array, input: MidiPort, time: number): void {
+    this.onTraffic({ out: false, name: input.name, data: [...data], time });
     const message = parseMidi(data);
     if (!message) return;
     this.onActivity(input.id);

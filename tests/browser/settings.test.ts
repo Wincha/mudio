@@ -1,205 +1,174 @@
-import { readFile } from 'node:fs/promises';
-import { expect, test, type FileChooser, type Page } from '@playwright/test';
-import { test as withFiles } from './files.ts';
-import { environmentHas, openDialog } from './stored.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
 
-async function open(page: Page) {
+type Studio = typeof globalThis & { fakeMidi: FakeMidi };
+const settings = (page: Page) => page.getByRole('dialog', { name: 'Configuración' });
+const play = (page: Page, ...data: number[]) => page.evaluate((d) => (globalThis as Studio).fakeMidi.play('Pads', ...d), data);
+
+async function withPads(page: Page): Promise<void> {
+  await page.addInitScript(`(${installFakeMidi.toString()})();window.fakeMidi.plug('Pads');`);
   await page.goto('/');
   await expect(page.locator('.channel').first()).toBeVisible();
-}
-const names = (page: Page) => page.locator('.channel .name').allTextContents();
-const missing = (page: Page) => page.getByRole('dialog', { name: 'Samples que faltan' });
-const settings = (page: Page) => page.getByRole('dialog', { name: 'Configuración' });
-
-/** Los botones de archivo están en la cabecera del navegador. */
-async function fileAction(page: Page, name: string) {
-  if (!await page.locator('#browser').isVisible()) await page.locator('#open-browser').click();
-  await page.locator('#browser').getByRole('button', { name, exact: true }).click();
-}
-
-/** Sin los selectores nativos, que un test no puede manejar. */
-const withoutPickers = (page: Page) => page.addInitScript(() => {
-  for (const x of ['showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker']) Reflect.deleteProperty(window, x);
-});
-
-/** Deja en el disco un proyecto que solo nombra su sample, y el programa como recién instalado pero con su entorno. */
-async function projectWithoutSamples(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).uncheck();
-  await page.getByRole('button', { name: 'Cerrar' }).click();
-  await page.locator('.channel .name').nth(1).click({ button: 'right' });
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menu').getByText('Cargar sample…').click();
-  await (await chooser).setFiles('tests/fixtures/sine.wav');
-  await expect(page.locator('.channel .name').nth(1)).toHaveText('sine');
-  const download = page.waitForEvent('download');
-  await page.keyboard.press('Control+s');
-  await page.keyboard.press('Enter');
-  const path = await (await download).path();
-  expect((await readFile(path)).length).toBeLessThan(5000);
-  await fileAction(page, 'Nuevo');
-  await expect.poll(() => names(page)).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
-  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await open(page);
-  return path;
-}
-
-async function openProject(page: Page, path: string) {
-  await (await openDialog(page)).setFiles(path);
-  await expect.poll(() => names(page)).toEqual(['Kick', 'sine', 'Hat', 'Snare']);
-}
-
-test.describe('con el navegador en inglés', () => {
-  test.use({ locale: 'en-US' });
-
-  test('habla el idioma del navegador; al cambiarlo no se para la música ni se pierde el historial', async ({ page }) => {
-    await open(page);
-    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
-    await expect(page.locator('#pattern')).toHaveText('Pattern 1');
-    await page.getByRole('button', { name: 'Step 1', exact: true }).first().click();
-    await page.getByRole('button', { name: 'Piano roll' }).click();
-    await page.keyboard.press('Space');
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('button', { name: 'Language' }).click();
-    await expect(page.getByRole('menu').getByRole('menuitemcheckbox')).toHaveText(['Automatic (from the browser)',
-      'Español', 'English', 'Català', 'Galego', 'Euskara', 'Français', 'Italiano', 'Português', '中文', '日本語', '한국어']);
-    await page.getByRole('menu').getByText('Français').click();
-    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Explorateur');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-    await expect(page.locator('#pattern')).toHaveText('Motif 1');
-    await expect(page.getByRole('dialog', { name: 'Configuration' })).toBeVisible();
-    await expect(page.locator('.window-title', { hasText: 'Piano roll' })).toContainText('Motif 1');
-    await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('Control+z');
-    await expect(page.getByRole('button', { name: 'Pas 1', exact: true }).first()).toHaveAttribute('aria-pressed', 'false');
-
-    await environmentHas(page, '"language":"fr"');
-    await open(page);
-    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Explorateur');
-    await page.getByRole('button', { name: 'Configuration' }).click();
-    await page.getByRole('button', { name: 'Langue' }).click();
-    await page.getByRole('menu').getByText('Automatique').click();
-    await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'Browser');
-  });
-});
-
-test('no queda nada en español al cambiar a otro idioma', async ({ page }) => {
-  await open(page);
-  // Abierto antes de cambiar: lo que ya está en pantalla también tiene que traducirse.
-  await page.locator('#open-graph').click();
-  for (const id of ['#open-browser', '#open-playlist', '#open-roll']) await page.locator(id).click();
-  await page.locator('.channel .name').first().click();
-  await page.locator('.window-tab:visible').nth(1).click();
-  // La última, para que ninguna otra ventana la tape.
+  await expect(page.locator('#midi-light')).toBeHidden();
   await page.locator('#settings').click();
-  await page.getByRole('button', { name: 'Idioma' }).click();
-  await page.getByRole('menu').getByText('日本語').click();
-  await expect(page.locator('#open-browser')).toHaveAttribute('aria-label', 'ブラウザー');
-  const spanish = () => page.evaluate(() => [...document.body.querySelectorAll('*')].flatMap((el) => [
-    ...['title', 'aria-label', 'aria-valuetext'].map((a) => el.getAttribute(a)),
-    ...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent),
-  ]).filter((s) => s && /[áéíóúñ¿]|\b(paso|pista|nota|de|el|la|centro|inicio|fin|pan|volumen|cerrar)\b/i.test(s)));
-  expect(await spanish()).toEqual([]);
-  // Cerrado el navegador, el rack vuelve a asomar por la izquierda de las ventanas.
-  await page.keyboard.press('Alt+F8');
-  await page.locator('.channel .name').first().click({ button: 'right' });
-  expect(await spanish()).toEqual([]);
+  await page.locator('#settings-midi').click();
+  await settings(page).locator('.midi').getByRole('button', { name: 'Conectar' }).click();
+}
+
+test('la configuración va por partes, también con el teclado, y se abre por la última que se miró', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  const tabs = settings(page).getByRole('tab');
+  // Los plugins solo están en la aplicación de escritorio.
+  await expect(tabs).toHaveText(['General', 'Aspecto', 'Audio', 'MIDI', 'Archivos', 'Asistente', 'Información']);
+  await expect(settings(page).locator('.settings-page:visible')).toHaveCount(1);
+  await expect(settings(page).getByRole('button', { name: 'Idioma' })).toBeVisible();
+  await tabs.first().press('ArrowDown');
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(settings(page).getByRole('button', { name: 'Tema', exact: true })).toBeVisible();
+  await expect(settings(page).getByRole('button', { name: 'Idioma' })).toBeHidden();
+  await page.locator('#settings').click();
+  await page.locator('#settings').click();
+  await expect(settings(page).getByRole('button', { name: 'Tema', exact: true })).toBeVisible();
 });
 
-test('el entorno se guarda en un archivo y se vuelve a cargar', async ({ page }) => {
-  await withoutPickers(page);
-  await open(page);
-  await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).uncheck();
-  const folder = page.waitForEvent('filechooser');
-  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).first().click();
-  await (await folder).setFiles('tests/fixtures');
-  await expect(settings(page).locator('.folder-list').first()).toContainText('fixtures');
-  await expect(settings(page).getByText('sin autorizar')).toHaveCount(0);
-  const download = page.waitForEvent('download');
-  await settings(page).getByRole('button', { name: 'Guardar entorno…' }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toBe('mudio.mdenv');
-  const path = await file.path();
-
-  await settings(page).getByRole('checkbox', { name: 'Incluir los samples' }).check();
-  await settings(page).getByRole('button', { name: 'Quitar fixtures' }).click();
-  await expect(settings(page).getByText('Todavía no hay ninguna.').first()).toBeVisible();
-  const load = async (what: Parameters<FileChooser['setFiles']>[0]) => {
-    const chooser = page.waitForEvent('filechooser');
-    await settings(page).getByRole('button', { name: 'Cargar entorno…' }).click();
-    expect(await (await chooser).element().getAttribute('accept')).toBe('.mdenv,.wsenv');
-    await (await chooser).setFiles(what);
-  };
-  await load({ name: 'mal.mdenv', mimeType: 'text/plain', buffer: Buffer.from('{}') });
-  await expect(page.locator('#hint')).toContainText('mal.mdenv');
-  await load(path);
-  // La carpeta vuelve, pero el permiso para leerla no puede ir en un archivo.
-  await expect(settings(page).getByText('sin autorizar')).toBeVisible();
-  await expect(settings(page).getByRole('checkbox', { name: 'Incluir los samples' })).not.toBeChecked();
+test('la última parte dice qué versión es, de quién, cómo va y deja leer las licencias', async ({ page, browserName }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  await page.locator('#settings-info').click();
+  await expect(settings(page).getByText(/^mudio \d+\.\d+\.\d+$/)).toBeVisible();
+  const row = (name: string) => settings(page).locator('.audio-row').filter({ hasText: name }).locator('.info-value');
+  await expect(row('Autor')).toHaveText('Dj’Wincha');
+  await expect(row('Acuerdo aceptado')).toHaveText(/\d/);
+  await expect(row('Carga del audio')).toHaveText(/^\d+ %$/);
+  await expect(row('Sonido y retraso')).toHaveText(/kHz · \d+ ms/);
+  await expect(row('Memoria en uso')).toHaveText(browserName === 'chromium' ? /^[\d.]+ MB$/ : 'No se puede saber aquí', { timeout: 25_000 });
+  for (const [name, said] of [['mudio · AGPL-3.0', 'GNU AFFERO GENERAL PUBLIC LICENSE'], ['Voces y grabaciones', 'CMU ARCTIC'], ['Outfit, Archivo, Barlow · OFL', 'SIL OPEN FONT LICENSE'], ['Otros componentes', 'Moritz Borcherding'], ['Acuerdo de uso', 'sin garantía']]) {
+    await settings(page).getByRole('button', { name }).click();
+    const text = page.locator('.license-text');
+    await expect(text).toContainText(said);
+    await page.getByRole('dialog', { name }).getByRole('button', { name: 'Cerrar' }).click();
+  }
 });
 
-test('un proyecto al que le faltan samples se abre igual y pregunta dónde buscarlos', async ({ page }) => {
-  await withoutPickers(page);
-  await open(page);
-  const path = await projectWithoutSamples(page);
-  await openProject(page, path);
-  await expect(missing(page).locator('li')).toHaveText(/^sine\.wavsine/);
-  await expect(page.locator('.channel.missing')).toHaveCount(1);
-  // Se puede trabajar sin él, y al recargar sigue apuntado.
-  await page.locator('.channel').nth(1).locator('.step').first().click();
-  await page.keyboard.press('Space');
-  await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('html')).toHaveAttribute('data-session', 'guardada');
-  await open(page);
-  await expect(page.locator('#hint')).toContainText('Samples que faltan: 1');
-  await fileAction(page, 'Samples que faltan…');
-
-  const search = async (folder: string) => {
-    const chooser = page.waitForEvent('filechooser');
-    await missing(page).getByRole('button', { name: 'Buscar en otra carpeta…' }).click();
-    await (await chooser).setFiles(folder);
-  };
-  await search('tests/unit');
-  await expect(missing(page).getByRole('status')).toBeEmpty();
-  await expect(missing(page).locator('li')).toHaveCount(1);
-  await search('tests/fixtures');
-  await expect(missing(page)).toHaveCount(0);
-  await expect(page.locator('.channel.missing')).toHaveCount(0);
-  await page.locator('.channel .name').nth(1).click();
-  await expect(page.locator('.window', { hasText: 'sine' })).toContainText('1.00 s');
-});
-
-withFiles('si el sample está en una carpeta del entorno, aparece sin preguntar', async ({ page }) => {
-  await withoutPickers(page);
-  await open(page);
-  // Una carpeta del navegador hace de carpeta del usuario: su permiso se recuerda igual.
-  const bytes = [...await readFile('tests/fixtures/sine.wav')];
-  await page.evaluate(async (bytes) => {
-    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Sonidos', { create: true });
-    const inner = await folder.getDirectoryHandle('Ondas', { create: true });
-    const file = await (await inner.getFileHandle('SINE.wav', { create: true })).createWritable();
-    await file.write(new Uint8Array(bytes));
-    await file.close();
-  }, bytes);
-  const path = await projectWithoutSamples(page);
+test('la luz de MIDI se enciende con lo que entra y con lo que sale, y lleva a su parte de la configuración', async ({ page }) => {
+  await withPads(page);
+  const light = page.locator('#midi-light');
+  await expect(light).toBeVisible();
+  // Se apaga enseguida: se apunta cada vez que se enciende.
   await page.evaluate(() => {
-    Object.assign(window, {
-      showDirectoryPicker: async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Sonidos'),
-    });
+    const seen: string[] = (globalThis as unknown as { seen: string[] }).seen = [];
+    document.querySelectorAll('#midi-light i').forEach((el, i) => new MutationObserver(() => { if (el.classList.contains('lit')) seen.push('entra sale'.split(' ')[i]); }).observe(el, { attributes: true }));
   });
-  await page.getByRole('button', { name: 'Configuración' }).click();
-  await settings(page).getByRole('button', { name: 'Añadir carpeta…' }).first().click();
-  await expect(settings(page).locator('.folder-list').first()).toContainText('Sonidos');
-  // El entorno se guarda aparte y sin avisar: recargar antes dejaría la carpeta sin apuntar.
-  await page.waitForTimeout(500);
-  await open(page);
-  await openProject(page, path);
-  await expect(page.locator('.channel.missing')).toHaveCount(0);
-  await expect(missing(page)).toHaveCount(0);
-  await page.locator('.channel .name').nth(1).click();
-  await expect(page.locator('.window', { hasText: 'sine' })).toContainText('1.00 s');
-  // Encontrarlo no es un cambio de la canción.
-  await expect(page).not.toHaveTitle(/^•/);
-  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeDisabled();
+  const seen = () => page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
+  await play(page, 0xf8);
+  await play(page, 0x90, 60, 100);
+  await expect.poll(seen).toEqual(['entra']);
+  await play(page, 0x80, 60, 0);
+  await page.waitForTimeout(200);
+  await expect(light.locator('.lit')).toHaveCount(0);
+  await page.locator('#settings-general').click();
+  if (page.viewportSize()!.width >= 1600) await light.click();
+  else await page.locator('#settings-midi').click();
+  await expect(settings(page).getByRole('heading', { name: 'Registro MIDI' })).toBeVisible();
+});
+
+test('un atajo MIDI se asigna desde su lista, se cumple, se queda y se quita', async ({ page }) => {
+  await withPads(page);
+  const row = settings(page).locator('.orders li').filter({ hasText: 'Metrónomo' });
+  await row.getByRole('button').click();
+  await expect(row.getByRole('button')).toHaveText('Toca algo en tu equipo…');
+  await play(page, 0x90, 40, 100);
+  await play(page, 0x80, 40, 0);
+  await expect(row.getByRole('button').first()).toHaveText('Nota E3, canal 1');
+  // Asignarlo no es pedirlo.
+  await expect(page.locator('#metronome')).toHaveAttribute('aria-pressed', 'false');
+  await play(page, 0x90, 40, 100);
+  await expect(page.locator('#metronome')).toHaveAttribute('aria-pressed', 'true');
+  await play(page, 0x80, 40, 0);
+  await expect.poll(() => page.evaluate(() => new Promise((done) => { setTimeout(done, 600); }).then(() => true))).toBe(true);
+  await page.reload();
+  await page.locator('.channel').first().waitFor();
+  await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
+  await expect(row.getByRole('button').first()).toHaveText('Nota E3, canal 1');
+  await row.getByRole('button', { name: 'Quitar el enlace' }).click();
+  await expect(row.getByRole('button')).toHaveText('Asignar');
+});
+
+test('el registro enseña todo lo que pasa, con su filtro, y se para', async ({ page }) => {
+  await withPads(page);
+  const log = settings(page).locator('.log');
+  const rows = log.locator('tbody tr');
+  await expect(log.getByText('Todavía no ha pasado nada.')).toBeVisible();
+  await play(page, 0x90, 60, 100);
+  await play(page, 0xc0, 4);
+  await play(page, 0xf8);
+  await expect(rows).toHaveCount(2);
+  await expect(log.getByText('Todavía no ha pasado nada.')).toBeHidden();
+  await expect(rows.first()).toContainText(/Entra\s*Pads\s*1\s*Nota\s*C5 · 100\s*90 3C 64/);
+  await expect(rows.nth(1)).toContainText('Programa');
+  await log.getByRole('button', { name: 'Apuntar también el reloj' }).click();
+  await play(page, 0xf8);
+  await expect(rows).toHaveCount(3);
+  await log.getByRole('button', { name: 'Sentido' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Sale' }).click();
+  await expect(log.getByText('Todavía no ha pasado nada.')).toBeVisible();
+  await log.getByRole('button', { name: 'Sentido' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Todos' }).click();
+  await log.getByRole('button', { name: 'Pausar' }).click();
+  await play(page, 0x90, 61, 100);
+  await page.waitForTimeout(200);
+  await expect(rows).toHaveCount(3);
+  await log.getByRole('button', { name: 'Vaciar' }).click();
+  await expect(rows).toHaveCount(0);
+});
+
+test('la precisión del sonido se elige al componer y al exportar, y la de exportar está también en su ventana', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
+  const live = settings(page).getByRole('button', { name: 'Al componer' });
+  const exported = settings(page).getByRole('button', { name: 'Al exportar' });
+  await expect(live).toContainText('Cúbica');
+  await expect(exported).toContainText('Sinc de 64 puntos');
+  await live.click();
+  await page.getByRole('menu').getByText('Sinc de 16 puntos', { exact: true }).click();
+  await expect(live).toContainText('Sinc de 16 puntos');
+  await page.locator('#open-browser').click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
+  await page.locator('.export').getByRole('button', { name: 'Al exportar' }).click();
+  await page.getByRole('menu').getByText('Sinc de 256 puntos', { exact: true }).click();
+  await expect(exported).toContainText('Sinc de 256 puntos');
+  await expect.poll(async () => page.evaluate(() => document.querySelector('html')!.dataset.session)).toBe('guardada');
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  await page.locator('#settings-audio').click();
+  await expect(live).toContainText('Sinc de 16 puntos');
+  await expect(exported).toContainText('Sinc de 256 puntos');
+});
+
+test('el rendimiento se elige y se recuerda', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  const pick = async (name: string, option: string) => {
+    await settings(page).getByRole('button', { name }).click();
+    await page.getByRole('menu').getByText(option, { exact: true }).click();
+    await expect(settings(page).getByRole('button', { name })).toContainText(option);
+  };
+  await pick('Varios núcleos', 'Uno solo');
+  await pick('Fluidez de lo que se mueve', 'Ahorro: 30 por segundo');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(page.locator('.channel').first()).toBeVisible();
+  await page.locator('#settings').click();
+  await expect(settings(page).getByRole('button', { name: 'Varios núcleos' })).toContainText('Uno solo');
+  await expect(settings(page).getByRole('button', { name: 'Fluidez de lo que se mueve' })).toContainText('Ahorro');
 });

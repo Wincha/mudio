@@ -20,6 +20,7 @@ const WATCH: usize = 25;
 const INPUTS: usize = 26;
 const CAPTURE: usize = 27;
 const TAPE: usize = 28;
+const PRECISION: usize = 29;
 
 /// Los partes, como `REPORT` de `mail.ts`.
 #[derive(Clone, Copy)]
@@ -160,6 +161,7 @@ impl Host {
                 crate::set_main_volume(at(0) as f32);
                 return Some(false);
             }
+            PRECISION => crate::resample::choose(n(0)),
             PING => {
                 self.tell_latency();
                 self.pong(-1.0);

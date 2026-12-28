@@ -7,6 +7,7 @@ async function open(page: Page) {
   await page.goto('/');
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await midi(page).getByRole('button', { name: 'Conectar' }).click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
 }
@@ -43,6 +44,7 @@ test('un mando del teclado se enlaza tocando el de mudio, lo mueve, se guarda y 
   await page.reload();
   await expect(volume(page)).toHaveAttribute('aria-valuenow', '0');
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await expect(page.locator('.link-name')).toHaveText(['Kick · Volumen', 'Clap · Activo']);
   await expect(page.locator('.midi-device')).toHaveCount(1);
   await send(page, 0xb0, 21, 64);
@@ -99,6 +101,7 @@ test('el volumen general, el swing y los mandos de tiempo y de notas de un canal
   const main = page.getByRole('slider', { name: 'Volumen general' });
   const swing = page.getByRole('slider', { name: 'Swing', exact: true });
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await midi(page).getByRole('button', { name: 'Conectar' }).click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
   await midi(page).getByRole('button', { name: 'Enlazar mandos' }).click();
@@ -146,6 +149,7 @@ test('un pad enciende un efecto y un botón reproduce: lo de la canción va con 
   await page.getByRole('menuitemcheckbox', { name: 'Delay', exact: true }).click();
   await page.getByRole('dialog', { name: 'Delay', exact: true }).getByRole('button', { name: 'Cerrar' }).click();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await midi(page).getByRole('button', { name: 'Enlazar mandos' }).click();
   const led = page.locator('.slot').first().locator('.led');
   await led.click();
@@ -180,10 +184,14 @@ test('un pad enciende un efecto y un botón reproduce: lo de la canción va con 
   await reload(page);
   await page.locator('#open-browser').click();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
-  await expect(page.locator('.link-name')).toHaveText([/Delay · Activo$/, /^Reproducir/]);
+  await expect(page.locator('.link-name')).toHaveText([/Delay · Activo$/]);
+  const order = page.locator('.orders li').filter({ has: page.locator('.order-name', { hasText: /^Reproducir$/ }) });
+  await expect(order.getByRole('button', { name: /^Quitar/ })).toHaveCount(1);
   // Con la configuración a la vista, otra canción cambia lo que enseña.
   await page.locator('.file-bar').getByRole('button', { name: 'Nuevo', exact: true }).click();
   await page.getByRole('button', { name: 'Descartar' }).click();
-  await expect(page.locator('.link-name')).toHaveText([/^Reproducir/]);
+  await expect(page.locator('.link-name')).toHaveCount(0);
+  await expect(order.getByRole('button', { name: /^Quitar/ })).toHaveCount(1);
 });

@@ -133,3 +133,23 @@ test('lo que ya no hace falta se quita antes de que llegue', () => {
   s.run(50);
   expect(count).toBe(10);
 });
+
+test('con la fluidez entera van todos los de la pantalla, y con la de ahorro, unos treinta', () => {
+  const at = (hz: number, how: 'auto' | 'full' | 'low') => {
+    const s = screen(hz);
+    s.setSmooth(how);
+    let count = 0;
+    const step = () => {
+      count++;
+      s.next(step);
+    };
+    s.next(step);
+    s.run(1000);
+    return count;
+  };
+  expect(at(144, 'full')).toBeCloseTo(144, -1);
+  for (const hz of [60, 120, 144]) {
+    expect(at(hz, 'low')).toBeGreaterThan(26);
+    expect(at(hz, 'low')).toBeLessThan(34);
+  }
+});

@@ -189,6 +189,7 @@ test('en un móvil, los mandos de un plugin y su sitio en la configuración cabe
   // Con sitio, que es donde está siempre su botón.
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.locator('#settings').click();
+  await page.locator('#settings-plugins').click();
   await expect(page.locator('.box.plugins')).toBeVisible();
   for (const size of [{ width: 568, height: 320 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(size);
@@ -199,6 +200,7 @@ test('en un móvil, los mandos de un plugin y su sitio en la configuración cabe
 test('lo que dice de los plugins la configuración cambia con el idioma', async ({ page }) => {
   await start(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-plugins').click();
   const box = page.locator('.box.plugins');
   await expect(box).toContainText('Instrumentos: 1. Efectos: 2.');
   await page.getByRole('button', { name: 'Idioma' }).click();

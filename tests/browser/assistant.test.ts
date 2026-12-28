@@ -33,6 +33,7 @@ function startServer(port: number) {
 /** Enciende el asistente en la configuración, con ese puerto. */
 async function connect(page: Page, port: number) {
   await page.locator('#settings').click();
+  await page.locator('#settings-assistant').click();
   const box = page.locator('.box.assistant');
   const status = box.getByRole('status');
   await expect(status).toHaveText('Apagado.');

@@ -1,6 +1,7 @@
 //! El secuenciador de ALSA, que es por donde van los equipos MIDI en Linux: los del cable y los que ponen otros programas, y se
 //! pueden compartir con ellos. La biblioteca, que es del sistema, se busca al usarla: donde no esté, mudio abre igual, sin MIDI.
 
+use crate::library;
 use super::{Heard, Port, Sent, Sink};
 use std::ffi::{CStr, c_char, c_int, c_long, c_short, c_uchar, c_uint, c_void};
 use std::ptr::null_mut;
@@ -9,36 +10,6 @@ use std::time::Instant;
 
 type Seq = *mut c_void;
 type Info = *mut c_void;
-
-unsafe extern "C" {
-    fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
-    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
-}
-
-macro_rules! library {
-    ($file:literal: $($name:ident($($arg:ty),*) -> $ret:ty;)*) => {
-        struct Library { $($name: unsafe extern "C" fn($($arg),*) -> $ret),* }
-        impl Library {
-            fn load() -> Option<Self> {
-                const NOW: c_int = 2;
-                // SAFETY: son nombres de C, y las firmas, las de `alsa/seq.h`.
-                unsafe {
-                    let library = dlopen($file.as_ptr(), NOW);
-                    if library.is_null() {
-                        return None;
-                    }
-                    Some(Library { $($name: {
-                        let f = dlsym(library, concat!(stringify!($name), "\0").as_ptr().cast());
-                        if f.is_null() {
-                            return None;
-                        }
-                        std::mem::transmute::<*mut c_void, unsafe extern "C" fn($($arg),*) -> $ret>(f)
-                    }),* })
-                }
-            }
-        }
-    };
-}
 
 library! { c"libasound.so.2":
     snd_seq_open(*mut Seq, *const c_char, c_int, c_int) -> c_int;

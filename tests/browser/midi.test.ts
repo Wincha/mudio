@@ -28,6 +28,7 @@ async function addSynth(page: Page) {
 }
 async function connect(page: Page) {
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await section(page).getByRole('button', { name: 'Conectar' }).click();
   await expect(listed(page)).toHaveText(['Teclado']);
   await settings(page).getByRole('button', { name: 'Cerrar' }).click();
@@ -79,6 +80,7 @@ test('un teclado por cable toca el canal elegido, con pedal, y se recuerda al vo
   await page.reload();
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await expect(listed(page)).toHaveText(['Teclado']);
 });
 
@@ -86,6 +88,7 @@ test('se enchufa en marcha, se ve cuál se toca, y al desenchufarlo no queda nad
   await open(page);
   await addSynth(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await section(page).getByRole('button', { name: 'Conectar' }).click();
   await expect(section(page)).toContainText('No hay ninguno enchufado');
   await device(page, 'plug', 'Teclado');
@@ -106,6 +109,7 @@ test('por Bluetooth se conecta, se recupera si se corta y se quita', async ({ pa
   await open(page);
   await addSynth(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await device(page, 'nearby', 'Teclado');
   await section(page).getByRole('button', { name: 'Buscar' }).click();
   await expect(listed(page)).toHaveText(['Teclado']);
@@ -125,6 +129,7 @@ test('por Bluetooth se conecta, se recupera si se corta y se quita', async ({ pa
 test('dice lo que pasa sin permiso, y lo que no puede hacer este navegador', async ({ page }) => {
   await open(page);
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await page.evaluate(() => { (window as unknown as { fakeMidi: FakeMidi }).fakeMidi.refuse = true; });
   await section(page).getByRole('button', { name: 'Conectar' }).click();
   await expect(page.locator('#hint')).toContainText('permiso');
@@ -139,6 +144,7 @@ test('dice lo que pasa sin permiso, y lo que no puede hacer este navegador', asy
   await page.reload();
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await expect(section(page)).toBeVisible();
   await expect(section(page).getByRole('button')).toHaveCount(0);
   await expect(section(page)).toContainText('Chrome, Edge o Firefox');

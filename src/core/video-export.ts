@@ -1,3 +1,4 @@
+import type { Precision } from './precision.ts';
 import { spectrum, SCOPE } from './analyzer.ts';
 import { bands as toBands } from './console.ts';
 import { renderProject, type Ending, type VideoPlan } from './export.ts';
@@ -66,6 +67,7 @@ export function frameAudio({ channels, sampleRate }: SampleData, at: number, wav
 export interface VideoOptions {
   pattern?: number;
   ending: Ending;
+  precision?: Precision;
   size: VideoSize;
   /** Con el audio, o solo la imagen. */
   audio: boolean;
@@ -100,7 +102,7 @@ export async function renderVideo(state: ProjectState, sampleOf: (id: string) =>
   let plan: VideoPlan = { layers: [], seconds: (step) => step / 8, segments: [{ time: 0, step: 0, stepSeconds: 0.125 }], length: 16, start: 0 };
   // El audio, primero: un tercio de la barra.
   const audio = await renderProject(state, sampleOf, {
-    pattern, ending, sampleRate: RATE, signal, plan: (p) => { plan = p; }, progress: (done) => progress?.(done / 3),
+    pattern, ending, sampleRate: RATE, precision: options.precision, signal, plan: (p) => { plan = p; }, progress: (done) => progress?.(done / 3),
   });
   signal?.throwIfAborted();
   const length = audio.channels[0].length;

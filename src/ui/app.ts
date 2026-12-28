@@ -4,6 +4,8 @@ import { createTape } from './tape.ts';
 import { playsSample } from '../core/synth.ts';
 import { Channel } from '../core/channel.ts';
 import { buildDemo, buildTemplate, DEMO_INFO, DEMOS, TEMPLATES, type TemplateId } from '../core/demos.ts';
+import { lanes } from '../core/performance.ts';
+import { EXPORT_PRECISION, LIVE_PRECISION } from '../core/precision.ts';
 import { followEnvironment, loadEnvironment, saveEnvironment } from '../core/environment.ts';
 import { isEnvironment, isMixer, isSong, isTheme } from '../core/folders.ts';
 import { HeardClock } from '../core/live-clock.ts';
@@ -11,7 +13,9 @@ import { createKit } from '../core/kit.ts';
 import { Links, orderOf, type Order } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { MidiSender } from '../core/midi/sender.ts';
+import { MidiLog } from '../core/midi/log.ts';
 import { Midi } from '../core/midi/midi.ts';
+import { tapTempo } from '../core/tempo-detect.ts';
 import { handleOf, Knobs } from '../core/knobs.ts';
 import { Metronome } from '../core/metronome.ts';
 import { AudioInput } from '../core/audio-input.ts';
@@ -50,10 +54,11 @@ import { connectKnobMenu } from './knob-menu.ts';
 import { connectKnobs, moving, show, repaint } from './knobs.ts';
 import { secondsUntil, stepAfter, TEMPO_MAX, TEMPO_MIN } from '../core/tempo.ts';
 import { createLinking } from './linking.ts';
+import { createMidiLight } from './midi-light.ts';
 import { createMissing } from './missing.ts';
 import { STEPS } from '../core/notes.ts';
 import { patternName, trackName } from './names.ts';
-import { createSettings } from './settings.ts';
+import { createSettings, type SettingsSection } from './settings.ts';
 import { createClock, createLoad, createVisualizer } from './console.ts';
 import { createGraphEditor, type GraphEditor } from './graph-editor.ts';
 import { showDone, showError, showHint as hint } from './hint.ts';
@@ -91,7 +96,7 @@ import { runTool } from '../core/assistant.ts';
 import { createAssistant } from './assistant.ts';
 import { DICE, openMelody } from './melody.ts';
 import { openFill } from './fill.ts';
-import { dropFrame, nextFrame } from './frames.ts';
+import { dropFrame, nextFrame, setSmooth } from './frames.ts';
 import { createJam, type JamView } from './jam.ts';
 import { isPlain, newJam } from '../core/jam.ts';
 import { createLauncher, type LauncherHost, type LauncherView } from './launcher.ts';
@@ -128,7 +133,8 @@ const [STEP_PX, STEPS_PER_BEAT] = [26, 4];
 const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['checkbox', 'radio'].includes(e.target.type);
 
 /** Lo que se puede pedir desde un equipo MIDI, menos los bancos del JAM y las escenas, que llevan letra o número. */
-const ORDER_NAMES = { play: 'play', stop: 'stop', record: 'record', silence: 'launcher.stopAll', previous: 'pattern.previous', next: 'pattern.next' } as const;
+const ORDER_NAMES = { play: 'play', stop: 'stop', record: 'record', silence: 'launcher.stopAll', previous: 'pattern.previous', next: 'pattern.next',
+  undo: 'undo', redo: 'redo', metronome: 'metronome', mode: 'mode', tap: 'tap' } as const;
 
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
@@ -154,6 +160,14 @@ export async function startApp(): Promise<void> {
   };
 
   const mixer = new Mixer(master);
+  const listenWell = () => { mixer.precision = env.audio.precision ?? LIVE_PRECISION; };
+  listenWell();
+  const speedUp = () => {
+    setSmooth(env.performance.smooth);
+    audio.system.setCores?.(env.performance.cores);
+  };
+  speedUp();
+  const exportPrecision = () => env.audio.exportPrecision ?? EXPORT_PRECISION;
   // El micro o la entrada de la tarjeta, abiertos solo mientras alguna pista los escucha.
   const audioInput = new AudioInput(system, (e) => {
     console.error(e);
@@ -637,14 +651,14 @@ export async function startApp(): Promise<void> {
   mixer.onChange(pluginsMoved);
   usePresets(env, () => report(saveEnvironment(env)));
   const midi = new Midi();
-  /** Abre la configuración por esa caja. */
-  function showSettings(box: 'midi' | 'plugins'): void {
-    const opened = findWindow('settings');
-    if (opened) opened.raise();
-    else settings.toggle();
-    // Cuando la ventana ya tiene su tamaño: antes no hay nada que desplazar.
-    requestAnimationFrame(() => document.querySelector(`.box.${box}`)?.scrollIntoView({ block: 'center' }));
-  }
+  /** Abre la configuración por esa parte. */
+  function showSettings(section: SettingsSection): void { settings.show(section); }
+  const midiLog = new MidiLog();
+  const midiLight = createMidiLight($<HTMLButtonElement>('midi-light'), midi, () => showSettings('midi'));
+  midi.onTraffic = (traffic) => {
+    midiLight.see(traffic);
+    midiLog.add(traffic);
+  };
   const sender = new MidiSender({
     outputs: () => midi.outputs, transport, parts: () => entries.map((e) => e.channel),
     heard: () => heardClock.at(), now: () => performance.now(),
@@ -675,6 +689,8 @@ export async function startApp(): Promise<void> {
     resting.set(id, setTimeout(() => knobs.release(id), SETTLED));
   };
   links.valueOf = (id) => knobs.valueOf(id);
+  /** Los golpes dados desde un equipo para marcar el tempo, en segundos. */
+  let taps: number[] = [];
   /** Lo que se pide desde un equipo: lo mismo que con su botón. */
   const orders: Record<Order, () => void> = {
     play: () => $('play').click(), stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
@@ -689,6 +705,12 @@ export async function startApp(): Promise<void> {
     bank1: () => jamView?.showBank(0), bank2: () => jamView?.showBank(1), bank3: () => jamView?.showBank(2), bank4: () => jamView?.showBank(3),
     scene1: () => launcher?.scene(0), scene2: () => launcher?.scene(1), scene3: () => launcher?.scene(2), scene4: () => launcher?.scene(3),
     scene5: () => launcher?.scene(4), scene6: () => launcher?.scene(5), scene7: () => launcher?.scene(6), scene8: () => launcher?.scene(7),
+    undo: () => $('undo').click(), redo: () => $('redo').click(), metronome: () => $('metronome').click(),
+    mode: () => setMode(song.mode === 'song' ? 'pattern' : 'song'), tap: () => {
+      taps = [...taps.slice(-15), performance.now() / 1000];
+      const bpm = tapTempo(taps);
+      if (bpm !== undefined) putBpm(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, Math.round(bpm))));
+    },
   };
   links.onOrder = (order) => orders[order]();
   links.onChange = () => {
@@ -726,6 +748,7 @@ export async function startApp(): Promise<void> {
   midi.onChange = () => {
     for (const { name } of midi.inputs) if (gone.delete(name)) showDone(t('midi.back', { name }));
     settings.refresh();
+    midiLight.refresh();
     const names = devices.names().join();
     if (names === known) return;
     known = names;
@@ -756,6 +779,8 @@ export async function startApp(): Promise<void> {
   });
   const assistant = createAssistant(env, useTool);
   function environmentChanged(): void {
+    listenWell();
+    speedUp();
     setGrows(env.overflow);
     widen();
     listen();
@@ -772,7 +797,7 @@ export async function startApp(): Promise<void> {
   });
   const settings = createSettings(env, {
     welcome,
-    hint, midi, assistant,
+    hint, midi, assistant, midiLog, links, describe, onLoad: (listener) => mixer.onLoad(listener),
     linking: {
       ...linking,
       start() {
@@ -809,6 +834,15 @@ export async function startApp(): Promise<void> {
     pattern: () => ({ id: song.current.id, name: patternName(song.current) }),
     name: () => project.name || t('file.untitled'),
     missing: () => missingNow().length,
+    lanes: () => lanes(env.performance.cores),
+    precision: {
+      get: exportPrecision,
+      set(precision) {
+        env.audio = { ...env.audio, exportPrecision: precision };
+        void saveEnvironment(env);
+        settings.refresh();
+      },
+    },
   });
   const isEmpty = (channel: Channel) => !channel.visual?.media && (!channel.synth || playsSample(channel.synth.id)) && !channel.midi && library.idOf(channel.source) === EMPTY;
   /** Señala los canales que no suenan, porque están vacíos o les falta el sample. */
@@ -829,7 +863,7 @@ export async function startApp(): Promise<void> {
     addMedia: (sound) => audioClips.addMedia(sound),
   });
   const audioClips = createAudioClips({
-    ctx, song, mixer, project, hint: showDone, report, capture,
+    ctx, song, mixer, project, hint: showDone, report, capture, precision: exportPrecision,
     channels: () => entries.map((e) => e.channel),
     remove(channel) {
       const entry = entries.find((e) => e.channel === channel);

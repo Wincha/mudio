@@ -18,7 +18,7 @@ test('la página y el motor de la aplicación usan los mismos sitios y los mismo
   expect(BYTES).toBe(places.BYTES);
   const value = (text: string) => Function(...Object.keys(places), `return ${text}`)(...Object.values(places)) as number;
   const seen: string[] = [];
-  for (const [, names, values] of page.matchAll(/^const \[([A-Z_, ]+)\] = \[([^\]]+)\];/gm)) {
+  for (const [, names, values] of page.matchAll(/^(?:export )?const \[([A-Z_, ]+)\] = \[([^\]]+)\];/gm)) {
     names.split(', ').forEach((name, i) => {
       if (!(name in places)) return;
       seen.push(name);

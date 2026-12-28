@@ -1,6 +1,7 @@
 //! Sampler polifónico. `process`, `note_on` y `note_off` no asignan memoria.
 //! Partió de `src/core/sampler.ts`, que queda congelado como referencia del banco.
 
+use crate::resample::{cubic, Reader};
 use crate::slide::{Slide, Slides};
 use crate::shape::{curve, Motion, Shape, CHUNK as SHAPED, TAIL};
 use crate::math::exp2;
@@ -376,14 +377,16 @@ impl Voice {
                 return None;
             }
         }
-        // La interpolación mira una muestra atrás y dos adelante: en los bordes son las del otro lado.
+        // La interpolación mira unas muestras atrás y otras adelante: en los bordes son las del otro lado.
+        let (back, ahead) = Reader::new(rate).reach();
         let (from, to) = if fade > 0.0 {
             (f64::NEG_INFINITY, end - fade)
         } else {
-            (if wrapped || self.lap.wrapped { start + 1.0 } else { f64::NEG_INFINITY }, end - 2.0)
+            (if wrapped || self.lap.wrapped { start + back as f64 } else { f64::NEG_INFINITY }, end - ahead as f64)
         };
         let seam = self.pos < from || self.pos >= to;
-        let until = if self.pos < from { from } else if seam { end } else { to };
+        // En un bucle más corto que lo que mira, todo él es juntura.
+        let until = if self.pos < from { from.min(end) } else if seam { end } else { to };
         Some(Turn { left: ((until - self.pos) / rate).ceil(), rate, seam })
     }
 
@@ -865,6 +868,7 @@ fn render_voice(
             }
         }
         let stop = i + count as usize;
+        let reader = Reader::new(rate);
         let silent = v.level == 0.0 && v.inc == 0.0;
         if silent {
             v.pos += rate * count;
@@ -880,11 +884,19 @@ fn render_voice(
             let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: v.gain };
             let peak = if v.smooth { v.peak as f32 } else { 1.0 };
             let envelope = envelope.as_deref_mut().map(|e| &mut e[i..stop]);
-            (v.pos, v.level) = seam(left, right, &mut l[i..stop], &mut r[i..stop], envelope, v.smooth, peak, ramp, &v.lap);
+            (v.pos, v.level) = seam(left, right, &mut l[i..stop], &mut r[i..stop], envelope, v.smooth, peak, ramp, &v.lap, reader);
         } else if let Some(envelope) = &mut envelope {
             let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: [1.0; 2] };
             let peak = if v.smooth { v.peak as f32 } else { 1.0 };
-            (v.pos, v.level) = split(left, right, &mut l[i..stop], &mut r[i..stop], &mut envelope[i..stop], v.smooth, peak, ramp);
+            (v.pos, v.level) = if reader.cubic() {
+                split(left, right, &mut l[i..stop], &mut r[i..stop], &mut envelope[i..stop], v.smooth, peak, ramp)
+            } else {
+                seam(left, right, &mut l[i..stop], &mut r[i..stop], Some(&mut envelope[i..stop]), v.smooth, peak, ramp, &Lap::default(), reader)
+            };
+        } else if !reader.cubic() {
+            let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: v.gain };
+            let peak = if v.smooth { v.peak as f32 } else { 1.0 };
+            (v.pos, v.level) = seam(left, right, &mut l[i..stop], &mut r[i..stop], None, v.smooth, peak, ramp, &Lap::default(), reader);
         } else {
             let ramp = Ramp { pos: v.pos, rate, level: v.level, inc: v.inc, gain: v.gain };
             let (l, r) = (&mut l[i..stop], &mut r[i..stop]);
@@ -969,17 +981,17 @@ fn split(
     (pos, level)
 }
 
-/// La juntura de un bucle, muestra a muestra. Con `envelope`, como `split`; sin él, como `mix`.
+/// La juntura de un bucle, muestra a muestra, y todo lo demás cuando no se lee con la cúbica. Con `envelope`, como `split`; sin él, como `mix`.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn seam(
     left: &[f32], right: Option<&[f32]>, l: &mut [f32], r: &mut [f32], mut envelope: Option<&mut [f32]>, smooth: bool, peak: f32, ramp: Ramp,
-    lap: &Lap,
+    lap: &Lap, reader: Reader,
 ) -> (f64, f64) {
     let Ramp { mut pos, rate, mut level, inc, gain: [gain_l, gain_r] } = ramp;
     for (i, (l, r)) in l.iter_mut().zip(r).enumerate() {
-        let a = lap.read(left, pos);
-        let b = right.map_or(a, |right| lap.read(right, pos));
+        let a = lap.read(left, pos, reader);
+        let b = right.map_or(a, |right| lap.read(right, pos, reader));
         let x = level as f32;
         let g = if smooth { smoothstep(x) * peak } else { x };
         if let Some(envelope) = &mut envelope {
@@ -996,28 +1008,24 @@ fn seam(
 }
 
 impl Lap {
-    fn read(&self, s: &[f32], pos: f64) -> f32 {
+    #[inline(always)]
+    fn read(&self, s: &[f32], pos: f64, reader: Reader) -> f32 {
+        if !self.on {
+            return reader.of(s, pos);
+        }
         let length = self.end - self.start;
         if self.fade > 0.0 {
             let t = ((pos - self.end) / self.fade + 1.0) as f32;
             // Antes del principio del sample no hay nada.
-            let before = read(pos - length, |i| if i < 0 { 0.0 } else { s[i as usize] });
-            return hermite(s, pos as usize, pos.fract() as f32) * (1.0 - t) + before * t;
+            let before = reader.read(pos - length, |i| if i < 0 { 0.0 } else { s[(i as usize).min(s.len() - 1)] });
+            return reader.of(s, pos) * (1.0 - t) + before * t;
         }
         let (start, end) = (self.start as isize, self.end as isize);
-        read(pos, |i| {
+        reader.read(pos, |i| {
             let i = if i >= end || (self.wrapped && i < start) { start + (i - start).rem_euclid(end - start) } else { i.max(0) };
             s[i as usize]
         })
     }
-}
-
-/// Interpola entre las muestras que dé `at`.
-#[inline(always)]
-fn read(pos: f64, at: impl Fn(isize) -> f32) -> f32 {
-    let k = pos.floor();
-    let i = k as isize;
-    cubic(at(i - 1), at(i), at(i + 1), at(i + 2), (pos - k) as f32)
 }
 
 #[inline(always)]
@@ -1037,13 +1045,6 @@ fn hermite(s: &[f32], k: usize, t: f32) -> f32 {
     cubic(a, b, c, d, t)
 }
 
-#[inline(always)]
-fn cubic(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
-    let c1 = 0.5 * (c - a);
-    let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
-    let c3 = 0.5 * (d - a) + 1.5 * (b - c);
-    ((c3 * t + c2) * t + c1) * t + b
-}
 
 #[cfg(test)]
 mod tests {

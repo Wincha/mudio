@@ -697,3 +697,23 @@ test('se puede calcular tantas veces como haga falta: cada una suelta lo suyo', 
   });
   expect(done).toEqual({ count: 140, frames: 0 });
 });
+
+test('con más precisión, un sample subido una octava no se inventa sonidos', async ({ page }) => {
+  await page.goto('/bench.html');
+  const levels = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    const [kick] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    state.patterns[0].notes = { [kick.id]: [[0, 0, 72, 0, 0.78, 0]] };
+    // A 18 kHz, una octava más arriba ya no se puede oír: lo que salga es de otro tono.
+    const sample = async () => synthSample((i) => Math.sin(2 * Math.PI * 18000 / 48000 * i) * 0.5, 1);
+    const level = async (precision?: 'linear' | 'sinc64') => {
+      const { channels: [l] } = await renderProject(state, sample, { pattern: 1, ending: 'tail', sampleRate: 48000, precision });
+      return 10 * Math.log10(l.slice(4800, 14400).reduce((sum, x) => sum + x * x, 0) / 9600 + 1e-20);
+    };
+    return [await level('linear'), await level(), await level('sinc64')];
+  });
+  expect(levels[1]).toBeGreaterThan(-30);
+  expect(levels[2]).toBeLessThan(levels[1] - 40);
+});

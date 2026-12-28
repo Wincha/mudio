@@ -220,7 +220,7 @@ test('una ventana que ya tenía su sitio lo recupera aunque se abra con la panta
   const { x, y } = (await title.boundingBox())!;
   await page.mouse.move(x + 40, y + 10);
   await page.mouse.down();
-  await page.mouse.move(x + 240, y + 90, { steps: 5 });
+  await page.mouse.move(x - 160, y + 90, { steps: 5 });
   await page.mouse.up();
   const there = await box();
   expect(there).not.toEqual(centre);

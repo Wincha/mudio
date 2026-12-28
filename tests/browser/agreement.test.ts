@@ -71,8 +71,10 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
 
   await page.getByRole('button', { name: 'Configuración' }).click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
-  await expect(settings.getByText('Acuerdo aceptado:')).toBeAttached();
+  await page.locator('#settings-info').click();
+  await expect(settings.getByText('Acuerdo aceptado')).toBeAttached();
   await expect(settings.getByRole('link', { name: 'mudio en GitHub' })).toHaveAttribute('href', 'https://github.com/Wincha/mudio');
+  await page.locator('#settings-general').click();
   download = page.waitForEvent('download');
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
   expect((await manifest(await download)).agreement).toEqual(expected);
@@ -83,7 +85,9 @@ test('al aceptar se entra, no se vuelve a preguntar, y la fecha va en los proyec
   await (await chooser).setFiles({ name: 'x.wsenv', mimeType: 'text/plain', buffer: Buffer.from(JSON.stringify({
     kind: 'web-studio-environment', version: 1, embedSamples: false, agreement: { version: 1, date: '2020-01-01T00:00:00.000Z', language: 'fr' },
   })) });
+  await page.locator('#settings-files').click();
   await expect(settings.getByRole('checkbox', { name: 'Incluir los samples' })).not.toBeChecked();
+  await page.locator('#settings-general').click();
   download = page.waitForEvent('download');
   await settings.getByRole('button', { name: 'Guardar entorno…' }).click();
   expect((await manifest(await download)).agreement).toEqual(expected);

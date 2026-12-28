@@ -29,6 +29,7 @@ test('el reloj cuenta lo que ha pasado o lo que queda, y se acuerda', async ({ p
   await expect(clock).toHaveText('−0:02:00');
 
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   const mode = settings(page).getByRole('button', { name: 'Tiempo de la canción' });
   await expect(mode).toHaveText('El que queda');
   await mode.click();
@@ -126,6 +127,7 @@ test('el visualizador enseña el espectro o la onda de lo que suena, o nada, y s
   await page.reload();
   await expect(visualizer).toHaveAttribute('data-mode', 'off');
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   const mode = settings(page).getByRole('button', { name: 'Visualizador' });
   await expect(mode).toHaveText('Apagado');
   await mode.click();

@@ -1,4 +1,5 @@
 import type { OutputClock } from '../core/live-clock.ts';
+import type { Cores } from '../core/performance.ts';
 import type { SoundKeeper } from '../core/sound-keeper.ts';
 import type { SampleData } from '../core/types.ts';
 import type { Link } from './link.ts';
@@ -83,6 +84,8 @@ export interface AudioSystem {
   devices(input: boolean): Promise<AudioDevice[]>;
   /** Solo donde se puede elegir. */
   setOutput?(device: AudioDevice | undefined): Promise<void>;
+  /** Si a cada bloque ayudan otros núcleos. En una página, el hilo de audio está solo. */
+  setCores?(cores: Cores): void;
   /** Cierra la salida y la vuelve a abrir. Contesta si suena. */
   reopen(): Promise<boolean>;
   /** Quien hace que vuelva el sonido si se va la tarjeta. El de la aplicación lo hace solo. */

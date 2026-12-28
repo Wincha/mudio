@@ -62,6 +62,7 @@ test('una mezcla soltada: entera, en cualquier parte; una pista, en la tira dond
 
 test('un tema o un entorno soltados se abren como desde la configuración', async ({ page }) => {
   await page.locator('#settings').click();
+  await page.locator('#settings-look').click();
   const exported = await saved(page, () => settings(page).getByRole('button', { name: 'Exportar tema…' }).click());
   const pieces = openZip(new Uint8Array(exported.buffer));
   const theme = JSON.parse(new TextDecoder().decode(await pieces.get('theme.json')!()));
@@ -70,9 +71,12 @@ test('un tema o un entorno soltados se abren como desde la configuración', asyn
     { name: 'theme.json', bytes: new TextEncoder().encode(JSON.stringify({ ...theme, name: 'Soltado', colors: { ...theme.colors, accent: '#00ff88' } })) },
   ])).arrayBuffer());
 
+  await page.locator('#settings-files').click();
   const samples = settings(page).getByRole('checkbox', { name: 'Incluir los samples' });
   await samples.uncheck();
+  await page.locator('#settings-general').click();
   const environment = await saved(page, () => settings(page).getByRole('button', { name: 'Guardar entorno…' }).click());
+  await page.locator('#settings-files').click();
   await samples.check();
   await settings(page).getByRole('button', { name: 'Cerrar' }).click();
 
@@ -80,6 +84,7 @@ test('un tema o un entorno soltados se abren como desde la configuración', asyn
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent'))).toBe('#00ff88');
   await drop(page.locator('.channel').first(), environment);
   await page.locator('#settings').click();
+  await page.locator('#settings-files').click();
   await expect(samples).not.toBeChecked();
   await expect(page.locator('.channel')).toHaveCount(4);
   await expect(page.locator('.channel .name').first()).toHaveText('Kick');

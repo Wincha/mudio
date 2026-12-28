@@ -13,6 +13,7 @@ pub mod math;
 pub mod mixer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pool;
+pub mod resample;
 pub mod sampler;
 pub mod shape;
 pub mod simd;

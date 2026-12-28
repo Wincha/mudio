@@ -3,7 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod audio;
 #[cfg(any(not(windows), test))]
 mod files;
@@ -12,6 +12,8 @@ mod offline;
 #[cfg(any(not(windows), test))]
 mod midi;
 mod open;
+#[cfg(target_os = "linux")]
+mod system;
 #[cfg(windows)]
 mod vst;
 #[cfg(windows)]
@@ -43,28 +45,60 @@ fn close(window: WebviewWindow) {
 async fn audio_open(window: WebviewWindow, output: Option<String>, rate: Option<f64>, buffer: Option<f64>) -> Result<f64, String> {
     #[cfg(windows)]
     return webview2::open_audio(&window, output, rate, buffer).map_err(|e| e.to_string());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        use audio::remote;
+        let audio = window.state::<audio::Audio>();
+        // Callado, nadie está usando la memoria.
+        audio.close();
+        let wish = audio::Wish { device: output, rate: rate.unwrap_or(0.0), period: buffer.map(|ms| ms / 1000.0) };
+        audio.open(wish, remote::memory(), remote::ring).map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
     {
         let _ = (window, output, rate, buffer);
-        Err("solo en Windows".into())
+        Err("aquí suena la página".into())
     }
 }
 
-#[cfg(windows)]
+/// Lo que la página le manda al motor: mensajes enteros, seguidos. Si no caben, dice que no.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn audio_send(request: tauri::ipc::Request<'_>) -> Result<bool, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("sin contenido".into()) };
+    Ok(audio::remote::take(audio::remote::memory(), bytes))
+}
+
+/// Y lo que el motor le cuenta. Espera a que haya algo.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+async fn audio_hear(seen: u32) -> Result<tauri::ipc::Response, String> {
+    let told = tauri::async_runtime::spawn_blocking(move || audio::remote::tell(audio::remote::memory(), seen));
+    told.await.map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 async fn audio_devices(input: bool) -> Vec<String> {
     audio::devices(input)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 async fn audio_output(audio: tauri::State<'_, audio::Audio>, name: Option<String>) -> Result<(), String> {
     audio.set_device(name);
     Ok(())
 }
 
+/// Si a cada bloque ayudan otros núcleos: cuando pesa, siempre o nunca.
+#[cfg(any(windows, target_os = "linux"))]
+#[tauri::command]
+fn audio_cores(mode: u8) {
+    audio::player::CORES.store(mode, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Abre un micro, o lo cierra si no se dice cuál. Vacío, el del sistema.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 async fn audio_input(audio: tauri::State<'_, audio::Audio>, name: Option<String>) -> Result<(), String> {
     audio.set_input(name).map_err(|e| e.to_string())
@@ -178,7 +212,7 @@ fn main() {
         use offline::commands::*;
         use vst::commands::*;
         app.manage(audio::Audio::default()).manage(Rack::default()).manage(Renders::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_devices,
-            audio_output, audio_input, plugin_folders, plugin_pick_folder, plugin_files, plugin_scan, plugin_open, plugin_close, plugin_ask, plugin_answer,
+            audio_output, audio_cores, audio_input, plugin_folders, plugin_pick_folder, plugin_files, plugin_scan, plugin_open, plugin_close, plugin_ask, plugin_answer,
             render_open, render_feed, render_run, render_cancel])
             // Al recargar la página, los plugins de antes ya no son de nadie.
             .on_page_load(|view, load| if load.event() == tauri::webview::PageLoadEvent::Started {
@@ -188,15 +222,25 @@ fn main() {
     };
     #[cfg(not(windows))]
     let app = {
-        use files::commands::*;
-        use midi::commands::*;
         app.plugin(tauri_plugin_dialog::init())
             .manage(files::Allowed::default())
-            .manage(Midi::default())
+            .manage(midi::commands::Midi::default())
             // Micro y MIDI: quien instala la aplicación ya ha dicho que sí. La página es siempre la suya (`ours`).
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Allow)
-            .invoke_handler(tauri::generate_handler![ready, close, audio_open, file_pick, folder_pick, file_read, file_write, file_discard, folder_list,
-                midi_open, midi_now, midi_send])
+    };
+    #[cfg(target_os = "linux")]
+    let app = {
+        use files::commands::*;
+        use midi::commands::*;
+        app.manage(audio::Audio::default()).invoke_handler(tauri::generate_handler![ready, close, audio_open, audio_send, audio_hear, audio_devices, audio_output,
+            audio_cores, audio_input, file_pick, folder_pick, file_read, file_write, file_discard, folder_list, midi_open, midi_now, midi_send])
+    };
+    #[cfg(target_os = "macos")]
+    let app = {
+        use files::commands::*;
+        use midi::commands::*;
+        app.invoke_handler(tauri::generate_handler![ready, close, audio_open, file_pick, folder_pick, file_read, file_write, file_discard, folder_list,
+            midi_open, midi_now, midi_send])
     };
     app
         .setup(|app| {

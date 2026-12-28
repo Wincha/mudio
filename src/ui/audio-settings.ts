@@ -1,6 +1,7 @@
 import { BUFFERS, SAMPLE_RATES, type AudioOptions, type Environment } from '../core/environment.ts';
+import { EXPORT_PRECISION, LIVE_PRECISION, PRECISIONS, type Precision } from '../core/precision.ts';
 import { openMic, stopMic, type AudioSystem } from '../engines/audio-system.ts';
-import { openNativeAudio } from '../engines/native-audio.ts';
+import { hasAlsa, openNativeAudio } from '../engines/native-audio.ts';
 import { openWebAudio } from '../engines/web-audio.ts';
 import { t, tag, type Args, type Key } from '../i18n/index.ts';
 import { isDesktop } from './desktop.ts';
@@ -19,15 +20,20 @@ export interface AudioState {
 
 /** Abre el sonido como diga el entorno: el de la aplicación, si lo hay, o el del navegador. `failed`, la tarjeta que no se ha podido usar. */
 export async function openAudio(options: AudioOptions): Promise<{ system: AudioSystem; failed?: string; started: AudioOptions }> {
-  const { rate, buffer } = options;
-  const open = isDesktop ? openNativeAudio(options).catch((e) => {
+  const { rate, buffer, alsa } = options;
+  const open = isDesktop && (alsa || !hasAlsa) ? openNativeAudio(options).catch((e) => {
     console.warn(e);
     return openWebAudio(options);
   }) : openWebAudio(options);
-  return { ...await open, started: { rate, buffer } };
+  return { ...await open, started: { rate, buffer, alsa } };
 }
 
-/** Tarjeta de sonido, frecuencia y búfer. */
+/** Con qué precisión se leen los samples. */
+export const precisionSelect = (label: Key, get: () => Precision, set: (precision: Precision) => void) => createSelect<Precision>(label,
+  () => PRECISIONS.map((value): Choice<Precision> => (value === 'linear' || value === 'cubic' ? { value, label: `precision.${value}` }
+    : { value, label: 'precision.sinc', name: t('precision.sinc', { n: value.slice(4) }) })), get, set);
+
+/** Tarjeta de sonido, frecuencia, búfer y precisión. */
 export function createAudioSettings(
   env: Environment, { system, started, restart }: AudioState, changed: () => void, report: (work: Promise<unknown>) => void,
 ): Control {
@@ -76,6 +82,21 @@ export function createAudioSettings(
   };
   const rate = number('rate', 'audio.rate', SAMPLE_RATES, (v) => `${v / 1000} kHz`);
   const buffer = number('buffer', 'audio.buffer', BUFFERS, (v) => `${v} ms`);
+  const way = createSelect<boolean>('audio.way', [{ value: false, label: 'audio.way.page' }, { value: true, label: 'audio.way.alsa' }], () => env.audio.alsa === true, (on) => {
+    const { alsa: _, ...rest } = env.audio;
+    // Las tarjetas no se llaman igual en los dos.
+    const { output: __, input: ___, ...plain } = rest;
+    env.audio = on ? { ...plain, alsa: true } : plain;
+    changed();
+  });
+  const live = precisionSelect('precision.live', () => env.audio.precision ?? LIVE_PRECISION, (precision) => {
+    env.audio = { ...env.audio, precision };
+    changed();
+  });
+  const exported = precisionSelect('precision.export', () => env.audio.exportPrecision ?? EXPORT_PRECISION, (exportPrecision) => {
+    env.audio = { ...env.audio, exportPrecision };
+    changed();
+  });
   const now = make('span', 'dim');
   const again = make('div', 'line', button('audio.restart', () => report(restart())), text('audio.restart.tip', 'dim'));
 
@@ -91,7 +112,10 @@ export function createAudioSettings(
   function refresh(): void {
     rate.refresh();
     buffer.refresh();
-    again.hidden = env.audio.rate === started.rate && env.audio.buffer === started.buffer;
+    live.refresh();
+    exported.refresh();
+    way.refresh();
+    again.hidden = env.audio.rate === started.rate && env.audio.buffer === started.buffer && env.audio.alsa === started.alsa;
     measure();
     const mine = ++turn;
     void system.devices(true).then((found) => {
@@ -118,11 +142,13 @@ export function createAudioSettings(
   const row = (label: Key, ...controls: HTMLElement[]) => make('div', 'audio-row', text(label), ...controls);
   return {
     el: make('section', 'box audio', make('h3', '', text('audio')),
+      ...(hasAlsa ? [row('audio.way', way.el), text('audio.way.tip', 'dim')] : []),
       ...(setOutput ? [row('audio.output', make('div', 'line', output.el, find)), findTip]
         : [row('audio.output', text('audio.output.fixed', 'dim'))]),
       row('audio.reopen.row', make('div', 'line', reopen)), text('audio.reopen.tip', 'dim'),
       row('audio.input', input.el), text('audio.input.tip', 'dim'),
-      row('audio.rate', rate.el), row('audio.buffer', buffer.el), again, now, text(system.own ? 'audio.tip.own' : 'audio.tip', 'dim')),
+      row('audio.rate', rate.el), row('audio.buffer', buffer.el), again, now, text(system.own ? 'audio.tip.own' : 'audio.tip', 'dim'),
+      make('h4', '', text('precision')), row('precision.live', live.el), row('precision.export', exported.el), text('precision.tip', 'dim')),
     refresh,
   };
 }

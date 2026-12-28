@@ -41,6 +41,7 @@ test('el menú de un mando escribe su valor y lo devuelve al de fábrica, y se p
 
 test('desde el menú de un mando se dibuja su automatización y se enlaza con uno de un equipo', async ({ page }) => {
   await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
   await page.locator('.box.midi').getByRole('button', { name: 'Conectar' }).click();
   await expect(page.locator('.midi-device')).toHaveCount(1);
   await page.getByRole('dialog', { name: 'Configuración' }).getByRole('button', { name: 'Cerrar' }).click();
