@@ -36,6 +36,23 @@ async function demo(page, name) {
 }
 const closeAll = (page) => page.evaluate(() => { for (const b of document.querySelectorAll('.window .window-title > .window-button:last-child')) b.click(); });
 const channel = (page, name) => page.locator('.channel .name', { hasText: new RegExp(`^${name}$`) });
+/** Va hasta el primer patrón que se llame así. */
+async function pattern(page, name) {
+  for (let i = 0; i < 80; i++) {
+    if ((await page.locator('#pattern').textContent()).includes(name)) return;
+    await page.locator('#pattern-next').click();
+  }
+  throw new Error(`No hay ningún patrón «${name}»`);
+}
+/** Espera a que los clips tengan su onda: se calculan aparte, poco a poco. */
+async function waves(page) {
+  for (let count = -1; ;) {
+    await page.waitForTimeout(2500);
+    const now = await page.locator('.clip .pattern-wave path').count();
+    if (now > 0 && now === count) return;
+    count = now;
+  }
+}
 /** La interfaz sin el ratón encima ni la ayuda que deja. */
 async function rest(page) {
   await page.mouse.move(1, page.viewportSize().height - 1);
@@ -47,11 +64,10 @@ async function png(target, name) {
   await target.screenshot({ path: `${OUT}/${name}.png` });
 }
 /** La ventana de un canal de una canción, en esa pestaña. */
-async function instrument(song, name, file, { tab, pattern = 0 } = {}) {
+async function instrument(song, name, file, { tab } = {}) {
   const page = await app();
   await demo(page, song);
   await closeAll(page);
-  for (let i = 0; i < pattern; i++) await page.locator('#pattern-next').click();
   await channel(page, name).click();
   const win = dialog(page, name);
   if (tab) await win.getByRole('tab').nth(tab).click();
@@ -313,6 +329,18 @@ const SHOTS = {
     await page.getByRole('button', { name: 'Canciones de fábrica' }).click();
     await page.locator('.browser').getByRole('button', { name: /^Pista de baile/ }).click();
     await dialog(page, 'Vídeo').waitFor();
+    // El vídeo a la derecha del rack y el playlist debajo, hasta los bordes.
+    const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.mouse.up(); };
+    const video = await dialog(page, 'Vídeo').boundingBox();
+    await drag([video.x + 60, video.y + 14], [1595 - video.width + 60, 66 + 14]);
+    const list = await dialog(page, 'Playlist').boundingBox();
+    await drag([list.x + 250, list.y + 14], [252 + 250, 428 + 14]);
+    await dialog(page, 'Playlist').evaluate((el) => {
+      const inner = [...el.querySelectorAll('*')].find((e) => getComputedStyle(e).resize === 'both');
+      const { left, top } = inner.getBoundingClientRect();
+      Object.assign(inner.style, { width: `${innerWidth - left - 8}px`, height: `${innerHeight - top - 8}px` });
+    });
+    await waves(page);
     await page.keyboard.press('Space');
     await page.waitForTimeout(12000);
     await png(page, 'escritorio');
@@ -321,21 +349,29 @@ const SHOTS = {
   async sonando() {
     const page = await app(1180, 700, 1);
     await demo(page, 'Neón');
+    await waves(page);
     await page.keyboard.press('Space');
-    await page.waitForTimeout(9000);
+    await page.waitForTimeout(18000);
     await gif(page, page.locator('body'), 'sonando', { seconds: 5, width: 800, colors: 96 });
     await page.context().close();
   },
   async movil() {
+    const rack = await app(390, 780, 2);
+    for (const [row, steps] of [[0, 4, 8, 12, 14], [4, 12], [2, 6, 10, 14], [3, 9, 11]].entries()) {
+      for (const i of steps) await rack.locator('.channel').nth(row).locator('.step').nth(i).click();
+    }
+    await png(rack, 'movil-rack');
+    await rack.context().close();
     const page = await app(390, 780, 2);
     await demo(page, 'Neón');
-    await page.locator('#tab-rack').click();
-    await page.locator('#pattern-next').click();
-    await png(page, 'movil-rack');
     await page.locator('#tab-playlist').click();
+    await dialog(page, 'Playlist').getByRole('button', { name: 'Reducir' }).click();
+    await page.locator('#play').click();
+    await page.waitForTimeout(12000);
     await png(page, 'movil-playlist');
-    await page.locator('#pattern-next').click();
+    await page.locator('#play').click();
     await page.locator('#tab-rack').click();
+    await pattern(page, 'Solo');
     await channel(page, 'Solo').evaluate((el) => el.closest('.channel').querySelector('.led.select, .select').click());
     await page.locator('#tab-roll').click();
     await png(page, 'movil-notas');
@@ -349,17 +385,23 @@ const SHOTS = {
     const page = await app();
     await demo(page, 'Neón');
     await closeAll(page);
-    await page.locator('#pattern-next').click();
-    await page.locator('#pattern-next').click();
+    await pattern(page, 'Solo');
     await channel(page, 'Solo').evaluate((el) => el.closest('.channel').querySelector('.select').click());
     await page.locator('#open-roll').click();
     await png(dialog(page, 'Piano roll'), 'piano-roll');
     await page.context().close();
   },
   async playlist() {
-    const page = await app();
-    await demo(page, 'Canon en re');
-    await png(dialog(page, 'Playlist'), 'playlist');
+    const page = await app(1280, 560, 1.5);
+    await demo(page, 'Neón');
+    await waves(page);
+    const win = dialog(page, 'Playlist');
+    await win.getByRole('button', { name: 'Maximizar' }).click();
+    await win.getByRole('button', { name: 'Reducir' }).click();
+    // Con la canción sonando, se encienden los que suenan.
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(19000);
+    await png(win, 'playlist');
     await page.context().close();
   },
   async mixer() {
@@ -385,7 +427,7 @@ const SHOTS = {
   granular: () => instrument('Niebla', 'Cloud', 'granular'),
   guitarra: () => instrument('Neón', 'Solo', 'guitarra'),
   pedales: () => instrument('Neón', 'Solo', 'pedales', { tab: 1 }),
-  voz: () => instrument('Canta conmigo', 'Guide', 'voz', { pattern: 1 }),
+  voz: () => instrument('Canta conmigo', 'Guide', 'voz'),
   multisample: () => instrument('Domingo en casa', 'Piano', 'multisample'),
   masterizar: () => masterEffects('Circuito', [['Ecualizador paramétrico', 'parametrico'], ['Compresor multibanda', 'multibanda'], ['Limitador', 'limitador'], ['Analizador', 'sonoridad']]),
   dinamico: () => masterEffects('El faro', [['Ecualizador dinámico', 'ecualizador-dinamico']]),
@@ -409,6 +451,14 @@ const SHOTS = {
     await page.getByRole('menuitem', { name: 'Editar el tono…' }).click();
     await page.locator('.retune-status', { hasText: /\d/ }).waitFor();
     await png(dialog(page, /^Editor de tono/), 'editor-tono');
+    await page.context().close();
+  },
+  async configuracion() {
+    const page = await app();
+    await closeAll(page);
+    await page.locator('#settings').click();
+    await page.locator('#settings-audio').click();
+    await png(dialog(page, 'Configuración'), 'configuracion');
     await page.context().close();
   },
   async exportar() {
