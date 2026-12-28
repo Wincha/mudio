@@ -77,7 +77,7 @@ export interface Playlist {
   refresh(): void;
   /** Con `running`, está sonando. */
   setPosition(step: number, running?: boolean): void;
-  /** Enciende los clips en los que empieza algo entre esos dos pasos de la canción o, en modo patrón, el patrón en la lista. */
+  /** Enciende en la lista los patrones y sonidos en los que empieza algo entre esos dos pasos de lo que suena. */
   light(from: number, to: number): void;
   chooseAll(): void;
 }
@@ -262,8 +262,10 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   const trackAt = (row: number) => shown[Math.min(shown.length - 1, Math.max(0, row))];
   const el = make('div', 'playlist');
   const picker = make('div', 'picker');
+  /** Los sonidos de los clips de audio, detrás de los patrones en la lista. */
+  let sounds: Player[] = [];
   const main = make('div', 'playlist-main');
-  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, chooseAll, selection, shown: shownOf } = createGridEditor<Clip>(view, {
+  const { scroll, ruler, marks, heads, lanes, tools, bar, draw, setBars, setPosition, at, grid, onkeydown, chooseAll, selection } = createGridEditor<Clip>(view, {
     rows: TRACKS, follow, bars: (until) => barsUntil(song.markers, until), rowHeight: { mouse: 30, touch: 44 }, zooms: [1, 2, 4, 8, 16],
     snaps: [{ value: 16, label: 'snap.bar' }, { value: 4, label: 'snap.beat' }, { value: 1, label: 'snap.step' }],
     edge: 8, minLength: 1, end: Infinity, repeat: true, lengths: { label: 'length.bars', unit: 'bar' }, clipboard,
@@ -547,7 +549,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     // Sin clips de audio no hay nada que fundir.
     crossButton.hidden = !song.crossfade && !song.clips.some((c) => c.audio);
     for (const what of ['label', 'title'] as const) tag(curveButton, what, fresh ? 'curve.add' : 'curve.edit', { name: fresh?.name ?? '' });
-    const sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
+    sounds = [...new Set(song.clips.flatMap((c) => (c.audio ? [c.audio] : [])))];
     if (brush && !song.playerOf(brush.id)) brush = undefined;
     if (brush && !sounds.includes(brush)) sounds.push(brush);
     const list = JSON.stringify([song.patterns.map((p) => [numberOf(p), patternName(p), p.color ?? patternTint(p.id), !brush && p === song.current]),
@@ -607,9 +609,12 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     draw();
   }
 
-  /** Las luces puestas: solo las llevan los que están sonando, que cada una es una capa. */
+  /** Las luces puestas en la lista: solo las llevan los que están sonando, que cada una es una capa. */
   const lights = new Map<HTMLElement, HTMLElement>();
-  function lightUp(el: HTMLElement | undefined): void {
+  function lightUp(c: Clip | { pattern: Pattern; audio?: undefined }): void {
+    const sound = c.audio && song.playerOf(c.audio.id);
+    const at = c.audio ? song.patterns.length + sounds.findIndex((s) => s === c.audio || s === sound) : song.patterns.indexOf(c.pattern);
+    const el = picker.children[at] as HTMLElement | undefined;
     if (!el) return;
     let light = lights.get(el);
     if (!light) lights.set(el, light = el.appendChild(make('i', 'clip-light')));
@@ -617,16 +622,12 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   }
   function light(from: number, to: number): void {
     for (const [on, light] of lights) {
-      if (light.style.opacity !== '0') continue;
-      const { start, length } = on.dataset;
-      // Las de la lista se quedan: son pocas.
-      if (on.isConnected && (start === undefined || (Number(start) < to && Number(start) + Number(length) > from))) continue;
+      if (light.style.opacity !== '0' && on.isConnected) continue;
       light.remove();
       lights.delete(on);
     }
-    if (song.mode === 'pattern') {
-      if (song.strikes(song.current, from, to, heard)) lightUp(picker.children[song.patterns.indexOf(song.current)] as HTMLElement | undefined);
-    } else for (const c of song.struck(from, to, heard)) lightUp(shownOf(c));
+    if (song.mode === 'song') song.struck(from, to, heard).forEach(lightUp);
+    else if (song.strikes(song.current, from, to, heard)) lightUp({ pattern: song.current });
   }
 
   dropSound(lanes, (sound, e) => {

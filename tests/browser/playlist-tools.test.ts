@@ -153,8 +153,9 @@ test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ 
   });
   expect(Math.min(...places)).toBeGreaterThan(0.15);
   expect(Math.max(...places)).toBeLessThan(0.3);
-  // Y el clip que suena se enciende.
-  await expect.poll(() => playlist(page).locator('.clip-light').evaluateAll((all) => all.some((e) => Number((e as HTMLElement).style.opacity) > 0)), { intervals: [20] }).toBe(true);
+  // Y en la lista se enciende el patrón que suena; los clips, no.
+  await expect.poll(() => playlist(page).locator('.pick .clip-light').evaluateAll((all) => all.some((e) => Number((e as HTMLElement).style.opacity) > 0)), { intervals: [20] }).toBe(true);
+  await expect(playlist(page).locator('.clip .clip-light')).toHaveCount(0);
   await page.keyboard.press('Space');
   await follow.click();
   await page.locator('.menu').getByText('No seguir').click();

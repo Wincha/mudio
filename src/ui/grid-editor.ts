@@ -78,8 +78,6 @@ export interface Following { get(): FollowMode; set(mode: FollowMode): void }
 export interface GridEditor<T> extends Omit<Timeline, 'setPosition'> {
   /** Pone el cabezal. Con `running`, está sonando: si hay que deslizar la rejilla con él, es ahora. */
   setPosition(step: number, running?: boolean): void;
-  /** Lo que se ve de un elemento, si está dibujado. */
-  shown(item: T): HTMLElement | undefined;
   selection: Set<T>;
   /** Barra con la duración y las acciones de lo elegido. Solo se ve al usar el dedo. */
   bar: HTMLElement;
@@ -757,5 +755,5 @@ export function createGridEditor<T extends object>(view: View, o: GridOptions<T>
     for (const p of presets) p.b.setAttribute('aria-pressed', String([...selection].every((item) => model.read(item).length === p.length)));
   }
 
-  return { ...timeline, setPosition, shown: (item) => drawn.get(item)?.el, selection, bar, tools, draw, onkeydown, chooseAll };
+  return { ...timeline, setPosition, selection, bar, tools, draw, onkeydown, chooseAll };
 }
