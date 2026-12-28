@@ -188,7 +188,9 @@ test('buscar encuentra en todas las carpetas, y los preferidos se guardan', asyn
   await visible.getByRole('button', { name: 'Preferido' }).click();
   await environmentHas(page, 'Mis sonidos/Ondas/seno.wav');
   await query.fill('kick');
-  await expect(visible).toHaveText(['Kick']);
+  // Los sonidos, antes que los instrumentos.
+  await expect(visible.first()).toHaveText('Kick');
+  await expect(visible.nth(1)).toContainText('Kick Synth');
   await query.fill('zzz');
   await expect(panel(page)).toContainText('Nada con ese nombre');
   await query.press('Escape');

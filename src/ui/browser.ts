@@ -332,13 +332,14 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const favorites = new Set(env.favorites);
     const take = (path: string, name = path) => fits(name) && (!only || favorites.has(path));
     const nodes: Node[] = host.factory.filter((s) => take(String(s.source), s.name)).map((s) => soundRow(s, String(s.source)));
-    // Los numerados no: son cientos, y taparían lo de las carpetas.
-    nodes.push(...SOUND_KINDS.flatMap((kind) => soundsOf(kind).flatMap((group) => group.presets
+    // Al final, detrás de lo de las carpetas. Los numerados no: son cientos.
+    const presets: Node[] = SOUND_KINDS.flatMap((kind) => soundsOf(kind).flatMap((group) => group.presets
       .filter((p) => (!group.of || favorites.has(`preset:${p.name}`)) && take(`preset:${p.name}`, `${presetLabel(p)} ${t(`synth.${group.synth}`)} ${t(`presets.${kind}`)}`))
-      .map(presetRow(group)))));
+      .map(presetRow(group))));
+    const after = document.createComment('');
     nodes.push(...plugins.list.filter((p) => take(`plugin:${p.id}`, `${p.name} ${p.vendor} ${p.kinds.join(' ')}`)).map(pluginRow));
     if (!only) nodes.push(...host.demos.filter((d) => fits(`${t(d.name)} ${d.genre}`)).map(demoRow));
-    found.replaceChildren(...nodes);
+    found.replaceChildren(...nodes, after, ...presets);
     index ??= [...env.folders, ...env.songFolders].map(async (folder) => {
       const all: { file: FileNode; path: string }[] = [];
       if (await isReadable(folder)) for await (const placed of walk(browse(folder))) all.push(placed);
@@ -348,8 +349,8 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     await Promise.all(index.map(async (reading) => {
       const all = await reading;
       if (mine !== searching) return;
-      const room = MOST - found.childElementCount;
-      found.append(...all.filter(({ path }) => take(path)).slice(0, Math.max(0, room)).map(({ file, path }) => {
+      const room = MOST - (found.childElementCount - presets.length);
+      after.before(...all.filter(({ path }) => take(path)).slice(0, Math.max(0, room)).map(({ file, path }) => {
         const el = fileRow(file, path);
         el.querySelector<HTMLElement>('.entry')!.title = path;
         return el;

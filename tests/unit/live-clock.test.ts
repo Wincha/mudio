@@ -31,6 +31,19 @@ test('si el audio se para de verdad, el reloj de lo que se oye se vuelve a ajust
   expect(clock.at(wall)).toBeCloseTo((wall - 330) / 1000, 2);
 });
 
+test('al arrancar el sonido, lo que se creía antes de saber lo que tarda en oírse no se recuerda', () => {
+  // Medido en Chromium: el audio arranca a los 60 ms, y lo que tarda en oírse, 40, no lo dice hasta unos 100 después.
+  let wall = 24;
+  const running = () => Math.max(0, wall - 60) / 1000;
+  const ctx = {
+    get currentTime() { return running(); },
+    get outputLatency() { return wall < 100 ? 0 : wall < 150 ? 0.032 : 0.04; },
+  };
+  const clock = new HeardClock(ctx, () => wall);
+  for (; wall < 300; wall += 8) clock.at(wall);
+  for (; wall < 2000; wall += 8) expect(clock.at(wall) * 1000, String(wall)).toBeCloseTo(wall - 100, 0);
+});
+
 test('a un Firefox de Linux que se cuelga si se le pregunta mientras suena no se le pregunta lo que tarda en oírse', () => {
   const agent = (system: string, version: number) => `Mozilla/5.0 (${system}; rv:${version}.0) Gecko/20100101 Firefox/${version}.0`;
   const ask = (userAgent: string) => {

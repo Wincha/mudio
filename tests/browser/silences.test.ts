@@ -62,6 +62,7 @@ test('quita las pausas de una grabación, y cancelar las devuelve', async ({ pag
 
 test('la plantilla de pódcast abre el playlist, en modo canción', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#open-browser').click();
   await page.locator('.file-bar').getByRole('button', { name: 'Nuevo desde una plantilla…' }).click();
   await page.getByRole('menuitem', { name: 'Pódcast' }).click();

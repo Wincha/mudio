@@ -141,7 +141,7 @@ test('se buscan desde la configuración, en más carpetas, y salen en el navegad
   await browser.locator('.browser-file', { hasText: 'Sala' }).locator('.entry').click();
   await expect.poll(() => times('plugin_open')).toEqual([expect.objectContaining({ class: 'B2' })]);
   // Buscando, también.
-  await browser.getByRole('searchbox').fill('órg');
+  await browser.getByRole('searchbox').fill('órg casa');
   await browser.locator('.tree:not([hidden]) .browser-file', { hasText: 'Órgano' }).locator('.entry').click();
   // El elegido ya suena a algo: pregunta antes.
   await page.getByRole('button', { name: 'Canal nuevo' }).click();
