@@ -238,6 +238,38 @@ test('con selector de archivos escribe donde se elige; si se cancela, no deja un
   await expect(win(page).getByRole('status')).toBeEmpty();
 });
 
+test('mientras se codifica, la barra avanza y se puede cancelar', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('MP3 de 192 kbps').click();
+  // Un codificador que no acaba nunca: dice por dónde va y espera.
+  await page.evaluate(() => {
+    const Real = Worker;
+    const w = window as unknown as { stopped: number };
+    w.stopped = 0;
+    window.Worker = class extends Real {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        const encoder = String(url).includes('encode.worker');
+        super(encoder ? URL.createObjectURL(new Blob(['onmessage = () => postMessage(0.5)'])) : url, encoder ? undefined : options);
+        if (encoder) this.terminate = () => { w.stopped++; super.terminate(); };
+      }
+    };
+  });
+  const files: unknown[] = [];
+  page.on('download', (d) => files.push(d));
+  await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+  const bar = win(page).getByRole('progressbar');
+  await expect(bar).toHaveJSProperty('value', 0.75);
+  await win(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(win(page).getByRole('button', { name: 'Exportar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { stopped: number }).stopped)).toBe(1);
+  expect(files).toEqual([]);
+});
+
 test('lo exportado lleva la información del proyecto, y se sigue abriendo', async ({ page }) => {
   // Exporta en varios formatos y los vuelve a abrir.
   test.slow();

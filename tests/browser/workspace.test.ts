@@ -132,13 +132,15 @@ test('la consola lleva la versión y la firma a la izquierda de la tuerca, y cab
 });
 
 test('la consola cabe entera en cualquier ancho, a los dos lados de cada corte', async ({ page }) => {
-  const widths = [960, 1079, 1080, 1265, 1266, 1280, 1366, 1399, 1400, 1439, 1440, 1519, 1520, 1560, 1599,
+  const widths = [960, 1079, 1080, 1265, 1266, 1280, 1366, 1399, 1400, 1409, 1410, 1439, 1440, 1449, 1450, 1519, 1520, 1560, 1599,
     1600, 1601, 1680, 1719, 1720, 1920];
   const over: string[] = [];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 700 });
     const gear = (await page.locator('#settings').boundingBox())!;
-    if (gear.x + gear.width > width) over.push(`${width}: ${Math.round(gear.x + gear.width)}`);
+    // Con su margen: si no, la página se desplazaría de lado unos píxeles.
+    const end = Math.max(gear.x + gear.width, await page.evaluate(() => document.documentElement.scrollWidth));
+    if (end > width) over.push(`${width}: ${Math.round(end)}`);
   }
   expect(over).toEqual([]);
 });

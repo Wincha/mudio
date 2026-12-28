@@ -128,6 +128,9 @@ test('se dice lo que se deshace y los cambios de modo y de patrón', async ({ pa
   await page.keyboard.press('F4');
   await page.keyboard.press('-');
   await expect(said(page)).toHaveText('Patrón 1');
+  // Se dice, pero no ocupa sitio en la página.
+  const box = (await said(page).boundingBox())!;
+  expect(box.width * box.height).toBeLessThanOrEqual(1);
 });
 
 test('un mando va a saltos con Re Pág y Av Pág, y a sus extremos con Inicio y Fin', async ({ page }) => {

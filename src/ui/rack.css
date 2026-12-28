@@ -30,6 +30,8 @@ body:has(#workspace) { background: var(--background); }
 .bench { max-width: 800px; margin: 24px auto; padding: 0 16px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+/* Solo para el lector de pantalla. */
+#said { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .rack { position: absolute; width: max-content; box-sizing: border-box; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--img-panel), var(--panel); user-select: none;
   box-shadow: 0 12px 32px var(--shade); }
@@ -288,11 +290,11 @@ pre { white-space: pre-wrap; }
 /* Una tablet apaisada: la versión está también en la configuración. */
 /* El visualizador y la carga, solo donde caben. */
 @media (max-width: 1599px) { .visualizer, .cpu { display: none; } }
-@media (max-width: 1439px) {
+@media (max-width: 1449px) {
   .clock { min-width: 0; padding: 0 6px; }
   .clock small { display: none; }
 }
-@media (max-width: 1399px) {
+@media (max-width: 1409px) {
   .console .hint { min-width: 70px; }
   .pattern-box #pattern { width: 70px; }
   /* Está también en el Master del mezclador. */
@@ -309,7 +311,7 @@ pre { white-space: pre-wrap; }
   .console .hint { min-width: 32px; }
   /* Sin sitio: reproducir para y vuelve al principio. */
   #stop { display: none; }
-  .pattern-box #pattern { width: 54px; }
+  .pattern-box #pattern { width: 48px; }
 }
 #tabs { display: none; }
 /* Cerrado desde la consola. En el móvil es una pestaña y siempre está. */

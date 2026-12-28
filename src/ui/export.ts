@@ -207,8 +207,10 @@ export function createExport(host: ExportHost) {
         // Con los plugins como están ahora.
         await plugins.capture();
         state = chosen();
-        const encode = (audio: SampleData) => (kbps ? encodeMp3(audio, kbps, state.info)
-          : bits ? encodeFlac(audio, bits, state.info) : encodeWav(audio, format as WavFormat, state.info));
+        /** La parte de la barra que se lleva calcular el sonido; el resto, codificarlo. Un MP3 tarda más que la propia canción. */
+        const sounding = kbps ? 0.5 : bits ? 0.8 : 1;
+        const encode = (audio: SampleData, progress?: (done: number) => void) => (kbps ? encodeMp3(audio, kbps, state.info, { signal, progress, last: true })
+          : bits ? encodeFlac(audio, bits, state.info, { signal, progress, last: true }) : encodeWav(audio, format as WavFormat, state.info));
         const silent = [...new Set(plugins.split(pluginsIn(state)).silent.map((p) => p.name))];
         let file: Blob;
         if (format === 'midi') {
@@ -249,16 +251,20 @@ export function createExport(host: ExportHost) {
           file = await zip(stems, 'store');
         } else {
           let audio = await renderProject(state, host.sample, {
-            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
+            pattern: pattern?.id, ending, sampleRate, signal, progress: (done) => { bar.value = done * sounding; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
           });
-          bar.removeAttribute('value');
-          loud = await listen(audio);
+          // Sin tocar el nivel, se mide mientras se codifica.
+          const heard = listen(audio);
+          heard.catch(() => {});
           if (level !== 0) {
+            loud = await heard;
+            signal.throwIfAborted();
             const gain = gainTo(level, loud);
             audio = amplify(audio, gain);
             loud = { integrated: loud.integrated + gain, loudest: loud.loudest + gain, peak: loud.peak + gain };
           }
-          file = await encode(audio);
+          file = await encode(audio, (done) => { bar.value = sounding + done * (1 - sounding); });
+          loud ??= await heard;
         }
         bar.removeAttribute('value');
         signal.throwIfAborted();
