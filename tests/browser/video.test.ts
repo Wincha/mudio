@@ -36,6 +36,9 @@ async function addVideo(page: Page) {
 test('un canal de vídeo: sus notas son acciones en el piano roll y el visor las pinta al tocar', async ({ page }) => {
   await addVideo(page);
 
+  // No tiene sample, pero no está vacío: su nombre se lee como los demás.
+  await expect(row(page)).not.toHaveClass(/empty/);
+
   // Los pasos del rack son la primera acción, la onda.
   for (const step of [0, 3, 6, 9]) await row(page).locator('.step').nth(step).click();
   await row(page).locator('.name').click({ button: 'right' });

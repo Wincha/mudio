@@ -849,7 +849,7 @@ export async function startApp(): Promise<void> {
   function markSilent(): void {
     for (const { channel, row } of entries) {
       row.el.classList.toggle('missing', library.missingOf(filesOf(channel)).length > 0);
-      row.el.classList.toggle('empty', isEmpty(channel));
+      row.el.classList.toggle('empty', isEmpty(channel) && (!channel.visual || channel.visual.id === 'media'));
     }
     browser?.refresh();
   }
