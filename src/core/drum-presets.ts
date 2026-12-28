@@ -42,6 +42,14 @@ export const DRUM_PRESETS = {
     electroTom: { output: -6.8, body: 1, freq: 130, ratio: 1.02, second: 0.3, sweep: 26, drop: 0.35, bodyDecay: 0.7, noise: 0.3, noiseFilter: BAND, noiseFreq: 1800, noiseDecay: 0.3, click: 0.2, lowCut: 30, drive: 8, width: 0.3 },
     floorTom: { output: -3.9, body: 1, freq: 78, ratio: 1.6, second: 0.35, sweep: 6, drop: 0.12, bodyDecay: 0.8, noise: 0.15, noiseFilter: LOW, noiseFreq: 1800, noiseDecay: 0.12, click: 0.35, lowCut: 25, drive: 4, driveShape: TUBE, width: 0 },
   },
+  // Con ruido y un pulso que cae: así se hacía la batería con un chip.
+  chip: {
+    chipKick: { output: -1.2, body: 1, shape: SQUARE, freq: 58, second: 0, sweep: 30, drop: 0.045, bodyDecay: 0.13, noise: 0, click: 0, lowCut: 30, width: 0 },
+    chipSnare: { output: 1.5, body: 0.35, shape: SQUARE, freq: 190, second: 0, sweep: 12, drop: 0.02, bodyDecay: 0.05, noise: 1, noiseFilter: LOW, noiseFreq: 9000, noiseDecay: 0.13, click: 0, width: 0 },
+    chipHat: { output: 0, body: 0, noise: 1, noiseFilter: HIGH, noiseFreq: 6500, noiseDecay: 0.03, click: 0, lowCut: 3000, width: 0 },
+    chipOpen: { output: -3, body: 0, noise: 1, noiseFilter: HIGH, noiseFreq: 5500, noiseDecay: 0.16, click: 0, lowCut: 3000, width: 0 },
+    chipBoom: { output: 0, body: 0, noise: 1, noiseFilter: LOW, noiseFreq: 1300, noiseDecay: 0.9, click: 0, lowCut: 30, drive: 6, width: 0 },
+  },
   percussion: {
     cowbell: { output: -4.2, body: 1, shape: SQUARE, freq: 540, ratio: 1.48, second: 1, sweep: 0, bodyDecay: 0.32, noise: 0, click: 0.2, lowCut: 480, tone: 6000 },
     clave: { output: -3, body: 1, freq: 2500, second: 0, sweep: 0, bodyDecay: 0.06, noise: 0, click: 0.3, lowCut: 800 },

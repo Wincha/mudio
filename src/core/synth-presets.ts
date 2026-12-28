@@ -58,6 +58,16 @@ export const SYNTH_PRESETS = {
     musicBox: { shape1: SINE, level1: 0.9, shape2: SINE, level2: 0.35, coarse2: 24, fine2: 3, shape3: SINE, level3: 0.12, coarse3: 36, filter: 0, ampAttack: 0.001, ampDecay: 1.6, ampSustain: 0, ampRelease: 0.9 },
     drip: { shape1: SINE, level1: 0.9, shape2: PULSE, width2: 0.2, level2: 0.25, coarse2: 12, filter: LOW24, cutoff: 500, resonance: 0.65, amount: 3, filterAttack: 0.001, filterDecay: 0.08, filterSustain: 0, ampAttack: 0.001, ampDecay: 0.3, ampSustain: 0, ampRelease: 0.2 },
   },
+  // Lo que daba el chip de sonido de una consola de los ochenta: pulsos de tres anchos y un triángulo, a palo seco.
+  chip: {
+    chipThin: { shape1: PULSE, width1: 0.13, level1: 0.8, level2: 0, filter: 0, ampAttack: 0.001, ampDecay: 0.12, ampSustain: 0.7, ampRelease: 0.01, lfoPitch: 0.25, lfoRate: 6, lfoFade: 0.3 },
+    chipSquare: { shape1: PULSE, width1: 0.5, level1: 0.7, level2: 0, filter: 0, ampAttack: 0.001, ampDecay: 0.1, ampSustain: 0.75, ampRelease: 0.01, output: -2 },
+    chipShort: { shape1: PULSE, width1: 0.25, level1: 0.8, level2: 0, filter: 0, ampAttack: 0.001, ampDecay: 0.11, ampSustain: 0, ampRelease: 0.01, output: 3 },
+    chipDuo: { shape1: PULSE, width1: 0.25, level1: 0.5, shape2: PULSE, width2: 0.25, level2: 0.4, coarse2: 0, fine2: 12, filter: 0, ampAttack: 0.001, ampDecay: 0.2, ampSustain: 0.8, ampRelease: 0.015, output: -1 },
+    chipBass: { shape1: TRIANGLE, level1: 1, level2: 0, mono: MONO, filter: 0, ampAttack: 0.001, ampDecay: 0.05, ampSustain: 1, ampRelease: 0.01 },
+    chipSlap: { shape1: PULSE, width1: 0.25, level1: 0.8, level2: 0, mono: MONO, filter: 0, ampAttack: 0.001, ampDecay: 0.18, ampSustain: 0.35, ampRelease: 0.01, pitchAmount: 12, pitchTime: 0.02, output: 1.5 },
+    chipJump: { shape1: PULSE, width1: 0.5, level1: 0.7, level2: 0, mono: MONO, filter: 0, ampAttack: 0.001, ampDecay: 0.3, ampSustain: 0, ampRelease: 0.02, pitchAmount: -18, pitchTime: 0.25, output: 1.5 },
+  },
   effects: {
     wind: { shape1: NOISE, level1: 1, shape2: NOISE, level2: 1, shape3: NOISE, level3: 1, filter: BAND, cutoff: 800, resonance: 0.35, ampAttack: 1.5, ampSustain: 1, ampRelease: 2, lfoRate: 0.15, lfoCutoff: 1.5 },
     riser: { shape1: NOISE, level1: 0.6, level2: 0.6, coarse2: 12, voices: 6, detune: 40, spread: 1, random: 1, filter: HIGH, cutoff: 80, resonance: 0.3, amount: 6, filterAttack: 4, filterSustain: 1, ampAttack: 3, ampSustain: 1, ampRelease: 0.4 },

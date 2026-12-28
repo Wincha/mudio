@@ -529,7 +529,7 @@ export const buildDemo = (id: DemoId, kit: readonly string[], title?: string): P
   ({ ...BUILDERS[id](kit), info: readInfo({ title, ...DEMO_INFO[id] }) });
 
 /** Plantillas: los canales de un estilo, con su mezcla y un ritmo para empezar. Los demás, por escribir. */
-export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock', 'podcast'] as const;
+export const TEMPLATES = ['house', 'techno', 'makina', 'reggaeton', 'trap', 'lofi', 'acoustic', 'rock', 'chiptune', 'podcast'] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectState> = {
   house(kit) {
@@ -645,6 +645,21 @@ const TEMPLATE_BUILDERS: Record<TemplateId, (kit: readonly string[]) => ProjectS
     d.chords(chords.map((c) => [c.start, c.name]));
     // Para la guitarra de quien toca: solo falta elegir su entrada en esta pista.
     d.track('Guitar in', 'pluggedGuitar');
+    return d.done();
+  },
+  chiptune(kit) {
+    const d = new Demo(kit, 150);
+    d.notes(d.channel('Kick', 'drum', 'chipKick', { volume: 0.7 }), hits([0, 6, 8], 1));
+    const snare = d.channel('Snare', 'drum', 'chipSnare', { volume: 0.55 });
+    d.notes(snare, hits([4, 12], 1));
+    const hat = d.channel('Hat', 'drum', 'chipHat', { volume: 0.4 });
+    d.notes(hat, hits([0, 2, 4, 6, 8, 10, 12, 14], 1, 0.6));
+    // El ruido de aquellos chips salía a saltos.
+    for (const noise of [snare, hat]) d.effect(noise, 'crusher', { bits: 4, sampling: 14000 });
+    d.notes(d.channel('Bass', 'trio', 'chipBass', { volume: 0.7 }), line('A3:2 A4:2 A3:2 A4:2 F3:2 F4:2 G3:2 G4:2'));
+    // Un acorde en un solo canal, nota a nota y muy deprisa: como cuando solo había tres.
+    d.notes(d.channel('Arp', 'trio', 'chipSquare', { volume: 0.4, arpeggio: { mode: 'up', time: 0.5, gate: 1 } }), line('A5.C6.E6:8 F5.A5.C6:4 G5.B5.D6:4'));
+    d.effect(d.channel('Lead', 'trio', 'chipThin', { volume: 0.55 }), 'delay', { time: 3, feedback: 0.3 }, 0.2);
     return d.done();
   },
   podcast(kit) {
