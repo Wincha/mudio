@@ -163,7 +163,7 @@ export function createRecording(host: RecordingHost) {
     const empty = song.mode === 'song' && song.clips.length === 0;
     song.least = over ? 0 : withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
     if (!playing) {
-      const stepSeconds = 15 / transport.bpm;
+      const stepSeconds = 15 / transport.pace;
       const early = redo && Math.max(0, redo[0] - LEAD);
       // Con compases de antes, ya se sabe cuándo entrar.
       const count = options.countIn && (!redo || redo[0] < STEPS) ? STEPS * stepSeconds : 0;
@@ -194,7 +194,7 @@ export function createRecording(host: RecordingHost) {
   function lapsOver(pattern: Pattern, from: number, bars: number): TakeLoop {
     const turn = song.patternLength(pattern);
     const steps = Math.ceil(bars / turn) * turn;
-    const seconds = 15 / transport.bpm;
+    const seconds = 15 / transport.pace;
     return { start: song.start, end: song.start + steps, first: (steps - from) * seconds, lap: steps * seconds };
   }
 
@@ -234,7 +234,7 @@ export function createRecording(host: RecordingHost) {
    * Pone como notas lo que se tocó sin grabar. En el patrón elegido, si ahí no pisa nada ni lo alarga; si no, en uno nuevo.
    */
   function recover(take: PlayedTake<Channel>): void {
-    const played = take.notes(15000 / transport.bpm, options.snap);
+    const played = take.notes(15000 / transport.pace, options.snap);
     const { current } = song;
     const own = [...current.notes.values()];
     const empty = !current.curve && current.lanes.size === 0 && own.every((n) => n.length === 0);

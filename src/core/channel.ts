@@ -11,7 +11,7 @@ import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
 import { renderSample, stretchSample } from './sample-renderer.ts';
 import { sameTuned, type TunedNote } from './retune.ts';
-import { ratioOf, type Stretch } from './stretch.ts';
+import { NO_STRETCH, ratioOf, type Stretch } from './stretch.ts';
 import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
 import type { PluginState } from './plugins.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
@@ -75,6 +75,10 @@ const sameSequence = (a: Sequence, b: Sequence) => a.offset === b.offset && a.le
   && a.events.length === b.events.length && a.events.every((n, i) => n === b.events[i])
   && (a.words?.length ?? 0) === (b.words?.length ?? 0) && (a.words ?? []).every((w, i) => w === b.words![i]);
 
+/** Cómo está estirado lo que suena. Sin estirar, sin modo. */
+interface Stretched { mode: string; ratio: number; shift: number }
+const sameStretched = (a: Stretched, b: Stretched) => a.mode === b.mode && a.ratio === b.ratio && a.shift === b.shift;
+
 /** Un canal del rack: sample o sintetizador, pasos, volumen, panorama y mute. */
 export class Channel {
   /** El suyo en el proyecto. Lo pone quien lo tenga. */
@@ -137,6 +141,10 @@ export class Channel {
   private disposed = false;
   /** Cómo se estira el sample. */
   private stretching?: Stretch;
+  /** A qué velocidad se toca la canción, para practicar. */
+  private speed = 1;
+  /** Ya estirado para lo que viene. */
+  private prepared?: { base: SampleData; to: Stretched; sample: SampleData };
   /** Las notas de su voz, con el tono al que se llevan. */
   private tuning?: readonly TunedNote[];
   private tempo = 130;
@@ -263,6 +271,27 @@ export class Channel {
     if (this.stretching?.bpm) this.later();
   }
 
+  /**
+   * A qué velocidad se toca la canción. Sus clips, y lo que siga al tempo, se estiran para seguirla sin cambiar de tono. Con
+   * `prepare` antes, al momento.
+   */
+  get rate(): number { return this.speed; }
+  set rate(rate: number) {
+    if (rate === this.speed) return;
+    this.speed = rate;
+    if (!this.fits()) void this.ready();
+    // Un vídeo no se estira: se ve más despacio.
+    else if (this.visual) this.changed();
+  }
+  /** Calcula ya lo que hará falta a esa velocidad. */
+  async prepare(rate: number, withClips: boolean): Promise<void> {
+    await this.ready();
+    const [to, base] = [this.wanted(rate, withClips), this.sample];
+    if (sameStretched(to, this.stretched) || (this.prepared?.base === base && sameStretched(to, this.prepared.to))) return;
+    const sample = await stretchSample(base, this.how(), to.ratio);
+    this.prepared = { base, to, sample };
+  }
+
   /** Cambia los efectos del sample. Se oyen en las notas siguientes, en cuanto están calculados. */
   setFx(changes: Partial<SampleFx>): void {
     this.fx = { ...this.fx, ...changes };
@@ -306,7 +335,7 @@ export class Channel {
       this.sample = sample;
       // Lo que suena hay que volver a estirarlo, si se estira.
       this.stretched = { mode: '', ratio: 1, shift: 0 };
-      if (this.stretching) continue;
+      if (!this.fits()) continue;
       this.instrument.setScale(1);
       this.instrument.setSample(sample);
       this.changed();
@@ -315,23 +344,29 @@ export class Channel {
 
   private fresh(): boolean { return this.made.source === this.source && sameSampleFx(this.made.fx, this.fx) && sameTuned(this.made.tuned, this.tuning); }
   /** Lo que tendría que estar puesto. Sin estirar, da igual el modo. */
-  private wanted() {
-    const [ratio, shift] = [ratioOf(this.stretching, this.tempo), this.stretching?.shift ?? 0];
-    return { mode: ratio === 1 && shift === 0 ? '' : this.stretching!.mode, ratio, shift };
+  private wanted(rate = this.speed, withClips = this.clips !== undefined): Stretched {
+    const follows = this.stretching !== undefined && this.stretching.bpm > 0;
+    // Lo que solo toca con notas y no sigue al tempo, un bombo, suena igual a cualquier velocidad.
+    const slow = !follows && withClips && !this.synth && !this.midi && !this.visual ? rate : 1;
+    const [ratio, shift] = [ratioOf(this.stretching, follows ? this.tempo * rate : this.tempo) / slow, this.stretching?.shift ?? 0];
+    return { mode: ratio === 1 && shift === 0 ? '' : this.how().mode, ratio, shift };
   }
+  private how(): Stretch { return this.stretching ?? { ...NO_STRETCH, mode: 'music' }; }
   private fits(): boolean {
-    const [now, to] = [this.stretched, this.wanted()];
-    return now.mode === to.mode && now.ratio === to.ratio && now.shift === to.shift;
+    return sameStretched(this.stretched, this.wanted());
   }
   private async stretchNow(): Promise<void> {
     const [to, base] = [this.wanted(), this.sample];
     let sample = base;
     try {
-      if (this.stretching) sample = await stretchSample(base, this.stretching, to.ratio);
+      const { prepared } = this;
+      if (prepared?.base === base && sameStretched(prepared.to, to)) sample = prepared.sample;
+      else sample = await stretchSample(base, this.how(), to.ratio);
     } catch (e) {
       console.error(e);
     }
     if (this.disposed || base !== this.sample) return;
+    this.prepared = undefined;
     this.stretched = to;
     this.instrument.setScale(to.ratio);
     this.instrument.setSample(sample);
@@ -564,12 +599,19 @@ export class Channel {
 
   /** Segundos que se oyen del sample: el fragmento, a su tono. Un instrumento, un equipo o un vídeo, nada. */
   get clipSeconds(): number {
-    if (this.visual) return this.visual.media?.seconds ?? 0;
+    if (this.visual) return (this.visual.media?.seconds ?? 0) / this.speed;
+    return this.secondsAt(this.stretched.ratio);
+  }
+  get songSeconds(): number {
+    if (this.speed === 1) return this.clipSeconds;
+    return this.visual ? this.visual.media?.seconds ?? 0 : this.secondsAt(this.wanted(1).ratio);
+  }
+  private secondsAt(ratio: number): number {
     if (this.synth || this.midi) return 0;
     const { start, end, root, tune } = this.params;
-    return Math.max(0, Math.min(end, this.seconds) - start) * this.stretched.ratio * 2 ** ((root - tune - STEP_NOTE) / 12);
+    return Math.max(0, Math.min(end, this.seconds) - start) * ratio * 2 ** ((root - tune - STEP_NOTE) / 12);
   }
-  get clipStretch(): number { return this.stretched.ratio; }
+  get clipStretch(): number { return this.visual ? 1 / this.speed : this.stretched.ratio; }
 
   /** Una foto dura lo que se quiera. */
   get clipStretches(): boolean { return this.visual?.media?.kind === 'image'; }
@@ -578,7 +620,10 @@ export class Channel {
 
   /** Los clips de audio que toca. Lo que ya sonaba sigue, salvo que cambien sus clips. */
   setClips(clips: ClipSequence | undefined): void {
+    const had = this.clips !== undefined;
     this.clips = clips;
+    // El primero que tiene, practicando a otra velocidad: hay que estirarlo.
+    if (this.speed !== 1 && had !== (clips !== undefined)) this.later();
     this.clipLength = this.clipSeconds;
     const { events, resume, ...lap } = clips ?? NO_CLIPS;
     // Calladas las notas, también los clips. Si se calla solo, lo decide el hilo de audio.

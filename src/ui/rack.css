@@ -110,6 +110,9 @@ button, input { font: inherit; color: inherit; }
 .record-row[hidden] { display: none; }
 .record-row { display: grid; gap: 4px; color: var(--dim); font-size: 12px; }
 .record-row .capsule button { flex: 1 1 auto; min-width: 34px; }
+.tempo { position: relative; }
+/* Practicando a otra velocidad: que se vea que el tempo escrito no es el que suena. */
+.tempo[data-rate]:not([data-rate=""])::after { content: attr(data-rate); position: absolute; right: 2px; bottom: -9px; padding: 0 4px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 9px; font-weight: 700; line-height: 12px; pointer-events: none; }
 .tempo { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
 .tempo input, .track { border: 0; border-radius: var(--control-radius); background: var(--sunk); color: var(--ink);
   box-shadow: var(--well); font: 600 15px/1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }

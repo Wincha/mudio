@@ -111,6 +111,8 @@ export interface VideoHost {
   media: MediaFiles;
   /** Segundos desde el principio de la vuelta hasta ese paso de ella. */
   seconds(step: number): number;
+  /** A qué velocidad se toca, sobre la de la canción. */
+  rate(): number;
   /** Todos los canales: de uno sale la melodía del karaoke. */
   channels(): Channel[];
   playing(): boolean;
@@ -277,8 +279,11 @@ export function toggleVideo(host: VideoHost): void {
             const { id, params } = channel.visual!;
             const sequence = channel.playing;
             const { media: file } = channel.visual!;
-            const moment = file && mediaAt({ clips: channel.playingClips, notes: sequence, total: file.seconds, seconds: host.seconds, step: host.step(sequence) });
-            const source = file && host.media.live(channel.id, file, moment, host.playing());
+            const rate = host.rate();
+            // Practicando, los clips duran otra cosa, y el archivo va a otra velocidad.
+            const found = file && mediaAt({ clips: channel.playingClips, notes: sequence, total: file.seconds / rate, seconds: (step) => host.seconds(step) / rate, step: host.step(sequence) });
+            const moment = found && { ...found, time: found.time * rate };
+            const source = file && host.media.live(channel.id, file, moment, host.playing(), rate);
             const media = source && moment ? { source, width: file.width, height: file.height, moment } : undefined;
             DRAWERS[id](g, {
               width, height, time: (performance.now() - begun) / 1000, ...sceneOf(id, sequence, host.step(sequence)),

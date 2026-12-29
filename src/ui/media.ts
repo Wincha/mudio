@@ -113,7 +113,7 @@ export class MediaFiles {
   }
 
   /** Lo que hay que pintar ahora de ese canal, si ya está listo. Sin momento, el vídeo se queda quieto. */
-  live(channel: number, ref: MediaRef, moment: MediaMoment | undefined, playing: boolean): CanvasImageSource | undefined {
+  live(channel: number, ref: MediaRef, moment: MediaMoment | undefined, playing: boolean, rate = 1): CanvasImageSource | undefined {
     if (ref.kind === 'image') return moment && this.image(ref.id);
     let own = this.videos.get(channel);
     if (own?.id !== ref.id) {
@@ -131,6 +131,7 @@ export class MediaFiles {
     }
     const time = Math.min(moment.time, Math.max(0, ref.seconds - 0.05));
     if (!video.seeking && Math.abs(video.currentTime - time) > (playing ? DRIFT : 0.02)) video.currentTime = time;
+    if (video.playbackRate !== rate) video.playbackRate = rate;
     if (playing && video.paused) void video.play().catch(() => {});
     else if (!playing && !video.paused) video.pause();
     return video.readyState >= 2 ? video : undefined;

@@ -275,7 +275,7 @@ export function packArrangement({ clips, mutedTracks, tracks, markers, lanes }: 
       const { track, start, length, muted } = c;
       const placed = { track, start, length, ...(muted && { muted }) };
       return c.audio
-        ? { audio: c.audio.id!, seconds: c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }),
+        ? { audio: c.audio.id!, seconds: c.audio.songSeconds ?? c.audio.clipSeconds ?? 0, ...placed, ...(c.skip && { skip: c.skip }), ...(c.take && { take: c.take }),
           ...(c.gain !== undefined && { gain: c.gain }), ...(c.fadeIn && { fadeIn: c.fadeIn }), ...(c.fadeOut && { fadeOut: c.fadeOut }) }
         : { pattern: c.pattern.id, ...placed, ...(c.offset && { offset: c.offset }), ...(c.repeats && { repeats: true as const }) };
     }),

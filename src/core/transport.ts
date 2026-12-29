@@ -19,6 +19,7 @@ export class Transport {
   /** Hasta aquí, en pasos, ya se ha mirado si cambia el tempo. */
   private scanned = 0;
   private lane: TempoLane | undefined;
+  private speed = 1;
   /** Mandando: quien recibe un tramo puede volver a pedir más. */
   private extending = false;
 
@@ -50,6 +51,16 @@ export class Transport {
     this.replan();
   }
 
+  /** A qué velocidad se toca, para practicar. No cambia el tempo de la canción. */
+  get rate(): number { return this.speed; }
+  set rate(rate: number) {
+    if (rate === this.speed) return;
+    this.speed = rate;
+    this.replan();
+  }
+  /** El tempo de la canción a la velocidad a la que se toca. */
+  get pace(): number { return this.tempo * this.speed; }
+
   /** Los cambios de tempo de lo que suena. */
   get map(): TempoLane | undefined {
     return this.lane;
@@ -62,9 +73,9 @@ export class Transport {
     this.replan();
   }
 
-  /** El tempo en ese paso del transporte. */
+  /** El tempo en ese paso del transporte, a la velocidad a la que se toca. */
   bpmAt(step: number): number {
-    return this.lane ? tempoAt(this.full(), step) : this.tempo;
+    return this.lane ? tempoAt(this.full(), step) : this.pace;
   }
 
   /** Arranca en ese paso. Con `delay`, tras esos segundos. */
@@ -105,7 +116,7 @@ export class Transport {
   }
 
   private full(): TempoMap {
-    return { points: [], length: 1, offset: 0, ...this.lane, bpm: this.tempo };
+    return { points: [], length: 1, offset: 0, ...this.lane, bpm: this.tempo, rate: this.speed };
   }
 
   /** El último que cumple, o el primero. */

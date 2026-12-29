@@ -47,6 +47,7 @@ import { CHANNEL_FILE, createChannelExport } from './channel-export.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
 import { renameFollows } from '../core/followers.ts';
+import { openPractice, type Practice } from './practice.ts';
 import { openSheet } from './song-sheet.ts';
 import { openTap } from './tap.ts';
 import { createChannelRow } from './channel-row.ts';
@@ -280,11 +281,26 @@ export async function startApp(): Promise<void> {
     transport.bpm = value;
     song.bpm = value;
     for (const { channel } of entries) channel.songTempo = value;
-    applyTempo(transport.playing ? transport.bpmAt(heardPosition()) : value);
+    applyTempo(transport.playing ? transport.bpmAt(heardPosition()) : transport.pace);
     exporter.refresh();
     if (!transport.playing) showClock(paused);
     project.touch();
   }
+  /** A qué velocidad se toca, para practicar. No es del proyecto. Antes hay que tener los samples estirados, o irían por otro lado. */
+  async function setRate(rate: number): Promise<void> {
+    await prepareRate(rate);
+    for (const { channel } of entries) channel.rate = rate;
+    // Cuando ya suenan con lo estirado: a la vez que ellos.
+    await Promise.all(entries.map((e) => e.channel.ready()));
+    transport.rate = rate;
+    song.rate = rate;
+    applyTempo(transport.playing ? transport.bpmAt(heardPosition()) : transport.pace);
+    $('bpm').parentElement!.dataset.rate = rate === 1 ? '' : `${Math.round(rate * 100)} %`;
+  }
+  const prepareRate = async (rate: number) => {
+    // De uno en uno: una canción entera estirada ocupa lo suyo.
+    for (const { channel } of [...entries]) await channel.prepare(rate, song.clips.some((c) => c.audio === channel));
+  };
   /** Lo mismo, cuando no sale del campo: tiene que enseñarlo. */
   function putBpm(value: number): void {
     setBpm(value);
@@ -340,7 +356,7 @@ export async function startApp(): Promise<void> {
     toggleChannelWindow(windowOf(entry), channel, {
       hint, isEmpty: () => isEmpty(channel), load: (sound) => load(entry, sound), openPreset: (preset) => openPreset(entry, preset),
       presetSample: () => presetSample(channel), bank: bankOf(entry), sing: (singer) => report(audioClips.singChannel(channel, singer)),
-      words: { get: () => song.wordsOf(channel), set: (words) => song.write(channel, words) }, devices, stepSeconds: () => 15 / transport.bpm, video: openVideo, lyrics: lyricsHost,
+      words: { get: () => song.wordsOf(channel), set: (words) => song.write(channel, words) }, devices, stepSeconds: () => 15 / transport.pace, video: openVideo, lyrics: lyricsHost,
       others: () => entries.map((e) => e.channel).filter((c) => c !== channel),
       rack: () => ($('rack').checkVisibility() ? $('rack').getBoundingClientRect() : undefined),
     });
@@ -354,6 +370,7 @@ export async function startApp(): Promise<void> {
     channel.group ??= groups.current;
     channel.setTempo(applied);
     channel.songTempo = transport.bpm;
+    channel.rate = transport.rate;
     channel.mainPitch = pitch;
     const entry: Entry = {
       id,
@@ -405,7 +422,7 @@ export async function startApp(): Promise<void> {
             toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => audioClips.toPlaylist(channel) : undefined,
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
             slice: channel.synth || channel.midi || isEmpty(channel) ? undefined
-              : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.bpm }),
+              : () => openSlicer(channel, { hint, hold: project.hold, tempo: () => transport.pace }),
             others: entries.filter((e) => e !== entry).map((e) => ({ id: e.id, name: e.channel.name })),
             retune: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined
               : () => openPitchEditor(channel, { play: system.play, hint, report, hold: project.hold, key: song.key }),
@@ -414,7 +431,7 @@ export async function startApp(): Promise<void> {
             silences: channel.synth || channel.midi || channel.visual || isEmpty(channel) || !song.clips.some((c) => c.audio === channel) ? undefined
               : () => openSilences(channel, { song, hint, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
-              ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
+              ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.pace, create: newChannel }, x, y) : undefined,
             midiNotes: () => report(pickMidiNotes(channel, { song, hint: showDone, hold: project.hold }, x, y)),
             detectTempo: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined : () => openDetectTempo(channel, { hint, setBpm: putBpm }, x, y),
             openRoll: () => toggleRoll(true),
@@ -658,6 +675,7 @@ export async function startApp(): Promise<void> {
     if (fresh) {
       browser?.songGone();
       closeWindowsOf(song);
+      findWindow('practice')?.close();
       halt();
       opened++;
     findWindow('reference')?.close();
@@ -689,7 +707,7 @@ export async function startApp(): Promise<void> {
     restoreSong(song, state, channels, pattern);
     transport.bpm = state.bpm;
     applied = NaN;
-    applyTempo(state.bpm);
+    applyTempo(transport.pace);
     showTempo();
     showClock();
     if (fresh) {
@@ -1219,7 +1237,7 @@ export async function startApp(): Promise<void> {
       info: () => info,
       lyrics: () => lyrics, songStep, media,
       // Los clips van contados desde donde empieza la vuelta.
-      seconds: (step) => lyricsHost.secondsOf(step + (song.mode === 'song' ? song.loopStart : 0)),
+      seconds: (step) => lyricsHost.secondsOf(step + (song.mode === 'song' ? song.loopStart : 0)), rate: () => transport.rate,
       channels: () => entries.map((e) => e.channel), playing: () => transport.playing, play: () => $('play').click(),
       stepSeconds: () => 15 / applied, device: () => env.audio.input?.id ?? '',
       system,
@@ -1318,7 +1336,7 @@ export async function startApp(): Promise<void> {
     // El cabezal avanza sin saltar de paso en paso. En pausa, se queda donde se paró.
     const exact = index >= 0 ? song.indexAt(position) : transport.playing ? undefined : paused;
     knobs.show(exact);
-    applyTempo(transport.playing ? transport.bpmAt(position) : transport.bpm);
+    applyTempo(transport.playing ? transport.bpmAt(position) : transport.pace);
     // Con un bucle, parado, se ve dónde empezará: dentro de él.
     playlist?.setPosition(song.mode === 'song' && !song.live ? exact ?? startIndex() : song.start, index >= 0);
     if (index >= 0 && !song.live && heard > shown) {
@@ -1328,6 +1346,8 @@ export async function startApp(): Promise<void> {
     }
     launcher?.tick();
     jamView?.tick();
+    // Dónde ha llegado de la vuelta: al volver atrás, ha dado otra.
+    if (index >= 0 && heard > shown) practice?.heard(song.indexAt(heard));
     // Parado, en el piano roll se ve dónde empezará el patrón, si no es al principio.
     roll?.setPosition(song.mode === 'pattern' && !song.live ? exact ?? stoppedRoll() : undefined, index >= 0);
     events?.setPosition(song.live ? undefined : exact);
@@ -1335,6 +1355,17 @@ export async function startApp(): Promise<void> {
     showClock(exact ?? (transport.playing ? song.indexAt(shown) : startIndex()));
     shown = heard;
     if (transport.playing) frame = nextFrame(showPosition);
+  }
+  let practice: Practice | undefined;
+  /** Practicar: más despacio o más deprisa, sin tocar la canción. */
+  function practise(): void {
+    practice ??= openPractice({
+      hint, report, setRate, prepare: prepareRate, bpm: () => transport.bpm,
+      what: () => (song.mode === 'pattern' ? 'pattern' : song.range ? 'range' : 'song'),
+      play: () => { if (!transport.playing) void resume(); },
+      closed: () => { practice = undefined; },
+    });
+    findWindow('practice')?.raise();
   }
   play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
   $('stop').onclick = () => {
@@ -1644,7 +1675,7 @@ export async function startApp(): Promise<void> {
                 report(saveEnvironment(env));
               },
             },
-            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range), sheet: showSheet,
+            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range), practise, sheet: showSheet,
           });
           waves.on = wantsWaves();
           return playlist.el;
@@ -1677,7 +1708,7 @@ export async function startApp(): Promise<void> {
         report(saveEnvironment(env));
       },
     },
-    now: () => transport.positionAt(ctx.currentTime), heard: () => heardPosition(), stepSeconds: () => 15 / transport.bpm,
+    now: () => transport.positionAt(ctx.currentTime), heard: () => heardPosition(), stepSeconds: () => 15 / transport.pace,
     async play(live) {
       await ctx.resume();
       start(0, 0, live);
@@ -1848,7 +1879,7 @@ export async function startApp(): Promise<void> {
     tempo.release();
   };
   showTempo();
-  onMenu(bpm.parentElement!, (x, y) => openMenu(x, y, 'BPM', [[[{ label: t('tap.menu'), run: () => openTap({ get: () => transport.bpm, set: putBpm, hold: project.hold }) }]]]));
+  onMenu(bpm.parentElement!, (x, y) => openMenu(x, y, 'BPM', [[[{ label: t('tap.menu'), run: () => openTap({ get: () => transport.bpm, set: putBpm, hold: project.hold }) }, { label: t('practice.menu'), run: practise }]]]));
 
   const held = new Set<number>();
   function releaseKeys(): void {

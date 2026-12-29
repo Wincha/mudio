@@ -901,7 +901,15 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .tap-pad span { color: var(--dim); font-size: 12px; }
 .tap-pad:active { background: var(--accent); color: var(--on-accent); }
 .tap-pad:active span { color: inherit; }
-.window:has(:is(.tab-feel, .tab-tap, .tab-sheet)) { min-width: 0; }
+.tab-practice { display: grid; gap: 12px; width: 340px; max-width: 100%; box-sizing: border-box; padding: 14px; }
+.tab-practice .line { align-items: center; flex-wrap: wrap; gap: 12px 18px; }
+.tab-practice [hidden] { display: none; }
+.practice-now { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.practice-now strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.practice-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.practice-quick .key { padding: 5px 9px; }
+.tab-practice p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
+.window:has(:is(.tab-feel, .tab-tap, .tab-sheet, .tab-practice)) { min-width: 0; }
 /* La letra con los acordes. */
 .tab-sheet { display: grid; gap: 10px; box-sizing: border-box; width: min(620px, var(--room) - 24px); padding: 12px; }
 .tab-sheet p { margin: 0; }

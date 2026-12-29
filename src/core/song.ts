@@ -32,6 +32,8 @@ export type Player = Pick<Channel, 'notes' | 'length' | 'onNotesChange' | 'showN
   readonly clipStretches?: boolean;
   /** Cuántas veces más dura lo que se oye que lo grabado, si está estirado. */
   readonly clipStretch?: number;
+  /** Lo mismo que `clipSeconds` a la velocidad de la canción, aunque se esté practicando a otra: lo que se guarda. */
+  readonly songSeconds?: number;
   /** Los clips de audio que toca. Sin ninguno en el playlist, nada. */
   setClips?(clips: ClipSequence | undefined): void;
 };
@@ -306,6 +308,7 @@ export class Song {
   /** El bucle de marcadores que suena, si lo hay. */
   private looping?: [number, number];
   private tempo: readonly Point[] = [];
+  private speed = 1;
   private beats = 130;
   /** Los canales a los que se han mandado clips de audio. */
   private readonly placed = new Set<Player>();
@@ -403,6 +406,14 @@ export class Song {
   set bpm(bpm: number) {
     if (bpm === this.beats) return;
     this.beats = bpm;
+    if (this.clips.some((c) => c.audio)) this.update('keep');
+  }
+
+  /** A qué velocidad se toca, para practicar: con ella, los canales con clips de audio llegan ya estirados. No se guarda. */
+  get rate(): number { return this.speed; }
+  set rate(rate: number) {
+    if (rate === this.speed) return;
+    this.speed = rate;
     if (this.clips.some((c) => c.audio)) this.update('keep');
   }
 
@@ -1056,7 +1067,7 @@ export class Song {
     const from = Math.min(1, (pad.audio ? pad.skip ?? 0 : 0) * clipStretch / (clipSeconds || 1));
     return [from, from + (1 - from) * Math.min(1, this.clipLength(clip) / this.naturalLength(clip))];
   }
-  private get tempoMap(): TempoMap { return { bpm: this.beats, points: this.tempo, length: Infinity, offset: 0 }; }
+  private get tempoMap(): TempoMap { return { bpm: this.beats, points: this.tempo, length: Infinity, offset: 0, rate: this.speed }; }
   /** Segundos entre dos pasos de la canción. */
   private seconds(from: number, to: number): number { return secondsUntil(this.tempoMap, to) - secondsUntil(this.tempoMap, from); }
 

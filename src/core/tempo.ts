@@ -29,17 +29,19 @@ export interface TempoLane {
 /** Con el tempo de la canción, el que vale antes del primer cambio de cada vuelta. */
 export interface TempoMap extends TempoLane {
   bpm: number;
+  /** A qué velocidad se toca, sobre la suya. Sin ella, a la suya. */
+  rate?: number;
 }
 
 // Una vuelta infinita no da la vuelta.
 const mod = (a: number, b: number) => (Number.isFinite(b) ? a - Math.floor(a / b) * b : a);
 
 /** El tempo en ese paso del transporte. */
-export function tempoAt({ bpm, points, length, offset }: TempoMap, step: number): number {
-  if (points.length === 0) return bpm;
+export function tempoAt({ bpm, points, length, offset, rate = 1 }: TempoMap, step: number): number {
+  if (points.length === 0) return bpm * rate;
   const value = valueAt(points, mod(step - offset, length));
   // En BPM enteros, como el campo del tempo.
-  return value === undefined ? bpm : Math.round(bpmOf(value));
+  return (value === undefined ? bpm : Math.round(bpmOf(value))) * rate;
 }
 
 /**

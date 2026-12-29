@@ -183,7 +183,7 @@ export function createAudioClips(host: AudioClipsHost) {
     // Por la misma pista y al mismo volumen: suena como sonaba al grabarlo.
     channel.mixerTrack = track;
     channel.volume = 1;
-    channel.stretch = { ...NO_STRETCH, mode: 'voice', bpm: song.bpm };
+    channel.stretch = { ...NO_STRETCH, mode: 'voice', bpm: song.bpm * song.rate };
     return channel;
   }
 
