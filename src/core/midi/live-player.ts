@@ -9,8 +9,8 @@ export interface Playable {
   wheel: number;
 }
 
-/** Lo que se golpea: no hay que soltarlo. */
-export interface Hittable { hit(velocity: number, at?: number): void }
+/** Lo que se golpea: no hay que soltarlo. `choke` lo apaga, como un plato al agarrarlo. */
+export interface Hittable { hit(velocity: number, at?: number): void; choke(): void }
 
 /** Cómo responde a la fuerza: con menos ya suena fuerte, tal cual, hay que darle más, o siempre igual. Se guarda por nombre: solo se añade. */
 export const TOUCHES = ['normal', 'soft', 'hard', 'fixed'] as const;
@@ -23,6 +23,8 @@ export interface Feel { touch: Touch; transpose: number }
 export const touched = (velocity: number, touch: Touch) => (touch === 'fixed' ? Math.round(DEFAULT_VELOCITY * 127)
   : Math.max(1, Math.round((velocity / 127) ** { soft: 0.6, normal: 1, hard: 1.6 }[touch] * 127)));
 
+/** Desde esta presión, un plato está agarrado. */
+const GRIPPED = 64;
 const SUSTAIN = 64;
 /** Los dos que piden callar. */
 const [ALL_SOUND_OFF, ALL_NOTES_OFF] = [120, 123];
@@ -30,6 +32,8 @@ const [ALL_SOUND_OFF, ALL_NOTES_OFF] = [120, 123];
 /** Toca con lo que llega de los equipos MIDI. Cada uno de sus canales va por su cuenta, con su pedal y su rueda. */
 export class LivePlayer {
   private readonly parts = new Map<number, Part>();
+  /** Las notas de cada canal con algo de presión. */
+  private readonly pressed = new Set<number>();
 
   /** `target`, a quién toca un canal MIDI, de 0 a 15; `pads`, a quién golpea una nota suya. Si golpea a alguien, no toca nada más. */
   constructor(private readonly target: (channel: number) => Playable | undefined, private readonly feel: () => Feel = () => ({ touch: 'normal', transpose: 0 }),
@@ -37,6 +41,7 @@ export class LivePlayer {
 
   receive(message: MidiMessage, time: number): void {
     const { channel } = message;
+    if (message.type === 'pressure') return this.press(channel, message.note, message.value);
     if (message.type === 'on') {
       const hits = this.pads(channel, message.note);
       for (const h of hits) h.hit(touched(message.velocity, this.feel().touch) / 127 / DEFAULT_VELOCITY, time);
@@ -46,10 +51,20 @@ export class LivePlayer {
     if (!part) this.parts.set(channel, part = new Part(() => this.target(channel), this.feel));
     part.receive(message, time);
   }
+  /** Al agarrar un plato, la presión salta de golpe. La de un pad de goma sube poco a poco, y esa no apaga nada. */
+  private press(channel: number, note: number, value: number): void {
+    const key = channel << 7 | note;
+    if (value >= GRIPPED && !this.pressed.has(key)) for (const h of this.pads(channel, note)) h.choke();
+    if (value > 0) this.pressed.add(key);
+    else this.pressed.delete(key);
+  }
   /** Suelta todo lo pulsado. */
   release(time?: number): void { for (const p of this.parts.values()) p.release(time); }
   /** Como recién enchufado: lo pulsado, el pedal y la rueda. */
-  reset(): void { for (const p of this.parts.values()) p.reset(); }
+  reset(): void {
+    this.pressed.clear();
+    for (const p of this.parts.values()) p.reset();
+  }
 }
 
 /** Uno de esos canales. Cada nota se suelta en el canal de mudio donde se pulsó, y con la nota que sonó. */
@@ -61,7 +76,7 @@ class Part {
 
   constructor(private readonly target: () => Playable | undefined, private readonly feel: () => Feel) {}
 
-  receive(message: MidiMessage, time: number): void {
+  receive(message: Exclude<MidiMessage, { type: 'pressure' }>, time: number): void {
     if (message.type === 'on') {
       this.off(message.note, time);
       const on = this.target();

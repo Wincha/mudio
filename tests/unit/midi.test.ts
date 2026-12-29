@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { BleClock, createBleDecoder, encodeBle } from '../../src/core/midi/ble.ts';
 import { Midi, type MidiEvent } from '../../src/core/midi/midi.ts';
-import { controlChange, noteOff, noteOn, parseMidi, pitchBend } from '../../src/core/midi/messages.ts';
+import { controlChange, noteOff, noteOn, notePressure, parseMidi, pitchBend } from '../../src/core/midi/messages.ts';
 import { LivePlayer, touched, type Playable } from '../../src/core/midi/live-player.ts';
 import { installFakeMidi } from '../midi/fake-midi.ts';
 
@@ -18,6 +18,7 @@ test('los mensajes se entienden, y lo que no es nuestro se ignora', () => {
   for (const other of [[], [0xf8], [0xfe], [0xf0, 1, 2, 0xf7], [0xc0, 5], [0x90, 60], [60, 100]]) expect(read(...other), String(other)).toBeUndefined();
   expect(parseMidi(Uint8Array.from(noteOn(2, 61, 90)))).toEqual({ type: 'on', channel: 2, note: 61, velocity: 90 });
   expect(parseMidi(Uint8Array.from(noteOff(2, 61)))).toEqual({ type: 'off', channel: 2, note: 61 });
+  expect(parseMidi(Uint8Array.from(notePressure(9, 49, 127)))).toEqual({ type: 'pressure', channel: 9, note: 49, value: 127 });
   expect(parseMidi(Uint8Array.from(controlChange(2, 7, 200)))).toEqual({ type: 'control', channel: 2, control: 7, value: 127 });
   for (const v of [-1, 0, 1]) expect(parseMidi(Uint8Array.from(pitchBend(0, v)))).toMatchObject({ value: v });
 });

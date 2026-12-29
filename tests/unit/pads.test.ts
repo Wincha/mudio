@@ -10,7 +10,7 @@ import type { PatternNote } from '../../src/core/notes.ts';
 test('un golpe en un pad toca su canal, y no el elegido; las demás teclas, el elegido', () => {
   const log: unknown[] = [];
   const chosen = { wheel: 0, noteOn: (note: number) => log.push(['elegido', note]), noteOff: (note: number) => log.push(['suelta', note]) };
-  const drum = (name: string): Hittable => ({ hit: (velocity, at) => log.push([name, Math.round(velocity * 100) / 100, at]) });
+  const drum = (name: string): Hittable => ({ hit: (velocity, at) => log.push([name, Math.round(velocity * 100) / 100, at]), choke() {} });
   const [snare, clap] = [drum('caja'), drum('palmas')];
   const live = new LivePlayer(() => chosen, () => ({ touch: 'normal', transpose: 5 }), (channel, note) => (channel === 9 && note === 38 ? [snare, clap] : []));
   const send = (type: 'on' | 'off', channel: number, note: number, time: number) => live.receive({ type, channel, note, velocity: 99 } as never, time);
@@ -21,6 +21,25 @@ test('un golpe en un pad toca su canal, y no el elegido; las demás teclas, el e
   send('off', 0, 38, 5);
   // Sin transportar: un pad es el que es.
   expect(log).toEqual([['caja', 1, 1], ['palmas', 1, 1], ['caja', 1, 3], ['palmas', 1, 3], ['elegido', 43], ['suelta', 43]]);
+});
+
+test('agarrar un plato lo apaga; apretar poco a poco un pad, o una tecla que no es de ninguno, no', () => {
+  const log: string[] = [];
+  const crash: Hittable = { hit: () => log.push('suena'), choke: () => log.push('se apaga') };
+  const live = new LivePlayer(() => undefined, undefined, (channel, note) => (channel === 9 && note === 49 ? [crash] : []));
+  const press = (note: number, value: number) => live.receive({ type: 'pressure', channel: 9, note, value }, 0);
+  live.receive({ type: 'on', channel: 9, note: 49, velocity: 100 }, 0);
+  press(49, 127);
+  press(49, 127);
+  press(49, 0);
+  expect(log).toEqual(['suena', 'se apaga']);
+  press(49, 127);
+  expect(log).toHaveLength(3);
+  press(49, 0);
+  // La presión de un pad de goma sube por el camino.
+  for (const v of [12, 40, 70, 127]) press(49, v);
+  press(38, 127);
+  expect(log).toHaveLength(3);
 });
 
 test('un pad es de un solo canal: al dárselo a otro, deja el de antes', () => {

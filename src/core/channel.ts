@@ -6,7 +6,7 @@ import {
 } from './instrument.ts';
 import { knobMessage, strength, type MidiOut, type SentKnob } from './midi/sender.ts';
 import type { VisualState } from './visual.ts';
-import { controlChange, noteOff, noteOn } from './midi/messages.ts';
+import { controlChange, noteOff, noteOn, notePressure } from './midi/messages.ts';
 import { defaultSampleFx, sameSampleFx, type SampleFx } from './sample-fx.ts';
 import { WHOLE } from './sample-loop.ts';
 import { renderSample, stretchSample } from './sample-renderer.ts';
@@ -822,6 +822,14 @@ export class Channel {
   hit(velocity = 1, at = performance.now()): void {
     for (const c of [this, ...this.layers().filter((c) => !c.muted)]) c.strike(velocity, at);
     this.onHit(STEP_NOTE, velocity, at);
+  }
+  /** Apaga lo que suena del canal y de sus capas, como un plato al agarrarlo. */
+  choke(): void {
+    for (const c of [this, ...this.layers()]) {
+      // En un equipo, el canal MIDI puede ser el de toda la batería: solo esa nota.
+      if (c.midi) for (const value of [127, 0]) c.onSend(c.midi, notePressure(c.midi.channel, STEP_NOTE, value));
+      else c.silence();
+    }
   }
   private strike(velocity: number, pressedAt: number): void {
     const seconds = this.segments.at(-1)?.stepSeconds ?? this.stepSeconds ?? 15 / 130;

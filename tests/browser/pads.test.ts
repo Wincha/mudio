@@ -9,6 +9,10 @@ const hit = (page: Page, ...notes: number[]) => page.evaluate((notes) => {
     fakeMidi.play('Batería', 0x89, n, 0);
   }
 }, notes);
+const grip = (page: Page, note: number) => page.evaluate((note) => {
+  const { fakeMidi } = window as unknown as { fakeMidi: { play(name: string, ...data: number[]): void } };
+  for (const v of [127, 0]) fakeMidi.play('Batería', 0xa9, note, v);
+}, note);
 const pads = (page: Page) => page.getByRole('dialog', { name: 'Pads y batería' });
 const row = (page: Page, name: string) => pads(page).locator('.pads-row').filter({ has: page.getByRole('button', { name, exact: true }) });
 
@@ -57,5 +61,35 @@ test('una batería toca cada canal con su parche: se golpea para elegirlo, se re
   await page.keyboard.press('Alt+Shift+R');
   for (const [channel, steps] of [[0, 1], [1, 0], [2, 1], [3, 1]]) {
     await expect(page.locator('.channel').nth(channel).locator('.step[aria-pressed=true]')).toHaveCount(steps);
+  }
+});
+
+test('agarrar un plato lo apaga, y se puede volver a golpear', async ({ page }) => {
+  await open(page);
+  // Diez segundos sonando.
+  const rate = 8000;
+  const buffer = Buffer.alloc(44 + rate * 20);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + rate * 20, 4);
+  buffer.write('WAVEfmt ', 8);
+  [[16, 4], [1, 2], [1, 2], [rate, 4], [rate * 2, 4], [2, 2], [16, 2]].reduce((at, [value, bytes]) => buffer.writeUIntLE(value, at, bytes), 16);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(rate * 20, 40);
+  for (let i = 0; i < rate * 10; i++) buffer.writeInt16LE(Math.round(9000 * Math.sin(i / 3)), 44 + i * 2);
+  await page.locator('.channel').nth(3).locator('.name').click();
+  await page.locator('.window input[type=file]').first().setInputFiles({ name: 'plato.wav', mimeType: 'audio/wav', buffer });
+  await expect(page.locator('.channel').nth(3).locator('.name')).toHaveText('plato');
+  await menu(page, 3);
+  await hit(page, 49);
+  await pads(page).getByRole('button', { name: 'Cerrar' }).click();
+  // El elegido es otro: suena por su parche.
+  await page.locator('.channel').nth(1).locator('.name').click();
+  const level = async () => Number(await page.getByRole('meter').first().getAttribute('aria-valuenow'));
+  for (let i = 0; i < 2; i++) {
+    await hit(page, 49);
+    await page.waitForTimeout(1000);
+    expect(await level()).toBeGreaterThan(-40);
+    await grip(page, 49);
+    await expect.poll(level, { timeout: 4000 }).toBeLessThan(-50);
   }
 });

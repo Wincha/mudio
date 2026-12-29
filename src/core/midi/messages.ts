@@ -2,6 +2,8 @@
 export type MidiMessage =
   | { type: 'on'; channel: number; note: number; velocity: number }
   | { type: 'off'; channel: number; note: number }
+  /** Lo que se aprieta una tecla ya pulsada, o un plato al agarrarlo. */
+  | { type: 'pressure'; channel: number; note: number; value: number }
   | { type: 'control'; channel: number; control: number; value: number }
   /** La rueda de tono, de -1 a 1. */
   | { type: 'bend'; channel: number; value: number };
@@ -23,6 +25,7 @@ export function parseMidi(data: Uint8Array): MidiMessage | undefined {
     case 0x8: return { type: 'off', channel, note: a };
     // Con fuerza 0 también es soltar.
     case 0x9: return b === 0 ? { type: 'off', channel, note: a } : { type: 'on', channel, note: a, velocity: b };
+    case 0xa: return { type: 'pressure', channel, note: a, value: b };
     case 0xb: return { type: 'control', channel, control: a, value: b };
     case 0xe: {
       const v = (b << 7 | a) - CENTER;
@@ -36,6 +39,7 @@ const seven = (v: number) => Math.min(Math.max(Math.round(v), 0), 127);
 
 export const noteOn = (channel: number, note: number, velocity: number) => [0x90 | channel, seven(note), Math.max(seven(velocity), 1)];
 export const noteOff = (channel: number, note: number) => [0x80 | channel, seven(note), 64];
+export const notePressure = (channel: number, note: number, value: number) => [0xa0 | channel, seven(note), seven(value)];
 export const controlChange = (channel: number, control: number, value: number) => [0xb0 | channel, seven(control), seven(value)];
 export function pitchBend(channel: number, value: number): number[] {
   const v = CENTER + Math.round(Math.min(Math.max(value, -1), 1) * (value > 0 ? CENTER - 1 : CENTER));
