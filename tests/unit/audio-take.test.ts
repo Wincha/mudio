@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AudioTake, lapsOf } from '../../src/core/audio-take.ts';
+import { AudioTake, overloads, lapsOf } from '../../src/core/audio-take.ts';
 
 const chunk = (frame: number, ...x: number[]) => ({ frame, sides: [Float32Array.from(x), Float32Array.from(x, (v) => -v)] as [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] });
 
@@ -27,4 +27,20 @@ test('lo grabado en bucle se parte en vueltas: la primera puede empezar a medias
   expect(lapsOf(1.2 + 0.2, 20, loop)).toEqual({ clips: [{ start: 20, skip: 0, length: 12 }], best: 0 });
   // Sin llegar al final de la primera, es lo que hay.
   expect(lapsOf(0.5, 20, loop)).toEqual({ clips: [{ start: 20, skip: 0 }], best: 0 });
+});
+
+test('cuántas veces ha saturado la entrada: cada racha pegada al tope, y las que van seguidas, una', () => {
+  const rate = 1000;
+  const x = new Float32Array(3 * rate).fill(0.5);
+  expect(overloads([x], rate)).toBe(0);
+  // Un pico suelto no es saturar.
+  x[10] = 1;
+  expect(overloads([x], rate)).toBe(0);
+  x.fill(1, 100, 104);
+  x.fill(-1, 110, 115);
+  x.fill(1, 2000, 2003);
+  expect(overloads([x], rate)).toBe(2);
+  const other = new Float32Array(3 * rate);
+  other.fill(1, 1200, 1205);
+  expect(overloads([x, other], rate)).toBe(3);
 });

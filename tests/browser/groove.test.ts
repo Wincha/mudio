@@ -79,27 +79,44 @@ test('el tempo, a golpes: con una tecla, y se puede cancelar', async ({ page }) 
   await expect(page.locator('#bpm')).toHaveValue('130');
 });
 
-test('el tempo de un sample se mide y se lleva a la canción', async ({ page }) => {
-  await open(page);
-  const rate = 22050;
-  const frames = Math.round((rate * 8 * 60) / 96);
-  const wav = Buffer.alloc(44 + frames * 2);
-  wav.write('RIFF', 0); wav.writeUInt32LE(36 + frames * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(frames * 2, 40);
-  for (let i = 0; i < frames; i++) {
-    const t = (i / rate) % (60 / 96);
-    wav.writeInt16LE(Math.round(20000 * Math.exp(-t * 25) * Math.sin(2 * Math.PI * 90 * t)), 44 + i * 2);
-  }
-  await page.locator('#workspace').evaluate((el, bytes) => {
+/** Suelta un sonido con un golpe en cada tiempo, tras `lead` segundos callado, y abre la medida de su tempo. */
+async function measure(page: Page, bpm: number, seconds: number, lead = 0): Promise<void> {
+  // Lo hace la propia página: pasárselo costaría más que todo lo demás.
+  await page.locator('#workspace').evaluate((el, [bpm, seconds, lead]) => {
+    const rate = 22050;
+    const frames = Math.round(rate * seconds);
+    const view = new DataView(new ArrayBuffer(44 + frames * 2));
+    const text = (at: number, all: string) => [...all].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, frames * 2, true);
+    for (let i = 0; i < frames; i++) {
+      const t = (i / rate - lead) % (60 / bpm);
+      view.setInt16(44 + i * 2, Math.round((t < 0 ? 0 : 20000) * Math.exp(-t * 25) * Math.sin(2 * Math.PI * 90 * t)), true);
+    }
     const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(new File([new Uint8Array(bytes)], 'bucle.wav'));
+    dataTransfer.items.add(new File([view.buffer], 'bucle.wav'));
     el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
-  }, [...wav]);
+  }, [bpm, seconds, lead]);
   await expect(page.locator('.channel')).toHaveCount(5);
   await page.locator('.channel').nth(4).locator('.name').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Medir el tempo…' }).click();
+}
+
+test('el tempo de un sample se mide y se lleva a la canción', async ({ page }) => {
+  await open(page);
+  await measure(page, 96, 5);
   await expect(page.getByRole('menu')).toContainText('bucle: 96 BPM');
   await page.getByRole('menuitem', { name: '96 BPM' }).first().click();
   await expect(page.locator('#bpm')).toHaveValue('96');
   await saved(page);
+});
+
+test('una base ajena pone su tempo con decimales, y su primer golpe cae en el compás', async ({ page }) => {
+  await open(page);
+  await measure(page, 92.5, 65, 0.73);
+  await page.getByRole('group', { name: 'La canción, a su tempo, y el primer golpe en un compás' }).getByRole('menuitem', { name: '92,5 BPM' }).click();
+  await expect(page.locator('#bpm')).toHaveValue('92.5');
+  await expect(page.locator('#hint')).toContainText('Quitados 0.73 s');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#bpm')).toHaveValue('130');
 });

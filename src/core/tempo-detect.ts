@@ -7,6 +7,14 @@ const [SLOWEST, FASTEST] = [60, 200];
 const LONGEST = 120;
 /** Lo que tiene que cuadrar, frente al mejor, el tempo con el que un sonido dura compases justos. */
 const LOOP = 0.6;
+/** Medidas de cada lado al buscar un golpe grave. */
+const SIDE = 8;
+/** Segundos de lo más largo que se toma por un bucle: una canción entera cuadra siempre con algún número de compases. */
+const LONGEST_LOOP = 60;
+/** Segundos que puede sobrarle o faltarle a un bucle para darlo por justo. */
+const LOOSE = 0.1;
+/** Segundos que puede separarse, de principio a fin, al darle un número redondo. */
+const DRIFT = 0.03;
 
 export interface Detected {
   bpm: number;
@@ -83,13 +91,13 @@ export function detectTempo(x: Float32Array, rate: number): Detected | undefined
   };
   for (let bpm = SLOWEST; bpm <= FASTEST; bpm += 0.25) best = pick(best, bpm);
   // Un bombo a contratiempo (cada tres pasos) se repite más que el propio pulso: si con otro tempo dura compases justos, es ese.
-  const exact = loopTempo(x.length / rate) ?? 0;
+  const exact = x.length / rate <= LONGEST_LOOP ? loopTempo(x.length / rate) ?? 0 : 0;
   const whole = [exact / 2, exact, exact * 2].filter((b) => b >= SLOWEST && b <= FASTEST).reduce(pick, { ...best, score: -Infinity });
   if (whole.score > LOOP * best.score) best = whole;
   if (best.sure < 0.05) return undefined;
   // Más fino cuanto más lejos se mire: el error se reparte entre los tiempos.
   let { lag } = best;
-  for (const n of [4, 8, 16, 32]) {
+  for (const n of [4, 8, 16, 32, 64, 128]) {
     if (lag * n >= frames * 0.8) break;
     const middle = Math.round(lag * n);
     let top = middle;
@@ -104,10 +112,60 @@ export function detectTempo(x: Float32Array, rate: number): Detected | undefined
   // Un bucle recortado dura compases justos: si cuadra, su duración es la medida más fina que hay.
   const seconds = x.length / rate;
   const beats = Math.round((seconds * bpm) / 60 / 4) * 4;
-  if (beats >= 4 && Math.abs((beats * 60) / seconds / bpm - 1) < 0.01) bpm = (beats * 60) / seconds;
+  if (beats >= 4 && Math.abs((beats * 60) / bpm - seconds) < Math.min(LOOSE, seconds * 0.01)) bpm = (beats * 60) / seconds;
   // Casi siempre es un número redondo.
   const round = Math.round(bpm);
-  return { bpm: Math.abs(bpm - round) < 0.12 ? round : Math.round(bpm * 100) / 100, sure: Math.min(1, best.sure) };
+  return { bpm: Math.abs(bpm - round) < Math.min(0.12, Math.max(DRIFT / seconds * bpm, 0.01)) ? round : Math.round(bpm * 100) / 100, sure: Math.min(1, best.sure) };
+}
+
+/**
+ * Segundos que sobran por delante para que el primer golpe caiga al principio de un compás de cuatro. Lo que haya antes de él, si
+ * son compases enteros, se queda.
+ */
+export function leadIn(x: Float32Array, rate: number, bpm: number): number {
+  const hop = Math.max(1, Math.round(rate * HOP));
+  const frames = Math.floor(Math.min(x.length, LONGEST * rate) / hop);
+  // El pulso lo llevan los graves: con lo demás, un charles a contratiempo mandaría tanto como el bombo.
+  const soft = 1 - Math.exp((-2 * Math.PI * 150) / rate);
+  const low = new Float32Array(frames);
+  let [y, z] = [0, 0];
+  for (let k = 0; k < frames; k++) {
+    for (let i = k * hop; i < (k + 1) * hop; i++) {
+      y += soft * (x[i] - y);
+      z += soft * (y - z);
+      low[k] += z * z;
+    }
+  }
+  // De antes a después, cada lado con un par de vueltas de un bajo: si no, él solo ya parecería subir y bajar.
+  const side = (k: number) => { let sum = 0; for (let i = k; i < k + SIDE; i++) sum += low[i] ?? 0; return sum; };
+  const rise = low.map((_, k) => Math.max(0, side(k) - side(k - SIDE)));
+  const beat = (60 / bpm / hop) * rate;
+  /** Lo que sube cerca de ahí: un golpe no cae siempre en la misma medida. */
+  const near = (at: number) => {
+    const k = Math.round(at);
+    return Math.max(rise[k - 1] ?? 0, rise[k] ?? 0, rise[k + 1] ?? 0);
+  };
+  let best = { sum: 0, phase: 0, beats: 1 };
+  for (let phase = 0; phase < beat; phase++) {
+    let [sum, beats] = [0, 0];
+    for (let at = phase; at < frames; at += beat) {
+      sum += rise[Math.round(at)] + 0.5 * near(at);
+      beats++;
+    }
+    if (sum > best.sum) best = { sum, phase, beats };
+  }
+  if (best.sum <= 0) return 0;
+  let at = best.phase;
+  while (at < frames && near(at) < (0.3 * best.sum) / best.beats) at += beat;
+  // Dentro de ese trozo, donde empieza de verdad.
+  const from = Math.max(0, Math.round((at - 2) * hop));
+  const piece = x.subarray(from, Math.round((at + 3) * hop));
+  const top = piece.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const quiet = x.subarray(Math.max(0, from - 4 * hop), from).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const first = (from + Math.max(0, piece.findIndex((v) => Math.abs(v) > quiet + 0.1 * (top - quiet)))) / rate;
+  const over = first % (240 / bpm);
+  // Lo que no se oye no se toca.
+  return over < 0.005 || over > 240 / bpm - 0.005 ? 0 : over;
 }
 
 /** Entre dos golpes de más de esto, se empieza de nuevo. */

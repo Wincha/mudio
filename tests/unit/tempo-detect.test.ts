@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { random } from '../../src/core/melody.ts';
-import { detectTempo, loopTempo, tapTempo } from '../../src/core/tempo-detect.ts';
+import { detectTempo, leadIn, loopTempo, tapTempo } from '../../src/core/tempo-detect.ts';
 
 const RATE = 22050;
 /** Un ritmo: bombo en cada tiempo, caja en el dos y el cuatro y charles a corcheas, con un bajo sostenido debajo. */
@@ -94,4 +94,27 @@ test('lo que puede medir un bucle, si dura compases justos', () => {
   expect(loopTempo((8 * 60) / 140)).toBeCloseTo(140);
   expect(loopTempo((4 * 60) / 174)).toBeCloseTo(87);
   expect(loopTempo(0.3)).toBeUndefined();
+});
+
+test('una canción entera no se toma por un bucle: su tempo, justo hasta el final', () => {
+  for (const [bpm, seconds, offset] of [[92.5, 180, 0.73], [87.3, 200, 0.2], [128, 180, 0]] as const) {
+    const found = detectTempo(beat(bpm, seconds, { offset }), RATE)!.bpm;
+    // En toda la canción, lo que se separa no llega a oírse.
+    expect(Math.abs(seconds * (found / bpm - 1)), `${bpm}: ${found}`).toBeLessThan(0.03);
+  }
+}, 20_000);
+
+test('el primer golpe, al principio de un compás, sin quitar más de lo que sobra', () => {
+  for (const [bpm, offset] of [[92.5, 0.73], [140, 0.05], [120, 1.9]] as const) {
+    expect(leadIn(beat(bpm, 20, { offset }), RATE, bpm), String(bpm)).toBeCloseTo(offset, 2);
+  }
+  // Con una introducción sin batería, se quedan sus compases enteros.
+  const x = beat(100, 30, { offset: 0.4, bass: 0.02 });
+  const intro = new Float32Array(Math.round(2 * 2.4 * RATE)).map((_, i) => 0.02 * Math.sin(i / 9));
+  const both = new Float32Array(intro.length + x.length);
+  both.set(intro);
+  both.set(x, intro.length);
+  expect(leadIn(both, RATE, 100)).toBeCloseTo(0.4, 2);
+  expect(leadIn(beat(120, 8), RATE, 120)).toBe(0);
+  expect(leadIn(new Float32Array(RATE), RATE, 120)).toBe(0);
 });

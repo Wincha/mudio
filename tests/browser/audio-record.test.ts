@@ -266,3 +266,25 @@ test('lo que se toca encima de lo que se oye queda grabado en su sitio', async (
   // El paso del micro por el navegador ya lleva unos 10 ms, y este no lo dice.
   expect(Math.abs(recorded - played)).toBeLessThan(0.03);
 });
+
+test('si la entrada ha saturado, se dice al acabar: esa toma ya no tiene arreglo', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega es de Chromium');
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const loud = new GainNode(ctx, { gain: 4 });
+      const out = new MediaStreamAudioDestinationNode(ctx);
+      const wave = new OscillatorNode(ctx, { frequency: 200 });
+      wave.connect(loud).connect(out);
+      wave.start();
+      return out.stream;
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await chooseInput(page);
+  await start(page);
+  await page.waitForTimeout(1500);
+  await page.locator('#record').click();
+  await expect(page.locator('#hint')).toContainText('La entrada ha saturado (×1)');
+});

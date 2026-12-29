@@ -1,6 +1,6 @@
 import type { Precision } from '../core/precision.ts';
 import type { AudioOutput } from '../engines/audio-system.ts';
-import { AudioTake, lapsOf, type Laps } from '../core/audio-take.ts';
+import { AudioTake, lapsOf, overloads, type Laps } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
 import { freezeChannel, freezeTrack, sungNotes, type Watch } from '../core/export.ts';
 import { LANGUAGES } from '../core/languages.ts';
@@ -18,6 +18,7 @@ import { t } from '../i18n/index.ts';
 import type { AudioCapture } from './recording.ts';
 import { mediaKind } from '../core/media.ts';
 import { NO_STRETCH } from '../core/stretch.ts';
+import { showDone } from './hint.ts';
 import { soundOf, type Sound } from './sound-drag.ts';
 
 export interface AudioClipsHost {
@@ -83,9 +84,12 @@ export function createAudioClips(host: AudioClipsHost) {
           project.hold(true);
           try {
             const base = over && song.place(over, song.freeTrack(song.start, song.patternLength(over)), song.start);
-            for (const { input, track } of tracks) await keepTake(input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]], track, laps);
+            const heard = tracks.map(({ input, track }) => ({ track, sides: input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]] }));
+            for (const { track, sides } of heard) await keepTake(sides, track, laps);
             if (base) song.repeatUntil(base, Math.max(...song.clips.map((c) => c.start + song.clipLength(c))));
-            if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
+            const hot = Math.max(...heard.map((x) => overloads(x.sides, ctx.sampleRate)));
+            if (hot > 0) showDone(t('record.hot', { n: hot }));
+            else if (laps.clips.length > 1) hint(t('record.takes', { n: laps.clips.length }));
           } finally {
             project.hold(false);
           }

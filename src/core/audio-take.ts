@@ -28,6 +28,26 @@ export class AudioTake {
   }
 }
 
+/** Muestras seguidas en el tope para que sea saturar, y no un pico que llega justo. */
+const FLAT = 3;
+/** Segundos sin saturar para que lo siguiente cuente como otra vez. */
+const APART = 0.25;
+
+/** Cuántas veces ha saturado lo grabado, en cualquiera de sus lados: eso ya no se arregla después. */
+export function overloads(sides: readonly Float32Array[], rate: number): number {
+  let [times, last] = [0, -Infinity];
+  const runs = sides.map(() => 0);
+  for (let i = 0; i < (sides[0]?.length ?? 0); i++) {
+    for (let s = 0; s < sides.length; s++) {
+      runs[s] = Math.abs(sides[s][i]) >= 0.999 ? runs[s] + 1 : 0;
+      if (runs[s] < FLAT) continue;
+      if (i - last > APART * rate) times++;
+      last = i;
+    }
+  }
+  return times;
+}
+
 /** El bucle en el que se ha grabado: sus pasos, y los segundos de la primera vuelta y de las demás. */
 export interface TakeLoop { start: number; end: number; first: number; lap: number }
 
