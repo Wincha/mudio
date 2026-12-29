@@ -12,7 +12,8 @@ import { encodeMp3, mp3Rate } from '../core/mp3.ts';
 import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
-import { hasTab, projectToScore } from '../core/score.ts';
+import { hasGuitar, hasTab, projectToScore } from '../core/score.ts';
+import { CAPO_MAX, TUNINGS, type Tablature } from '../core/tablature.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type LoopPoints, type WavFormat } from '../core/wav.ts';
 import type { MediaFiles } from './media.ts';
@@ -80,7 +81,8 @@ export function createExport(host: ExportHost) {
   let split: Split = 'mix';
   let size: VideoSize = '720p';
   let sound = true;
-  let tab = true;
+  let tab: Tablature['tuning'] | 'off' = 'normal';
+  let capo = 0;
   let level: (typeof LEVELS)[number] = 0;
   let running: AbortController | undefined;
   let refresh = () => {};
@@ -124,8 +126,10 @@ export function createExport(host: ExportHost) {
       () => size, (v) => { size = v; refresh(); });
     const audio = createSelect<boolean>('export.sound', [{ value: true, label: 'export.sound.on' }, { value: false, label: 'export.sound.off' }],
       () => sound, (v) => { sound = v; refresh(); });
-    const tabs = createSelect<boolean>('export.tab', [{ value: true, label: 'export.tab.on' }, { value: false, label: 'export.tab.off' }],
+    const tabs = createSelect<typeof tab>('export.tab', [...TUNINGS, 'off' as const].map((value) => ({ value, label: `export.tab.${value}` as const })),
       () => tab, (v) => { tab = v; refresh(); });
+    const capos = createSelect<number>('sheet.capo', Array.from({ length: CAPO_MAX + 1 }, (_, value) => ({ value, label: 'sheet.capo.none' as const, ...(value > 0 && { name: `${value}` }) })),
+      () => capo, (v) => { capo = v; refresh(); });
     const levels = createSelect<(typeof LEVELS)[number]>('export.level', LEVELS.map((value) => ({ value, label: value === 0 ? 'export.level.none' : `export.level.${-value}` as Key })),
       () => level, (v) => { level = v; refresh(); });
     const precision = precisionSelect('precision.export', host.precision.get, host.precision.set);
@@ -135,6 +139,7 @@ export function createExport(host: ExportHost) {
     const splitRow = row('export.split', parts.el);
     const videoRows = [row('export.size', sizes.el), row('export.sound', audio.el)];
     const tabRow = row('export.tab', tabs.el);
+    const capoRow = row('sheet.capo', capos.el);
     const info = div('dim export-info');
     const about = div('dim');
     const bar = document.createElement('progress');
@@ -184,6 +189,7 @@ export function createExport(host: ExportHost) {
       levelRow.hidden = video || notes || split !== 'mix';
       endRow.hidden = precisionRow.hidden = notes;
       tabRow.hidden = format !== 'score' || !hasTab(state);
+      capoRow.hidden = tabRow.hidden || tab === 'off' || !hasGuitar(state);
       about.hidden = video;
       tag(about, 'text', format === 'score' ? 'export.format.score.tip' : notes ? 'export.format.midi.tip' : kbps && (ending === 'loop' || ending === 'intro') ? 'export.loop.mp3' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
@@ -198,7 +204,7 @@ export function createExport(host: ExportHost) {
       go.disabled = empty || (unmarked && !notes);
       cancel.hidden = bar.hidden = !busy;
       share.hidden = busy || !done;
-      for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio, tabs]) (el as HTMLButtonElement).disabled = busy;
+      for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio, tabs, capos]) (el as HTMLButtonElement).disabled = busy;
     };
     const say = (text: string) => {
       status.textContent = text;
@@ -247,7 +253,7 @@ export function createExport(host: ExportHost) {
           if (song.parts.length === 0) throw new Error(t('export.noNotes'));
           file = new Blob([writeMidiFile(song)], { type: MIDI.type });
         } else if (format === 'score') {
-          const score = projectToScore(state, state.info.title || name, pattern?.id, language(), tab);
+          const score = projectToScore(state, state.info.title || name, pattern?.id, language(), tab === 'off' ? undefined : { tuning: tab, capo });
           if (!score) throw new Error(t('export.noNotes'));
           file = new Blob([score], { type: SCORE.type });
         } else if (video) {
@@ -345,7 +351,7 @@ export function createExport(host: ExportHost) {
 
     refresh();
     return div('export',
-      row('export.what', what.el), endRow, row('export.format', quality.el), precisionRow, splitRow, levelRow, ...videoRows, tabRow,
+      row('export.what', what.el), endRow, row('export.format', quality.el), precisionRow, splitRow, levelRow, ...videoRows, tabRow, capoRow,
       about, info, div('line', go, share, bar, cancel), status);
   }
 

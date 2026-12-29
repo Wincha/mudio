@@ -158,6 +158,12 @@ test('con una guitarra, se puede pedir la tablatura', async ({ page }) => {
   await page.getByRole('menuitemcheckbox', { name: 'Partitura (MusicXML)' }).click();
   expect(await save()).toContain('<sign>TAB</sign>');
   await win.getByRole('button', { name: 'Tablatura', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'DADGAD' }).click();
+  await win.getByRole('button', { name: 'Cejilla', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '3', exact: true }).click();
+  expect(await save()).toMatch(/<staff-tuning line="6"><tuning-step>D<.*<capo>3<\/capo>/);
+  await win.getByRole('button', { name: 'Tablatura', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'No', exact: true }).click();
+  await expect(win.getByRole('button', { name: 'Cejilla', exact: true })).toBeHidden();
   expect(await save()).not.toContain('TAB');
 });

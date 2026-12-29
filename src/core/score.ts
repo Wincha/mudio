@@ -11,7 +11,7 @@ import { type SongKey } from './song-key.ts';
 import { LANGUAGES, type Language } from './languages.ts';
 import { lyricsOnNotes, type LyricLine } from './lyrics.ts';
 import { eventsIn } from './step-sequencer.ts';
-import { fingerings, tuningFor } from './tablature.ts';
+import { fingerings, isGuitar, tuningFor, type Tablature } from './tablature.ts';
 
 /** Partes de una negra y de un paso: caben fusas y tresillos de semicorchea. */
 const QUARTER = 24;
@@ -241,6 +241,7 @@ interface Part {
   raw: { start: number; end: number; note: number; text?: string }[];
   /** Si es la tablatura de la anterior, lo que suena cada cuerda. */
   tab?: readonly number[];
+  capo?: number;
 }
 
 /** Con qué claves: dos pentagramas, si va de un lado a otro del teclado. */
@@ -259,8 +260,11 @@ function clefsOf({ program = 0, raw }: Part): Clef[] {
 /** Si algo de lo que suena se toca con trastes. */
 export const hasTab = (state: ProjectState) => state.channels.some((c) => !c.muted && !c.visual && tuningFor(programOf(c), [60]) !== undefined);
 
+/** Si es una guitarra, a la que se le puede poner cejilla. */
+export const hasGuitar = (state: ProjectState) => state.channels.some((c) => !c.muted && !c.visual && isGuitar(programOf(c) ?? -1));
+
 /** La partitura de la canción, o de un patrón. Nada si no hay notas. Se escribe derecho: ni el swing ni los efectos de nota. */
-export function projectToScore(state: ProjectState, title: string, pattern?: number, language: string = 'es', tabs = false): string | undefined {
+export function projectToScore(state: ProjectState, title: string, pattern?: number, language: string = 'es', tabs?: Tablature): string | undefined {
   // La que se eligió en el karaoke; si no, el único canal que se llame como una.
   const named = state.channels.filter((c) => !c.muted && !c.visual && /\b(voz|veu|voice|vocals?|voix|voce|ahots\w*|canto?|melod\w*|mélod\w*|lead)\b/i.test(c.name));
   const chosen = state.channels.find((c) => c.visual?.id === 'karaoke' && c.visual.params.melody)?.visual!.params.melody;
@@ -297,8 +301,8 @@ export function projectToScore(state: ProjectState, title: string, pattern?: num
       }
     });
     if (part.raw.length > 0) parts.push(part);
-    const tab = tabs && part.raw.length > 0 ? tuningFor(part.program!, part.raw.map((n) => n.note)) : undefined;
-    if (tab) parts.push({ ...part, name: `${c.name} (TAB)`, raw: part.raw.map(({ start, end, note }) => ({ start, end, note })), tab });
+    const tab = tabs && part.raw.length > 0 ? tuningFor(part.program!, part.raw.map((n) => n.note), tabs) : undefined;
+    if (tab) parts.push({ ...part, name: `${c.name} (TAB)`, raw: part.raw.map(({ start, end, note }) => ({ start, end, note })), tab, capo: isGuitar(part.program!) ? tabs!.capo : 0 });
     if (c.id === melody && lines.length > 0 && !part.raw.some((n) => n.text)) putLyrics(part.raw, lines, c.synth?.id === 'voice' ? LANGUAGES[c.synth.params.language ?? 0] ?? spoken : spoken);
   });
   if (drums.raw.length > 0) parts.push(drums);
@@ -345,7 +349,7 @@ interface Whole { measures: readonly Measure[]; key: Key; bpm: readonly number[]
 function writePart(part: Part, index: number, { measures, key: { fifths, minor }, bpm, markers }: Whole): string {
   const drum = part.program === undefined;
   const beats = beatsOf(measures, part.raw.map((n) => n.start).sort((a, b) => a - b));
-  const { tab } = part;
+  const { tab, capo = 0 } = part;
   const clefs: Clef[] = tab ? [{ sign: 'TAB', line: 5 }] : drum ? [{ sign: 'percussion', line: 2 }] : clefsOf(part);
   const staves = clefs.map((_, s) => part.raw.filter((n) => clefs.length === 1 || (n.note < 60) === (s === 1)));
   const voices = staves.flatMap((raw, staff) => {
@@ -355,7 +359,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
       .map((groups, v) => ({ groups, staff: staff + 1, number: staff * VOICES + at + v + 1, up: drum ? line[0].note !== 36 : undefined, next: 0 })));
   });
 
-  const found = tab && fingerings(voices[0].groups.map((g) => g.notes.map((n) => n.note)), tab);
+  const found = tab && fingerings(voices[0].groups.map((g) => g.notes.map((n) => n.note)), tab, capo);
   const places = found && new Map(voices[0].groups.map((g, i) => [g, found[i]]));
 
   let before = '';
@@ -366,7 +370,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
     const attributes = [
       i === 0 ? `<divisions>${QUARTER}</divisions><key><fifths>${drum ? 0 : fifths}</fifths></key>` : '',
       meter !== before ? `<time><beats>${count}</beats><beat-type>${unit}</beat-type></time>` : '',
-      i === 0 ? `${clefs.length > 1 ? `<staves>${clefs.length}</staves>` : ''}${clefs.map((c, n) => `<clef${clefs.length > 1 ? ` number="${n + 1}"` : ''}><sign>${c.sign}</sign><line>${c.line}</line>${c.octave ? `<clef-octave-change>${c.octave}</clef-octave-change>` : ''}</clef>`).join('')}${tab ? staffDetails(tab) : ''}` : '',
+      i === 0 ? `${clefs.length > 1 ? `<staves>${clefs.length}</staves>` : ''}${clefs.map((c, n) => `<clef${clefs.length > 1 ? ` number="${n + 1}"` : ''}><sign>${c.sign}</sign><line>${c.line}</line>${c.octave ? `<clef-octave-change>${c.octave}</clef-octave-change>` : ''}</clef>`).join('')}${tab ? staffDetails(tab, capo) : ''}` : '',
     ].join('');
     before = meter;
     const here = markers.filter(({ step }) => step * STEP >= m.from && step * STEP < end);
@@ -437,7 +441,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
           const group = tuplet(p);
           const strings = places?.get(g);
           g.notes.map((n, i) => ({ ...n, on: strings?.[i] })).filter((n) => !strings || n.on).forEach(({ note: said, text, on }, k) => {
-            const note = on ? tab![on.string - 1] + on.fret : said;
+            const note = on ? tab![on.string - 1] + capo + on.fret : said;
             const ties = `${stop ? '<tie type="stop"/>' : ''}${start ? '<tie type="start"/>' : ''}`;
             const tied = `${stop ? '<tied type="stop"/>' : ''}${start ? '<tied type="start"/>' : ''}`;
             const place = drum ? PLACES[note] ?? tomPlace(note) : undefined;
@@ -468,10 +472,10 @@ function strums(groups: readonly Written[]): Written[] {
 }
 
 /** Las cuerdas, de abajo arriba. */
-const staffDetails = (tuning: readonly number[]) => `<staff-details><staff-lines>${tuning.length}</staff-lines>${[...tuning].reverse().map((note, i) => {
+const staffDetails = (tuning: readonly number[], capo: number) => `<staff-details><staff-lines>${tuning.length}</staff-lines>${[...tuning].reverse().map((note, i) => {
   const { step, octave } = spell(note, 0);
   return `<staff-tuning line="${i + 1}"><tuning-step>${step}</tuning-step><tuning-octave>${octave}</tuning-octave></staff-tuning>`;
-}).join('')}</staff-details>`;
+}).join('')}${capo ? `<capo>${capo}</capo>` : ''}</staff-details>`;
 
 /** Los golpes duran hasta el siguiente, o lo que quede de su tiempo: un silencio detrás de cada uno no se lee. */
 function hits(groups: readonly Written[], beats: readonly Beat[]): Written[] {

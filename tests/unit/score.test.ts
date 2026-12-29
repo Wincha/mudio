@@ -5,6 +5,7 @@ import { buildDemo, DEMOS } from '../../src/core/demos.ts';
 import { defaultProject, type PackedNote, type ProjectState } from '../../src/core/project-state.ts';
 import { readScore } from '../../src/core/score-read.ts';
 import { hasTab, keyOf, projectToScore, spell } from '../../src/core/score.ts';
+import { TABLATURE, type Tablature } from '../../src/core/tablature.ts';
 
 /** Un proyecto con esas notas (paso, duración, nota) en un canal melódico y el patrón puesto en la canción. */
 function song(notes: [number, number, number][], more: Partial<ProjectState> = {}): ProjectState {
@@ -136,7 +137,7 @@ describe('partitura', () => {
     p.channels[0] = { ...p.channels[0], name: 'Guitarra', synth: { id: 'guitar', params: {} } as never };
     expect(hasTab(p)).toBe(true);
     expect(xml(p)).not.toContain('TAB');
-    const doc = projectToScore(p, 'Prueba', undefined, 'es', true)!;
+    const doc = projectToScore(p, 'Prueba', undefined, 'es', TABLATURE)!;
     const tab = doc.slice(doc.indexOf('<part id="P2">'));
     expect(doc).toContain('<part-name>Guitarra (TAB)</part-name>');
     expect(tab).toContain('<clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines><staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave>');
@@ -144,6 +145,25 @@ describe('partitura', () => {
     expect(tab).not.toContain('<accidental>');
     checkBars(doc);
     expect(readScore(doc).parts.map((x) => [x.name, x.notes.length])).toEqual([['Guitarra', 5]]);
+  });
+
+  test('con otra afinación y con cejilla, los trastes son otros y las notas, las mismas', () => {
+    // Un la mayor tocado con la postura de sol: cejilla en el 2.
+    const p = song([[0, 16, 45], [0, 16, 49], [0, 16, 52], [0, 16, 57], [0, 16, 61], [0, 16, 69]]);
+    p.channels[0] = { ...p.channels[0], name: 'Guitarra', synth: { id: 'guitar', params: {} } as never };
+    const tab = (how: Partial<Tablature>) => {
+      const doc = projectToScore(p, 'x', undefined, 'es', { ...TABLATURE, ...how })!;
+      return doc.slice(doc.indexOf('<part id="P2">'));
+    };
+    const frets = (doc: string) => [...doc.matchAll(/<string>(\d)<\/string><fret>(\d+)</g)].map(([, s, f]) => `${s}:${f}`);
+    const capo = tab({ capo: 2 });
+    expect(frets(capo)).toEqual(['6:3', '5:2', '4:0', '3:0', '2:0', '1:3']);
+    expect(capo).toMatch(/<staff-tuning line="1"><tuning-step>E<\/tuning-step>.*<\/staff-tuning><capo>2<\/capo><\/staff-details>/);
+    expect(notesOf(capo)).toEqual(notesOf(tab({})));
+    const down = tab({ tuning: 'whole' });
+    expect(down).toContain('<staff-tuning line="1"><tuning-step>D</tuning-step><tuning-octave>2</tuning-octave>');
+    expect(down).not.toContain('<capo>');
+    expect(notesOf(down)).toEqual(notesOf(capo));
   });
 
   test('la letra del karaoke va debajo de su melodía', () => {

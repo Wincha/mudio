@@ -6,6 +6,17 @@ export interface Place { string: number; fret: number }
 /** Lo que suena cada cuerda al aire, de la más aguda a la más grave. */
 const GUITAR = [64, 59, 55, 50, 45, 40];
 const BASS = [43, 38, 33, 28];
+/** Las afinaciones que se pueden elegir, de guitarra y de bajo. Con la normal, la sexta baja a re si la canción lo pide. */
+const TUNED = {
+  normal: [GUITAR, BASS], dropD: [[64, 59, 55, 50, 45, 38], [43, 38, 33, 26]], half: [GUITAR.map((n) => n - 1), BASS.map((n) => n - 1)],
+  whole: [GUITAR.map((n) => n - 2), BASS.map((n) => n - 2)], dadgad: [[62, 57, 55, 50, 45, 38], BASS], openG: [[62, 59, 55, 50, 43, 38], BASS],
+} as const satisfies Record<string, readonly [readonly number[], readonly number[]]>;
+export const TUNINGS = Object.keys(TUNED) as (keyof typeof TUNED)[];
+/** Hasta dónde se pone la cejilla, que es solo de las guitarras. */
+export const CAPO_MAX = 9;
+export interface Tablature { tuning: keyof typeof TUNED; capo: number }
+export const TABLATURE: Tablature = { tuning: 'normal', capo: 0 };
+export const isGuitar = (program: number) => program >= 24 && program <= 31;
 /** El último traste. */
 const LAST = 20;
 /** Lo que abarca la mano, en trastes. */
@@ -13,11 +24,13 @@ const REACH = 4;
 /** Las maneras de tocar cada acorde que se comparan. */
 const SHAPES = 24;
 
-/** La afinación de un sonido General MIDI con esas notas. Nada si no es una guitarra ni un bajo de cuerdas. */
-export function tuningFor(program: number, notes: readonly number[]): number[] | undefined {
+/** La afinación, sin la cejilla, de un sonido General MIDI con esas notas. Nada si no es una guitarra ni un bajo de cuerdas. */
+export function tuningFor(program: number, notes: readonly number[], { tuning, capo } = TABLATURE): readonly number[] | undefined {
   const low = Math.min(...notes);
-  if (program >= 24 && program <= 31) return low === 38 || low === 39 ? [...GUITAR.slice(0, -1), 38] : GUITAR;
-  if (program >= 32 && program <= 37) return low < 28 ? [...BASS, 23] : BASS;
+  const [guitar, bass] = TUNED[tuning];
+  if (isGuitar(program)) return tuning === 'normal' && (low - capo === 38 || low - capo === 39) ? TUNED.dropD[0] : guitar;
+  // Con cinco cuerdas, la de más es la de siempre bajo la cuarta.
+  if (program >= 32 && program <= 37) return low < bass[3] ? [...bass, bass[2] - 10] : bass;
   return undefined;
 }
 
@@ -59,9 +72,10 @@ function shapesOf(notes: readonly number[], tuning: readonly number[]): Shape[] 
 
 /**
  * Dónde se toca cada nota de cada acorde, moviendo la mano lo menos posible. De un acorde que no se puede tocar entero se quitan
- * notas de en medio (sin sitio); lo que no cabe en el mástil, a otra octava.
+ * notas de en medio (sin sitio); lo que no cabe en el mástil, a otra octava. Con cejilla, los trastes se cuentan desde ella.
  */
-export function fingerings(chords: readonly (readonly number[])[], tuning: readonly number[]): (Place | undefined)[][] {
+export function fingerings(chords: readonly (readonly number[])[], open: readonly number[], capo = 0): (Place | undefined)[][] {
+  const tuning = open.map((n) => n + capo);
   const [lowest, highest] = [Math.min(...tuning), Math.max(...tuning) + LAST];
   const known = new Map<string, Shape[]>();
   const all = chords.map((chord) => {

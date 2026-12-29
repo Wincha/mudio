@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fingerings, tuningFor } from '../../src/core/tablature.ts';
+import { fingerings, TABLATURE, TUNINGS, tuningFor } from '../../src/core/tablature.ts';
 
 const GUITAR = [64, 59, 55, 50, 45, 40];
 const frets = (chords: number[][], tuning: readonly number[] = GUITAR) => fingerings(chords, tuning).map((c) => c.map((p) => (p ? `${p.string}:${p.fret}` : '-')).join(' '));
@@ -41,6 +41,18 @@ test('la afinación: la de siempre, con la sexta en re si hace falta, y el bajo 
   // Ni un piano ni un bajo de sintetizador.
   expect(tuningFor(0, [60])).toBeUndefined();
   expect(tuningFor(38, [30])).toBeUndefined();
+});
+
+test('las demás afinaciones, también en el bajo, y la cejilla baja lo que se busca', () => {
+  for (const tuning of TUNINGS) for (const program of [25, 33]) {
+    const strings = tuningFor(program, [60], { tuning, capo: 0 })!;
+    expect(strings).toHaveLength(program === 25 ? 6 : 4);
+    expect(strings).toEqual([...strings].sort((a, b) => b - a));
+  }
+  expect(tuningFor(33, [26], { ...TABLATURE, tuning: 'dropD' })).toEqual([43, 38, 33, 26]);
+  // Con la cejilla en el 2, un mi grave pide la sexta en re.
+  expect(tuningFor(25, [40], { ...TABLATURE, capo: 2 })).toEqual([64, 59, 55, 50, 45, 38]);
+  expect(fingerings([[40]], [64, 59, 55, 50, 45, 38], 2)).toEqual([[{ string: 6, fret: 0 }]]);
 });
 
 test('lo que no cabe en el instrumento se lleva a su octava', () => {
