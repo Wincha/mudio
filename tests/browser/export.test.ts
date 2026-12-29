@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { readWavLoop } from '../../src/core/sample-loop.ts';
 import { openZip } from '../../src/core/zip.ts';
 
 /** Safari separa las tildes de su letra en el nombre de lo que descarga: se lee igual, pero no son las mismas letras. */
@@ -679,6 +680,108 @@ test('un efecto que retrasa no descoloca nada: las pistas lo esperan, y lo expor
   expect(r.usual[0]).toEqual([76800, 19200, 0.5, 0.5]);
   expect(r.late).toEqual(r.usual);
   expect(r.loop).toEqual(r.usual[0]);
+});
+
+test('intro y bucle: la intro suena una vez, y del final se vuelve al principio del bucle sin que se note', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { renderProject, defaultProject, synthSample } = window.studio;
+    const state = defaultProject();
+    state.bpm = 150; // Un paso, 4800 muestras.
+    const [kick, clap] = state.channels;
+    Object.assign(kick, { volume: 1, mixerTrack: 1 });
+    Object.assign(clap, { volume: 1, mixerTrack: 2 });
+    // La intro acaba con un golpe largo, que se mete en el bucle solo la primera vez; el bucle, con otro que se mete en su principio.
+    state.patterns = [
+      { id: 1, name: '', notes: { [clap.id]: [[15, 0, 60, 0, 0.78, 0]] } },
+      { id: 2, name: '', notes: { [kick.id]: [[4, 0, 60, 0, 0.78, 0], [15, 0, 60, 0, 0.78, 0]] } },
+      { id: 3, name: '', notes: { [clap.id]: [[0, 0, 60, 0, 0.78, 0]] } },
+    ] as typeof state.patterns;
+    state.clips = [{ pattern: 1, track: 0, start: 0 }, { pattern: 2, track: 0, start: 16 }, { pattern: 3, track: 0, start: 32 }];
+    state.markers = [{ step: 16, kind: 'loop', name: '' }, { step: 32, kind: 'jump', name: '' }];
+    const sample = async (id: string) => synthSample((i) => (id === 'kit:Kick' ? 0.25 : 0.4) * Math.sin(i / 40) * (1 - i / 14400), 0.3);
+    const { channels: [x], loop } = await renderProject(state, sample, { ending: 'intro', sampleRate: 48000 });
+    // Lo que se oiría al seguir: lo mismo, más vueltas, sin volver atrás.
+    const long = { ...state, markers: undefined, clips: [state.clips[0], ...[16, 32, 48, 64].map((start) => ({ pattern: 2, track: 0, start }))] };
+    const { channels: [y] } = await renderProject(long, sample, { ending: 'cut', sampleRate: 48000 });
+    let worst = 0;
+    for (let i = 0; i < y.length; i++) {
+      const at = i < loop!.end ? i : loop!.start + (i - loop!.start) % (loop!.end - loop!.start);
+      worst = Math.max(worst, Math.abs(x[at] - y[i]));
+    }
+    // Sin marcador, el archivo entero es el bucle.
+    const whole = await renderProject({ ...state, markers: undefined }, sample, { ending: 'intro', sampleRate: 48000 });
+    const tail = await renderProject(state, sample, { ending: 'tail', sampleRate: 48000 });
+    return { worst, loop, length: x.length, whole: [whole.loop, whole.channels[0].length], tail: tail.loop };
+  });
+  expect(r.worst).toBeLessThan(1e-3);
+  expect(r.loop!.end).toBe(r.length);
+  expect(r.loop!.end - r.loop!.start).toBe(16 * 4800);
+  // El bucle empieza cuando ya no queda nada de la intro, y no mucho después.
+  expect(r.loop!.start).toBeGreaterThan(16 * 4800 + 9000);
+  expect(r.loop!.start).toBeLessThan(16 * 4800 + 15000);
+  expect(r.whole).toEqual([{ start: 0, end: 48 * 4800 }, 48 * 4800]);
+  expect(r.tail).toBeUndefined();
+});
+
+test('intro y bucle desde la ventana: pide el marcador, y los archivos llevan por dónde se repiten', async ({ page }) => {
+  test.slow();
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await page.locator('.channel').first().locator('.step').first().click();
+  await page.locator('.channel').nth(1).locator('.step').nth(4).click();
+  await page.locator('#open-playlist').click();
+  const playlist = page.getByRole('dialog', { name: 'Playlist' });
+  const lanes = (await playlist.locator('.lanes').boundingBox())!;
+  const bar = await playlist.locator('.lanes').evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--step-width')) * 16 || 64);
+  for (const i of [0, 1, 2]) await page.mouse.click(lanes.x + (i + 0.5) * bar, lanes.y + 10);
+  await expect(playlist.locator('.clip')).toHaveCount(3);
+  await openExport(page);
+  await win(page).getByRole('button', { name: 'Al final', exact: true }).click();
+  await page.getByRole('menu').getByText('Intro y luego bucle, para juegos').click();
+  await expect(win(page).locator('.export-info')).toContainText('Pon un marcador de bucle');
+  await expect(win(page).getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
+  await win(page).getByRole('button', { name: 'Cerrar' }).click();
+  // Con el navegador abierto, el playlist está más a la derecha.
+  const [ruler, moved] = [(await playlist.locator('.ruler').boundingBox())!, (await playlist.locator('.lanes').boundingBox())!];
+  await page.mouse.click(moved.x + bar + 4, ruler.y + 8, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Añadir bucle', exact: true }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
+  await expect(win(page).locator('.export-info')).toContainText('0:06');
+
+  const save = async (name: string, pick: string) => {
+    await win(page).getByRole('button', { name, exact: true }).click();
+    await page.getByRole('menu').getByText(pick).click();
+    const next = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    return readFile(await (await next).path());
+  };
+  const lap = 2 * 16 * 15 / 130;
+  const same = (loop: ReturnType<typeof readWavLoop>) => {
+    expect(loop!.loopEnd - loop!.loopStart).toBeCloseTo(lap, 3);
+    expect(loop!.loopStart).toBeGreaterThanOrEqual(lap / 2 - 1e-3);
+  };
+  const wav = await save('Formato', 'WAV de 16 bits');
+  const loop = readWavLoop(new Uint8Array(wav).buffer);
+  same(loop);
+  await expect(win(page).getByRole('status')).toContainText(`El bucle va del segundo ${loop!.loopStart.toFixed(3)}`);
+  const flac = (await save('Formato', 'FLAC de 16 bits')).toString('latin1');
+  expect(flac).toContain(`LOOPSTART=${Math.round(loop!.loopStart * 48000)}`);
+  expect(flac).toContain('LOOPLENGTH=');
+  // Las pistas sueltas, todas por el mismo sitio.
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('WAV de 16 bits').click();
+  const inside = openZip(new Uint8Array(await save('Pistas', 'Cada pista aparte (.zip)')));
+  expect(inside.size).toBe(2);
+  for (const read of inside.values()) expect(readWavLoop(new Uint8Array(await read()).buffer)).toEqual(loop);
+  // Un MP3 no puede llevarlo: lo dice.
+  await win(page).getByRole('button', { name: 'Formato' }).click();
+  await page.getByRole('menu').getByText('MP3 de 320 kbps').click();
+  await expect(win(page)).toContainText('mejor WAV o FLAC');
+  // De un patrón no hay intro: el bucle es entero.
+  await win(page).getByRole('button', { name: 'Qué' }).click();
+  await page.getByRole('menu').getByText('Patrón elegido').click();
+  await expect(win(page).getByRole('button', { name: 'Al final', exact: true })).toHaveText('Unir con el principio, para bucles');
 });
 
 test('un tramo exportado es ese trozo de la canción, con lo que ya venía sonando', async ({ page }) => {

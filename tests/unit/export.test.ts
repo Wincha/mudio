@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { createEffect, type EffectState } from '../../src/core/effects.ts';
-import { mixerTail } from '../../src/core/export.ts';
+import { defaultProject } from '../../src/core/project-state.ts';
+import { introLoop, mixerTail } from '../../src/core/export.ts';
 import type { TrackState } from '../../src/core/mixer.ts';
 
 test('la cola del mezclador sigue el camino más largo, también por los envíos', () => {
@@ -20,4 +21,16 @@ test('la cola del mezclador sigue el camino más largo, también por los envíos
   expect(tail(track(1, [0], { ...late, params: { ...late.params, gate: 4 } }))).toBe(1.1);
   // Una pista sin tocar no está en la lista, pero va a la general.
   expect(tail(track(1, [9], reverb), track(0, [], reverb))).toBe(6.8);
+});
+
+test('la intro y el bucle salen del primer marcador de bucle; sin él, o si empieza la canción, no hay intro', () => {
+  const state = defaultProject();
+  state.clips = [0, 16, 32, 48].map((start) => ({ pattern: 1, track: 0, start }));
+  expect(introLoop(state)).toBeUndefined();
+  state.markers = [{ step: 0, kind: 'loop', name: '' }];
+  expect(introLoop(state)).toBeUndefined();
+  state.markers = [{ step: 16, kind: 'loop', name: '' }];
+  expect(introLoop(state)).toEqual([16, 64]);
+  state.markers.push({ step: 48, kind: 'jump', name: 'Final' });
+  expect(introLoop(state)).toEqual([16, 48]);
 });

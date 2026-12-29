@@ -2,6 +2,18 @@ import type { ProjectInfo } from './project-state.ts';
 import { wavInfo } from './tags.ts';
 import type { SampleData } from './types.ts';
 
+/** Lo que se repite de un archivo, en frames: desde `start` hasta justo antes de `end`. */
+export interface LoopPoints { start: number; end: number }
+
+/** Bloque `smpl`: el bucle, hacia delante y sin fin, como lo leen los samplers y los motores de juegos. */
+function loopChunk({ start, end }: LoopPoints, sampleRate: number): Uint8Array<ArrayBuffer> {
+  const v = new DataView(new ArrayBuffer(68));
+  [...'smpl'].forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
+  // El tamaño, el fabricante, el producto, los nanosegundos de cada frame, la nota y, tras cuatro ceros, cuántos bucles.
+  [60, 0, 0, Math.round(1e9 / sampleRate), 60, 0, 0, 0, 1, 0, 0, 0, start, end - 1, 0, 0].forEach((n, i) => v.setUint32(4 + i * 4, n, true));
+  return new Uint8Array(v.buffer);
+}
+
 /** Enteros de 16 o 24 bits, o coma flotante de 32. */
 export const WAV_FORMATS = ['16', '24', 'float'] as const;
 export type WavFormat = (typeof WAV_FORMATS)[number];
@@ -81,12 +93,12 @@ export class WavTape {
 }
 
 /** Con `info`, la información del proyecto va al final, donde la leen los reproductores. */
-export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo): Promise<Blob> {
+export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo, loop?: LoopPoints): Promise<Blob> {
   const frames = channels[0].length;
   const bytes = BYTES[format];
   const write = WRITE[format];
-  const tags = wavInfo(info);
-  const parts: BlobPart[] = [header(frames, channels.length, sampleRate, format, tags?.length ?? 0)];
+  const extra = [...(loop ? [loopChunk(loop, sampleRate)] : []), wavInfo(info) ?? []].flatMap((x) => (x.length > 0 ? [x as Uint8Array<ArrayBuffer>] : []));
+  const parts: BlobPart[] = [header(frames, channels.length, sampleRate, format, extra.reduce((sum, x) => sum + x.length, 0))];
   for (let from = 0; from < frames; from += CHUNK) {
     const count = Math.min(CHUNK, frames - from);
     const v = new DataView(new ArrayBuffer(count * channels.length * bytes));
@@ -97,6 +109,6 @@ export async function encodeWav({ channels, sampleRate }: SampleData, format: Wa
     await new Promise((done) => setTimeout(done));
   }
   if ((frames * channels.length * bytes) % 2) parts.push(new Uint8Array(1));
-  if (tags) parts.push(tags);
+  parts.push(...extra);
   return new Blob(parts, { type: 'audio/wav' });
 }

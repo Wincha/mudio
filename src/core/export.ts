@@ -24,14 +24,17 @@ import { shell } from './shell.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { eventsIn, STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
 import { bpmOf, secondsUntil, stepAfter, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
+import { loopRegion } from './markers.ts';
 import type { SampleData } from './types.ts';
+import type { LoopPoints } from './wav.ts';
 import type { VisualState } from './visual.ts';
 import type { SungNote } from './singer.ts';
 
-export const ENDINGS = ['tail', 'cut', 'loop'] as const;
+export const ENDINGS = ['tail', 'cut', 'loop', 'intro'] as const;
 /**
  * Qué pasa con lo que aún suena al llegar al final: dejarlo acabar, cortarlo, o que siga al
- * principio, para que el archivo se pueda repetir sin que se note.
+ * principio, para que el archivo se pueda repetir sin que se note. Con `intro`, solo se repite desde el marcador de
+ * bucle de la canción, y el archivo dice desde dónde.
  */
 export type Ending = (typeof ENDINGS)[number];
 
@@ -53,6 +56,8 @@ export interface RenderOptions {
   solo?: number;
   /** Muestras que tiene que durar. Las pistas sueltas, todas las de la mezcla: si no, no cuadran al juntarlas. */
   length?: number;
+  /** Por dónde se repite, con `intro`: las pistas sueltas, por donde la mezcla. */
+  loop?: LoopPoints;
   /** Para el vídeo: lo que pintan los canales de vídeo y cuándo, antes de calcular el audio. */
   plan?(plan: VideoPlan): void;
 }
@@ -97,6 +102,8 @@ export const pluginsIn = ({ channels, mixer }: Pick<ProjectState, 'channels' | '
 
 /** Por debajo se da por silencio: -100 dB. */
 const SILENCE = 1e-5;
+/** Lo que pueden diferir dos vueltas sin que se oiga: 80 dB por debajo. */
+const SAME = 1e-4;
 export const isSilent = (x: Float32Array): boolean => x.every((v) => Math.abs(v) < SILENCE);
 /** Lo más que se espera a que acabe lo que suena, en segundos. */
 const LONGEST_TAIL = 120;
@@ -335,6 +342,28 @@ export function arrange(state: ProjectState, pattern: number | undefined, loops:
   return { song, parts, moves };
 }
 
+/** La parte de la canción que se repite tras la intro, en pasos: la de su primer bucle. Nada si no hay, o si empieza con ella. */
+export function introLoop(state: ProjectState): [from: number, to: number] | undefined {
+  const { song } = arrange(state, undefined, false);
+  const region = loopRegion(song.markers, 0, song.length);
+  return region && region[0] > 0 && region[1] > region[0] ? region : undefined;
+}
+
+/** Acaba donde el bucle, y lo repite hasta que pasen esos segundos: así el final lleva encima lo mismo que cada vuelta. */
+function unroll(state: ProjectState, [from, to]: [number, number], seconds: number): ProjectState {
+  const { song, moves } = arrange(state, undefined, false);
+  const map = tempoMap(state, moves);
+  const laps = Math.ceil(seconds / (secondsUntil(map, to) - secondsUntil(map, from)));
+  song.removeTime(to, 1e6);
+  // Cada vez se copia todo lo repetido: con bucles cortos, serían muchas.
+  let end = to;
+  for (let done = 1; done < laps + 1; done *= 2) {
+    song.duplicateTime(from, end);
+    end += end - from;
+  }
+  return { ...state, ...packArrangement(song.arrangement), exact: end };
+}
+
 /** El proyecto con solo ese tramo de la canción, que pasa a empezar en cero: para exportarlo como si no hubiera más. */
 export function cropProject(state: ProjectState, from: number, to: number): ProjectState {
   const { song } = arrange(state, undefined, false);
@@ -373,7 +402,7 @@ const inPage = (Context: typeof OfflineAudioContext, signal?: AbortSignal) => as
  * Calcula el audio del proyecto con el mismo motor con el que suena, tan deprisa como se pueda.
  * Si se cancela, rechaza con `AbortError`.
  */
-export async function renderProject(state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, options: RenderOptions): Promise<SampleData> {
+export async function renderProject(state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, options: RenderOptions): Promise<Rendered> {
   // Los plugins solo suenan en la aplicación: con alguno, lo calcula su motor.
   const { ready } = plugins.split(pluginsIn(state));
   if (ready.length > 0) {
@@ -397,10 +426,16 @@ export async function renderProject(state: ProjectState, sampleOf: (id: string) 
   }
 }
 
+/** Lo calculado y, si está hecho para repetirse, por dónde. */
+export type Rendered = SampleData & { loop?: LoopPoints };
+
 async function render(
-  state: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak, precision }: RenderOptions,
+  whole: ProjectState, sampleOf: (id: string) => Promise<SampleData>, { pattern, ending, sampleRate, progress, signal, solo, length, plan, onPeak, precision, loop }: RenderOptions,
   open: (frames: number, rate: number) => Promise<Renderer>,
-): Promise<SampleData> {
+): Promise<Rendered> {
+  const region = ending === 'intro' && pattern === undefined ? introLoop(whole) : undefined;
+  if (ending === 'intro' && !region) ending = 'loop';
+  const state = region ? unroll(whole, region, LONGEST_TAIL) : whole;
   const { song, parts, moves } = arrange(state, pattern, ending === 'loop');
   const split = splitLanes(moves.lanes);
   const map = tempoMap(state, moves);
@@ -422,7 +457,9 @@ async function render(
   // En bucle se dan vueltas hasta que el principio ya lleva encima todo lo que queda del final, y se coge la última.
   const before = ending === 'loop' ? Math.ceil(tail / lap) : 0;
   const frame = (seconds: number) => Math.round(seconds * sampleRate);
-  const [from, to] = [frame(before * lap), frame((before + 1) * lap)];
+  // Con intro, la vuelta entra otra vez hasta que del principio ya no quede nada: a partir de ahí, todas son iguales.
+  const again = region && region.map((step) => frame(secondsUntil(map, step)));
+  const [from, to] = again ? [0, again[1] + frame(tail)] : [frame(before * lap), frame((before + 1) * lap)];
   // Con algún efecto que retrase, la canción sale entera un poco más tarde: cuánto se sabe con el mixer montado.
   const total = (ending === 'tail' ? to + frame(tail) : to) + frame(LATEST);
 
@@ -482,5 +519,17 @@ async function render(
     onPeak(peak);
   }
   // Copiado: lo del marco se va con él.
-  return { sampleRate, channels: sides.map((x) => new Float32Array(x.subarray(from + late, end))) };
+  const cut = (until: number, points?: LoopPoints) => ({ sampleRate, channels: sides.map((x) => new Float32Array(x.subarray(from + late, until))), ...(points && { loop: points }) });
+  if (ending === 'loop') return cut(end, { start: 0, end: end - from - late });
+  if (!again) return cut(end);
+  if (loop) return cut(Math.min(total, loop.end + late), loop);
+  // Lo calculado es a lo más: la vuelta empieza en cuanto las dos veces suena lo mismo.
+  const each = again[1] - again[0];
+  const settled = Math.max(...sides.map((x) => {
+    let i = frame(tail) - 1;
+    while (i >= 0 && Math.abs(x[again[0] + late + i] - x[again[1] + late + i]) < SAME) i--;
+    return i + 1;
+  }));
+  const start = again[0] + settled;
+  return cut(start + each + late, { start, end: start + each });
 }

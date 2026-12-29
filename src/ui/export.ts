@@ -1,5 +1,5 @@
 import type { Precision } from '../core/precision.ts';
-import { cropProject, ENDINGS, isSilent, lapSeconds, pluginsIn, rehearse, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { cropProject, ENDINGS, introLoop, isSilent, lapSeconds, pluginsIn, rehearse, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
 import { plugins } from '../core/plugins.ts';
@@ -13,7 +13,7 @@ import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
 import type { SampleData } from '../core/types.ts';
-import { encodeWav, WAV_FORMATS, wavSize, type WavFormat } from '../core/wav.ts';
+import { encodeWav, WAV_FORMATS, wavSize, type LoopPoints, type WavFormat } from '../core/wav.ts';
 import type { MediaFiles } from './media.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { canSave, download, pickDestination, writeFile, type FileKind } from './files.ts';
@@ -108,7 +108,9 @@ export function createExport(host: ExportHost) {
     const what = createSelect<Source>('export.what',
       () => [{ value: 'song', label: 'song' }, ...(host.range() ? [{ value: 'range', label: 'export.range' } as const] : []), { value: 'pattern', label: 'export.pattern' }],
       () => source, (v) => { source = v; refresh(); });
-    const end = createSelect<Ending>('export.end', ENDINGS.map((value) => ({ value, label: `export.end.${value}` as const })),
+    // La intro es de la canción entera, y un vídeo no dice por dónde se repite.
+    const withIntro = () => source === 'song' && format !== 'video';
+    const end = createSelect<Ending>('export.end', () => ENDINGS.filter((v) => v !== 'intro' || withIntro()).map((value) => ({ value, label: `export.end.${value}` as const })),
       () => ending, (v) => { ending = v; refresh(); });
     const parts = createSelect<Split>('export.split',
       [{ value: 'mix', label: 'export.split.mix' }, { value: 'stems', label: 'export.split.stems' }, { value: 'practice', label: 'export.split.practice' }],
@@ -152,10 +154,15 @@ export function createExport(host: ExportHost) {
     };
     refresh = () => {
       if (source === 'range' && !host.range()) source = 'song';
+      if (ending === 'intro' && !withIntro()) ending = 'loop';
+      end.refresh();
       const state = chosen();
       const pattern = host.pattern();
+      // Un bucle que empieza con la canción no tiene intro, pero vale.
+      const unmarked = ending === 'intro' && !state.markers?.some((m) => m.kind === 'loop');
+      const region = ending === 'intro' ? introLoop(state) : undefined;
       empty = source !== 'pattern' && state.clips.length === 0;
-      const seconds = lapSeconds(state, source === 'pattern' ? pattern.id : undefined);
+      const seconds = lapSeconds(region ? cropProject(state, 0, region[1]) : state, source === 'pattern' ? pattern.id : undefined);
       const bits = flacBits(format);
       const kbps = mp3Kbps(format);
       const rate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
@@ -170,9 +177,9 @@ export function createExport(host: ExportHost) {
       levelRow.hidden = video || midi || split !== 'mix';
       endRow.hidden = precisionRow.hidden = midi;
       about.hidden = video;
-      tag(about, 'text', midi ? 'export.format.midi.tip' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
+      tag(about, 'text', midi ? 'export.format.midi.tip' : kbps && (ending === 'loop' || ending === 'intro') ? 'export.loop.mp3' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
-      info.textContent = empty ? t('export.empty') : [
+      info.textContent = empty ? t('export.empty') : unmarked && !midi ? t('export.loop.none') : [
         ...(source === 'pattern' ? [pattern.name] : []), ...(files > 1 ? [t('export.split.count', { n: files })] : []), clock(seconds),
         // Lo que ocupe un FLAC depende de la música: solo se sabe que será menos.
         ...(midi ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${rate / 1000} kHz`,
@@ -180,7 +187,7 @@ export function createExport(host: ExportHost) {
       ].join(' · ');
       const busy = running !== undefined;
       go.hidden = busy;
-      go.disabled = empty;
+      go.disabled = empty || (unmarked && !midi);
       cancel.hidden = bar.hidden = !busy;
       share.hidden = busy || !done;
       for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
@@ -213,6 +220,8 @@ export function createExport(host: ExportHost) {
       let loud: Loudness | undefined;
       /** Lo que se ha pasado del techo la mezcla, en dB, y lo ha bajado el limitador. */
       let over = 0;
+      /** Por dónde se repite lo exportado. */
+      let loop: LoopPoints | undefined;
       try {
         // El navegador solo deja elegir el destino justo después del clic: antes de calcular nada.
         if (canSave()) to = await pickDestination(kind, name);
@@ -222,7 +231,7 @@ export function createExport(host: ExportHost) {
         /** La parte de la barra que se lleva calcular el sonido; el resto, codificarlo. Un MP3 tarda más que la propia canción. */
         const sounding = kbps ? 0.5 : bits ? 0.8 : 1;
         const encode = (audio: SampleData, progress?: (done: number) => void) => (kbps ? encodeMp3(audio, kbps, state.info, { signal, progress, last: true })
-          : bits ? encodeFlac(audio, bits, state.info, { signal, progress, last: true }) : encodeWav(audio, format as WavFormat, state.info));
+          : bits ? encodeFlac(audio, bits, state.info, { signal, progress, last: true }, loop) : encodeWav(audio, format as WavFormat, state.info, loop));
         const silent = [...new Set(plugins.split(pluginsIn(state)).silent.map((p) => p.name))];
         let file: Blob;
         if (format === 'midi') {
@@ -244,10 +253,11 @@ export function createExport(host: ExportHost) {
           const stems: ZipFile[] = [];
           const options = { pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal };
           const practice = split === 'practice';
-          const first = practice || ending === 'tail' ? 1 : 0;
+          const first = practice || ending === 'tail' || ending === 'intro' ? 1 : 0;
           const tell = (part: number) => (done: number) => { bar.value = (part + done) / (tracks.length + first); };
           // Con su cola, duran lo que dure la mezcla: hay que calcularla antes. Y para ensayar, es lo que va detrás.
           const mix = first ? await renderProject(state, host.sample, { ...options, progress: tell(0) }) : undefined;
+          loop = mix?.loop;
           const length = ending === 'tail' ? mix?.channels[0].length : undefined;
           const pack = async (audio: SampleData, track: number, label: string): Promise<ZipFile> => (
             { name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes: new Uint8Array(await (await encode(audio)).arrayBuffer()) });
@@ -256,11 +266,12 @@ export function createExport(host: ExportHost) {
           const parts = tracks.map(() => 0);
           const made = await inLanes(width, tracks, async (track, i) => {
             const audio = await renderProject(state, host.sample, {
-              ...options, solo: track, length, progress(done) {
+              ...options, solo: track, length, loop, progress(done) {
                 parts[i] = done;
                 tell(first)(parts.reduce((sum, x) => sum + x, 0));
               },
             });
+            loop ??= audio.loop;
             const silent = audio.channels.every(isSilent);
             // Con su nombre, o el de lo que lleva, como en el mixer.
             const inside = state.channels.filter((c) => c.mixerTrack === track).map((c) => c.name).join(', ');
@@ -274,9 +285,11 @@ export function createExport(host: ExportHost) {
           // El audio apenas se comprime: se guarda tal cual, y así se abre deprisa.
           file = await zip(stems, 'store');
         } else {
-          let audio = await renderProject(state, host.sample, {
+          const made = await renderProject(state, host.sample, {
             pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal, progress: (done) => { bar.value = done * sounding; }, onPeak: (peak) => { over = 20 * Math.log10(peak); },
           });
+          loop = made.loop;
+          let audio: SampleData = made;
           // Sin tocar el nivel, se mide mientras se codifica.
           const heard = listen(audio);
           heard.catch(() => {});
@@ -300,6 +313,8 @@ export function createExport(host: ExportHost) {
         const db = (x: number) => x.toFixed(1).replace('-', '−');
         say([t('export.done', { file: to?.name ?? name + kind.extension }),
           ...(loud && Number.isFinite(loud.integrated) ? [t(level !== 0 && loud.integrated < level - 0.2 ? 'export.limited' : 'export.loudness', { lufs: db(loud.integrated), peak: db(loud.peak) })] : []),
+          // Hay motores que piden los puntos a mano, en segundos o en muestras.
+          ...(loop && loop.start > 0 ? [t('export.looped', { from: (loop.start / sampleRate).toFixed(3), to: (loop.end / sampleRate).toFixed(3), start: loop.start, end: loop.end })] : []),
           ...(over > AUDIBLE ? [t('export.over', { db: db(over) })] : []),
           ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : []),
           ...(format !== 'midi' && silent.length > 0 ? [t('export.noPlugins', { names: silent.join(', ') })] : [])].join(' '));

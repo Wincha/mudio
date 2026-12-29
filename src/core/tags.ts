@@ -1,5 +1,6 @@
 import type { ProjectInfo } from './project-state.ts';
 import { VERSION } from './version.ts';
+import type { LoopPoints } from './wav.ts';
 
 // La información del proyecto dentro de lo exportado, donde la buscan los reproductores y las bibliotecas de música.
 
@@ -39,9 +40,11 @@ export function wavInfo(info: ProjectInfo = {}): Uint8Array<ArrayBuffer> | undef
  * Añade a la cabecera de un FLAC (la marca y STREAMINFO, que viene marcado como el último bloque) un bloque de
  * comentarios Vorbis con la información. Sin información, la devuelve tal cual.
  */
-export function flacTags(header: Uint8Array<ArrayBuffer>, info: ProjectInfo = {}): Uint8Array<ArrayBuffer> {
+export function flacTags(header: Uint8Array<ArrayBuffer>, info: ProjectInfo = {}, loop?: LoopPoints): Uint8Array<ArrayBuffer> {
+  // El bucle, con los nombres que buscan los motores de juegos.
+  const points = loop && [`LOOPSTART=${loop.start}`, `LOOPLENGTH=${loop.end - loop.start}`].map(utf8);
   const fields = ([['TITLE', info.title], ['ARTIST', info.author], ['GENRE', info.genre], ['COMMENT', info.comments], ['CONTACT', info.url]] as const)
-    .filter(([, value]) => value).map(([name, value]) => utf8(`${name}=${value}`));
+    .filter(([, value]) => value).map(([name, value]) => utf8(`${name}=${value}`)).concat(points ?? []);
   if (fields.length === 0) return header;
   const vendor = utf8(SOFTWARE);
   const size = 4 + vendor.length + 4 + fields.reduce((sum, f) => sum + 4 + f.length, 0);

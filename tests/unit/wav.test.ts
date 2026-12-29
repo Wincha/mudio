@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { readWavLoop } from '../../src/core/sample-loop.ts';
 import { encodeWav, WAV_FORMATS, wavSize } from '../../src/core/wav.ts';
 
 const audio = (...channels: number[][]) => ({ sampleRate: 48000, channels: channels.map((c) => Float32Array.from(c)) });
@@ -62,4 +63,19 @@ test('con información del proyecto, el WAV la lleva al final y el tamaño la cu
   expect(at).toBeGreaterThan(data);
   expect(text(v, at)).toBe('INFO');
   expect(chunks(await read(await encodeWav(audio([0]), '16'))).LIST).toBeUndefined();
+});
+
+test('los puntos de bucle van en el WAV como los leen los samplers y los motores de juegos, y se vuelven a leer', async () => {
+  const blob = await encodeWav(audio([0, 0.5, -0.5, 0.2, 0.1]), '24', { title: 'Mi tema' }, { start: 1, end: 5 });
+  const v = await read(blob);
+  expect(v.getUint32(4, true)).toBe(v.byteLength - 8);
+  const { smpl: [at, size], LIST, data } = chunks(v);
+  expect(size).toBe(60);
+  // Un bucle hacia delante y sin fin. El último frame también cuenta.
+  expect([v.getUint32(at + 8, true), v.getUint32(at + 28, true), v.getUint32(at + 40, true), v.getUint32(at + 44, true), v.getUint32(at + 48, true), v.getUint32(at + 56, true)])
+    .toEqual([Math.round(1e9 / 48000), 1, 0, 1, 4, 0]);
+  expect(LIST).toBeDefined();
+  // Con los datos impares, lo que va detrás sigue en su sitio.
+  expect(data[1] % 2).toBe(1);
+  expect(readWavLoop(await blob.arrayBuffer())).toEqual({ loopStart: 1 / 48000, loopEnd: 5 / 48000 });
 });
