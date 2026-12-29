@@ -115,6 +115,8 @@ test('un grupo de pistas se pliega: sus clips no se ven, y lo de debajo sube', a
 });
 
 test('el playlist sigue la reproducción, y se puede dejar de seguir', async ({ page }) => {
+  // Más de cinco segundos son de esperar a que se mueva, o a ver que no.
+  test.setTimeout(40_000);
   await step(page, 0, 1).click();
   const at = await openPlaylist(page);
   // Varios clips seguidos, arrastrando desde un hueco.

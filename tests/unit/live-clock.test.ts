@@ -31,6 +31,26 @@ test('si el audio se para de verdad, el reloj de lo que se oye se vuelve a ajust
   expect(clock.at(wall)).toBeCloseTo((wall - 330) / 1000, 2);
 });
 
+test('una parada corta que no se recupera se admite en un cuarto de segundo, no al olvidar lo de antes', () => {
+  let wall = 1000;
+  let lost = 0;
+  // Avanza de 10 en 10 ms, como en Firefox.
+  const clock = new HeardClock({ get currentTime() { return Math.floor((wall - lost) / 10) / 100; } }, () => wall);
+  for (; wall < 2000; wall += 16) clock.at(wall);
+  // El equipo, cargado: se pierden 87 ms.
+  lost = 87;
+  for (; wall < 2300; wall += 16) clock.at(wall);
+  for (; wall < 3500; wall += 16) expect(Math.abs(clock.at(wall) * 1000 - (wall - 87)), String(wall)).toBeLessThan(11);
+  // Si se pone al día, no se mueve.
+  const caught = new HeardClock({ get currentTime() { return (wall - lost) / 1000; } }, () => wall);
+  lost = 0;
+  for (const end = wall + 3000; wall < end; wall += 16) {
+    lost = wall % 1000 < 200 ? 60 : 0;
+    if (wall > end - 1900) expect(caught.at(wall) * 1000, String(wall)).toBeCloseTo(wall, 0);
+    else caught.at(wall);
+  }
+});
+
 test('al arrancar el sonido, lo que se creía antes de saber lo que tarda en oírse no se recuerda', () => {
   // Medido en Chromium: el audio arranca a los 60 ms, y lo que tarda en oírse, 40, no lo dice hasta unos 100 después.
   let wall = 24;

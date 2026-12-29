@@ -32,16 +32,20 @@ export function audibleTime(ctx: OutputClock, wallMs: number, now = performance.
 const [MEMORY, STOPPED] = [1000, 100];
 /** Al arrancar el sonido, lo que tarda el navegador en saber cuándo se oye, en ms: mientras, dice de menos. */
 const SETTLING = 200;
+/** Si todas las medidas de este rato, en ms, van más tarde que lo recordado en más de `SLIP`, no es un salto: se ha parado. */
+const [SURE, SLIP] = [250, 20];
 
 /**
  * Lo que se oye a cada hora, sin saltos. El reloj del audio avanza a trozos (en Firefox, de 10 ms) y a veces se para un
  * momento y se pone al día: medido así, su diferencia con el de verdad solo puede salir de más. La buena es la menor del
- * último segundo. Si de verdad cambia, en un segundo se ha olvidado la de antes.
+ * último segundo. Si de verdad cambia, se ve en que ya ninguna es como la de antes, y si es poco, en un segundo se ha olvidado.
  */
 export class HeardClock {
   /** De más antigua a más nueva, y cada una mayor que la anterior: la primera es la menor. */
   private shifts: { at: number; shift: number }[] = [];
 
+  /** Desde cuándo van todas más tarde. */
+  private slipped?: number;
   /** Desde cuándo anda el audio. */
   private since = -Infinity;
 
@@ -58,6 +62,12 @@ export class HeardClock {
     if (this.ctx.currentTime === 0 || (this.shifts.length > 0 && shift > this.shifts[0].shift + STOPPED)) this.since = now;
     if (now - this.since < SETTLING) this.shifts = [];
     while (this.shifts.length > 0 && this.shifts[0].at < now - MEMORY) this.shifts.shift();
+    if (this.shifts.length === 0 || shift <= this.shifts[0].shift + SLIP) this.slipped = undefined;
+    else if (now - (this.slipped ??= now) >= SURE) {
+      const { slipped } = this;
+      this.shifts = this.shifts.filter((s) => s.at >= slipped);
+      this.slipped = undefined;
+    }
     while (this.shifts.length > 0 && this.shifts.at(-1)!.shift >= shift) this.shifts.pop();
     this.shifts.push({ at: now, shift });
     return this.shifts[0].shift;
