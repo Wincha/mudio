@@ -10,6 +10,10 @@
   > **Channel rack**: every channel has its steps, volume, pan and pitch. Drag its right edge to see up to 64 steps. Reorder them by dragging the name, with `Alt` + `↑` `↓` or from their menu.
 - **Grupos del rack**: pon los canales en grupos desde su menú, y elige en el título del rack cuál ver: uno, los que no tienen, los que solo son clips de audio o todos. No cambia lo que suena.
   > **Rack groups**: put channels into groups from their menu, and pick which to show in the rack’s title: one group, those without one, those that are only audio clips, or all. It does not change what plays.
+- **Varios canales a la vez**: márcalos con `Ctrl` + clic en el nombre (`Mayús` + clic, hasta ahí), o con el botón derecho en la luz de al lado (con el dedo, mantenla pulsada). El volumen, el encendido y la pista cambian en todos, y su menú los agrupa, mueve, clona, colorea o elimina juntos.
+  > **Several channels at once**: mark them with `Ctrl` + click on the name (`Shift` + click, up to there), or right-click the light next to it (on a touch screen, hold it). Volume, on/off and track change in all of them, and their menu groups, moves, clones, colours or deletes them together.
+- **Escuchar solo un canal**: botón derecho en su luz de encendido, o desde su menú. Repítelo y vuelven todos a como estaban.
+  > **Listen to one channel only**: right-click its on/off light, or use its menu. Do it again and they all go back to how they were.
 - **Patrones** de hasta 512 pasos. Duran hasta el compás de su última nota, o lo que les fijes (también 3, 5, 6 o 7 tiempos).
   > **Patterns** up to 512 steps long. They last until the bar of their last note, or whatever length you set (3, 5, 6 or 7 beats too).
 - **Menú del canal** (botón derecho en su nombre): cargar, insertar, clonar, borrar, cambiar de instrumento sin perder las notas, llevarlo a una pista libre del mixer, y rellenar, rotar, copiar y pegar sus pasos.

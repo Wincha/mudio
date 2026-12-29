@@ -1,9 +1,10 @@
 import type { Channel } from '../core/channel.ts';
 import { isRoll, stepOf, STEPS } from '../core/notes.ts';
-import { tag, type Key } from '../i18n/index.ts';
+import { t, tag, type Key } from '../i18n/index.ts';
 import { flash } from './flash.ts';
 import { isLight } from './forms.ts';
 import { moveIn, oneStop } from './keyboard.ts';
+import { isMod } from './keys.ts';
 import { isCompact } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { preview } from './playlist.ts';
@@ -14,6 +15,8 @@ import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 export interface ChannelRow {
   el: HTMLElement;
   setSelected(selected: boolean): void;
+  /** Está marcado: lo que se haga en él vale para todos los marcados. */
+  setMarked(marked: boolean): void;
   /** Cambia los pasos a la vista: 16 desde este, que es múltiplo de 4. */
   scrollTo(first: number): void;
   /** Marca el paso que suena, o ninguno con -1. */
@@ -28,6 +31,14 @@ export interface ChannelRow {
 
 export interface RowEvents {
   select(): void;
+  /** Si ese clic era para marcarlo, con otros. */
+  marks(e: MouseEvent): boolean;
+  /** Lo marca, o lo quita de los marcados. */
+  mark(): void;
+  /** A quién le toca lo que se haga en este. */
+  together(): Channel[];
+  /** Escucha solo este. */
+  solo(): void;
   /** Pulsación en el nombre: abre o cierra la ventana del canal. */
   open(): void;
   menu(x: number, y: number): void;
@@ -60,7 +71,8 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   el.className = 'channel';
   el.setAttribute('role', 'group');
 
-  const controls = [muteLed(channel), panKnob(channel, hint), volumeKnob(channel, hint), trackLcd(channel, hint, 'track')];
+  const controls = [muteLed(channel, events.together), panKnob(channel, hint), volumeKnob(channel, hint, undefined, events.together), trackLcd(channel, hint, 'track', events.together)];
+  onMenu(controls[0].el, events.solo);
 
   const name = button('name key');
   const select = button('select', 'channel.select');
@@ -88,12 +100,13 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   };
   name.addEventListener('pointerup', drop);
   name.addEventListener('pointercancel', drop);
-  name.onclick = () => {
-    if (!dragged) return events.open();
+  name.onclick = (e) => {
+    if (!dragged) return void (events.marks(e) || events.open());
     dragged = false;
   };
   onMenu(name, (x, y) => events.menu(x, y));
-  select.onclick = events.select;
+  select.onclick = (e) => { if (!events.marks(e)) events.select(); };
+  onMenu(select, events.mark);
   const refresh = () => {
     for (const c of controls) c.refresh();
     name.textContent = name.title = channel.name;
@@ -224,7 +237,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   };
 
   // Con una cosa a la vista cada vez, lo que se toca es lo que se edita en las otras pantallas.
-  el.addEventListener('click', () => { if (isCompact()) events.select(); }, true);
+  el.addEventListener('click', (e) => { if (isCompact() && !e.shiftKey && !isMod(e)) events.select(); }, true);
 
   if (!channel.visual) dropMidi(el, events.dropMidi);
   dropSound(el, events.drop);
@@ -251,6 +264,11 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
     setSelected(selected) {
       el.classList.toggle('selected', selected);
       setOn(select, selected);
+    },
+    setMarked(marked) {
+      el.classList.toggle('marked', marked);
+      if (marked) name.setAttribute('aria-description', t('rack.isMarked'));
+      else name.removeAttribute('aria-description');
     },
     setNow(step) {
       if (step === now) return;

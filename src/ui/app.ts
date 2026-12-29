@@ -28,6 +28,7 @@ import { nameOfParam, paramsOf, SLOTS, type ParamId } from '../core/effects.ts';
 import { packCut } from '../core/sample-loop.ts';
 import { toggleVideo } from './video.ts';
 import { EMPTY, SampleLibrary } from '../core/sample-library.ts';
+import { blockMove } from '../core/marks.ts';
 import { mainTarget, packLanes, parseTarget, splitLanes } from '../core/automation.ts';
 import { tellPlaying } from '../core/shell-files.ts';
 import { Song, type Player } from '../core/song.ts';
@@ -92,6 +93,7 @@ import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
 import { createRackGroups } from './rack-groups.ts';
+import { createRackMarks } from './rack-marks.ts';
 import { createRackEdge } from './rack-edge.ts';
 import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
@@ -353,6 +355,10 @@ export async function startApp(): Promise<void> {
       channel,
       row: createChannelRow(channel, {
         select: () => { if (selected !== entry) select(entry); },
+        marks: (e) => marks.click(channel, e),
+        mark: () => marks.toggle(channel),
+        together: () => marks.together(channel),
+        solo: () => marks.solo(channel),
         open() {
           select(entry);
           // La que se quiere ver de un plugin es la suya.
@@ -361,21 +367,33 @@ export async function startApp(): Promise<void> {
         },
         menu(x, y) {
           select(entry);
+          const all = marks.together(channel);
+          const rows = entries.filter((e) => all.includes(e.channel));
           openChannelMenu(channel, x, y, {
+            count: all.length, marked: marks.has(channel), mark: () => marks.toggle(channel), solo: () => marks.solo(channel),
+            rename(name, color) {
+              // El nombre es de este. El color, si cambia, de todos.
+              if (color !== channel.color) for (const c of all) if (c !== channel) c.describe(c.name, color);
+              channel.describe(name, color);
+            },
             load: (file) => report(load(entry, soundOf(file))),
             openPreset: () => pickPreset((preset) => openPreset(entry, preset)),
             insert: (kind) => thenOpen(insertNew(kind, entry)),
             replace: (kind) => thenOpen(replace(entry, kind)),
             newTrack: freeTrack(mixer, entries.map((e) => e.channel)) === MASTER ? undefined : () => {
               const track = freeTrack(mixer, entries.map((e) => e.channel));
-              mixer.change(track, { name: channel.name, color: channel.color });
-              channel.mixerTrack = track;
+              mixer.change(track, { name: all.length > 1 ? channel.group ?? channel.name : channel.name, color: channel.color });
+              for (const c of all) c.mixerTrack = track;
             },
-            clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
-            remove: () => remove(entry),
-            group: () => groups.choose(channel, x, y),
-            up: entries.indexOf(entry) > 0 ? () => move(entry, -1) : undefined,
-            down: entries.indexOf(entry) < entries.length - 1 ? () => move(entry, 1) : undefined,
+            // Las copias de varios, juntas y detrás del último.
+            clone: () => report(Promise.all(all.map((c) => c.clone())).then((copies) => {
+              let at = Math.max(...rows.map((e) => entries.indexOf(e))) + 1;
+              for (const copy of copies) add(copy, at++);
+            })),
+            remove: () => { for (const e of rows) remove(e); },
+            group: () => groups.choose(all, x, y),
+            up: moved(entry, -1) ? () => move(entry, -1) : undefined,
+            down: moved(entry, 1) ? () => move(entry, 1) : undefined,
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
             toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => audioClips.toPlaylist(channel) : undefined,
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
@@ -453,14 +471,23 @@ export async function startApp(): Promise<void> {
     arrange();
     project.touch();
   }
+  const marks = createRackMarks({ rows: () => entries, selected: () => selected?.channel, hint });
   const groups = createRackGroups({ rows: () => entries, selected: () => selected?.channel, song });
   $('rack-title').querySelector('span')!.after(groups.el);
-  function move(entry: Entry, by: number): void {
-    const focused = entry.row.el.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+  /** El rack con ese canal, y los que lleve con él, un puesto antes o después. Si ya no pueden, nada. */
+  function moved(entry: Entry, by: number): Entry[] | undefined {
+    const all = marks.together(entry.channel);
     // Entre los que se ven: con un grupo elegido, los demás no cuentan.
-    let at = entries.indexOf(entry) + by;
-    while (entries[at]?.row.el.hidden) at += by;
-    moveTo(entry, at);
+    const next = blockMove(entries, new Set(entries.filter((e) => all.includes(e.channel))), by, (e) => !e.row.el.hidden);
+    return next.some((e, i) => e !== entries[i]) ? next : undefined;
+  }
+  function move(entry: Entry, by: number): void {
+    const next = moved(entry, by);
+    if (!next) return;
+    const focused = entry.row.el.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+    entries.splice(0, entries.length, ...next);
+    arrange();
+    project.touch();
     focused?.focus();
     entry.row.el.scrollIntoView({ block: 'nearest' });
     say(t('channel.moved', { name: entry.channel.name, n: entries.indexOf(entry) + 1, all: entries.length }));

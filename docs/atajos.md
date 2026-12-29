@@ -19,6 +19,7 @@
 | Ir a la ventana siguiente o al rack · menú de lo que tiene el foco | `Ctrl` + `F6` · `Mayús` + `F10` |
 | En el rack: de paso en paso · de canal en canal | `←` `→` · `↑` `↓` |
 | Subir o bajar el canal elegido | `Alt` + `↑` `↓` |
+| Marcar varios canales · hasta ahí | `Ctrl` + clic en el nombre · `Mayús` + clic |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
 | En la rejilla (piano roll y playlist): moverse · poner o elegir | `←` `↑` `→` `↓` · `Enter` |
 | Mover lo elegido en el tiempo · alargarlo o acortarlo | `Shift` + `←` `→` · `Alt` + `←` `→` |
@@ -39,6 +40,7 @@
 > | Go to the next window or the rack · menu of the focused item | `Ctrl` + `F6` · `Shift` + `F10` |
 > | In the rack: step by step · channel by channel | `←` `→` · `↑` `↓` |
 > | Move the selected channel up or down | `Alt` + `↑` `↓` |
+> | Mark several channels · up to there | `Ctrl` + click on the name · `Shift` + click |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 > | On the grid (piano roll and playlist): move around · add or select | `←` `↑` `→` `↓` · `Enter` |
 > | Move the selection in time · lengthen or shorten it | `Shift` + `←` `→` · `Alt` + `←` `→` |

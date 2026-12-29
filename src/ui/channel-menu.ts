@@ -59,8 +59,16 @@ export interface ChannelActions {
   /** Si el graph editor está abierto. */
   graph: boolean;
   remove(): void;
+  /** Lo marca, o lo quita de los marcados. */
+  mark(): void;
+  marked: boolean;
+  /** A cuántos les toca: los marcados, si es uno de ellos. */
+  count: number;
+  /** Calla los demás canales. Repetirlo los deja como estaban. */
+  solo(): void;
   /** Elige en qué grupo del rack va. */
   group(): void;
+  rename(name: string, color: string | undefined): void;
   /** Lo sube o lo baja un puesto. Sin ello, ya está en ese extremo. */
   up?(): void;
   down?(): void;
@@ -86,6 +94,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     label: t('menu.fill', { n: every }),
     run: () => channel.setNotes(Array.from({ length: channel.length / every }, (_, i) => stepNote(i * every))),
   });
+  const many = actions.count > 1 ? ` (${actions.count})` : '';
   const copy = () => { clipboard = channel.notes.map((n) => ({ ...n })); };
   openMenu(x, y, channel.name, [[
     [
@@ -94,11 +103,13 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       ...(actions.video ? [{ label: t('video.open'), run: actions.video }] : []),
     ],
     [
-      { label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) },
-      { label: t('menu.up'), shortcut: shortcut('Alt+↑'), disabled: !actions.up, run: () => actions.up?.() },
-      { label: t('menu.down'), shortcut: shortcut('Alt+↓'), disabled: !actions.down, run: () => actions.down?.() },
-      { label: t('menu.group'), checked: channel.group !== undefined, run: actions.group },
-      { label: t('menu.newTrack'), disabled: !actions.newTrack, run: () => actions.newTrack?.() },
+      { label: t('menu.rename'), run: () => openRename(channel, x, y, actions.rename) },
+      { label: t('rack.mark'), checked: actions.marked, run: actions.mark },
+      { label: t(many ? 'rack.soloAll' : 'rack.solo') + many, run: actions.solo },
+      { label: t('menu.up') + many, shortcut: shortcut('Alt+↑'), disabled: !actions.up, run: () => actions.up?.() },
+      { label: t('menu.down') + many, shortcut: shortcut('Alt+↓'), disabled: !actions.down, run: () => actions.down?.() },
+      { label: t('menu.group') + many, checked: channel.group !== undefined, run: actions.group },
+      { label: t('menu.newTrack') + many, disabled: !actions.newTrack, run: () => actions.newTrack?.() },
     ],
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
@@ -133,8 +144,8 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: t('menu.insert'), run: () => openAddMenu(x, y, actions.insert) },
       { label: t('menu.replace'), run: () => openAddMenu(x, y, actions.replace, t('menu.replaceWith')) },
-      { label: t('menu.clone'), run: actions.clone },
-      { label: t('menu.remove'), run: () => openConfirm(t('channel.remove', { name: channel.name }), t('remove'), x, y, actions.remove) },
+      { label: t('menu.clone') + many, run: actions.clone },
+      { label: t('menu.remove') + many, run: () => openConfirm(many ? t('rack.removeAll', { count: actions.count }) : t('channel.remove', { name: channel.name }), t('remove'), x, y, actions.remove) },
     ],
   ], [
     [

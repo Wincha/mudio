@@ -17,8 +17,8 @@ export interface RackGroups {
   refresh(): void;
   /** Vuelve a enseñarlos todos: es otra canción. */
   reset(): void;
-  /** En qué grupo va un canal. */
-  choose(channel: Channel, x: number, y: number): void;
+  /** En qué grupo van unos canales. */
+  choose(channels: readonly Channel[], x: number, y: number): void;
 }
 
 interface Host {
@@ -82,11 +82,13 @@ export function createRackGroups({ rows, selected, song }: Host): RackGroups {
       shown = 'all';
       refresh();
     },
-    choose(channel, x, y) {
+    choose(channels, x, y) {
+      const now = channels.every((c) => c.group === channels[0].group) ? { group: channels[0].group } : undefined;
+      const put = (group: string | undefined) => { for (const c of channels) c.group = group; };
       openMenu(x, y, t('menu.group'), [[
-        [{ label: t('groups.none'), checked: channel.group === undefined, run: () => { channel.group = undefined; } }],
-        names().map((name) => ({ label: name, checked: channel.group === name, run: () => { channel.group = name; } })),
-        [{ label: t('groups.new'), run: () => openName('', t('accept'), x, y, (name) => { channel.group = name || undefined; }) }],
+        [{ label: t('groups.none'), checked: now !== undefined && now.group === undefined, run: () => put(undefined) }],
+        names().map((name) => ({ label: name, checked: now?.group === name, run: () => put(name) })),
+        [{ label: t('groups.new'), run: () => openName('', t('accept'), x, y, (name) => put(name || undefined)) }],
       ]], true);
     },
   };
