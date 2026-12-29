@@ -8,6 +8,8 @@ import { drumNote } from './midi/song.ts';
 import { programOf } from './midi/programs.ts';
 import type { ProjectState } from './project-state.ts';
 import { type SongKey } from './song-key.ts';
+import { LANGUAGES, type Language } from './languages.ts';
+import { lyricsOnNotes, type LyricLine } from './lyrics.ts';
 import { eventsIn } from './step-sequencer.ts';
 
 /** Partes de una negra y de un paso: caben fusas y tresillos de semicorchea. */
@@ -252,8 +254,12 @@ function clefsOf({ program = 0, raw }: Part): Clef[] {
 }
 
 /** La partitura de la canción, o de un patrón. Nada si no hay notas. Se escribe derecho: ni el swing ni los efectos de nota. */
-export function projectToScore(state: ProjectState, title: string, pattern?: number): string | undefined {
-  const plain: ProjectState = { ...state, channels: state.channels.map((c) => ({ ...c, time: { swing: 0, shift: 0 }, noteFx: undefined! })) };
+export function projectToScore(state: ProjectState, title: string, pattern?: number, language: string = 'es'): string | undefined {
+  // La que se eligió en el karaoke; si no, el único canal que se llame como una.
+  const named = state.channels.filter((c) => !c.muted && !c.visual && /\b(voz|veu|voice|vocals?|voix|voce|ahots\w*|canto?|melod\w*|mélod\w*|lead)\b/i.test(c.name));
+  const chosen = state.channels.find((c) => c.visual?.id === 'karaoke' && c.visual.params.melody)?.visual!.params.melody;
+  const melody = chosen || (named.length === 1 ? named[0].id : undefined);
+  const plain: ProjectState = { ...state, channels: state.channels.map((c) => ({ ...c, muted: c.muted && c.id !== chosen, time: { swing: 0, shift: 0 }, noteFx: undefined! })) };
   for (const c of plain.channels) delete (c as Partial<typeof c>).noteFx;
   const { song, parts: played, moves } = arrange(plain, pattern, false);
   const markers = pattern === undefined ? state.markers ?? [] : [];
@@ -265,8 +271,11 @@ export function projectToScore(state: ProjectState, title: string, pattern?: num
   const parts: Part[] = [];
   const drums: Part = { name: 'Drums', raw: [] };
   const weights = Array.from({ length: 12 }, () => 0);
+  const lines = pattern === undefined ? state.lyrics ?? [] : [];
+  const spoken = LANGUAGES.find((l) => l === language) ?? 'es';
   state.channels.forEach((c, i) => {
-    if (c.muted || c.visual) return;
+    // La que se canta sale aunque esté callada: de guía, casi siempre lo está.
+    if ((c.muted && c.id !== chosen) || c.visual) return;
     const { sequence } = played[i];
     const part: Part = { name: c.name, program: programOf(c), raw: [] };
     eventsIn(sequence, 0, song.length, (start, at) => {
@@ -282,6 +291,7 @@ export function projectToScore(state: ProjectState, title: string, pattern?: num
       }
     });
     if (part.raw.length > 0) parts.push(part);
+    if (c.id === melody && lines.length > 0 && !part.raw.some((n) => n.text)) putLyrics(part.raw, lines, c.synth?.id === 'voice' ? LANGUAGES[c.synth.params.language ?? 0] ?? spoken : spoken);
   });
   if (drums.raw.length > 0) parts.push(drums);
   if (parts.length === 0) return undefined;
@@ -301,6 +311,12 @@ export function projectToScore(state: ProjectState, title: string, pattern?: num
     ...parts.map((p, i) => writePart(p, i, { measures, key, bpm, markers: i === 0 ? markers : [] })),
     '</score-partwise>', '',
   ].join('\n');
+}
+
+/** La letra del karaoke, en las notas de la melodía: de un acorde, la más aguda. */
+function putLyrics(raw: Part['raw'], lines: readonly LyricLine[], language: Language): void {
+  const tops = [...Map.groupBy(raw, (n) => n.start).values()].map((same) => same.reduce((a, b) => (b.note > a.note ? b : a))).sort((a, b) => a.start - b.start);
+  lyricsOnNotes(lines, tops.map((n) => ({ start: n.start / STEP })), language).forEach((text, i) => { if (text) tops[i].text = text; });
 }
 
 function scorePart({ name, program, raw }: Part, i: number): string {
@@ -497,7 +513,8 @@ function tuplets(): (p: Piece) => string {
 function lyric(text: string, groups: readonly Written[], g: Written): string {
   const said = text.replace(/^-/, '').replace(/~$/, '');
   if (!said || text.endsWith('~')) return '';
-  const next = groups[groups.indexOf(g) + 1]?.notes.find((n) => n.text)?.text;
+  // Lo que solo sostiene no cuenta.
+  const next = groups.slice(groups.indexOf(g) + 1).flatMap((x) => x.notes).find((n) => n.text && !n.text.endsWith('~'))?.text;
   const [inside, goes] = [text.startsWith('-'), next?.startsWith('-') ?? false];
   return `<lyric><syllabic>${inside ? (goes ? 'middle' : 'end') : goes ? 'begin' : 'single'}</syllabic><text>${escape(said)}</text></lyric>`;
 }

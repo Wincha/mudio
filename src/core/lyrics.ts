@@ -1,6 +1,6 @@
 /** La letra de la canción, para el karaoke: líneas con su sitio, y el formato LRC. Puro. */
 import type { Language } from './languages.ts';
-import { splitText } from './speech.ts';
+import { splitText, writtenSyllables } from './speech.ts';
 
 export interface LyricLine {
   text: string;
@@ -87,6 +87,42 @@ export function lyricsOf(
   return places.flatMap(({ at, from, to }) => lines.filter(({ words }) => words[0] >= from && words[0] < to).map((l): LyricLine =>
     ({ step: at + l.words[0], text: l.text, ...(l.words.length > 1 && { words: l.words.map((w) => at + w) }) })))
     .sort((a, b) => a.step! - b.step!);
+}
+
+/** Lo que se puede haber adelantado o retrasado al marcar una línea o una palabra, en pasos. */
+const LOOSE = 1;
+
+/**
+ * La letra repartida en las notas que la cantan: una sílaba en cada una. Si faltan notas, la última lleva lo que quede; si sobran,
+ * sostienen. Con sus palabras marcadas, cada una en las suyas. Las notas, en orden; da la sílaba de cada una (`-` delante si sigue una palabra).
+ */
+export function lyricsOnNotes(lines: readonly LyricLine[], notes: readonly { start: number }[], language: Language): (string | undefined)[] {
+  const out: (string | undefined)[] = notes.map(() => undefined);
+  const all = timed(lines);
+  all.forEach((line, i) => {
+    if (!line.text) return;
+    const end = Math.min(all[i + 1]?.step ?? Infinity, line.step + LONGEST);
+    const marks = line.words?.length ? line.words : [line.step];
+    const starts = [...wordStarts(line.text).slice(0, marks.length), line.text.length];
+    let left: string[] = [];
+    let last: number | undefined;
+    const add = (at: number, said: readonly string[]) => {
+      out[at] = [out[at], ...said].filter(Boolean).join(' ').replaceAll(' -', '');
+      last = at;
+    };
+    marks.slice(0, starts.length - 1).forEach((mark, k) => {
+      left.push(...writtenSyllables(line.text.slice(starts[k], starts[k + 1]), language));
+      const own = notes.flatMap(({ start }, n) => (start >= mark - LOOSE && start < (marks[k + 1] ?? end) - LOOSE && out[n] === undefined ? [n] : []));
+      if (own.length === 0) return;
+      own.forEach((n, j) => {
+        const said = j === own.length - 1 ? left.splice(0) : left.splice(0, 1);
+        if (said.length > 0) add(n, said);
+        else out[n] = '-~';
+      });
+    });
+    if (last !== undefined && left.length > 0) add(last, left);
+  });
+  return out.map((s) => (s === '-~' ? undefined : s));
 }
 
 /** El texto entero ha cambiado: lo que sigue igual, o se ha corregido en su sitio, conserva sus tiempos. */

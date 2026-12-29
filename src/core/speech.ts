@@ -118,6 +118,19 @@ function piecesOf(text: string, language: Language): { syllable: string; from: n
   return out;
 }
 
+/** Lo mismo, tal como está escrito: con sus mayúsculas y sus signos. */
+export function writtenSyllables(text: string, language: Language = 'es'): string[] {
+  const pieces = piecesOf(text, language);
+  return pieces.map(({ syllable, from, to }, i) => {
+    if (syllable.endsWith(HOLD)) return syllable;
+    const inside = syllable.startsWith('-');
+    // Los signos van con la palabra a la que están pegados.
+    const before = inside ? '' : /\S*$/.exec(text.slice(pieces[i - 1]?.to ?? 0, from))![0];
+    const after = pieces[i + 1]?.syllable.startsWith('-') && !pieces[i + 1].syllable.endsWith(HOLD) ? '' : /^\S*/.exec(text.slice(to, pieces[i + 1]?.from))![0];
+    return `${inside ? '-' : ''}${before}${text.slice(from, to)}${after}`;
+  });
+}
+
 /** Un texto entero en sílabas, con su guion las que no empiezan palabra. */
 export const splitText = (text: string, language: Language = 'es'): string[] => piecesOf(text, language).map((p) => p.syllable);
 

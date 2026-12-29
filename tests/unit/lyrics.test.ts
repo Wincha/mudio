@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatLrc, lyricsAt, lyricsOf, mark, mergeText, parseLrc, readLyrics, shiftLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
+import { formatLrc, lyricsAt, lyricsOf, lyricsOnNotes, mark, mergeText, parseLrc, readLyrics, shiftLyrics, unmark, type LyricLine } from '../../src/core/lyrics.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { describeChange } from '../../src/core/change-names.ts';
 
@@ -100,4 +100,17 @@ test('la letra de un canal de voz sirve de letra de la canción: cada palabra, d
   // Sin renglones, de ocho en ocho palabras.
   const long = lyricsOf(Array(10).fill('sol').join(' '), Array.from({ length: 10 }, (_, start) => ({ start })), 'es', [{ at: 0, from: 0, to: 16 }]);
   expect(long.map((l) => [l.step, l.words!.length])).toEqual([[0, 8], [8, 2]]);
+});
+
+test('la letra, en las notas que la cantan: con sus signos, sosteniendo lo que sobra y juntando lo que no cabe', () => {
+  const on = (starts: number[], lines: LyricLine[]) => lyricsOnNotes(lines, starts.map((start) => ({ start })), 'es');
+  expect(on([0, 2, 4, 8, 12], [{ step: 0, text: '¡Hola, sol!' }])).toEqual(['¡Ho', '-la,', 'sol!', undefined, undefined]);
+  // Marcada un poco tarde, y la siguiente línea en lo suyo.
+  expect(on([0, 4, 16, 20], [{ step: 0.6, text: 'Luna' }, { step: 16.4, text: 'mira' }])).toEqual(['Lu', '-na', 'mi', '-ra']);
+  // Faltan notas: la última se lleva el resto.
+  expect(on([0, 4], [{ step: 0, text: 'la casa de papel' }])).toEqual(['la', 'casa de papel']);
+  // Con las palabras marcadas, cada una en su sitio.
+  expect(on([0, 2, 8, 10], [{ step: 0, words: [0, 8], text: 'sol luna' }])).toEqual(['sol', undefined, 'lu', '-na']);
+  // Nada donde no hay letra.
+  expect(on([0, 64], [{ step: 64, text: 'sí' }, { text: 'sin sitio' }])).toEqual([undefined, 'sí']);
 });

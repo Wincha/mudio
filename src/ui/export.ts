@@ -16,7 +16,7 @@ import { projectToScore } from '../core/score.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type LoopPoints, type WavFormat } from '../core/wav.ts';
 import type { MediaFiles } from './media.ts';
-import { t, tag, type Key } from '../i18n/index.ts';
+import { language, t, tag, type Key } from '../i18n/index.ts';
 import { canSave, download, pickDestination, writeFile, type FileKind } from './files.ts';
 import { inLanes } from '../core/performance.ts';
 import { createSelect } from './select.ts';
@@ -242,7 +242,7 @@ export function createExport(host: ExportHost) {
           if (song.parts.length === 0) throw new Error(t('export.noNotes'));
           file = new Blob([writeMidiFile(song)], { type: MIDI.type });
         } else if (format === 'score') {
-          const score = projectToScore(state, state.info.title || name, pattern?.id);
+          const score = projectToScore(state, state.info.title || name, pattern?.id, language());
           if (!score) throw new Error(t('export.noNotes'));
           file = new Blob([score], { type: SCORE.type });
         } else if (video) {

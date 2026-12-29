@@ -130,6 +130,22 @@ describe('partitura', () => {
       '<syllabic>begin</syllabic><text>ca</text>', '<syllabic>end</syllabic><text>sa</text>', '<syllabic>single</syllabic><text>sol</text>']);
   });
 
+  test('la letra del karaoke va debajo de su melodía', () => {
+    const doc = (more: Partial<ProjectState>, name = 'Piano') => {
+      const p = song([[0, 4, 60], [4, 4, 64], [4, 4, 72], [8, 4, 62], [12, 4, 65]], { lyrics: [{ step: 0, text: 'Casa, sol' }], ...more });
+      p.channels[0].name = name;
+      return [...(xml(p) ?? '').matchAll(/<syllabic>(\w+)<\/syllabic><text>(.+?)<\/text>/g)].map(([, a, b]) => `${a} ${b}`);
+    };
+    expect(doc({})).toEqual([]);
+    expect(doc({}, 'Voz')).toEqual(['begin Ca', 'end sa,', 'single sol']);
+    const p = song([[0, 4, 60]]);
+    const karaoke = { ...p.channels[0], id: 9, name: 'Karaoke', visual: { id: 'karaoke', params: { melody: 1 } } } as unknown as ProjectState['channels'][0];
+    expect(doc({ channels: [p.channels[0], karaoke] })).toEqual(['begin Ca', 'end sa,', 'single sol']);
+    // La guía suele estar callada: es lo que se canta.
+    expect(doc({ channels: [{ ...p.channels[0], muted: true }, karaoke] })).toHaveLength(3);
+    expect(doc({ channels: [{ ...p.channels[0], muted: true }, { ...p.channels[0], id: 2 }] }, 'Voz')).toEqual([]);
+  });
+
   test('en todas las canciones de fábrica, cada figura dura lo que dice y cada compás está lleno', () => {
     const LONG: Record<string, number> = { whole: 96, half: 48, quarter: 24, eighth: 12, '16th': 6, '32nd': 3 };
     for (const id of DEMOS) {
