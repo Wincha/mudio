@@ -2,7 +2,7 @@ import { guessRole, type Role } from '../session.ts';
 import { channelTarget, mainTarget, packLanes, type Point } from '../automation.ts';
 import { arrange } from '../export.ts';
 import { COMMON, UNITS, barSteps, MAX_BEATS, type Marker } from '../markers.ts';
-import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE } from '../notes.ts';
+import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE, type PatternNote } from '../notes.ts';
 import { defaultProject, type ChannelState, type ClipState, type PackedNote, type PatternState, type ProjectState } from '../project-state.ts';
 import { EMPTY } from '../sample-library.ts';
 import type { ChannelSound } from '../session.ts';
@@ -47,6 +47,26 @@ function voicesOf(part: MidiPart, title: string): Voice[] {
     ...look, name: piece, sound: piece === 'Toms' ? 'kit:Kick' : `kit:${piece}`, hat: piece.endsWith('Hat'),
     notes: notes.map((n) => pack(n, 0, piece === 'Toms' ? n.note + TOM : STEP_NOTE)),
   }));
+}
+
+/** Lo que tocan esas partes, para un canal y un patrón. `cut`: había más de lo que cabe. */
+export function notesOf(parts: readonly MidiPart[]): { notes: PatternNote[]; cut: boolean } {
+  const found = new Map<string, PatternNote>();
+  let cut = false;
+  for (const n of parts.flatMap((p) => p.notes).sort((a, b) => a.start - b.start || a.note - b.note)) {
+    const start = round(n.start);
+    if (start >= MAX_STEPS) {
+      cut = true;
+      continue;
+    }
+    const length = Math.min(MAX_STEPS - start, Math.max(0.05, round(n.length)));
+    const velocity = Math.round((n.velocity / 127) * 1000) / 1000;
+    // La misma nota en dos partes a la vez sería una sola tecla.
+    const same = found.get(`${start} ${n.note}`);
+    if (same) Object.assign(same, { length: Math.max(same.length, length), velocity: Math.max(same.velocity, velocity) });
+    else found.set(`${start} ${n.note}`, { start, length, note: n.note, fine: 0, velocity, pan: 0 });
+  }
+  return { notes: [...found.values()], cut };
 }
 
 /**

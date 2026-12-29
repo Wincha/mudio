@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { readMidiFile, writeMidiFile } from '../../src/core/midi/file.ts';
 
@@ -56,5 +56,40 @@ test('uno que no es MIDI lo dice y no toca lo que había', async ({ page }) => {
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   });
   await expect(page.getByRole('alert')).toContainText('«roto.mid» no es un archivo MIDI con notas');
+  await expect(page.locator('.channel')).toHaveCount(4);
+});
+
+/** Suelta ese archivo encima de algo. */
+const dropOn = (target: Locator, bytes: Buffer) => target.evaluate((el, bytes) => {
+  const data = new DataTransfer();
+  data.items.add(new File([new Uint8Array(bytes)], 'prueba.mid'));
+  el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+}, [...bytes]);
+const notes = (page: Page) => page.locator('.roll .note').evaluateAll((all) => all.map((e) => Number((e as HTMLElement).dataset.start)).sort((a, b) => a - b));
+
+test('soltado en un canal o en el piano roll, o desde su menú, sus notas entran ahí sin tocar lo demás', async ({ page }) => {
+  await dropOn(page.locator('.channel').nth(1), song);
+  // Trae dos partes: se elige.
+  await expect(page.getByRole('menu')).toContainText('Piano');
+  await page.getByRole('menuitem', { name: 'Piano' }).click();
+  await expect(page.locator('#hint')).toContainText('«Clap»');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await expect(page.locator('#bpm')).toHaveValue('130');
+  await page.keyboard.press('F7');
+  await expect(page.locator('.roll')).toBeVisible();
+  await expect.poll(() => notes(page)).toEqual([0, 16]);
+
+  await dropOn(page.locator('.roll'), song);
+  await page.getByRole('menuitem', { name: 'Todas juntas' }).click();
+  await expect.poll(() => notes(page)).toEqual([0, 0, 4, 16]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => notes(page)).toEqual([0, 16]);
+
+  await page.keyboard.press('F7');
+  await page.locator('.channel').nth(2).locator('.name').click({ button: 'right' });
+  const picking = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Notas de un archivo MIDI…' }).click();
+  await (await picking).setFiles({ name: 'una.mid', mimeType: 'audio/midi', buffer: Buffer.from(writeMidiFile({ title: '', tempos: [], meters: [], parts: [{ name: '', channel: 0, program: 0, notes: [{ start: 2, length: 1, note: 60, velocity: 90 }] }] })) });
+  await expect(page.locator('#hint')).toContainText('«Hat»');
   await expect(page.locator('.channel')).toHaveCount(4);
 });

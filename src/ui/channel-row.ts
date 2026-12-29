@@ -7,6 +7,7 @@ import { moveIn, oneStop } from './keyboard.ts';
 import { isCompact } from './layout.ts';
 import { onMenu } from './long-press.ts';
 import { preview } from './playlist.ts';
+import { dropMidi } from './midi-notes.ts';
 import { dropSound, type Sound } from './sound-drag.ts';
 import { muteLed, panKnob, trackLcd, volumeKnob } from './channel-controls.ts';
 
@@ -32,6 +33,8 @@ export interface RowEvents {
   menu(x: number, y: number): void;
   openRoll(): void;
   drop(sound: Sound): void;
+  /** Un archivo MIDI soltado encima, y dónde. */
+  dropMidi(file: File, x: number, y: number): void;
   hint(text: string): void;
   /** La duración fijada del patrón, si la tiene: los pasos de después no suenan. */
   fixed(): number | undefined;
@@ -194,6 +197,7 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
   // Con una cosa a la vista cada vez, lo que se toca es lo que se edita en las otras pantallas.
   el.addEventListener('click', () => { if (isCompact()) events.select(); }, true);
 
+  if (!channel.visual) dropMidi(el, events.dropMidi);
   dropSound(el, events.drop);
 
   el.append(...controls.map((c) => c.el), name, select, cell);

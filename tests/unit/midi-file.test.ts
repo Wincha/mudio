@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readMidiFile, writeMidiFile, type MidiFile } from '../../src/core/midi/file.ts';
-import { midiToProject, projectToMidi } from '../../src/core/midi/song.ts';
+import { midiToProject, notesOf, projectToMidi } from '../../src/core/midi/song.ts';
 import { defaultProject, readProject } from '../../src/core/project-state.ts';
 import { markOf } from '../../src/core/synth-presets.ts';
 import { bpmOf } from '../../src/core/tempo.ts';
@@ -99,6 +99,15 @@ describe('de MIDI a canción y al revés', () => {
     expect(readProject(JSON.parse(JSON.stringify(p)))).toEqual(readProject(p));
     expect(readProject(p).patterns).toHaveLength(5);
     expect(() => midiToProject({ ...file, parts: [] }, '')).toThrow();
+  });
+  test('sus notas para un canal: por orden, sin repetir las que coinciden, y lo que no cabe en un patrón se corta', () => {
+    const { notes, cut } = notesOf([
+      { name: '', channel: 0, program: 0, notes: [{ start: 8, length: 4, note: 64, velocity: 127 }, { start: 0, length: 4, note: 60, velocity: 127 }, { start: 510, length: 8, note: 62, velocity: 127 }] },
+      { name: '', channel: 1, program: 0, notes: [{ start: 0, length: 6, note: 60, velocity: 100 }, { start: 600, length: 1, note: 60, velocity: 100 }] },
+    ]);
+    expect(notes).toEqual([[0, 6, 60], [8, 4, 64], [510, 2, 62]].map(([start, length, note]) => ({ start, length, note, fine: 0, velocity: 1, pan: 0 })));
+    expect(cut).toBe(true);
+    expect(notesOf(file.parts.slice(1)).cut).toBe(false);
   });
   test('ida y vuelta: las mismas notas, el mismo tempo y el mismo compás', () => {
     const back = projectToMidi(midiToProject(file, 'vals'), 'vals');

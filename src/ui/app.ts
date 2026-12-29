@@ -104,6 +104,7 @@ import { createLauncher, type LauncherHost, type LauncherView } from './launcher
 import type { Launcher } from '../core/launcher.ts';
 import { openSeparate } from './separate.ts';
 import { openSilences } from './silences.ts';
+import { dropMidi, midiToNotes, pickMidiNotes } from './midi-notes.ts';
 import { openTranscribe } from './transcribe.ts';
 import { openPitchEditor } from './pitch-editor.ts';
 import { openSlicer } from './slicer.ts';
@@ -381,6 +382,7 @@ export async function startApp(): Promise<void> {
               : () => openSilences(channel, { song, hint, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.bpm, create: newChannel }, x, y) : undefined,
+            midiNotes: () => report(pickMidiNotes(channel, { song, hint: showDone, hold: project.hold }, x, y)),
             detectTempo: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined : () => openDetectTempo(channel, { hint, setBpm: putBpm }, x, y),
             openRoll: () => toggleRoll(true),
             video: channel.visual ? openVideo : undefined,
@@ -393,6 +395,10 @@ export async function startApp(): Promise<void> {
           toggleRoll(true);
         },
         drop: (sound) => report(load(entry, sound)),
+        dropMidi(file, x, y) {
+          select(entry);
+          report(midiToNotes(file, channel, { song, hint: showDone, hold: project.hold }, x, y));
+        },
         hint,
         fixed: () => song.current.length,
       }),
@@ -1352,6 +1358,8 @@ export async function startApp(): Promise<void> {
             },
           }, recording!.rollTools(), generator);
           roll.setPosition(transport.playing ? undefined : stoppedRoll());
+          const { channel } = selected!;
+          dropMidi(roll.el, (file, x, y) => report(midiToNotes(file, channel, { song, hint: showDone, hold: project.hold }, x, y)));
           return roll.el;
         },
         destroyGui() {

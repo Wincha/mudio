@@ -44,6 +44,8 @@ export interface ChannelActions {
   others: { id: number; name: string }[];
   /** Pasa a notas lo que suena en su sample. Sin sample, nada. */
   transcribe?: () => void;
+  /** Pone aquí las notas de un archivo MIDI. */
+  midiNotes(): void;
   /** Separa en pistas la canción que hay en su sample. Sin sample, nada. */
   separate?: () => void;
   /** Quita las pausas de sus clips de audio. Sin ninguno, nada. */
@@ -101,6 +103,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.silences'), disabled: !actions.silences, run: () => actions.silences?.() },
       { label: t('menu.detect'), disabled: !actions.detectTempo, run: () => actions.detectTempo?.() },
       { label: t('menu.transcribe'), disabled: !actions.transcribe, run: () => actions.transcribe?.() },
+      { label: t('menu.midiNotes'), disabled: channel.visual !== undefined, run: actions.midiNotes },
       {
         label: t('menu.receive'), checked: channel.receives !== undefined, disabled: actions.others.length === 0,
         run: () => openMenu(x, y, t('menu.receive'), [[
