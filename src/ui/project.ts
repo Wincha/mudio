@@ -302,16 +302,21 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     store();
   });
 
-  async function read(file: File, from?: FileSystemFileHandle, after?: () => void): Promise<void> {
-    let content: ProjectFile;
+  /** Lo que hay en un archivo de canción, sin abrirla. */
+  async function decode(file: File): Promise<ProjectFile> {
     const midi = isMidi(file.name);
     try {
       const bytes = await file.arrayBuffer();
-      content = midi ? { project: midiToProject(readMidiFile(new Uint8Array(bytes)), withoutExtension(file.name)), samples: [], external: [], newer: false } : await decodeProject(bytes);
+      return midi ? { project: midiToProject(readMidiFile(new Uint8Array(bytes)), withoutExtension(file.name)), samples: [], external: [], newer: false } : await decodeProject(bytes);
     } catch (e) {
       console.error(e);
       throw new Error(explain(e, file.name, midi ? 'file.badMidi' : 'file.bad'));
     }
+  }
+
+  async function read(file: File, from?: FileSystemFileHandle, after?: () => void): Promise<void> {
+    const midi = isMidi(file.name);
+    const content = await decode(file);
     discard(async () => {
       library.store(content.samples, content.external);
       await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || midi ? undefined : from });
@@ -547,6 +552,9 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       host.opened();
       after?.();
     }),
+    decode,
+    /** Pide el archivo de una canción, sin abrirla. */
+    pick: async () => (await pickFile(KIND))?.file,
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */
     get name() { return name; },
     /** Espera a que todo lo hecho esté guardado en el navegador, para poder recargar la página. */

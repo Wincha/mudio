@@ -21,13 +21,15 @@ export interface BrowserHost {
   /** Los plugins: buscarlos, en la configuración. */
   findPlugins(): void;
   /** Canciones que vienen con el programa, antes que las de las carpetas. */
-  demos: { name: Key; genre: string; open(opened: () => void): void }[];
+  demos: { name: Key; genre: string; open(opened: () => void): void; bring(x: number, y: number): void }[];
   /** Lo hace sonar, en lugar de lo que sonara. */
   preview(sound: Sound): void;
   /** Carga en el canal elegido. El punto es donde preguntar, si hace falta. */
   use(sound: Sound, x: number, y: number): void;
   /** `opened`, cuando ya está puesta: se puede cancelar para no perder lo de antes. */
   openSong(file: FileNode, opened: () => void): void;
+  /** Trae canales de esa canción a la que hay abierta. */
+  bringFrom(file: FileNode, x: number, y: number): void;
   addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
   allow(kind: FolderKind, folder: UserFolder): Promise<void>;
   /** El panel se ha abierto o cerrado: el espacio de trabajo ha cambiado. */
@@ -127,7 +129,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       const about = [title, author, genre].filter(Boolean).join(' · ');
       if (about) tag(name, 'title', 'browser.song.tip', { name: `${file.name} · ${about}` });
     }, () => {});
-    return row(name);
+    return row(name, bringButton(file.name, (x, y) => host.bringFrom(file, x, y)));
   }
   function demoRow(demo: BrowserHost['demos'][number]): HTMLElement {
     const name = label(make('div', 'entry'), 'song', known(demo.name));
@@ -135,7 +137,18 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     tag(name, 'title', 'browser.song.tip', { name: `${t(demo.name)} · ${demo.genre}` });
     placed(name, 'song', demo.name);
     name.onclick = () => demo.open(() => mark('song', demo.name));
-    return row(name);
+    return row(name, bringButton(t(demo.name), demo.bring));
+  }
+  function bringButton(name: string, bring: (x: number, y: number) => void): HTMLElement {
+    const b = make('button', 'use');
+    b.type = 'button';
+    b.innerHTML = ICONS.use;
+    tag(tag(b, 'label', 'bring.tip', { name }), 'title', 'bring.tip', { name });
+    b.onclick = () => {
+      const { left, bottom } = b.getBoundingClientRect();
+      bring(left, bottom);
+    };
+    return b;
   }
   /** Pone o quita de los preferidos. */
   function starOf(path: string): HTMLElement {

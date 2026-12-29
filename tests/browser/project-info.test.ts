@@ -57,7 +57,7 @@ test('la información del proyecto se edita desde los archivos, se deshace y se 
 test('las canciones de fábrica traen su autor y su género', async ({ page }) => {
   const songs = page.locator('.browser section').nth(1);
   await songs.getByRole('button', { name: 'Canciones de fábrica' }).click();
-  await songs.getByRole('button', { name: /Para Elisa/ }).click();
+  await songs.getByRole('button', { name: /^Para Elisa/ }).click();
   await expect(page).toHaveTitle('mudio · Para Elisa (Beethoven)');
   await openInfo(page);
   await expect(win(page).getByLabel('Título')).toHaveValue('Para Elisa (Beethoven)');

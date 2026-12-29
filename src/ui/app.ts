@@ -38,6 +38,9 @@ import { showNotes } from '../core/note-name.ts';
 import { language, onLanguage, setLanguage, t, tag, type Key } from '../i18n/index.ts';
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
+import { bringChannels } from '../core/bring.ts';
+import type { ProjectFile } from '../core/project-file.ts';
+import { openBring } from './bring.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
 import { renameFollows } from '../core/followers.ts';
@@ -944,8 +947,22 @@ export async function startApp(): Promise<void> {
     // Si no cabe debajo, el menú se recoloca solo.
     const { current } = song;
     openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)), undefined, current.curve ? [] : [[{ label: t('session.menu'), run: () => playSession(current) }]],
-      [{ label: t('channel.pick'), run: () => browser?.showInstruments() }]);
+      [{ label: t('channel.pick'), run: () => browser?.showInstruments() }, {
+        label: t('bring.menu'), run: () => report(project.pick().then((file) => file && bringFile(file, left, bottom))),
+      }]);
   };
+  /** Pregunta qué canales de otra canción se quieren y los pone detrás de los que hay, en un solo paso del historial. */
+  function bring(name: string, from: Pick<ProjectFile, 'project' | 'samples' | 'external'>, x: number, y: number): void {
+    openBring(name, from.project, x, y, (brought) => report((async () => {
+      library.store(from.samples, from.external);
+      const before = capture();
+      const after = bringChannels(before, from.project, brought);
+      await project.change(after, song.current.id);
+      select(entries[before.channels.length]);
+      showDone(t('bring.done', { name, n: brought.channels.length, patterns: after.patterns.length - before.patterns.length }));
+    })()));
+  }
+  const bringFile = async (file: File, x: number, y: number) => bring(file.name.replace(/\.[^.]+$/, ''), await project.decode(file), x, y);
 
   dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report(audioClips.insertAll(sounds, insertSound)));
   // Una canción, una mezcla, un tema o un entorno se pueden soltar en cualquier parte.
@@ -1056,9 +1073,11 @@ export async function startApp(): Promise<void> {
       showDone(t('plugins.placed', args));
     },
     openSong: ({ open, handle }, opened) => project.openFile(open, handle, opened),
+    bringFrom: ({ open }, x, y) => report(open().then((file) => bringFile(file, x, y))),
     demos: DEMOS.map((id) => ({
       name: `demo.${id}` as const,
       genre: DEMO_INFO[id].genre,
+      bring: (x, y) => bring(t(`demo.${id}`), { project: buildDemo(id, kitNames, t(`demo.${id}`), t('demo.turn')), samples: [], external: [] }, x, y),
       open(opened) {
         const state = buildDemo(id, kitNames, t(`demo.${id}`), t('demo.turn'));
         project.openState(state, t(`demo.${id}`), () => {
