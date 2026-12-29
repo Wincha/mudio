@@ -27,6 +27,8 @@ export interface MarkersHost {
   shifted(from: number, by: number): void;
   timeOf(step: number): number;
   setBpm(bpm: number): void;
+  /** Vuelve a grabar la entrada de audio en ese tramo. */
+  redo(range: readonly [number, number]): void;
 }
 
 /** Lo que dice un marcador: su nombre, o lo que es. */
@@ -37,7 +39,7 @@ export function markerLabel(m: Marker): string {
 }
 
 /** Los marcadores del playlist sobre su regla: se ponen y se cambian con el menú, y se salta a ellos con un clic. */
-export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted, timeOf, setBpm }: MarkersHost): { refresh(): void; cut(): boolean } {
+export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted, timeOf, setBpm, redo }: MarkersHost): { refresh(): void; cut(): boolean } {
   const set = (markers: readonly Marker[]) => { song.markers = markers; };
   const add = (kind: MarkerKind, step: number, more: Partial<Marker> = {}) =>
     set([...song.markers.filter((m) => !(m.kind === kind && m.step === step)), { step, kind, name: '', ...more }]);
@@ -86,6 +88,7 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, ba
         { label: t('range.until'), disabled: bar[1] <= from, run: () => { song.range = [from, bar[1]]; } },
         { label: t('range.clear'), run: () => { song.range = undefined; } },
       ] : [{ label: t('range.pick'), run: () => { song.range = bar; } }]),
+      { label: t('range.redo'), run: () => redo([from, to]) },
       { label: t(range ? 'range.insert' : 'range.insertBar'), run: () => insert(from, to - from) },
       { label: t(range ? 'range.duplicate' : 'range.duplicateBar'), run() {
         song.duplicateTime(from, to);

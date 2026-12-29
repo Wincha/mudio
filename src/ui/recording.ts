@@ -8,7 +8,7 @@ import type { Metronome } from '../core/metronome.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEPS } from '../core/notes.ts';
 import { NoteRecorder } from '../core/recorder.ts';
 import { ScoreLog, type PlayedTake } from '../core/score-log.ts';
-import type { Pattern, Song } from '../core/song.ts';
+import type { Pattern, Player, Song } from '../core/song.ts';
 import type { Transport } from '../core/transport.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { patternName } from './names.ts';
@@ -29,7 +29,9 @@ export interface RecordingHost {
   /** Si ese canal sigue en el rack. */
   has(channel: Channel): boolean;
   /** Empieza a reproducir, tras esos segundos. */
-  play(delay: number): void;
+  play(delay: number, from?: number): void;
+  /** Para. */
+  halt(): void;
   patternMode(): void;
   songMode(): void;
   /** Empieza a guardar la entrada de audio. Sin ninguna pista que la escuche, nada. */
@@ -51,8 +53,17 @@ export interface AudioCapture {
    * Termina, y pone lo grabado desde ese instante del contexto en ese paso de la canción. En bucle, cada vuelta es una toma.
    * `over`, el patrón que daba vueltas debajo: el paso es suyo, y queda también en la canción.
    */
-  finish(time: number, step: number, loop?: TakeLoop, over?: Pattern): void;
+  finish(time: number, step: number, loop?: TakeLoop, over?: Pattern, redo?: RedoneTake): void;
+  /** Si ese canal suena por las pistas que se graban: es lo que se sustituye al volver a grabar un tramo. */
+  replaces(channel: Player): boolean;
 }
+/** El tramo que se vuelve a grabar: dónde empieza, los pasos y los segundos que dura, y los que se han grabado antes. */
+export interface RedoneTake { start: number; length: number; seconds: number; skip: number }
+
+/** Pasos que se oyen antes del tramo que se vuelve a grabar, para entrar cantando. */
+const LEAD = 2 * STEPS;
+/** Segundos que se sigue grabando después: lo que entra llega tarde, y así se puede estirar el clip. */
+const TAIL = 0.5;
 
 /** Pasos que se deja seguir a la canción mientras se graba audio: que no dé la vuelta. */
 const NEVER_ENDS = 1e5;
@@ -96,7 +107,7 @@ export function createRecording(host: RecordingHost) {
   /** Nada si solo se graban los mandos. */
   let notes: NoteRecorder<Channel> | undefined;
   /** La entrada de audio que se graba, y dónde empieza. */
-  let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop; over?: Pattern } | undefined;
+  let audio: { capture: AudioCapture; time: number; step: number; loop?: TakeLoop; over?: Pattern; redo?: RedoneTake; until?: number } | undefined;
   /** Desde el piano roll: solo el canal elegido, y con el fondo que se haya dicho. */
   let solo = false;
   /** Lo que se toca sin estar grabando. */
@@ -118,10 +129,11 @@ export function createRecording(host: RecordingHost) {
     song.alone = on && solo && options.back === 'click' ? host.selected() : undefined;
   }
 
-  async function start(inRoll: boolean): Promise<void> {
+  /** Con `redo`, solo ese tramo de la canción, desde un poco antes. */
+  async function start(inRoll: boolean, redo?: readonly [number, number]): Promise<void> {
     if (song.live) return host.live();
     const channel = host.selected();
-    const withAudio = !inRoll && options.what === 'audio';
+    const withAudio = redo !== undefined || (!inRoll && options.what === 'audio');
     const withNotes = !withAudio && (inRoll || options.what !== 'knobs');
     if (active || (withNotes && !channel)) return;
     await ctx.resume();
@@ -129,14 +141,18 @@ export function createRecording(host: RecordingHost) {
     const capture = withAudio ? host.capture() : undefined;
     if (withAudio && !capture) return host.hint(t('record.noInput'));
     // Con una base en el patrón y nada en la canción, encima de lo que se está oyendo. Si no, con la canción.
-    const over = withAudio && song.mode === 'pattern' && song.clips.length === 0 && [...song.current.notes.values()].some((n) => n.length > 0)
+    const over = withAudio && !redo && song.mode === 'pattern' && song.clips.length === 0 && [...song.current.notes.values()].some((n) => n.length > 0)
       ? song.current : undefined;
     if (withAudio && !over) host.songMode();
     if (inRoll) host.patternMode();
     solo = inRoll;
     host.hold(true);
+    if (redo) {
+      if (transport.playing) host.halt();
+      song.redo = { range: redo, mine: capture!.replaces };
+    }
     const playing = transport.playing;
-    const bars = withAudio ? options.bars * STEPS : 0;
+    const bars = withAudio && !redo ? options.bars * STEPS : 0;
     // Los compases elegidos, desde el principio del que toque. Si ya hay un bucle, ese.
     if (bars > 0 && !over && !song.takeLoop(0)) {
       const at = playing ? song.indexAt(Math.ceil(now())) : song.playFrom(song.start);
@@ -148,8 +164,10 @@ export function createRecording(host: RecordingHost) {
     song.least = over ? 0 : withAudio ? (song.takeLoop(0) ? 0 : NEVER_ENDS) : options.bars * STEPS || (empty ? MAX_STEPS : 0);
     if (!playing) {
       const stepSeconds = 15 / transport.bpm;
-      const count = options.countIn ? STEPS * stepSeconds : 0;
-      host.play(count);
+      const early = redo && Math.max(0, redo[0] - LEAD);
+      // Con compases de antes, ya se sabe cuándo entrar.
+      const count = options.countIn && (!redo || redo[0] < STEPS) ? STEPS * stepSeconds : 0;
+      host.play(count, early);
       if (count > 0) metronome.count(transport.segment!.time, stepSeconds);
     }
     const from = playing ? now() : transport.segment!.step;
@@ -160,11 +178,16 @@ export function createRecording(host: RecordingHost) {
       const step = Math.ceil(from);
       const index = song.indexAt(step);
       audio = { capture, step: index, time: transport.timeAt(step), loop: over ? bars > 0 ? lapsOver(over, index, bars) : undefined : song.takeLoop(index), over };
+      if (redo) {
+        const [begins, ends] = redo.map((at) => transport.timeAt(step + at - index));
+        audio.redo = { start: redo[0], length: redo[1] - redo[0], seconds: ends - begins, skip: begins - audio.time };
+        audio.until = transport.positionAt(ends + TAIL);
+      }
     }
     if (!inRoll && !withAudio && options.what !== 'notes') knobs.record(from);
     if (withNotes) recordNotes(from);
     refresh();
-    host.hint(withAudio ? t('record.now.audio') : withNotes ? t('record.now', { channel: channel!.name }) : t('record.now.knobs'));
+    host.hint(redo ? t('record.now.redo') : withAudio ? t('record.now.audio') : withNotes ? t('record.now', { channel: channel!.name }) : t('record.now.knobs'));
   }
 
   /** Las vueltas sobre un patrón que se repite: enteras, para que la base caiga siempre igual. Los pasos, de la canción. */
@@ -199,9 +222,10 @@ export function createRecording(host: RecordingHost) {
     metronome.silence();
     song.least = 0;
     song.takeLap = undefined;
+    song.redo = undefined;
     refresh();
     host.hold(false);
-    audio?.capture.finish(audio.time, audio.step, audio.loop, audio.over);
+    audio?.capture.finish(audio.time, audio.step, audio.loop, audio.over, audio.redo);
     audio = undefined;
   }
 
@@ -331,6 +355,8 @@ export function createRecording(host: RecordingHost) {
     /** Si se está grabando audio: hasta parar, solo está en memoria. */
     get capturing() { return audio !== undefined; },
     toggle, stop, refresh, toggleMetronome,
+    /** Vuelve a grabar la entrada de audio en ese tramo de la canción. */
+    redo: (range: readonly [number, number]) => void start(false, range),
     /** Lo que se toca en un canal. La fuerza, como en `Channel.noteOn`. */
     play(channel: Channel, note: number, velocity: number, at: number) {
       if (notes) return notes.on(channel, note, velocity * DEFAULT_VELOCITY, now(at));
@@ -348,6 +374,11 @@ export function createRecording(host: RecordingHost) {
     },
     /** Una vez por fotograma mientras suena. */
     tick() {
+      // Se para fuera del fotograma, que todavía tiene que pintar lo suyo.
+      if (audio?.until !== undefined && now() >= audio.until) {
+        audio.until = undefined;
+        setTimeout(host.halt);
+      }
       notes?.tick(transport.positionAt(ctx.currentTime));
       knobs.tick();
     },

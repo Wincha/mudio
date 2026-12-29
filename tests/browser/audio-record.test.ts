@@ -188,6 +188,40 @@ test('con los compases elegidos, cada vuelta es una toma, sin poner ningún bucl
   expect((await takesOf(page)).slice(0, 2)).toEqual([[0, 0, 32, true], [1, 0, 32, false]]);
 });
 
+test('se vuelve a grabar solo un trozo: se oye lo de antes, para solo y la toma vieja calla justo ahí', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
+  test.slow();
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#bpm').fill('240');
+  await page.locator('#bpm').press('Enter');
+  await chooseInput(page);
+  await start(page);
+  await page.waitForTimeout(4600);
+  await page.keyboard.press('Space');
+  await expect.poll(() => takesOf(page)).toHaveLength(1);
+  const [[, , whole]] = await takesOf(page);
+  // El tercer compás, desde el menú de la regla.
+  const playlist = page.getByRole('dialog', { name: 'Playlist' });
+  const lanes = (await playlist.locator('.lanes').boundingBox())!;
+  const ruler = (await playlist.locator('.ruler').boundingBox())!;
+  const px = await playlist.locator('.lanes').evaluate((e) => Number(getComputedStyle(e).getPropertyValue('--px')));
+  await page.mouse.click(lanes.x + 36 * px, ruler.y + 8, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Volver a grabar este trozo' }).click();
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
+  // Dos compases antes, uno que se graba y un poco más: 3,5 s, y se para sola.
+  await expect(page.locator('#record')).toHaveAttribute('aria-pressed', 'false', { timeout: 8000 });
+  await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => takesOf(page)).toHaveLength(4);
+  expect((await takesOf(page)).sort((a, b) => Number(a[0]) - Number(b[0]) || Number(a[1]) - Number(b[1])))
+    .toEqual([[0, 0, 32, false], [0, 32, 16, true], [0, 48, Number(whole) - 48, false], [1, 32, 16, false]]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // Un solo paso.
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => takesOf(page)).toEqual([[0, 0, whole, false]]);
+});
+
 test('con la base en el patrón, las tomas quedan encima de ella', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'El micro de pega con un archivo es de Chromium');
   await page.goto('/');

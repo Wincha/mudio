@@ -1,6 +1,6 @@
 import type { Precision } from '../core/precision.ts';
 import type { AudioOutput } from '../engines/audio-system.ts';
-import { AudioTake, lapsOf, overloads, type Laps } from '../core/audio-take.ts';
+import { AudioTake, lapsOf, overloads } from '../core/audio-take.ts';
 import type { Channel } from '../core/channel.ts';
 import { freezeChannel, freezeTrack, sungNotes, type Watch } from '../core/export.ts';
 import { LANGUAGES } from '../core/languages.ts';
@@ -11,7 +11,7 @@ import { MASTER, type Mixer } from '../core/mixer.ts';
 import { STEPS } from '../core/notes.ts';
 import { plugins } from '../core/plugins.ts';
 import type { ProjectState } from '../core/project-state.ts';
-import type { Song } from '../core/song.ts';
+import type { Player, Song } from '../core/song.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav } from '../core/wav.ts';
 import { t } from '../i18n/index.ts';
@@ -69,8 +69,10 @@ export function createAudioClips(host: AudioClipsHost) {
     const take = new AudioTake();
     const end = mixer.capture((chunk) => take.push(chunk));
     const mine = host.opened();
+    const replaces = (channel: Player, only?: number) => tracks.some(({ track }) => (only === undefined || track === only) && (channel as Channel).mixerTrack === track);
     return {
-      finish(time, step, loop, over) {
+      replaces: (channel) => replaces(channel),
+      finish(time, step, loop, over, redo) {
         // Lo que se canta va con lo que se oye, que sale más tarde, y aún tarda en entrar.
         const from = Math.round((time + (ctx.outputLatency || ctx.baseLatency || 0) + host.latency()) * ctx.sampleRate);
         report((async () => {
@@ -79,13 +81,22 @@ export function createAudioClips(host: AudioClipsHost) {
           if (!sides) throw new Error(t(take.end === 0 ? 'mixer.input.failed' : 'record.nothing'));
           // Se ha abierto otra canción mientras tanto: no es de ella.
           if (mine !== host.opened()) return;
+          const recorded = sides[0].length / ctx.sampleRate;
+          // Se ha parado antes de llegar al tramo.
+          if (redo && recorded <= redo.skip) throw new Error(t('record.nothing'));
+          const inside = redo && { start: redo.start, skip: redo.skip, ...(recorded - redo.skip >= redo.seconds && { length: redo.length }) };
           const at = over ? song.start + step : step;
-          const laps = loop ? lapsOf(sides[0].length / ctx.sampleRate, at, loop) : { clips: [{ start: at, skip: 0 }], best: 0 };
+          const laps = loop ? lapsOf(recorded, at, loop) : { clips: [{ start: at, skip: 0 }], best: 0 };
           project.hold(true);
           try {
             const base = over && song.place(over, song.freeTrack(song.start, song.patternLength(over)), song.start);
             const heard = tracks.map(({ input, track }) => ({ track, sides: input === 'stereo' ? sides : [sides[input === 'left' ? 0 : 1]] }));
-            for (const { track, sides } of heard) await keepTake(sides, track, laps);
+            for (const { track, sides } of heard) {
+              const channel = await keepTake(sides, track);
+              if (inside) song.placeRedo(channel, inside, (c) => replaces(c, track));
+              else song.placeTakes(channel, laps);
+              project.touch();
+            }
             if (base) song.repeatUntil(base, Math.max(...song.clips.map((c) => c.start + song.clipLength(c))));
             const hot = Math.max(...heard.map((x) => overloads(x.sides, ctx.sampleRate)));
             if (hot > 0) showDone(t('record.hot', { n: hot }));
@@ -164,7 +175,7 @@ export function createAudioClips(host: AudioClipsHost) {
     host.showPlaylist();
     hint(t(channels.length > 1 ? 'freeze.doneTrack' : 'freeze.done', { name: from }));
   }
-  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number, laps: Laps): Promise<void> {
+  async function keepTake(channels: Float32Array<ArrayBuffer>[], track: number): Promise<Channel> {
     let n = 1;
     while (host.channels().some((channel) => channel.name === t('record.take', { n }))) n++;
     const wav = await encodeWav({ sampleRate: ctx.sampleRate, channels }, '24');
@@ -173,8 +184,7 @@ export function createAudioClips(host: AudioClipsHost) {
     channel.mixerTrack = track;
     channel.volume = 1;
     channel.stretch = { ...NO_STRETCH, mode: 'voice', bpm: song.bpm };
-    song.placeTakes(channel, laps);
-    project.touch();
+    return channel;
   }
 
   /**

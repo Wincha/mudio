@@ -159,6 +159,9 @@ export interface TrackLook {
   folded?: true;
 }
 
+/** Volver a grabar un tramo, y qué canales son los de antes. */
+export interface Redo { range: readonly [from: number, to: number]; mine(channel: Player): boolean }
+
 /** Una versión de la canción: lo que hay en el playlist. Los patrones son de todas. */
 export interface Arrangement {
   /** Vacío mientras no se le ponga uno: la interfaz le da su número. */
@@ -264,6 +267,13 @@ export class Song {
   set takeLap(lap: readonly [number, number] | undefined) {
     if (lap === this.taking) return;
     this.taking = lap;
+    this.update();
+  }
+  private redoing?: Redo;
+  /** Un tramo que se está volviendo a grabar: la canción no da la vuelta, y en él calla lo que se va a sustituir. */
+  set redo(redo: Redo | undefined) {
+    if (redo === this.redoing) return;
+    this.redoing = redo;
     this.update();
   }
   /** Lo que dura la canción, si no es hasta el último compás con algo: un tramo que se exporta. */
@@ -619,6 +629,18 @@ export class Song {
     this.update();
   }
 
+  /** Pone lo que se ha vuelto a grabar de un tramo, y calla ahí lo de antes: lo que sonara de los canales de `mine`. */
+  placeRedo(audio: Player, clip: Laps['clips'][number], mine: Redo['mine']): void {
+    const end = clip.start + this.clipLength({ audio, track: 0, ...clip });
+    for (const c of [...this.clips]) {
+      if (!c.audio || c.muted || !mine(c.audio) || c.start >= end || c.start + this.clipLength(c) <= clip.start) continue;
+      const inside = this.cutClip(c, clip.start) ?? c;
+      this.cutClip(inside, end);
+      inside.muted = true;
+    }
+    this.placeTakes(audio, { clips: [clip], best: 0 });
+  }
+
   /**
    * Pone a otros canales a tocar lo mismo que uno: sus notas, en todos los patrones, y sus clips, en todas las disposiciones,
    * cada canal en una pista donde quepan los suyos. Devuelve si tocaba algo.
@@ -753,16 +775,27 @@ export class Song {
     const length = this.clipLength(clip);
     const by = at - clip.start;
     if (by <= 0 || by >= length) return undefined;
-    const rest: Clip = clip.audio
-      // En segundos: así, aunque cambie el tempo, sigue por el mismo sitio. Si llegaba al final, sigue llegando.
-      ? { ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at) / (clip.audio.clipStretch ?? 1), ...(clip.length !== undefined && { length: length - by }) }
+    const rest: Clip = clip.audio ? this.restOf(clip, at)
       : { ...clip, start: at, offset: clip.repeats ? ((clip.offset ?? 0) + by) % this.patternLength(clip.pattern) : (clip.offset ?? 0) + by, length: length - by };
     clip.length = by;
     // Cada trozo se queda el fundido de su lado.
-    if (rest.audio) delete rest.fadeIn;
     if (clip.audio) delete clip.fadeOut;
     this.clips.splice(this.clips.indexOf(clip) + 1, 0, rest);
     return rest;
+  }
+  /** Lo que queda de un clip de audio desde ese paso. En segundos: así, aunque cambie el tempo, sigue por el mismo sitio. Si llegaba al final, sigue llegando. */
+  private restOf({ fadeIn: _, ...clip }: AudioClip, at: number): AudioClip {
+    return {
+      ...clip, start: at, skip: (clip.skip ?? 0) + this.seconds(clip.start, at) / (clip.audio.clipStretch ?? 1),
+      ...(clip.length !== undefined && { length: this.clipLength(clip) - (at - clip.start) }),
+    };
+  }
+  /** Un clip de audio sin ese tramo: lo de antes y lo de después. */
+  private around(clip: AudioClip, [from, to]: Redo['range']): AudioClip[] {
+    const end = clip.start + this.clipLength(clip);
+    if (end <= from || clip.start >= to) return [clip];
+    const { fadeOut: _, ...before } = clip;
+    return [...(clip.start < from ? [{ ...before, length: from - clip.start }] : []), ...(end > to ? [this.restOf(clip, to)] : [])];
   }
 
   /**
@@ -1030,7 +1063,7 @@ export class Song {
       const end = this.clips.reduce((m, c) => Math.max(m, c.start + this.clipLength(c)), 1);
       length = this.exact ?? Math.ceil(end / STEPS) * STEPS;
       this.whole = length;
-      const region = this.taking ? [...this.taking] as [number, number] : this.loops && this.useLoop ? this.rangeLoop(length) ?? loopRegion(this.marks, this.begin, length) : undefined;
+      const region = this.taking ? [...this.taking] as [number, number] : this.loops && this.useLoop && !this.redoing ? this.rangeLoop(length) ?? loopRegion(this.marks, this.begin, length) : undefined;
       this.looping = region;
       if (region) [from, length] = [region[0], region[1] - region[0]];
     }
@@ -1184,7 +1217,7 @@ export class Song {
       const events: ClipEvent[] = [];
       const started = [...cut];
       const silent = this.mode === 'pattern' || (this.only && channel !== this.only) || !channel.clipSeconds;
-      for (const c of silent ? [] : clips) {
+      for (const c of silent ? [] : this.redoing?.mine(channel) ? clips.flatMap((c) => this.around(c, this.redoing!.range)) : clips) {
         if (c.muted || this.mutedTracks.has(c.track)) continue;
         const end = c.start + this.clipLength(c);
         const last = from + this.length;

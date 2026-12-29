@@ -217,3 +217,41 @@ test('con el cruce puesto, dos clips que se pisan en una pista se funden, y lo s
   expect(readProject({ ...defaultProject(), crossfade: true }).crossfade).toBe(true);
   expect('crossfade' in readProject({ ...defaultProject(), crossfade: 3 })).toBe(false);
 });
+
+test('al volver a grabar un tramo, lo de antes suena hasta él y sigue después, y la canción no da la vuelta', () => {
+  const { s, audio, clip } = song(4);
+  const other = player(4);
+  s.addChannel(other);
+  clip(0);
+  s.placeAudio(other, 1, 0);
+  s.range = [16, 24];
+  s.redo = { range: [16, 24], mine: (p) => p === audio };
+  expect(s.takeLoop(0)).toBeUndefined();
+  expect(s.loopStart).toBe(0);
+  // El primero, en dos trozos: 1,6 s, y desde el segundo 2,4 hasta el final.
+  expect(rows(audio.clips?.events)).toEqual([[0, 0, 1.6], [24, 2.4, Infinity]]);
+  expect(rows(other.clips?.events)).toEqual([[0, 0, Infinity]]);
+  s.redo = undefined;
+  expect(s.loopStart).toBe(16);
+  // El proyecto no ha cambiado.
+  expect(s.clips).toHaveLength(2);
+});
+
+test('lo vuelto a grabar queda en su tramo, y lo de antes, callado justo ahí', () => {
+  const { s, audio, clip } = song(4);
+  const fresh = player(3);
+  s.addChannel(fresh);
+  clip(0);
+  clip(8, { muted: true, track: 1 });
+  s.placeRedo(fresh, { start: 16, skip: 1.2, length: 8 }, (p) => p === audio);
+  const state = () => s.clips.map((c) => [c.audio === fresh, c.track, c.start, Math.round(s.clipLength(c)), c.muted === true]);
+  expect(state()).toEqual([
+    [false, 0, 0, 16, false], [false, 0, 16, 8, true], [false, 0, 24, 16, false], [false, 1, 8, 40, true], [true, 2, 16, 8, false],
+  ]);
+  expect(s.clips.at(-1)).toMatchObject({ skip: 1.2 });
+  // Otra vez encima: la anterior también se aparta.
+  const again = player(3);
+  s.addChannel(again);
+  s.placeRedo(again, { start: 16, skip: 1.2, length: 8 }, (p) => p === audio || p === fresh);
+  expect(s.clips.filter((c) => !c.muted && c.start === 16).map((c) => c.audio)).toEqual([again]);
+});

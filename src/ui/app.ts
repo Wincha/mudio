@@ -1571,7 +1571,7 @@ export async function startApp(): Promise<void> {
                 report(saveEnvironment(env));
               },
             },
-            seek: seekSong, timeOf: songSeconds, setBpm: putBpm,
+            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range),
           });
           waves.on = wantsWaves();
           return playlist.el;
@@ -1693,9 +1693,7 @@ export async function startApp(): Promise<void> {
     saved: () => report(saveEnvironment(env)),
     selected: () => selected?.channel,
     has: (channel) => entries.some((e) => e.channel === channel),
-    play(delay) {
-      start(delay);
-    },
+    play: start, halt: () => halt(),
     patternMode: () => setMode('pattern'),
     songMode: () => setMode('song'),
     capture: audioClips.captureInput,
