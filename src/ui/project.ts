@@ -558,12 +558,19 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       after?.();
     }),
     decode,
+    /** Lee un archivo entero, con su audio, para abrirlo después sin espera. Hay que guardar lo que da: sin nadie que lo tenga, se olvida. */
+    async readAhead(file: File) {
+      const content = await decode(file);
+      library.store(content.samples, content.external);
+      const audio = await Promise.all(idsOf(JSON.stringify(content.project)).map((id) => library.get(id)));
+      return { file, content, audio };
+    },
     /** Lo abre sin preguntar, para no parar un concierto: si había algo sin guardar, queda en «Recientes». Rechaza si no se puede. */
-    openNow: (file: File, from?: FileSystemFileHandle) => new Promise<void>((resolve, reject) => enqueue(async () => {
+    openNow: (file: File, from?: FileSystemFileHandle, read?: ProjectFile) => new Promise<void>((resolve, reject) => enqueue(async () => {
       try {
         host.settle();
         commit();
-        const content = await decode(file);
+        const content = read ?? await decode(file);
         if (unsaved()) await copy(sessionOf(history.state), samplesOf(history.state)).catch(console.error);
         await put(file, content, from);
         resolve();

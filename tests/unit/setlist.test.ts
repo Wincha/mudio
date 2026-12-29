@@ -4,6 +4,7 @@ import { moveSong, Stage, type SetSong } from '../../src/core/setlist.ts';
 const song = (name: string, auto?: true): SetSong => ({ name, source: new File([], name), ...(auto && { auto }) });
 function stage(...songs: SetSong[]) {
   const log: string[] = [];
+  const ready: string[] = [];
   const now = { playing: false, ended: false };
   const s = new Stage({
     load: async ({ name }) => {
@@ -12,10 +13,11 @@ function stage(...songs: SetSong[]) {
       log.push(`pone ${name}`);
     },
     play: async () => { now.playing = true; log.push('suena'); },
+    prepare: ({ name }) => { ready.push(name); },
     playing: () => now.playing, ended: () => now.ended, changed: () => {}, failed: (e) => log.push(e.message),
   });
   s.list = { songs, gap: 2 };
-  return { s, log, now, idle: async () => { while (s.loading) await Promise.resolve(); await new Promise((r) => { setTimeout(r); }); } };
+  return { s, log, ready, now, idle: async () => { while (s.loading) await Promise.resolve(); await new Promise((r) => { setTimeout(r); }); } };
 }
 
 test('al acabar una pasa a la siguiente: sola si va enlazada; si no, espera al pedal', async () => {
@@ -47,6 +49,22 @@ test('al acabar una pasa a la siguiente: sola si va enlazada; si no, espera al p
   s.tick(63);
   // Tras la última, se acabó.
   expect(s.on).toBe(false);
+});
+
+test('la siguiente se prepara mientras suena la de antes, una sola vez, y otra si cambia el orden', async () => {
+  const { s, ready } = stage(song('a'), song('b'), song('c'));
+  await s.go(0);
+  s.tick(0);
+  await s.advance(1);
+  s.tick(1.1);
+  // Recién empezada, no: que nada le quite sitio.
+  expect(ready).toEqual([]);
+  s.tick(5);
+  s.tick(6);
+  expect(ready).toEqual(['b']);
+  s.list = { ...s.list, songs: moveSong(s.list.songs, 1, 1) };
+  s.tick(7);
+  expect(ready).toEqual(['b', 'c']);
 });
 
 test('el pedal a media canción pasa a la siguiente, pero un rebote no', async () => {

@@ -1406,10 +1406,25 @@ export async function startApp(): Promise<void> {
     });
     findWindow('practice')?.raise();
   }
+  /** La canción siguiente del repertorio, ya leída. */
+  let ahead: { source: SetSong['source']; read: ReturnType<typeof project.readAhead> } | undefined;
+  const fileOf = async ({ source }: SetSong) => (source instanceof File ? source : await source.getFile());
   const stage = new Stage({
-    async load({ source }) {
+    prepare(next) {
+      const read = fileOf(next).then(project.readAhead);
+      // Si falla, se dirá al ponerla.
+      read.catch(() => {});
+      ahead = { source: next.source, read };
+    },
+    async load(next) {
+      const { source } = next;
       const shown = findWindow('setlist') !== undefined;
-      await project.openNow(source instanceof File ? source : await source.getFile(), source instanceof File ? undefined : source);
+      const read = ahead?.source === source ? await ahead.read.catch(() => undefined) : undefined;
+      ahead = undefined;
+      const file = await fileOf(next);
+      // Guardada otra vez desde que se leyó, vale la nueva.
+      const fresh = read && read.file.lastModified === file.lastModified && read.file.size === file.size;
+      await project.openNow(file, source instanceof File ? undefined : source, fresh ? read.content : undefined);
       // Un patrón no se acaba nunca: suena la canción, si la hay.
       if (song.clips.length > 0) setMode('song');
       // Las ventanas que trae la canción pueden taparlo.

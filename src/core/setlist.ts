@@ -47,6 +47,8 @@ export function moveSong(songs: readonly SetSong[], i: number, by: -1 | 1): SetS
 export interface StageHost {
   /** La pone, parada. Rechaza si no se puede abrir. */
   load(song: SetSong): Promise<void>;
+  /** Lee ya lo que tarde en abrirse: es la siguiente. */
+  prepare(song: SetSong): void;
   play(): Promise<void>;
   playing(): boolean;
   /** Si lo que suena ya ha llegado al final. */
@@ -56,6 +58,8 @@ export interface StageHost {
 }
 /** Recién empezada una, otra pisada es un rebote: no se la salta. En segundos. */
 const BOUNCE = 1.5;
+/** Lo que se espera para preparar la siguiente. */
+const CALM = 3;
 
 /** El concierto en marcha: qué canción está puesta y qué pasa al acabar. */
 export class Stage {
@@ -67,6 +71,7 @@ export class Stage {
   private played = false;
   private started = -Infinity;
   private over: number | undefined;
+  private prepared: SetSong | undefined;
 
   constructor(private readonly host: StageHost) {}
 
@@ -83,7 +88,7 @@ export class Stage {
     if (!song || this.loading) return;
     this.loading = true;
     this.now = song;
-    this.over = undefined;
+    this.over = this.prepared = undefined;
     this.host.changed();
     try {
       await this.host.load(song);
@@ -133,6 +138,10 @@ export class Stage {
       this.played = true;
       this.started = time;
       this.host.changed();
+    }
+    if (playing && this.next && this.next !== this.prepared && time - this.started > CALM) {
+      this.prepared = this.next;
+      this.host.prepare(this.next);
     }
     if (!playing || !this.host.ended()) {
       this.over = undefined;
