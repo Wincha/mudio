@@ -267,6 +267,13 @@ export const messages: Messages = {
   'pattern.remove': '‘{name}’ 및 해당 클립을 삭제할까요?',
   'pattern.split': '채널별로 나누기',
   'pattern.split.done': '{n}개의 패턴으로 나눴습니다',
+  'pattern.up': '목록에서 위로',
+  'pattern.down': '목록에서 아래로',
+  'pattern.unused': '사용하지 않는 패턴 삭제…',
+  'pattern.unused.ask': '플레이리스트에 없음: {names}. 삭제할까요? (총 {n}개)',
+  'playlist.join': '클립을 한 패턴으로 합치기',
+  'playlist.join.done': '‘{name}’(으)로 합쳤습니다',
+  'playlist.join.none': '512스텝에 들어가는 패턴 클립을 여러 개 선택하세요.',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

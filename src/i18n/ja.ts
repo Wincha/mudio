@@ -267,6 +267,13 @@ export const messages: Messages = {
   'pattern.remove': '「{name}」とそのクリップを削除しますか?',
   'pattern.split': 'チャンネルごとに分割',
   'pattern.split.done': '{n}個のパターンに分割しました',
+  'pattern.up': 'リストで上へ',
+  'pattern.down': 'リストで下へ',
+  'pattern.unused': '未使用のパターンを削除…',
+  'pattern.unused.ask': 'プレイリストにありません：{names}。削除しますか?（合計：{n}）',
+  'playlist.join': 'クリップを1つのパターンに結合',
+  'playlist.join.done': '「{name}」に結合しました',
+  'playlist.join.none': '512ステップに収まるパターンクリップを複数選んでください。',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

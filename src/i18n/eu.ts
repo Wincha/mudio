@@ -267,6 +267,13 @@ export const messages: Messages = {
   'pattern.remove': '«{name}» eta bere klipak ezabatu?',
   'pattern.split': 'Zatitu kanalka',
   'pattern.split.done': '{n} eredutan zatituta, bana kanaleko',
+  'pattern.up': 'Igo zerrendan',
+  'pattern.down': 'Jaitsi zerrendan',
+  'pattern.unused': 'Ezabatu erabiltzen ez direnak…',
+  'pattern.unused.ask': 'Ez daude playlistean: {names}. Ezabatu? (Guztira: {n})',
+  'playlist.join': 'Elkartu klipak eredu batean',
+  'playlist.join.done': '«{name}»-n elkartuta',
+  'playlist.join.none': 'Aukeratu 512 urratsetan sartzen diren eredu-klip batzuk.',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

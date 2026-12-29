@@ -1371,6 +1371,7 @@ export async function startApp(): Promise<void> {
       const entry = entries.find((e) => e.channel === channel);
       if (entry) remove(entry);
     },
+    padded: (pattern) => Object.values(jam.pads).some((p) => p.plays === `p${pattern.id}`),
     showPlaylist: () => { if (!playlist) $('open-playlist').click(); },
   });
   connectKnobMenu({

@@ -267,6 +267,13 @@ export const messages: Messages = {
   'pattern.remove': '删除“{name}”及其片段?',
   'pattern.split': '按通道拆分',
   'pattern.split.done': '已拆分为 {n} 个样式，每个通道一个',
+  'pattern.up': '在列表中上移',
+  'pattern.down': '在列表中下移',
+  'pattern.unused': '删除未使用的样式…',
+  'pattern.unused.ask': '不在播放列表中：{names}。要删除吗?（共 {n} 个）',
+  'playlist.join': '将片段合并为一个样式',
+  'playlist.join.done': '已合并为“{name}”',
+  'playlist.join.none': '请选择多个总长不超过 512 步的样式片段。',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

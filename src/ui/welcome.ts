@@ -28,7 +28,7 @@ export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: 
     ...KEYBOARD,
   ] },
   { title: 'playlist', items: [
-    ['P', 'shortcuts.draw'], ['T', 'shortcuts.mute'], ['C', 'shortcuts.cut'], ['U', 'shortcuts.unique'],
+    ['P', 'shortcuts.draw'], ['T', 'shortcuts.mute'], ['C', 'shortcuts.cut'], ['U', 'shortcuts.unique'], ['Ctrl+G', 'playlist.join'],
     ['Ctrl+A', 'shortcuts.all'], ['Ctrl+C Ctrl+X Ctrl+V', 'shortcuts.clipboard'], ['Supr', 'shortcuts.delete'], ['Ctrl+Supr', 'range.remove'], ...KEYBOARD,
   ] },
 ];

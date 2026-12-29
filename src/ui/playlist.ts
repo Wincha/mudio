@@ -1,7 +1,7 @@
 import { clockText } from '../core/console.ts';
 import { openMenu } from './popup.ts';
 import { MAX_CLIP_GAIN } from '../core/audio-clip.ts';
-import { isMod } from './keys.ts';
+import { isMod, letterOf } from './keys.ts';
 import type { Arrangement, AudioClip, Clip, Pattern, PatternClip, Player, Song } from '../core/song.ts';
 import { curveAt, type Curve } from '../core/curve.ts';
 import { STEPS, type PatternNote } from '../core/notes.ts';
@@ -465,8 +465,36 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   }
   TOOLS.forEach(({ tool: which }, i) => toolButtons[i].setAttribute('aria-pressed', String(which === tool)));
 
+  /** Lo elegido, en un patrón. */
+  function join(): void {
+    const made = song.joinClips([...selection]);
+    if (!made) return hint(t('playlist.join.none'));
+    selection.clear();
+    selection.add(made);
+    refresh();
+    hint(t('playlist.join.done', { name: patternName(made.pattern) }));
+  }
+  const joinButton = (touch: boolean) => {
+    const b = make('button', touch ? 'tool' : 'tool join');
+    b.type = 'button';
+    b.innerHTML = '<svg viewBox="0 0 16 16"><path d="M1.5 3h5v3h-5zM9.5 3h5v3h-5zM1.5 10.5h13v3h-13zM8 4v4.5M6.3 7 8 8.7 9.7 7"/></svg>';
+    b.dataset.keys = 'Ctrl+G';
+    b.onclick = () => {
+      join();
+      b.blur();
+    };
+    return tag(tag(b, 'label', 'playlist.join'), 'title', 'playlist.join');
+  };
+  // Con el dedo, junto a lo demás que se hace con lo elegido; con el ratón, con las herramientas.
+  bar.append(joinButton(true));
+  toolGroup.after(joinButton(false));
   main.append(tools, scroll, bar);
   main.onkeydown = (e) => {
+    if (isMod(e) && !e.shiftKey && !e.altKey && letterOf(e) === 'g') {
+      e.preventDefault();
+      e.stopPropagation();
+      return join();
+    }
     if (isMod(e) && e.key === 'Delete' && markers.cut()) {
       e.preventDefault();
       e.stopPropagation();

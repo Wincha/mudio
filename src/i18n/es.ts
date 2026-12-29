@@ -270,6 +270,13 @@ export const es = {
   'pattern.remove': '¿Eliminar «{name}» y sus clips?',
   'pattern.split': 'Partir por canales',
   'pattern.split.done': 'Partido en {n} patrones, uno por canal',
+  'pattern.up': 'Subir en la lista',
+  'pattern.down': 'Bajar en la lista',
+  'pattern.unused': 'Eliminar los que no se usan…',
+  'pattern.unused.ask': 'No están en el playlist: {names}. ¿Eliminar? (En total: {n})',
+  'playlist.join': 'Unir los clips en un patrón',
+  'playlist.join.done': 'Unidos en «{name}»',
+  'playlist.join.none': 'Elige varios clips de patrón que quepan en 512 pasos.',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

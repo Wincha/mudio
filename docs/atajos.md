@@ -22,6 +22,7 @@
 | Marcar varios canales · hasta ahí | `Ctrl` + clic en el nombre · `Mayús` + clic |
 | Tocar el canal elegido | `Z` … `M` y `Q` … `U`, como un teclado de piano |
 | En la rejilla (piano roll y playlist): moverse · poner o elegir | `←` `↑` `→` `↓` · `Enter` |
+| Unir notas · unir clips en un patrón | `Ctrl` + `G` |
 | Mover lo elegido en el tiempo · alargarlo o acortarlo | `Shift` + `←` `→` · `Alt` + `←` `→` |
 
 > | To | Keys |
@@ -43,4 +44,5 @@
 > | Mark several channels · up to there | `Ctrl` + click on the name · `Shift` + click |
 > | Play the selected channel | `Z` … `M` and `Q` … `U`, laid out like a piano |
 > | On the grid (piano roll and playlist): move around · add or select | `←` `↑` `→` `↓` · `Enter` |
+> | Glue notes · join clips into one pattern | `Ctrl` + `G` |
 > | Move the selection in time · lengthen or shorten it | `Shift` + `←` `→` · `Alt` + `←` `→` |

@@ -27,12 +27,14 @@ export interface PatternsHost {
   /** El tempo y el género de la canción. */
   about(): { bpm: number; genre: string };
   showPlaylist(): void;
+  /** Si un botón del JAM lo toca porque se le ha puesto. */
+  padded(pattern: Pattern): boolean;
   hint(text: string): void;
   report(work: Promise<void>): void;
 }
 
 /** Lo que se hace con los patrones: sus menús, sus acordes, los músicos de sesión y los clips de automatización. */
-export function createPatterns({ song, knobs, project, channels, newChannel, setPreset, remove, describe, about, showPlaylist, hint, report }: PatternsHost) {
+export function createPatterns({ song, knobs, project, channels, newChannel, setPreset, remove, describe, about, showPlaylist, padded, hint, report }: PatternsHost) {
   /** Dónde empieza el patrón elegido la primera vez que se toca en la canción. */
   function patternStart(): number {
     const first = song.clips.filter((c) => c.pattern === song.current).reduce<Clip | undefined>((a, b) => (a && a.start <= b.start ? a : b), undefined);
@@ -77,6 +79,8 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
     });
   }
   function patternMenu(pattern: Pattern, x: number, y: number): void {
+    const place = song.patterns.indexOf(pattern);
+    const unused = song.unusedPatterns().filter((p) => !padded(p));
     openMenu(x, y, patternName(pattern), [[
       [{
         label: t('menu.rename'),
@@ -88,6 +92,10 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
         },
       }],
       ...(pattern.curve ? [[{ label: t('curve.edit'), run: () => editCurve(pattern) }]] : [[{ label: t('session.menu'), run: () => playSession(pattern) }]]),
+      [
+        { label: t('pattern.up'), disabled: place === 0, run: () => song.movePattern(pattern, -1) },
+        { label: t('pattern.down'), disabled: place === song.patterns.length - 1, run: () => song.movePattern(pattern, 1) },
+      ],
       [{ label: t('pattern.length'), run: () => lengthMenu(pattern, x, y) }],
       [
         { label: t('menu.clone'), run: () => song.select(song.clonePattern(pattern)) },
@@ -103,9 +111,15 @@ export function createPatterns({ song, knobs, project, channels, newChannel, set
           run: () => openConfirm(t('pattern.remove', { name: patternName(pattern) }), t('remove'), x, y,
             () => song.removePattern(pattern)),
         },
+        {
+          label: t('pattern.unused'), disabled: unused.length === 0,
+          run: () => openConfirm(t('pattern.unused.ask', { n: unused.length, names: named(unused) }), t('remove'), x, y, () => { for (const p of unused) song.removePattern(p); }),
+        },
       ],
     ]]);
   }
+  /** Los primeros, por su nombre. */
+  const named = (some: readonly Pattern[]) => some.slice(0, 6).map(patternName).join(', ') + (some.length > 6 ? '…' : '');
   /** Lo que dura un patrón: automática, de tiempo en tiempo para compases raros, o de compás en compás. */
   function lengthMenu(pattern: Pattern, x: number, y: number): void {
     const item = (length: number | undefined, label: string) =>

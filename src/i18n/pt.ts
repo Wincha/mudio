@@ -267,6 +267,13 @@ export const messages: Messages = {
   'pattern.remove': 'Eliminar «{name}» e os seus clipes?',
   'pattern.split': 'Dividir por canais',
   'pattern.split.done': 'Dividido em {n} padrões, um por canal',
+  'pattern.up': 'Subir na lista',
+  'pattern.down': 'Descer na lista',
+  'pattern.unused': 'Eliminar os que não se usam…',
+  'pattern.unused.ask': 'Não estão na playlist: {names}. Eliminar? (No total: {n})',
+  'playlist.join': 'Unir os clipes num padrão',
+  'playlist.join.done': 'Unidos em «{name}»',
+  'playlist.join.none': 'Escolha vários clipes de padrão que caibam em 512 passos.',
 
   playlist: 'Playlist',
   roll: 'Piano roll',

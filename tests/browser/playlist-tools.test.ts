@@ -239,3 +239,31 @@ test('los clips enseñan la onda de lo que suena su patrón, y se puede quitar',
   await reload(page);
   await expect(wave).toHaveCount(0);
 });
+
+test('los clips elegidos se unen en un patrón, y los patrones se ordenan y se limpian desde su menú', async ({ page }) => {
+  await step(page, 0, 1).click();
+  const at = await openPlaylist(page);
+  await page.mouse.click(...at(1, 0));
+  await page.mouse.click(...at(17, 0));
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+g');
+  await expect(page.locator('#hint')).toContainText('Unidos en «Patrón 2»');
+  expect(await clips(page)).toEqual([[0, 0, 32, false]]);
+  // Uno solo no tiene con qué unirse.
+  await playlist(page).getByRole('button', { name: 'Unir los clips en un patrón' }).click();
+  await expect(page.locator('#hint')).toContainText('Elige varios clips');
+
+  const picks = playlist(page).locator('.pick');
+  await expect(picks).toHaveText(['Patrón 1', 'Patrón 2']);
+  await picks.nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Subir en la lista' }).click();
+  await expect(picks).toHaveCount(2);
+  await picks.nth(0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Eliminar los que no se usan…' }).click();
+  await expect(page.getByText(/No están en el playlist: .*¿Eliminar\? \(En total: 1\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(picks).toHaveCount(1);
+  expect(await clips(page)).toEqual([[0, 0, 32, false]]);
+  await page.keyboard.press('Control+z');
+  await expect(picks).toHaveCount(2);
+});

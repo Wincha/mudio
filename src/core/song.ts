@@ -503,6 +503,57 @@ export class Song {
     return made;
   }
 
+  /** Lo cambia de sitio en la lista. */
+  movePattern(pattern: Pattern, by: number): void {
+    const from = this.patterns.indexOf(pattern);
+    const to = from + by;
+    if (from < 0 || to < 0 || to >= this.patterns.length) return;
+    this.patterns.splice(from, 1);
+    this.patterns.splice(to, 0, pattern);
+    this.update();
+  }
+
+  /** Los que no se tocan en ninguna disposición. Con el playlist vacío se trabaja solo con patrones: no sobra ninguno. */
+  unusedPatterns(): Pattern[] {
+    const used = new Set(this.arrangements.flatMap((a) => a.clips.flatMap((c) => c.pattern ?? [])));
+    return used.size === 0 ? [] : this.patterns.filter((p) => !used.has(p));
+  }
+
+  /**
+   * Junta unos clips en un patrón nuevo, que suena igual y se queda en su sitio. Los de audio, los de
+   * automatización y los callados se quedan como están. Si no hay qué unir o no cabe en un patrón, nada.
+   */
+  joinClips(chosen: readonly Clip[]): PatternClip | undefined {
+    const clips = chosen.filter((c): c is PatternClip => c.pattern !== undefined && !c.pattern.curve && !c.muted && !this.mutedTracks.has(c.track));
+    const start = Math.min(...clips.map((c) => c.start));
+    const length = Math.max(...clips.map((c) => c.start + this.clipLength(c))) - start;
+    if (clips.length === 0 || (clips.length === 1 && !clips[0].repeats) || length > MAX_STEPS) return undefined;
+    const pattern = this.newPattern();
+    Object.assign(pattern, { color: clips[0].pattern.color, length: Math.ceil(length) });
+    for (const turn of clips.flatMap((c) => this.turnsOf(c))) {
+      const [skip, by] = [turn.offset ?? 0, turn.start - start];
+      const inside = (at: number) => at >= skip && at < skip + turn.length;
+      for (const [channel, notes] of turn.pattern.notes) {
+        const moved = notes.filter((n) => inside(n.start)).map((n) => ({ ...n, start: n.start - skip + by, length: Math.min(n.length, skip + turn.length - n.start) }));
+        if (moved.length > 0) pattern.notes.set(channel, [...pattern.notes.get(channel) ?? [], ...moved].sort((a, b) => a.start - b.start));
+      }
+      for (const [id, points] of turn.pattern.lanes) {
+        const moved = points.filter(([at]) => inside(at)).map(([at, value]): Point => [at - skip + by, value]);
+        if (moved.length > 0) pattern.lanes.set(id, [...pattern.lanes.get(id) ?? [], ...moved].sort((a, b) => a[0] - b[0]));
+      }
+    }
+    this.patterns.splice(Math.max(...clips.map((c) => this.patterns.indexOf(c.pattern))) + 1, 0, pattern);
+    const gone = new Set<Clip>(clips);
+    this.clips.splice(0, Infinity, ...this.clips.filter((c) => !gone.has(c)));
+    // En la de más arriba de las suyas que tenga sitio.
+    const busy = (track: number) => this.clips.some((c) => c.track === track && c.start < start + length && c.start + this.clipLength(c) > start);
+    const track = [...new Set(clips.map((c) => c.track))].sort((a, b) => a - b).find((x) => !busy(x)) ?? Math.min(99, this.freeTrack(start, length));
+    const made: PatternClip = { pattern, track, start, ...(length !== pattern.length && { length }) };
+    this.clips.push(made);
+    this.select(pattern);
+    return made;
+  }
+
   /** Lo quita también del playlist. El último no se puede quitar. */
   removePattern(pattern: Pattern): void {
     const at = this.patterns.indexOf(pattern);
