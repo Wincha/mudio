@@ -6,8 +6,8 @@
 ## Componer
 > Compose
 
-- **Rack de canales**: cada canal con sus pasos, volumen, balance y tono. Arrastra su borde derecho para ver hasta 64 pasos.
-  > **Channel rack**: every channel has its steps, volume, pan and pitch. Drag its right edge to see up to 64 steps.
+- **Rack de canales**: cada canal con sus pasos, volumen, balance y tono. Arrastra su borde derecho para ver hasta 64 pasos. Se cambian de sitio arrastrando el nombre, con `Alt` + `↑` `↓` o desde su menú.
+  > **Channel rack**: every channel has its steps, volume, pan and pitch. Drag its right edge to see up to 64 steps. Reorder them by dragging the name, with `Alt` + `↑` `↓` or from their menu.
 - **Patrones** de hasta 512 pasos. Duran hasta el compás de su última nota, o lo que les fijes (también 3, 5, 6 o 7 tiempos).
   > **Patterns** up to 512 steps long. They last until the bar of their last note, or whatever length you set (3, 5, 6 or 7 beats too).
 - **Menú del canal** (botón derecho en su nombre): cargar, insertar, clonar, borrar, cambiar de instrumento sin perder las notas, llevarlo a una pista libre del mixer, y rellenar, rotar, copiar y pegar sus pasos.

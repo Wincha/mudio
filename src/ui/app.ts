@@ -368,6 +368,8 @@ export async function startApp(): Promise<void> {
             },
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
+            up: entries.indexOf(entry) > 0 ? () => move(entry, -1) : undefined,
+            down: entries.indexOf(entry) < entries.length - 1 ? () => move(entry, 1) : undefined,
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
             toPlaylist: channel.clipSeconds > 0 && !isEmpty(channel) ? () => audioClips.toPlaylist(channel) : undefined,
             freeze: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => report(audioClips.freeze(channel)),
@@ -399,6 +401,13 @@ export async function startApp(): Promise<void> {
           select(entry);
           report(midiToNotes(file, channel, { song, hint: showDone, hold: project.hold }, x, y));
         },
+        drag(y) {
+          const at = entries.findIndex(({ row }) => {
+            const { top, bottom } = row.el.getBoundingClientRect();
+            return y >= top && y < bottom;
+          });
+          if (at >= 0) moveTo(entry, at);
+        },
         hint,
         fixed: () => song.current.length,
       }),
@@ -426,6 +435,34 @@ export async function startApp(): Promise<void> {
     // Si ya está sonando, entra en el compás.
     for (const s of transport.segments) channel.follow(s);
     select(entry);
+  }
+
+  /** Lleva un canal a ese puesto del rack. */
+  function moveTo(entry: Entry, at: number): void {
+    const from = entries.indexOf(entry);
+    if (at === from || at < 0 || at >= entries.length) return;
+    entries.splice(from, 1);
+    entries.splice(at, 0, entry);
+    arrange();
+    project.touch();
+  }
+  function move(entry: Entry, by: number): void {
+    const focused = entry.row.el.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+    moveTo(entry, entries.indexOf(entry) + by);
+    focused?.focus();
+    entry.row.el.scrollIntoView({ block: 'nearest' });
+    say(t('channel.moved', { name: entry.channel.name, n: entries.indexOf(entry) + 1, all: entries.length }));
+  }
+  /** Pone las filas en el orden de `entries`. Solo se mueven las que no están en su sitio: moverla suelta lo que tenga cogido. */
+  function arrange(): void {
+    entries.forEach(({ row }, i) => {
+      const before = entries[i - 1]?.row.el;
+      const rows = [...$('channels').querySelectorAll(':scope > .channel')];
+      if (rows[i] !== row.el) before ? before.after(row.el) : $('channels').prepend(row.el);
+    });
+    tint();
+    if (selected) graph?.show(selected.channel, selected.row.el);
+    mixerView?.refresh();
   }
 
   function remove(entry: Entry): void {
@@ -567,6 +604,9 @@ export async function startApp(): Promise<void> {
       if (!known.has(id)) add(channel, i, id);
       channel.restore(settingsOf(state.channels[i]));
     });
+    // Al deshacer un cambio de orden, las filas que ya estaban vuelven a su puesto.
+    entries.sort((a, b) => channels.indexOf(a.channel) - channels.indexOf(b.channel));
+    arrange();
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
     mixer.restore(state.mixer);
@@ -1708,6 +1748,12 @@ export async function startApp(): Promise<void> {
     if (turn && isMod(e) && e.shiftKey && !isTyping(e)) {
       e.preventDefault();
       selected?.channel.rotate(turn);
+      return;
+    }
+    const up = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (up && e.altKey && !isMod(e) && !e.shiftKey && !isTyping(e) && !e.defaultPrevented) {
+      e.preventDefault();
+      if (selected) move(selected, up);
       return;
     }
     if (isMod(e) && letterOf(e) === 'k' && !isTyping(e)) {

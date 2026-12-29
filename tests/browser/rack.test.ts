@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { reload, saved } from './stored.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -160,4 +161,36 @@ test('los cuatro canales a la vez no saturan la salida, ni con un mando a tope',
     expect(peak).toBeGreaterThan(0.5);
     expect(peak).toBeLessThanOrEqual(1);
   }
+});
+
+test('los canales se cambian de sitio con el teclado, el menú y arrastrando, y se deshace', async ({ page }) => {
+  const names = () => page.locator('.channel .name').allTextContents();
+  const name = (text: string) => page.locator('.channel .name', { hasText: text });
+  expect(await names()).toEqual(['Kick', 'Clap', 'Hat', 'Snare']);
+  await page.locator('.channel .select').first().click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.keyboard.press('Alt+ArrowDown');
+  expect(await names()).toEqual(['Clap', 'Hat', 'Kick', 'Snare']);
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.keyboard.press('Alt+ArrowDown');
+  expect(await names()).toEqual(['Clap', 'Hat', 'Snare', 'Kick']);
+  await expect(page.locator('.channel').nth(3)).toHaveClass(/selected/);
+  await page.keyboard.press('Alt+ArrowUp');
+  await name('Clap').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Bajar en el rack' }).click();
+  expect(await names()).toEqual(['Hat', 'Clap', 'Kick', 'Snare']);
+  // Arrastrando el nombre. No abre su ventana.
+  const [from, to] = [(await name('Snare').boundingBox())!, (await name('Hat').boundingBox())!];
+  await page.mouse.move(from.x + 10, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y - 20, { steps: 4 });
+  await page.mouse.move(to.x + 12, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  expect(await names()).toEqual(['Snare', 'Hat', 'Clap', 'Kick']);
+  await expect(page.locator('.window')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect.poll(names).toEqual(['Hat', 'Clap', 'Kick', 'Snare']);
+  await saved(page);
+  await reload(page);
+  await expect.poll(names).toEqual(['Hat', 'Clap', 'Kick', 'Snare']);
 });

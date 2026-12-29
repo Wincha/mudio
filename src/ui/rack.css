@@ -206,6 +206,7 @@ pre { white-space: pre-wrap; }
 /* El borde derecho del rack, que se arrastra para ver más pasos. */
 .rack-edge { position: absolute; z-index: 3; top: 34px; right: -3px; bottom: 8px; width: 9px; border-radius: 4px; cursor: ew-resize; touch-action: none; }
 .rack-edge:is(:hover, :focus-visible, :active) { background: color-mix(in srgb, var(--accent) 55%, #0000); }
+.channel.moving { background: color-mix(in srgb, var(--accent) 22%, #0000); }
 [data-compact] .rack-edge { display: none; }
 .step-scroll { display: flex; align-items: center; width: calc(var(--steps, 16) / 4 * 104px - 8px); height: 20px; }
 .step-scroll button { width: 16px; height: 20px; padding: 4px 2px; border: 0; background: none; color: var(--dim); cursor: pointer; }

@@ -32,6 +32,8 @@ export interface RowEvents {
   open(): void;
   menu(x: number, y: number): void;
   openRoll(): void;
+  /** Lo lleva a la fila que haya a esa altura de la pantalla. */
+  drag(y: number): void;
   drop(sound: Sound): void;
   /** Un archivo MIDI soltado encima, y dónde. */
   dropMidi(file: File, x: number, y: number): void;
@@ -62,7 +64,34 @@ export function createChannelRow(channel: Channel, events: RowEvents): ChannelRo
 
   const name = button('name key');
   const select = button('select', 'channel.select');
-  name.onclick = events.open;
+  // Arrastrado con el ratón, cambia de sitio. Con el dedo, ahí se desplaza la lista: va por su menú.
+  let held: number | undefined;
+  let dragged = false;
+  name.addEventListener('pointerdown', (e) => {
+    dragged = false;
+    held = e.button === 0 && e.pointerType === 'mouse' ? e.clientY : undefined;
+  });
+  name.addEventListener('pointermove', (e) => {
+    if (held === undefined || (!dragged && Math.abs(e.clientY - held) < 6)) return;
+    if (!dragged) {
+      dragged = true;
+      name.setPointerCapture(e.pointerId);
+      el.classList.add('moving');
+    }
+    events.drag(e.clientY);
+    // Al cambiarlo de sitio en la página se suelta.
+    if (!name.hasPointerCapture(e.pointerId)) name.setPointerCapture(e.pointerId);
+  });
+  const drop = () => {
+    held = undefined;
+    el.classList.remove('moving');
+  };
+  name.addEventListener('pointerup', drop);
+  name.addEventListener('pointercancel', drop);
+  name.onclick = () => {
+    if (!dragged) return events.open();
+    dragged = false;
+  };
   onMenu(name, (x, y) => events.menu(x, y));
   select.onclick = events.select;
   const refresh = () => {
