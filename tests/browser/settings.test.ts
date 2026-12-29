@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
+import { environmentHas } from './stored.ts';
 
 type Studio = typeof globalThis & { fakeMidi: FakeMidi };
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Configuración' });
@@ -89,7 +90,7 @@ test('un atajo MIDI se asigna desde su lista, se cumple, se queda y se quita', a
   await play(page, 0x90, 40, 100);
   await expect(page.locator('#metronome')).toHaveAttribute('aria-pressed', 'true');
   await play(page, 0x80, 40, 0);
-  await expect.poll(() => page.evaluate(() => new Promise((done) => { setTimeout(done, 600); }).then(() => true))).toBe(true);
+  await environmentHas(page, '"target":"do.metronome"');
   await page.reload();
   await page.locator('.channel').first().waitFor();
   await page.locator('#settings').click();
@@ -144,8 +145,8 @@ test('la precisión del sonido se elige al componer y al exportar, y la de expor
   await page.locator('.export').getByRole('button', { name: 'Al exportar' }).click();
   await page.getByRole('menu').getByText('Sinc de 256 puntos', { exact: true }).click();
   await expect(exported).toContainText('Sinc de 256 puntos');
-  await expect.poll(async () => page.evaluate(() => document.querySelector('html')!.dataset.session)).toBe('guardada');
-  await page.waitForTimeout(300);
+  await environmentHas(page, '"sinc16"');
+  await environmentHas(page, '"sinc256"');
   await page.reload();
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
@@ -165,7 +166,7 @@ test('el rendimiento se elige y se recuerda', async ({ page }) => {
   };
   await pick('Varios núcleos', 'Uno solo');
   await pick('Fluidez de lo que se mueve', 'Ahorro: 30 por segundo');
-  await page.waitForTimeout(400);
+  await environmentHas(page, '"performance":{"cores":"one","smooth":"low"}');
   await page.reload();
   await expect(page.locator('.channel').first()).toBeVisible();
   await page.locator('#settings').click();
@@ -190,6 +191,7 @@ test('las notas se llaman como se quiera, en todas partes y a la vez', async ({ 
   await settings(page).getByLabel('Nombre en todas las teclas blancas').check();
   await expect(page.locator('.piano-key[data-note="67"]')).toHaveText('Sol4');
   await expect(page.locator('.piano-key[data-note="61"]')).toHaveText('');
+  await environmentHas(page, '"middle":4,"all":true');
   await page.reload();
   await expect(key).toHaveText('Do4');
 });

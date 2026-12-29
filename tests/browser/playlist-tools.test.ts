@@ -213,7 +213,7 @@ test('un clip de patrón estirado se repite, y con su botón deja de hacerlo', a
   await expect(clip.locator('.clip-turn')).toHaveCount(2);
   expect(await clips(page)).toEqual([[0, 0, 48, false]]);
   // Vuelve igual al recargar.
-  await page.waitForTimeout(700);
+  await saved(page);
   await page.reload();
   await expect(playlist(page).locator('.clip-turn')).toHaveCount(2);
 });
