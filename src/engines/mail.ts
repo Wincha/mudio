@@ -13,7 +13,7 @@ import type { ToProcessor } from '../worklets/protocol.ts';
 export const MAIL = {
   note: 0, off: 1, params: 2, gains: 3, steps: 4, clips: 5, automation: 6, transport: 7, tempo: 8, shape: 9, synth: 10, follow: 11, route: 12,
   stop: 13, close: 14, open: 16, ping: 17, track: 18, sends: 19, effect: 20, swap: 21, volume: 22, meters: 23, scopes: 24, watch: 25, inputs: 26,
-  capture: 27, tape: 28, precision: 29,
+  capture: 27, tape: 28, precision: 29, aside: 30,
 } as const;
 /** Para todo, y no para un canal. */
 export const EVERYONE = -1;
@@ -103,7 +103,7 @@ export function mixerMail(msg: Exclude<ToMixer, Data>): Numbers[] {
     case 'meters': case 'scopes': return [msg.slots];
     case 'inputs': return [msg.inputs];
     case 'precision': return [[PRECISIONS.indexOf(msg.precision)]];
-    case 'watch': case 'capture': case 'tape': return [[Number(msg.on)]];
+    case 'watch': case 'capture': case 'tape': case 'aside': return [[Number(msg.on)]];
     case 'ping': return [];
   }
 }

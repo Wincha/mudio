@@ -14,6 +14,8 @@ import type { Segment, Sequence } from './step-sequencer.ts';
 
 /** Pistas, contando la general. Tiene que coincidir con `TRACKS` de `mixer.rs`. */
 export const TRACKS = 126;
+/** Un canal que va aquí no es de la canción: solo suena con `listenAside`, en su lugar. */
+export const ASIDE = TRACKS;
 /** La pista general, por donde pasan las demás. */
 export const MASTER = 0;
 export const MAX_VOLUME = 1.25;
@@ -87,6 +89,8 @@ export type ToMixer =
   | { type: 'capture'; on: boolean }
   /** Mandar lo que sale, ya con el limitador, para grabarlo. Al acabar, lo mismo: lo que quede y 'taped'. */
   | { type: 'tape'; on: boolean }
+  /** Que se oiga lo que va a `ASIDE`, en vez de la canción. */
+  | { type: 'aside'; on: boolean }
   /** Cómo se leen los samples: vale para todo el motor. */
   | { type: 'precision'; precision: Precision };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
@@ -199,9 +203,13 @@ export class Mixer {
           this.late = x[0];
           return this.onLatency();
         case REPORT.input: return this.taking({ frame: x[0], sides: halves(samples) });
-        case REPORT.output: return this.taping(halves(samples));
+        case REPORT.output: {
+          const sides = halves(samples);
+          for (const listener of this.taping.keys()) listener(sides);
+          return;
+        }
         case REPORT.captured: return this.captured();
-        case REPORT.taped: return this.taped();
+        case REPORT.taped: return this.taped.shift()?.();
         case REPORT.pong: return this.pings.shift()?.();
       }
     };
@@ -265,17 +273,29 @@ export class Mixer {
     return () => this.levels.delete(listener);
   }
 
-  private taping: (sides: InputChunk['sides']) => void = () => {};
-  private taped: () => void = () => {};
-  /** Recibe lo que sale, tal como se oye. Devuelve cómo parar, que espera a lo último. De uno en uno. */
+  /** Quién recibe lo que sale, y si ya ha pedido parar. */
+  private readonly taping = new Map<(sides: InputChunk['sides']) => void, boolean>();
+  /** Los que esperan a que llegue lo último, por orden. */
+  private readonly taped: (() => void)[] = [];
+  /** Recibe lo que sale, tal como se oye. Devuelve cómo parar, que espera a lo último. */
   tape(listener: (sides: InputChunk['sides']) => void): () => Promise<void> {
-    this.taping = listener;
-    this.post({ type: 'tape', on: true });
-    return () => new Promise((done) => {
-      this.taped = done;
-      this.post({ type: 'tape', on: false });
-    });
+    const wanted = () => [...this.taping.values()].some((leaving) => !leaving);
+    if (!wanted()) this.post({ type: 'tape', on: true });
+    this.taping.set(listener, false);
+    let last: Promise<void> | undefined;
+    return () => (last ??= new Promise((done) => {
+      this.taped.push(() => {
+        this.taping.delete(listener);
+        done();
+      });
+      // Si otro lo sigue escuchando, solo se pide lo que haya hasta ahora.
+      this.taping.set(listener, true);
+      this.post({ type: 'tape', on: wanted() });
+    }));
   }
+
+  /** Que suene lo que va a `ASIDE` en vez de la canción, que sigue su curso. No se guarda ni se exporta. */
+  listenAside(on: boolean): void { this.post({ type: 'aside', on }); }
 
   private taking: (chunk: InputChunk) => void = () => {};
   private captured: () => void = () => {};

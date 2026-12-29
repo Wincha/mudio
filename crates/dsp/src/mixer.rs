@@ -6,6 +6,10 @@ use crate::sampler::{GAIN_SMOOTH, apply_gain};
 
 /// La general y 125 pistas.
 pub const TRACKS: usize = 126;
+/// Un canal que va aquí no es de la canción: con `listen_aside`, suena en su lugar, detrás de los efectos de la general.
+pub const ASIDE: usize = TRACKS;
+/// Lo que se tarda en pasar de lo uno a lo otro, en segundos.
+const ASIDE_FADE: f32 = 0.01;
 /// Efectos de cada pista.
 pub const SLOTS: usize = 10;
 /// Segundos de silencio tras los que los efectos se paran. Más que el delay más largo.
@@ -63,6 +67,10 @@ struct Track {
 pub struct Mixer {
     tracks: Vec<Track>,
     sum: [Vec<f32>; 2],
+    /// Lo que no es de la canción, y cuánto se oye en su lugar: de 0 a 1, y hacia dónde va.
+    aside: [Vec<f32>; 2],
+    aside_level: f32,
+    aside_target: f32,
     /// Para las colas de las pistas en las que ya no entra nada.
     tail: [Vec<f32>; 2],
     scratch: [Vec<f32>; 2],
@@ -89,6 +97,7 @@ impl Mixer {
         };
         Mixer {
             tracks: (0..TRACKS).map(|_| track()).collect(),
+            aside: buffers(max_block), aside_level: 0.0, aside_target: 0.0,
             sum: buffers(max_block), tail: buffers(max_block), scratch: buffers(max_block),
             order: (1..TRACKS).collect(), waiting: vec![0; TRACKS], stale: false,
             rate: out_rate,
@@ -324,11 +333,33 @@ impl Mixer {
         if track == 0 {
             return mix(&mut self.sum, l, r);
         }
+        if track == ASIDE {
+            return mix(&mut self.aside, l, r);
+        }
         let size = self.sum[0].len();
         let t = &mut self.tracks[track];
         // La primera vez que le llega algo: no vuelve a reservar memoria.
         mix(t.bus.get_or_insert_with(|| buffers(size)), l, r);
         t.filled = true;
+    }
+
+    /// Que se oiga lo que no es de la canción, en vez de ella, o al revés.
+    pub fn listen_aside(&mut self, on: bool) {
+        self.aside_target = if on { 1.0 } else { 0.0 };
+    }
+
+    fn turn_aside(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let step = 1.0 / (ASIDE_FADE * self.rate as f32);
+        let [al, ar] = &mut self.aside;
+        if self.aside_level != 0.0 || self.aside_target != 0.0 {
+            for (((l, r), al), ar) in l.iter_mut().zip(&mut *r).zip(&*al).zip(&*ar) {
+                self.aside_level += (self.aside_target - self.aside_level).clamp(-step, step);
+                *l += (al - *l) * self.aside_level;
+                *r += (ar - *r) * self.aside_level;
+            }
+        }
+        al[..l.len()].fill(0.0);
+        ar[..l.len()].fill(0.0);
     }
 
     /// Da a los efectos de la pista lo que ha sonado en este bloque en las pistas que escuchan.
@@ -424,6 +455,7 @@ impl Mixer {
         }
         self.listen(0, frames);
         self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
+        self.turn_aside(l, r);
         for t in &mut self.tracks {
             t.keyed = false;
         }
@@ -570,6 +602,27 @@ mod tests {
         let mut m = Mixer::new(48000.0, 4096);
         assert_eq!(run(&mut m, &[(0, 0.25, 0.0), (1, 0.25, 0.5), (125, 0.125, 0.25)]), [vec![0.625; 128], vec![0.75; 128]]);
         assert_eq!(run(&mut m, &[]), [vec![0.0; 128], vec![0.0; 128]]);
+    }
+
+    #[test]
+    fn what_is_not_in_the_song_plays_instead_of_it_and_past_the_master() {
+        let mut m = Mixer::new(48000.0, 4096);
+        m.set_gains(0, [0.5, 0.0, 0.0, 0.5]);
+        // Sin pedirlo, no se oye, ni se queda para después.
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.75)])[0], [0.25; 128]);
+        m.listen_aside(true);
+        let first = run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]);
+        // Pasa de lo uno a lo otro sin saltos.
+        assert!(first[0].windows(2).all(|w| w[1] >= w[0] && w[1] - w[0] < 0.01));
+        for _ in 0..4 {
+            run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]);
+        }
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]), [vec![0.75; 128], vec![0.25; 128]]);
+        m.listen_aside(false);
+        for _ in 0..5 {
+            run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]);
+        }
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]), [vec![0.25; 128], vec![0.25; 128]]);
     }
 
     #[test]

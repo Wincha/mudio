@@ -21,6 +21,7 @@ const INPUTS: usize = 26;
 const CAPTURE: usize = 27;
 const TAPE: usize = 28;
 const PRECISION: usize = 29;
+const ASIDE: usize = 30;
 
 /// Los partes, como `REPORT` de `mail.ts`.
 #[derive(Clone, Copy)]
@@ -162,6 +163,7 @@ impl Host {
                 return Some(false);
             }
             PRECISION => crate::resample::choose(n(0)),
+            ASIDE => crate::listen_aside(at(0) != 0.0),
             PING => {
                 self.tell_latency();
                 self.pong(-1.0);
@@ -193,8 +195,9 @@ impl Host {
                 }
             }
             TAPE => {
-                self.tape.on = at(0) != 0.0;
-                if !self.tape.on {
+                // Pedirlo otra vez entrega lo que haya sin dejar de grabar.
+                let was = std::mem::replace(&mut self.tape.on, at(0) != 0.0);
+                if was || !self.tape.on {
                     self.send_tape();
                     self.out.tell(Report::Taped, &[], &[]);
                 }

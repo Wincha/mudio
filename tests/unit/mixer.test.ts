@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { REPORT } from '../../src/engines/mail.ts';
 import { gainOf, MAX_VOLUME, Mixer, type MixerNode, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
 
 const create = () => {
@@ -22,6 +23,29 @@ test('el volumen general se mueve solo y, al parar o al dejar de moverse, vuelve
   sent.length = 0;
   mixer.setAutomation(new Map(), 16, 0);
   expect(sent).toContainEqual({ type: 'volume', volume: 0.8 });
+});
+
+test('dos pueden recibir a la vez lo que sale: que uno acabe no corta al otro, y espera a lo último', async () => {
+  const { mixer, sent } = create();
+  const report = (kind: number, samples: number[] = []) =>
+    (mixer as unknown as { node: { link: { onReport(kind: number, x: number[], samples: Float32Array): void } } }).node.link.onReport(kind, [], Float32Array.from(samples));
+  const heard: string[] = [];
+  const [stopA, stopB] = [mixer.tape(([l]) => heard.push(`a${l[0]}`)), mixer.tape(([l]) => heard.push(`b${l[0]}`))];
+  const tapes = () => sent.filter((m) => (m as { type: string }).type === 'tape').map((m) => (m as { on: boolean }).on);
+  expect(tapes()).toEqual([true]);
+  report(REPORT.output, [1, 1]);
+  const done = stopA();
+  expect(tapes()).toEqual([true, true]);
+  report(REPORT.output, [2, 2]);
+  report(REPORT.taped);
+  await done;
+  report(REPORT.output, [3, 3]);
+  void stopB();
+  expect(tapes()).toEqual([true, true, false]);
+  // Uno que empieza mientras el otro acaba lo vuelve a pedir.
+  mixer.tape(() => {});
+  expect(tapes()).toEqual([true, true, false, true]);
+  expect(heard).toEqual(['a1', 'b1', 'a2', 'b2', 'b3']);
 });
 
 test('0 dB al 100 %, +5,6 dB arriba del todo y silencio abajo', () => {

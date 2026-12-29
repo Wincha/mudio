@@ -602,6 +602,11 @@ fn take_track_peak(track: usize, channel: usize) -> f32 {
     engine().mixer.take_peak(track, channel)
 }
 
+/// Que se oiga lo que no es de la canción, en vez de ella.
+fn listen_aside(on: bool) {
+    engine().mixer.listen_aside(on);
+}
+
 /// Volumen general de la salida, de 0 a 1.
 fn set_main_volume(volume: f32) {
     engine().limiter.set_volume(volume);

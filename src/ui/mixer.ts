@@ -7,7 +7,7 @@ import { FLOOR, MeterChannel } from '../core/meter.ts';
 import { gainOf, INPUTS, MASTER, MAX_VOLUME, TRACKS, type Mixer, type TrackInput, type TrackState } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
-import { div } from './dom.ts';
+import { div, keyButton } from './dom.ts';
 import { dragValue, knob, type Control } from './drag-value.ts';
 import { createEffectList, type TrackNames } from './effects.ts';
 import { createRouting } from './routing.ts';
@@ -32,6 +32,8 @@ export interface MixerHost {
   hint(text: string): void;
   /** Pasa a un clip de audio lo que suena por esa pista, con sus efectos. */
   freeze(track: number, name: string): void;
+  /** Compara la canción con otra ya acabada. */
+  reference(): void;
   /** Con qué se comprimen los archivos que se guarden. */
   compression(): Compression;
 }
@@ -54,7 +56,7 @@ let lastPage: PageId = 'effects';
 let copied: { name: string; effects: TrackState['effects'] } | undefined;
 
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
-export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression }: MixerHost): MixerView {
+export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression, reference }: MixerHost): MixerView {
   const area = div('strips');
   const { describe, used } = mixerNames(mixer, channels);
   const effects = createEffectList(mixer, hint, { describe, used });
@@ -125,6 +127,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
   }
   function showTitle(): void {
     heading.textContent = `${t(tabs.find((x) => x.id === lastPage)!.label)}: ${trackName(current, mixer.tracks[current].name)}`;
+    compare.hidden = current !== MASTER;
     const { effects: own, bypassed } = mixer.tracks[current];
     bypass.setAttribute('aria-pressed', String(!bypassed));
     pages.effects.classList.toggle('bypassed', bypassed === true);
@@ -166,7 +169,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     (value) => mixer.change(current, { input: value === 'none' ? undefined : value }));
   const inputRow = div('track-input', tag(document.createElement('span'), 'text', 'mixer.input'), input.el);
   tag(inputRow, 'title', 'mixer.input.tip');
-  effects.el.prepend(inputRow);
+  const compare = keyButton('reference.compare', reference, 'key track-compare');
+  effects.el.prepend(inputRow, compare);
 
   const strips = mixer.tracks.map((track, i) => {
     const title = () => trackName(i, track.name);

@@ -80,6 +80,7 @@ import { plugins } from '../core/plugins.ts';
 import { connectPlugins, placePlugin } from './plugins.ts';
 import { effectName, openEffect } from './effects.ts';
 import { createMixerView, freeTrack, mixerNames, type MixerView } from './mixer.ts';
+import { openReference } from './reference.ts';
 import { grows, makeMovable, setGrows, workspace } from './movable.ts';
 import { createPianoRoll, type PianoRoll } from './piano-roll.ts';
 import type { Following } from './grid-editor.ts';
@@ -638,6 +639,7 @@ export async function startApp(): Promise<void> {
       closeWindowsOf(song);
       halt();
       opened++;
+    findWindow('reference')?.close();
     }
     for (const e of [...entries]) if (!channels.includes(e.channel)) remove(e);
     channels.forEach((channel, i) => {
@@ -1487,7 +1489,7 @@ export async function startApp(): Promise<void> {
       tabs: [{
         id: 'mixer', label: () => t('mixer'), icon: '',
         createGui() {
-          mixerView = createMixerView(mixer, { ctx, hint, freeze: (track, name) => report(audioClips.freezeStrip(track, name)), compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
+          mixerView = createMixerView(mixer, { ctx, hint, reference: () => openReference({ system, mixer, report }), freeze: (track, name) => report(audioClips.freezeStrip(track, name)), compression: () => env.compression, channels: () => entries.map((e) => e.channel), selected: () => selected?.channel });
           return mixerView.el;
         },
         destroyGui() {
