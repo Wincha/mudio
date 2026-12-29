@@ -7,8 +7,11 @@ import { addScrollBars } from './scroll-bars.ts';
 import { createSelect, type Choice } from './select.ts';
 import { isMod } from './keys.ts';
 
-/** Píxeles que puede recorrer el cabezal: ninguna canción llega, ni ampliada del todo. Más de 33 millones, Chromium los recorta. */
-const FAR = 1e7;
+/**
+ * Píxeles que puede recorrer el cabezal: a la mayor ampliación, más de dos horas de canción. Chromium recorta lo que pase de
+ * 33 millones de los de la pantalla, que son estos por su densidad y por lo que se amplíe la página: caben hasta 33 por cada uno.
+ */
+const FAR = 1e6;
 
 /** Lo que se recuerda de una rejilla al cerrar su ventana y volver a abrirla. */
 export interface View {
