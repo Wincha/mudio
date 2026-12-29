@@ -588,12 +588,12 @@ export class Song {
   /** El canal con ese identificador, si está. */
   playerOf(id: number | undefined): Player | undefined { return [...this.channels].find((c) => c.id === id); }
 
-  /** La primera pista sin nada en ese hueco. */
-  freeTrack(start: number, length: number): number {
+  /** La primera pista sin nada en ese hueco, de `from` en adelante. */
+  freeTrack(start: number, length: number, from = 0): number {
     const busy = new Set(this.clips.filter((c) => c.start + this.clipLength(c) > start && c.start < start + length).map((c) => c.track));
     // En una plegada no se vería.
     const shown = new Set(this.shownTracks(100));
-    let track = 0;
+    let track = from;
     while (busy.has(track) || (track < 100 && !shown.has(track))) track++;
     return track;
   }

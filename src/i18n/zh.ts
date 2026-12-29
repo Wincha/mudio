@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': '{n} 步',
   'snap.free': '无',
   'playlist.tip': '单击:放置。拖动:重复或移动。右边缘:时长。右键或长按:删除',
+  'drop.nothing': '该文件夹中没有可打开的声音',
+  'drop.loading': '正在加载 {count} 个声音…',
   arrangement: '编排',
   'arrangement.tip': '使用相同样式的播放列表版本:短版、长版、现场版……',
   'arrangement.name': '编排 {n}',

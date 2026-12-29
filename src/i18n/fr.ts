@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': '{n} de pas',
   'snap.free': 'Libre',
   'playlist.tip': 'Clic : placer. Glisser : répéter ou déplacer. Bord droit : durée. Clic droit ou appui long : effacer',
+  'drop.nothing': 'Ce dossier ne contient aucun son lisible',
+  'drop.loading': 'Chargement de {count} sons…',
   arrangement: 'Arrangement',
   'arrangement.tip': 'Versions de la playlist avec les mêmes motifs : courte, longue, pour la scène…',
   'arrangement.name': 'Arrangement {n}',

@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': '{n} ステップ',
   'snap.free': 'なし',
   'playlist.tip': 'クリック:配置。ドラッグ:繰り返しまたは移動。右端:長さ。右クリックか長押し:削除',
+  'drop.nothing': 'そのフォルダーには開けるサウンドがありません',
+  'drop.loading': '{count}個のサウンドを読み込み中…',
   arrangement: 'アレンジ',
   'arrangement.tip': '同じパターンを使うプレイリストの別バージョン(短縮版、ロング版、ライブ用など)',
   'arrangement.name': 'アレンジ {n}',

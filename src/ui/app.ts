@@ -889,17 +889,7 @@ export async function startApp(): Promise<void> {
       [{ label: t('channel.pick'), run: () => browser?.showInstruments() }]);
   };
 
-  dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report((async () => {
-    project.hold(true);
-    // Los que no se puedan leer no dejan fuera a los demás.
-    const failed: Error[] = [];
-    try {
-      for (const sound of sounds) await insertSound(sound).catch((e: Error) => failed.push(e));
-    } finally {
-      project.hold(false);
-    }
-    if (failed.length > 0) throw new Error(failed.map((e) => e.message).join(' '));
-  })()));
+  dropSound($('workspace'), (sound) => report(insertSound(sound)), (sounds) => report(audioClips.insertAll(sounds, insertSound)));
   // Una canción, una mezcla, un tema o un entorno se pueden soltar en cualquier parte.
   // Nada de lo que se suelte debe sacar al navegador de la página.
   const mixerFiles = createMixerFiles(mixer, () => env.compression, hint);
@@ -1483,6 +1473,7 @@ export async function startApp(): Promise<void> {
             audio: lookOf,
             audioMenu(player, x, y) { entries.find((e) => e.channel === player)?.row.menu(x, y); },
             drop: (sound, track, start) => report(audioClips.dropClip(sound, track, start)),
+            dropAll: (sounds, track, start) => report(audioClips.dropClips(sounds, track, start)),
             shifted: (from, by) => { if (lyrics.length > 0) setLyrics(shiftLyrics(lyrics, from, by)); },
             heard: (player) => !(player as Channel).muted,
             waves: {

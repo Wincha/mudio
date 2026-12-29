@@ -59,6 +59,8 @@ export interface PlaylistEvents {
   audioMenu(player: Player, x: number, y: number): void;
   /** Un sonido soltado en una pista: canal nuevo y su clip ahí. */
   drop(sound: Sound, track: number, start: number): void;
+  /** Varios a la vez, cada uno en su pista desde esa. */
+  dropAll(sounds: Promise<Sound[]>, track: number, start: number): void;
   /** Se ha metido tiempo en la canción en ese paso o, en negativo, se ha quitado. */
   shifted(from: number, by: number): void;
   /** A qué segundo suena ese paso, con los cambios de tempo. */
@@ -156,7 +158,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, shifted, timeOf, setBpm, heard, waves }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, dropAll, shifted, timeOf, setBpm, heard, waves }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
@@ -630,10 +632,11 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
     else if (song.strikes(song.current, from, to, heard)) lightUp({ pattern: song.current });
   }
 
-  dropSound(lanes, (sound, e) => {
+  const placeOf = (e: DragEvent): [number, number] => {
     const { step, row } = at(e);
-    drop(sound, trackAt(row), Math.max(0, grid(step, Math.floor)));
-  });
+    return [trackAt(row), Math.max(0, grid(step, Math.floor))];
+  };
+  dropSound(lanes, (sound, e) => drop(sound, ...placeOf(e)), (sounds, e) => dropAll(sounds, ...placeOf(e)));
   lanes.onpointerenter = () => hint(t('playlist.tip'));
   lanes.onpointerleave = () => hint('');
 

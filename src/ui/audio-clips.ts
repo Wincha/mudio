@@ -52,11 +52,13 @@ export interface AudioClipsHost {
 export function createAudioClips(host: AudioClipsHost) {
   const { ctx, song, mixer, project, hint, report } = host;
 
-  function placeFree(channel: Channel, start: number): void {
+  /** En la primera pista con sitio, desde `from`. Devuelve cuál. */
+  function placeFree(channel: Channel, start: number, from = 0): number {
     const clip = song.placeAudio(channel, -1, start);
-    clip.track = Math.min(99, song.freeTrack(start, song.clipLength(clip)));
+    clip.track = Math.min(99, song.freeTrack(start, song.clipLength(clip), from));
     song.edited();
     project.touch();
+    return clip.track;
   }
 
   /** Graba la entrada de audio: un canal y un clip por cada pista que la escucha, con lo suyo y por ella. */
@@ -232,6 +234,40 @@ export function createAudioClips(host: AudioClipsHost) {
     if (channel.clipSeconds > 0) song.placeAudio(channel, track, start);
   }
 
+  /** Varios sonidos soltados a la vez, en un solo paso. Los que no se puedan leer se dicen, sin dejar fuera a los demás. */
+  async function insertAll(sounds: Promise<Sound[]>, put: (sound: Sound) => Promise<unknown>): Promise<void> {
+    const all = await sounds;
+    const failed: Error[] = [];
+    await runJob(t('drop.loading', { count: all.length }), async (signal, progress) => {
+      project.hold(true);
+      try {
+        for (const [i, sound] of all.entries()) {
+          // Cancelado, los que ya están se quedan: se quitan con deshacer.
+          if (signal.aborted) break;
+          await put(sound).catch((e: Error) => failed.push(e));
+          progress((i + 1) / all.length);
+        }
+      } finally {
+        project.hold(false);
+      }
+    });
+    if (failed.length > 0) throw new Error(failed.map((e) => e.message).join(' '));
+  }
+  /** Las pistas sueltas de una canción: todas empiezan en ese paso, cada una en su pista desde esa, saltando las ocupadas. */
+  function dropClips(sounds: Promise<Sound[]>, track: number, start: number): Promise<void> {
+    let next = track;
+    return insertAll(sounds, async (sound) => {
+      if (mediaKind(sound.name)) {
+        const free = Math.min(99, song.freeTrack(start, 1, next));
+        await addMedia(sound, start, free);
+        next = free + 1;
+        return;
+      }
+      const channel = await host.insert(sound);
+      if (channel.clipSeconds > 0) next = placeFree(channel, start, next) + 1;
+    });
+  }
+
   /** Una foto o un vídeo, con su clip ahí o donde empieza la canción. Su sonido va en la primera pista con sitio. */
   async function addMedia(sound: Sound, start = song.start, track?: number): Promise<void> {
     project.hold(true);
@@ -246,5 +282,5 @@ export function createAudioClips(host: AudioClipsHost) {
     host.showPlaylist();
   }
 
-  return { insert: host.insert, addMedia, toPlaylist, dropClip, captureInput, freeze, freezeStrip, singChannel };
+  return { insert: host.insert, addMedia, toPlaylist, dropClip, dropClips, insertAll, captureInput, freeze, freezeStrip, singChannel };
 }

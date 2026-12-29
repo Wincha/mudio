@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': 'urratsaren {n}',
   'snap.free': 'Librea',
   'playlist.tip': 'Klik: jarri. Arrastatu: errepikatu edo mugitu. Eskuineko ertza: iraupena. Eskuineko botoia edo luze sakatu: ezabatu',
+  'drop.nothing': 'Karpeta horretan ez dago ireki daitekeen soinurik',
+  'drop.loading': '{count} soinu kargatzen…',
   arrangement: 'Antolaketa',
   'arrangement.tip': 'Playlistaren bertsioak eredu berekin: laburra, luzea, zuzenekorako…',
   'arrangement.name': '{n}. antolaketa',

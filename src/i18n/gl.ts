@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': '{n} de paso',
   'snap.free': 'Libre',
   'playlist.tip': 'Clic: colocar. Arrastrar: repetir ou mover. Bordo dereito: duración. Botón dereito ou manter premido: borrar',
+  'drop.nothing': 'Nese cartafol non hai ningún son que se poida abrir',
+  'drop.loading': 'Cargando {count} sons…',
   arrangement: 'Disposición',
   'arrangement.tip': 'Versións do playlist cos mesmos patróns: curta, longa, para directo…',
   'arrangement.name': 'Disposición {n}',

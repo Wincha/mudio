@@ -547,6 +547,8 @@ export const es = {
   'snap.fraction': '{n} de paso',
   'snap.free': 'Libre',
   'playlist.tip': 'Clic: colocar. Arrastrar: repetir o mover. Borde derecho: duración. Botón derecho o mantener pulsado: borrar',
+  'drop.nothing': 'En esa carpeta no hay ningún sonido que se pueda abrir',
+  'drop.loading': 'Cargando {count} sonidos…',
   arrangement: 'Disposición',
   'arrangement.tip': 'Versiones del playlist con los mismos patrones: corta, larga, para directo…',
   'arrangement.name': 'Disposición {n}',

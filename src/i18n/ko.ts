@@ -544,6 +544,8 @@ export const messages: Messages = {
   'snap.fraction': '{n} 스텝',
   'snap.free': '없음',
   'playlist.tip': '클릭: 배치. 드래그: 반복 또는 이동. 오른쪽 가장자리: 길이. 오른쪽 클릭 또는 길게 누르기: 삭제',
+  'drop.nothing': '이 폴더에는 열 수 있는 사운드가 없습니다',
+  'drop.loading': '사운드 {count}개 불러오는 중…',
   arrangement: '편곡',
   'arrangement.tip': '같은 패턴을 쓰는 플레이리스트의 다른 버전: 짧은 버전, 긴 버전, 라이브용…',
   'arrangement.name': '편곡 {n}',
