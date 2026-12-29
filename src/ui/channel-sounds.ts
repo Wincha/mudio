@@ -2,7 +2,11 @@ import type { AudioSystem, Playing } from '../engines/audio-system.ts';
 import { Channel, DEFAULT_VOLUME } from '../core/channel.ts';
 import { BANK_EXTENSION, encodeBank } from '../core/bank.ts';
 import { decodeSample } from '../core/decode.ts';
+import { decodeChannel, isChannelFile, presetProject } from '../core/channel-file.ts';
 import { isFont, isSfz } from '../core/folders.ts';
+import { renderNote } from '../core/export.ts';
+import type { ProjectFile } from '../core/project-file.ts';
+import { trialOf, type Trial } from './channel-export.ts';
 import { DEFAULTS } from '../core/instrument.ts';
 import { MEDIA_EXTENSIONS, mediaKind } from '../core/media.ts';
 import type { Mixer } from '../core/mixer.ts';
@@ -10,7 +14,7 @@ import { isPreset, presetTarget, storedOf, type PresetFile, type PresetSample } 
 import { defaultSampleFx } from '../core/sample-fx.ts';
 import { EMPTY, type SampleLibrary } from '../core/sample-library.ts';
 import { packCut, readCut, readWavLoop, WHOLE } from '../core/sample-loop.ts';
-import { readSamplerValues, samplerValues } from '../core/sampler-preset.ts';
+import { readSamplerValues, SAMPLER, samplerValues } from '../core/sampler-preset.ts';
 import type { ChannelSound } from '../core/session.ts';
 import { markOf, synthPreset, synthPresets, type SynthPreset, type SynthPresetName } from '../core/synth-presets.ts';
 import { createSynth, playsSample, readSynthParams, type SynthId } from '../core/synth.ts';
@@ -20,7 +24,7 @@ import { LANGUAGES } from '../core/languages.ts';
 import { language, t } from '../i18n/index.ts';
 import { kindName, type ChannelKind } from './channel-menu.ts';
 import type { ChannelRow } from './channel-row.ts';
-import { pickAny } from './files.ts';
+import { explain, pickAny } from './files.ts';
 import { openChoice } from './forms.ts';
 import { MediaFiles } from './media.ts';
 import { freeTrack } from './mixer.ts';
@@ -53,6 +57,8 @@ export interface ChannelSoundsHost {
   isEmpty(channel: Channel): boolean;
   /** Ha cambiado lo que suena algún canal. */
   markSilent(): void;
+  /** El canal de un archivo: en el sitio de ese del rack o, sin él, al final. */
+  putChannel(content: ProjectFile, at?: Entry): Promise<void>;
   /** Una foto o un vídeo, a su canal y al playlist. */
   addMedia(sound: Sound): Promise<void>;
   hint(text: string): void;
@@ -61,7 +67,7 @@ export interface ChannelSoundsHost {
 
 /** Lo que pone sonido en los canales: cargar un sample, un preset o un instrumento, crear canales y oírlos antes. */
 export function createChannelSounds(host: ChannelSoundsHost) {
-  const { system: { ctx, master, play }, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, hint, report } = host;
+  const { system: { ctx, master, play }, library, mixer, devices, entries, add, select, selected, isEmpty, markSilent, addMedia, putChannel, hint, report } = host;
   /** No tiene ningún sample del usuario. */
   const silent = (channel: Channel) => library.idOf(channel.source) === EMPTY;
   const title = ({ name }: Sound) => name.replace(/\.[^.]+$/, '');
@@ -82,6 +88,17 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   /** El preset de un archivo, si ese sonido lo es. */
   const presetIn = async ({ name, source }: Sound) =>
     (typeof source !== 'string' && isPreset(name) ? readPresetFile(await source()) : undefined);
+
+  /** El canal de un archivo. */
+  async function channelIn({ name, source }: Sound): Promise<ProjectFile> {
+    const bytes = await (await (source as () => Promise<File>)()).arrayBuffer();
+    const content = await decodeChannel(bytes).catch((e: unknown) => {
+      console.error(e);
+      throw new Error(explain(e, name, 'channelFile.bad'));
+    });
+    if (content.newer) hint(t('env.newer', { file: name, version: content.app ?? '?' }));
+    return content;
+  }
 
   /** Los puntos de bucle que traiga su archivo. Quedan puestos, sin encender el bucle. */
   function loopOf(sample: SampleData) {
@@ -148,6 +165,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     if (sound.preset) return putFactory(entry, sound.preset);
     if (sound.plugin) return void await replace(entry, playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
+    if (isChannelFile(sound.name)) return putChannel(await channelIn(sound), entry);
     if (isBank(sound)) return setBank(entry, await sourceOf(sound));
     const preset = await presetIn(sound);
     if (preset) return openPreset(entry, preset);
@@ -286,6 +304,7 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     if (sound.preset) return putFactory(await insert(sound.name, await library.get(EMPTY)), sound.preset);
     if (sound.plugin) return void await insertNew(playable(sound.plugin));
     if (mediaKind(sound.name)) return addMedia(sound);
+    if (isChannelFile(sound.name)) return putChannel(await channelIn(sound));
     if (isBank(sound)) {
       const source = await sourceOf(sound);
       return setBank(await insert(kindName('multi'), await library.get(EMPTY), undefined, 'multi'), source);
@@ -306,25 +325,65 @@ export function createChannelSounds(host: ChannelSoundsHost) {
   // Lo que se oye al pulsar un sonido del navegador. No entra en el proyecto.
   let heard: Playing | undefined;
   let previews = 0;
+  /** Para dejar de calcular lo que ya no se va a oír. */
+  let working = new AbortController();
   /** El que toca los presets de fábrica antes de ponerlos: un canal fuera del rack, que solo existe si se usa. */
   let trying: Promise<Channel> | undefined;
   function stopPreview(): void {
     previews++;
+    working.abort();
+    working = new AbortController();
     heard?.stop();
     heard = undefined;
     void trying?.then((channel) => channel.silence());
   }
+  /** Ese sonido como un canal suelto, para oírlo o calcularlo sin ponerlo. Un sample normal, un plugin y un banco no lo necesitan o no pueden. */
+  async function trial(sound: Sound): Promise<Trial | undefined> {
+    const { name, source, preset, trial: how } = sound;
+    if (typeof source === 'string' && !preset) {
+      return source ? trialOf(presetProject({ kind: SAMPLER, name, values: {}, sample: { id: source, name, size: 0, root: DEFAULTS.root, fineTune: 0, ...packCut(WHOLE) } }), (id) => library.get(id)) : undefined;
+    }
+    if (preset) {
+      const { id, params } = synthPreset(preset.name);
+      return { ...trialOf(presetProject({ kind: `synth.${id}`, name, values: params }), (id) => library.get(id)), ...how };
+    }
+    /** Los que trae el archivo; de los demás, solo los de fábrica: no se apunta que falten en esta canción. */
+    const inside = (all: { id: string; bytes?: ArrayBuffer }[]) => (id: string) => {
+      const own = all.find((s) => s.id === id)?.bytes;
+      return own ? library.decode(own) : library.get(id === EMPTY || id.startsWith('kit:') ? id : EMPTY);
+    };
+    if (isChannelFile(name)) {
+      const { project, samples } = await channelIn(sound);
+      return trialOf(project, inside(samples));
+    }
+    const read = await presetIn(sound);
+    if (!read) return undefined;
+    if (presetTarget(read.kind)?.type === 'effect') throw new Error(t('presets.forSlot', { name: read.name }));
+    return trialOf(presetProject(read), inside(read.sample ? [read.sample] : []));
+  }
   async function preview(sound: Sound): Promise<void> {
     stopPreview();
     const mine = previews;
-    const { source, preset, trial } = sound;
-    if (preset && trial) {
+    const { source, preset, trial: how } = sound;
+    if (preset && how) {
       trying ??= library.get(EMPTY).then((sample) => Channel.create(ctx, '', sample, master));
       const [channel] = await Promise.all([trying, ctx.resume()]);
       if (mine !== previews) return;
       const { id, params } = synthPreset(preset.name);
       channel.setSynth(params, id);
-      for (const note of trial.notes) channel.noteOn(note, { preview: true, duration: trial.seconds, velocity: trial.notes.length > 1 ? 0.6 : 1 });
+      for (const note of how.notes) channel.noteOn(note, { preview: true, duration: how.seconds, velocity: how.notes.length > 1 ? 0.6 : 1 });
+      return;
+    }
+    if (isPreset(sound.name) || isChannelFile(sound.name)) {
+      const { signal } = working;
+      // Desde la pulsación: después, el navegador ya no deja.
+      const [found] = await Promise.all([trial(sound), ctx.resume()]);
+      const made = found && !signal.aborted ? await renderNote(found.project, found, found.sampleOf, ctx.sampleRate, { signal }) : undefined;
+      if (mine !== previews) return;
+      if (!made) return hint(t('toSample.silent', { name: sound.name }));
+      const playing = await play(made, { gain: 1 });
+      if (mine === previews) heard = playing;
+      else playing.stop();
       return;
     }
     const sample = await decoding(sound, typeof source === 'string' ? library.get(source)
@@ -363,5 +422,5 @@ export function createChannelSounds(host: ChannelSoundsHost) {
     markSilent();
   }
 
-  return { load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, bankOf, decoding, preview, stopPreview, use };
+  return { load, openPreset, replace, presetSample, insertMedia, insertSound, insertNew, newChannel, setPreset, bankOf, decoding, preview, stopPreview, trial, use };
 }

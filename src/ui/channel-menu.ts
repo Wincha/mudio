@@ -23,6 +23,10 @@ export const kindName = (kind: ChannelKind) =>
 export interface ChannelActions {
   load(file: File): void;
   openPreset(): void;
+  /** Guarda el canal entero en un archivo. */
+  save(): void;
+  /** Pasa a un sample lo que suena con una nota. Si no suena aquí, nada. */
+  toSample?: () => void;
   /** Canal nuevo y vacío, justo antes de este. */
   insert(kind: ChannelKind): void;
   /** Cambia su instrumento por otro, vacío. Conserva las notas y la mezcla. */
@@ -114,6 +118,8 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
     [
       { label: t('menu.load'), run: () => pickSample(actions.load) },
       { label: t('presets.open'), run: actions.openPreset },
+      { label: t('channelFile.save'), run: actions.save },
+      { label: t('toSample'), disabled: !actions.toSample, run: () => actions.toSample?.() },
       { label: t('menu.toPlaylist'), disabled: !actions.toPlaylist, run: () => actions.toPlaylist?.() },
       { label: t('menu.freeze'), disabled: !actions.freeze, run: () => actions.freeze?.() },
       { label: t('menu.slice'), disabled: !actions.slice, run: () => actions.slice?.() },

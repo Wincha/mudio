@@ -1,11 +1,10 @@
 import type { Brought } from '../core/bring.ts';
-import type { ChannelState, ProjectState } from '../core/project-state.ts';
+import { soundOfChannel } from '../core/channel-file.ts';
+import type { ProjectState } from '../core/project-state.ts';
 import { t } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
 import { openPopup } from './popup.ts';
-
-/** Lo que es: su instrumento, un equipo MIDI, un vídeo o un sample. */
-const kindOf = (c: ChannelState) => t(c.midi ? 'device' : c.visual ? 'channel.video' : c.synth ? `synth.${c.synth.id}` : 'sample');
+import { soundLabel } from './sound-label.ts';
 
 /** Pregunta qué canales de otra canción se quieren y con qué. */
 export function openBring(name: string, { channels }: ProjectState, x: number, y: number, done: (brought: Brought) => void): void {
@@ -20,7 +19,7 @@ export function openBring(name: string, { channels }: ProjectState, x: number, y
     const label = document.createElement('span');
     label.textContent = c.name;
     const kind = document.createElement('small');
-    kind.textContent = kindOf(c);
+    kind.textContent = soundLabel(soundOfChannel(c)) ?? '';
     el.querySelector('span')!.replaceWith(label, kind);
     return { el, refresh };
   });

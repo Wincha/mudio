@@ -1,6 +1,7 @@
 import { isReadable, saveEnvironment, type Environment, type FolderKind, type UserFolder } from '../core/environment.ts';
+import { isChannelFile, soundOfFile } from '../core/channel-file.ts';
 import { isPreset } from '../core/preset-file.ts';
-import { browse, isFont, isSfz, isSong, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
+import { browse, isFont, isSfz, isSong, isSound, matcher, walk, type FileNode, type FolderNode } from '../core/folders.ts';
 import { groupPlugins, plugins, type PluginInfo } from '../core/plugins.ts';
 import { SOUND_KINDS, soundsOf, type SoundGroup, type SoundKind } from '../core/sound-kinds.ts';
 import { songInfo } from '../core/project-file.ts';
@@ -9,7 +10,10 @@ import { isCompact, onLayout } from './layout.ts';
 import type { FileAction } from './project.ts';
 import { make } from './settings.ts';
 import { presetLabel } from './presets.ts';
+import { onMenu } from './long-press.ts';
+import { openMenu } from './popup.ts';
 import { dragSound, type Sound } from './sound-drag.ts';
+import { soundLabel } from './sound-label.ts';
 import { findWindow, openWindow } from './window.ts';
 import { showError } from './hint.ts';
 
@@ -26,6 +30,10 @@ export interface BrowserHost {
   preview(sound: Sound): void;
   /** Carga en el canal elegido. El punto es donde preguntar, si hace falta. */
   use(sound: Sound, x: number, y: number): void;
+  /** En un canal nuevo, sin preguntar. */
+  insert(sound: Sound): void;
+  /** Pasa a un sample lo que suena. */
+  toSample(sound: Sound, x: number, y: number): void;
   /** `opened`, cuando ya está puesta: se puede cancelar para no perder lo de antes. */
   openSong(file: FileNode, opened: () => void): void;
   /** Trae canales de esa canción a la que hay abierta. */
@@ -167,12 +175,14 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
   }
   function soundRow(sound: Sound, path: string): HTMLElement {
     const name = label(make('div', 'entry'), sound.plugin ? 'plugin' : 'sound', plain(sound.name));
-    // Un preset, un instrumento o un plugin no se pueden oír sin ponerlos.
-    if (sound.plugin || isPreset(sound.name) || isFont(sound.name) || isSfz(sound.name)) {
+    // Un instrumento o un plugin no se pueden oír sin ponerlos.
+    if (sound.plugin || isFont(sound.name) || isSfz(sound.name)) {
       tag(name, 'title', 'browser.use', { name: sound.name });
       name.onclick = () => use.click();
     } else {
-      tag(name, 'title', sound.preset ? 'browser.preset.tip' : 'browser.sound.tip', { name: sound.name });
+      const saved = isPreset(sound.name) || isChannelFile(sound.name);
+      if (saved) describe(name, sound);
+      tag(name, 'title', sound.preset || saved ? 'browser.preset.tip' : 'browser.sound.tip', { name: sound.name });
       name.onclick = () => {
         mark('sound', path);
         host.preview(sound);
@@ -189,7 +199,24 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
       const { left, bottom } = use.getBoundingClientRect();
       host.use(sound, left, bottom);
     };
+    onMenu(name, (x, y) => openMenu(x, y, sound.name, [[[
+      { label: t('browser.toChosen'), run: () => use.click() },
+      { label: t('browser.new'), run: () => host.insert(sound) },
+      // Un sample ya lo es, y lo de un plugin o un banco no se sabe hasta ponerlo.
+      ...(sound.plugin || isFont(sound.name) || isSfz(sound.name) || (isSound(sound.name) && typeof sound.source !== 'string') ? []
+        : [{ label: t('toSample'), run: () => host.toSample(sound, x, y) }]),
+    ]]]));
     return row(name, starOf(path), use);
+  }
+  /** Debajo del nombre, qué es: un sample, el instrumento que sea… Se lee del principio del archivo. */
+  function describe(name: HTMLElement, { name: file, source }: Sound): void {
+    if (typeof source === 'string') return;
+    const kind = make('small', 'entry-kind');
+    const title = name.querySelector('.entry-name')!;
+    const text = make('span', 'entry-text');
+    title.replaceWith(text);
+    text.append(title, kind);
+    void source().then((f) => soundOfFile(file, f)).then((of) => { kind.textContent = (of && soundLabel(of)) ?? ''; }, () => {});
   }
   /** El nombre no es un `button` porque Firefox no deja arrastrarlos. */
   function row(name: HTMLElement, ...more: Node[]): HTMLElement {

@@ -1,3 +1,4 @@
+import { isChannelFile } from './channel-file.ts';
 import type { UserFolder } from './environment.ts';
 import { ENVIRONMENT_EXTENSION, OLD_ENVIRONMENT_EXTENSION } from './environment.ts';
 import { MIXER_EXTENSION } from './mixer-file.ts';
@@ -43,7 +44,7 @@ export interface FolderNode {
 // «Loop 2» va antes que «Loop 10».
 const { compare } = new Intl.Collator(undefined, { numeric: true });
 const sort = <T extends { name: string }>(all: T[]) => all.sort((a, b) => compare(a.name, b.name));
-const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name) || isPreset(name) || isFont(name) || isSfz(name));
+const wanted = (name: string) => !name.startsWith('.') && (isSound(name) || isSong(name) || isPreset(name) || isChannelFile(name) || isFont(name) || isSfz(name));
 
 /** Una carpeta del usuario, para recorrerla por niveles. Solo salen sonidos, canciones, presets y las carpetas de dentro. */
 export function browse({ name, handle, files }: UserFolder): FolderNode {

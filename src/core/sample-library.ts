@@ -107,7 +107,8 @@ export class SampleLibrary {
     return [...new Set(ids)].flatMap((id) => this.missing.get(id) ?? []);
   }
 
-  private decode(bytes: ArrayBuffer): Promise<SampleData> {
+  /** Lee un sonido sin quedárselo: para oír algo que no es del proyecto. */
+  decode(bytes: ArrayBuffer): Promise<SampleData> {
     // Decodificar vacía el búfer que recibe: se le da una copia.
     return decodeSample(this.ctx, bytes.slice(0));
   }

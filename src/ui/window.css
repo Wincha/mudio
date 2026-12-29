@@ -367,6 +367,10 @@ button.preset-name { cursor: pointer; }
 .entry[aria-current=true] .entry-genre { color: inherit; }
 .browser-file:has(> [aria-current=true]) { background: var(--hover); }
 .entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.entry-text .entry-name { flex: none; }
+.entry-kind { overflow: hidden; color: var(--dim); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.entry-kind:empty { display: none; }
 .entry-genre { flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
 .browser-file { display: flex; align-items: center; border-radius: var(--control-radius); }
 .browser-file .entry { flex: 1; width: auto; }

@@ -846,3 +846,32 @@ test('con más precisión, un sample subido una octava no se inventa sonidos', a
   expect(levels[1]).toBeGreaterThan(-30);
   expect(levels[2]).toBeLessThan(levels[1] - 40);
 });
+
+test('una nota de un canal, a sample, suena como el canal: con sus efectos del mixer o sin ellos', async ({ page }) => {
+  await page.goto('/bench.html');
+  const found = await page.evaluate(async () => {
+    const { renderNote, renderProject, defaultProject, createSynth, createEffect, createKit } = window.studio;
+    const base = defaultProject();
+    const channel = { ...base.channels[0], sample: 'kit:Kick', synth: createSynth('trio'), mixerTrack: 3 };
+    const strip = { track: 3, name: '', volume: 0.8, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [{ track: 0, level: 1 }], effects: [{ ...createEffect('reverb'), slot: 0 }] };
+    const state = { ...base, channels: [channel], mixer: [strip] };
+    const sample = async () => createKit()[0].sample;
+    const [wet, dry] = [await renderNote(state, { notes: [57], seconds: 0.5 }, sample, 48000), await renderNote(state, { notes: [57], seconds: 0.5, effects: false }, sample, 48000)];
+    // Lo mismo, tocado en la canción, que ya empieza a su volumen general.
+    const steps = 0.5 / (15 / state.bpm);
+    const song = await renderProject({ ...state, volume: 0.3, patterns: [{ ...state.patterns[0], notes: { [channel.id]: [[0, steps, 57, 0, 1, 0]] } }] }, sample, { pattern: 1, ending: 'tail', sampleRate: 48000 });
+    const quiet = await renderNote({ ...state, volume: 0.3 }, { notes: [57], seconds: 0.5 }, sample, 48000);
+    const [a, b] = [quiet!.channels[0], song.channels[0]];
+    let [ab, bb] = [0, 0];
+    for (let i = 0; i < a.length; i++) { ab += a[i] * b[i]; bb += b[i] * b[i]; }
+    const gain = ab / bb;
+    let off = 0;
+    for (let i = 0; i < a.length; i++) off = Math.max(off, Math.abs(a[i] - gain * b[i]));
+    const none = await renderNote({ ...state, channels: [{ ...channel, volume: 0 }] }, { notes: [57], seconds: 0.5 }, sample, 48000);
+    return { wet: wet!.channels[0].length / 48000, dry: dry!.channels[0].length / 48000, off, top: a.reduce((m, v) => Math.max(m, Math.abs(v)), 0), none };
+  });
+  expect(found.none).toBeUndefined();
+  expect(found.dry).toBeGreaterThan(0.45);
+  expect(found.wet).toBeGreaterThan(found.dry + 0.5);
+  expect(found.off).toBeLessThan(found.top * 1e-3);
+});

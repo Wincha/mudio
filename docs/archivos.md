@@ -3,18 +3,18 @@
 
 [← mudio](../README.md)
 
-Proyectos (`.mudio`), entornos (`.mdenv`), temas (`.mdtheme`), presets (`.mdpreset`) y pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, sin comprimir. Los antiguos `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
-> Projects (`.mudio`), environments (`.mdenv`), themes (`.mdtheme`), presets (`.mdpreset`) and mixer tracks (`.mdmixer`) are ZIP files starting with an uncompressed `manifest.json`. Older `.wstudio`, `.wsenv` and `.wstheme` files still open.
+Proyectos (`.mudio`), entornos (`.mdenv`), temas (`.mdtheme`), presets (`.mdpreset`), canales (`.mdchannel`) y pistas de mixer (`.mdmixer`) son ZIP que empiezan por `manifest.json`, sin comprimir. Los antiguos `.wstudio`, `.wsenv` y `.wstheme` se abren igual.
+> Projects (`.mudio`), environments (`.mdenv`), themes (`.mdtheme`), presets (`.mdpreset`), channels (`.mdchannel`) and mixer tracks (`.mdmixer`) are ZIP files starting with an uncompressed `manifest.json`. Older `.wstudio`, `.wsenv` and `.wstheme` files still open.
 
 | Dato | Qué dice |
 |---|---|
-| `format` | Qué es: un proyecto, un entorno, un tema, un preset o pistas de mixer |
+| `format` | Qué es: un proyecto, un entorno, un tema, un preset, un canal o pistas de mixer |
 | `version` | Versión del formato con que se guardó |
 | `compatible` | Versión más antigua del formato que puede leerlo |
 | `app` | Versión de mudio que lo guardó |
 | `compression` | Compresión elegida al guardar (Deflate, Zstandard o ninguna); no depende de la versión |
 | `agreement` | Cuándo y en qué idioma se aceptaron las condiciones de uso. Los temas no lo llevan |
-| `info` | En un proyecto: título, autor y género, si los tiene |
+| `info` | En un proyecto: título, autor y género, si los tiene. En un canal o un preset, qué instrumento es |
 
 > | Field | Meaning |
 > |---|---|
@@ -24,7 +24,7 @@ Proyectos (`.mudio`), entornos (`.mdenv`), temas (`.mdtheme`), presets (`.mdpres
 > | `app` | mudio version that saved it |
 > | `compression` | Compression chosen when saving (Deflate, Zstandard or none); independent of the version |
 > | `agreement` | When and in which language the terms of use were accepted. Themes don't carry it |
-> | `info` | In a project: title, artist and genre, if set |
+> | `info` | In a project: title, artist and genre, if set. In a channel or a preset, which instrument it is |
 
 - **Archivo antiguo:** se convierte al abrirlo, pasando por cada versión intermedia.
   > **Older file:** converted on open, step by step through every version in between.

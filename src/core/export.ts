@@ -8,7 +8,7 @@ import { Channel, type ChannelSettings } from './channel.ts';
 import { bankSeconds } from './multi.ts';
 import { EFFECTS, impulseTime, paramsOf, toDsp, type Effect } from './effects.ts';
 import { gainOf, MASTER, Mixer } from './mixer.ts';
-import { STEPS, type PatternNote } from './notes.ts';
+import { MAX_STEPS, STEPS, type PatternNote } from './notes.ts';
 import { shiftLyrics } from './lyrics.ts';
 import { packArrangement, restoreSong, settingsOf, type ProjectState } from './project-state.ts';
 import { defaultSampleFx } from './sample-fx.ts';
@@ -272,7 +272,26 @@ export async function freezeTrack(
   }, sampleOf, sampleRate, pattern, watch);
 }
 
-/** Lo calcula, lo devuelve a su volumen y quita el silencio de delante y de detrás. */
+/**
+ * Unas notas a la vez, tocadas por el único canal de ese proyecto, tal como suenan: con sus ajustes y, con `effects`, por sus pistas
+ * del mixer. Si no suena, nada.
+ */
+export async function renderNote(
+  alone: ProjectState, { notes, seconds, effects = true }: { notes: readonly number[]; seconds: number; effects?: boolean },
+  sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, watch?: Watch,
+): Promise<SampleData | undefined> {
+  const plain = { name: '', volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false, sends: [], effects: [] };
+  const [channel] = alone.channels;
+  const steps = Math.min(MAX_STEPS, seconds / stepSecondsOf(alone.bpm));
+  const made = await frozen({
+    ...alone, volume: 1, channels: [effects ? channel : { ...channel, mixerTrack: 1 }],
+    patterns: [{ id: 1, name: '', notes: { [channel.id]: notes.map((note) => [0, steps, note, 0, 1, 0]) }, length: Math.min(MAX_STEPS, Math.ceil(steps / STEPS) * STEPS) }],
+    mixer: effects ? [{ ...plain, track: MASTER, volume: HEADROOM }, ...alone.mixer.filter((m) => m.track !== MASTER)]
+      : [{ ...plain, track: 1, volume: HEADROOM, sends: [{ track: MASTER, level: 1 }] }],
+  }, sampleOf, sampleRate, 1, watch);
+  return made?.sample;
+}
+
 /**
  * Las notas de un canal, en segundos desde `step`, para cantarlas fuera del motor: ya con su tiempo, su swing y sus efectos de
  * nota, en toda la canción o en el patrón. Las que solo deslizan, no. `step`, a tiempo y con sitio para la primera consonante.
@@ -298,6 +317,7 @@ export function sungNotes(state: ProjectState, id: number, pattern?: number): { 
 /** Lo que ocupan, como mucho, las consonantes de delante de una nota, en segundos. */
 const LEAD = 0.35;
 
+/** Lo calcula, lo devuelve a su volumen y quita el silencio de delante y de detrás. */
 async function frozen(
   alone: ProjectState, sampleOf: (id: string) => Promise<SampleData>, sampleRate: number, pattern?: number, watch?: Watch,
 ): Promise<{ sample: SampleData; step: number } | undefined> {

@@ -210,6 +210,10 @@
     > The chosen one is saved with the project: even after tweaking it, you can tell which it was and send any knob back to it. The channel takes its name until you give it another.
 - Una pista, o el mixer entero, se exporta como `.mdmixer` y se importa en otra canción.
   > A track, or the whole mixer, exports as `.mdmixer` and imports into another song.
+- **Exportar un canal** entero, en su menú: instrumento o sample, volumen, tono, envolventes, efectos de nota y sus efectos del mixer, en un `.mdchannel`. Se abre con «+ › Abrir un canal guardado…» o desde el navegador de archivos: en un canal nuevo o sobre otro, que conserva sus notas.
+  > **Export a channel** whole, from its menu: instrument or sample, volume, pitch, envelopes, note effects and its mixer effects, in a `.mdchannel`. Open it with “+ › Open a saved channel…” or from the file browser: in a new channel or over another one, which keeps its notes.
+- **Exportar a sample**: en el menú de cualquier canal que suene, también los de plugins, o con el botón derecho en un sonido de fábrica, un preset o un canal del navegador. Eliges la nota, cuánto se pulsa y si van dentro sus efectos del mixer, y queda en un archivo WAV o en un canal nuevo.
+  > **Export to sample**: in the menu of any channel that makes sound, plugins included, or by right-clicking a factory sound, a preset or a channel in the file browser. Choose the note, how long it is held and whether its mixer effects go in, and it ends up in a WAV file or a new channel.
 
 ## Tocar y grabar
 > Play and record
@@ -292,6 +296,8 @@
     > **For practice**: the same, but each file plays the whole song with that track up front and the others 12 dB lower. One for each choir part or each player in a band, plus the full mix.
 - **Navegador de archivos**: tus carpetas de sonidos, instrumentos (SF2 y SFZ) y canciones. Pulsa para escuchar, arrastra para cargar. El último sonido y la canción abierta quedan marcados.
   > **File browser**: your folders of sounds, instruments (SF2 and SFZ) and songs. Click to preview, drag to load. The last sound and the open song stay highlighted.
+  - Los canales y los presets guardados dicen debajo del nombre lo que son (Sample, 3 Osc, Wave Synth…) y también se escuchan al pulsarlos.
+    > Saved channels and presets say what they are under their name (Sample, 3 Osc, Wave Synth…), and clicking them plays them too.
   - **Buscar** en todas las carpetas a la vez, por palabras sueltas, y marcar **preferidos** con una estrella. Se pueden soltar varios sonidos de golpe, o una carpeta.
     > **Search** every folder at once, by loose words, and star your **favorites**. You can drop several sounds in one go, or a folder.
 - **Elegir un sonido por lo que es**: «+ › Elegir un sonido…», o «Instrumentos de fábrica» en el navegador de archivos. Bajos, teclas, guitarras, campanas, voces, bombos, cajas… de todos los instrumentos juntos: pulsa para escuchar y ponlo en un canal cuando te guste.

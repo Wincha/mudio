@@ -5,12 +5,12 @@ import type { SampleData } from './types.ts';
 /** Lo que se repite de un archivo, en frames: desde `start` hasta justo antes de `end`. */
 export interface LoopPoints { start: number; end: number }
 
-/** Bloque `smpl`: el bucle, hacia delante y sin fin, como lo leen los samplers y los motores de juegos. */
-function loopChunk({ start, end }: LoopPoints, sampleRate: number): Uint8Array<ArrayBuffer> {
-  const v = new DataView(new ArrayBuffer(68));
+/** Bloque `smpl`: la nota a la que suena y el bucle, hacia delante y sin fin, como los leen los samplers y los motores de juegos. */
+function samplerChunk(sampleRate: number, root = 60, loop?: LoopPoints): Uint8Array<ArrayBuffer> {
+  const v = new DataView(new ArrayBuffer(loop ? 68 : 44));
   [...'smpl'].forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
   // El tamaño, el fabricante, el producto, los nanosegundos de cada frame, la nota y, tras cuatro ceros, cuántos bucles.
-  [60, 0, 0, Math.round(1e9 / sampleRate), 60, 0, 0, 0, 1, 0, 0, 0, start, end - 1, 0, 0].forEach((n, i) => v.setUint32(4 + i * 4, n, true));
+  [loop ? 60 : 36, 0, 0, Math.round(1e9 / sampleRate), root, 0, 0, 0, loop ? 1 : 0, 0, ...(loop ? [0, 0, loop.start, loop.end - 1, 0, 0] : [])].forEach((n, i) => v.setUint32(4 + i * 4, n, true));
   return new Uint8Array(v.buffer);
 }
 
@@ -93,11 +93,11 @@ export class WavTape {
 }
 
 /** Con `info`, la información del proyecto va al final, donde la leen los reproductores. */
-export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo, loop?: LoopPoints): Promise<Blob> {
+export async function encodeWav({ channels, sampleRate }: SampleData, format: WavFormat, info?: ProjectInfo, loop?: LoopPoints, root?: number): Promise<Blob> {
   const frames = channels[0].length;
   const bytes = BYTES[format];
   const write = WRITE[format];
-  const extra = [...(loop ? [loopChunk(loop, sampleRate)] : []), wavInfo(info) ?? []].flatMap((x) => (x.length > 0 ? [x as Uint8Array<ArrayBuffer>] : []));
+  const extra = [...(loop || root !== undefined ? [samplerChunk(sampleRate, root, loop)] : []), wavInfo(info) ?? []].flatMap((x) => (x.length > 0 ? [x as Uint8Array<ArrayBuffer>] : []));
   const parts: BlobPart[] = [header(frames, channels.length, sampleRate, format, extra.reduce((sum, x) => sum + x.length, 0))];
   for (let from = 0; from < frames; from += CHUNK) {
     const count = Math.min(CHUNK, frames - from);

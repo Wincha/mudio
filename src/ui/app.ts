@@ -40,8 +40,10 @@ import { language, onLanguage, setLanguage, t, tag, type Key } from '../i18n/ind
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { bringChannels } from '../core/bring.ts';
+import { putChannel } from '../core/channel-file.ts';
 import type { ProjectFile } from '../core/project-file.ts';
 import { openBring } from './bring.ts';
+import { CHANNEL_FILE, createChannelExport } from './channel-export.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
 import { renameFollows } from '../core/followers.ts';
@@ -77,6 +79,7 @@ import { onMenu } from './long-press.ts';
 import { createMeter } from './meter.ts';
 import { pickPreset, refreshPresets, usePresets } from './presets.ts';
 import { createMixerFiles } from './mixer-files.ts';
+import { pickFile } from './files.ts';
 import { plugins } from '../core/plugins.ts';
 import { connectPlugins, placePlugin } from './plugins.ts';
 import { effectName, openEffect } from './effects.ts';
@@ -380,6 +383,8 @@ export async function startApp(): Promise<void> {
             },
             load: (file) => report(load(entry, soundOf(file))),
             openPreset: () => pickPreset((preset) => openPreset(entry, preset)),
+            save: () => channelExport.save(channel),
+            toSample: channel.midi || channel.visual || isEmpty(channel) ? undefined : () => channelExport.channelToSample(channel, x, y),
             insert: (kind) => thenOpen(insertNew(kind, entry)),
             replace: (kind) => thenOpen(replace(entry, kind)),
             newTrack: freeTrack(mixer, entries.map((e) => e.channel)) === MASTER ? undefined : () => {
@@ -967,10 +972,26 @@ export async function startApp(): Promise<void> {
   // Lo cancelado no es un error.
   const report = (work: Promise<void>) => void work.catch((e: Error) => { if (e.name !== 'AbortError') showError(e.message); });
   const {
-    load, openPreset, replace, presetSample, bankOf, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, use,
+    load, openPreset, replace, presetSample, bankOf, insertMedia, insertSound, insertNew, newChannel, setPreset, decoding, preview, stopPreview, trial, use,
   } = createChannelSounds({
     system, library, mixer, devices, entries, add, select, selected: () => selected, isEmpty, markSilent, hint, report,
     addMedia: (sound) => audioClips.addMedia(sound),
+    async putChannel({ project: from, samples, external }, at) {
+      library.store(samples, external);
+      const before = capture();
+      const after = at ? putChannel(before, at.id, from) : bringChannels(before, from, { channels: [from.channels[0].id], notes: false, effects: true });
+      await project.change(after, song.current.id);
+      const entry = at ? entries.find((e) => e.id === at.id) : entries[entries.length - 1];
+      markSilent();
+      if (entry) select(entry);
+    },
+  });
+  const channelExport = createChannelExport({
+    ctx, library, compression: () => env.compression, precision: exportPrecision, project, capture, opened: () => opened, report: (work) => report(work.then(() => {})),
+    async insert(sound) {
+      await insertSound(sound);
+      return entries[entries.length - 1].channel;
+    },
   });
   const audioClips = createAudioClips({
     ctx, song, mixer, project, hint: showDone, report, capture, precision: exportPrecision,
@@ -993,6 +1014,8 @@ export async function startApp(): Promise<void> {
     const { current } = song;
     openAddMenu(left, bottom, (kind) => thenOpen(insertNew(kind)), undefined, current.curve ? [] : [[{ label: t('session.menu'), run: () => playSession(current) }]],
       [{ label: t('channel.pick'), run: () => browser?.showInstruments() }, {
+        label: t('channelFile.open'), run: () => report(pickFile(CHANNEL_FILE).then((picked) => picked && insertSound(soundOf(picked.file)))),
+      }, {
         label: t('bring.menu'), run: () => report(project.pick().then((file) => file && bringFile(file, left, bottom))),
       }]);
   };
@@ -1117,6 +1140,10 @@ export async function startApp(): Promise<void> {
       mixer.setEffect(track, slot, 'plugin', placePlugin(plugin));
       showDone(t('plugins.placed', args));
     },
+    insert: (sound) => report(insertSound(sound)),
+    toSample: (sound, x, y) => report(trial(sound).then((found) => {
+      if (found) channelExport.toSample(sound.name.replace(/\.md\w+$/, ''), found.notes[0], found.seconds, async () => found, x, y);
+    })),
     openSong: ({ open, handle }, opened) => project.openFile(open, handle, opened),
     bringFrom: ({ open }, x, y) => report(open().then((file) => bringFile(file, x, y))),
     demos: DEMOS.map((id) => ({

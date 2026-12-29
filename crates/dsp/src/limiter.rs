@@ -18,22 +18,28 @@ pub struct Limiter {
     volume: f32,
     target: f32,
     glide: f32,
+    /// Ya ha sonado algo. Hasta entonces el volumen se pone de golpe: lo exportado empezaría más alto.
+    started: bool,
 }
 
 impl Limiter {
     pub fn new(out_rate: f64) -> Self {
         Limiter {
             reduction: 0.0, decay: (-1.0 / (RELEASE * out_rate)).exp() as f32, peaks: [0.0; 2],
-            volume: 1.0, target: 1.0, glide: (1.0 / (GLIDE * out_rate)) as f32,
+            volume: 1.0, target: 1.0, glide: (1.0 / (GLIDE * out_rate)) as f32, started: false,
         }
     }
 
     /// Volumen general, antes de limitar: bajarlo también evita que limite.
     pub fn set_volume(&mut self, volume: f32) {
         self.target = volume.max(0.0);
+        if !self.started {
+            self.volume = self.target;
+        }
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.started = true;
         for (l, r) in l.iter_mut().zip(r) {
             if self.volume != self.target {
                 let step = (self.target - self.volume).clamp(-self.glide, self.glide);
@@ -96,6 +102,7 @@ mod tests {
     #[test]
     fn the_main_volume_lowers_everything_without_a_jump() {
         let mut limiter = Limiter::new(48000.0);
+        limiter.process(&mut [0.8], &mut [0.8]);
         limiter.set_volume(0.5);
         let (mut l, mut r) = (vec![0.8; 4800], vec![0.8; 4800]);
         limiter.process(&mut l, &mut r);
@@ -105,6 +112,15 @@ mod tests {
         limiter.take_peak(0);
         limiter.process(&mut [0.8], &mut [0.8]);
         assert_eq!(limiter.take_peak(0), 0.4);
+    }
+
+    #[test]
+    fn starts_already_at_the_main_volume() {
+        let mut limiter = Limiter::new(48000.0);
+        limiter.set_volume(0.5);
+        let (mut l, mut r) = ([0.8], [0.8]);
+        limiter.process(&mut l, &mut r);
+        assert_eq!([l, r], [[0.4], [0.4]]);
     }
 
     #[test]

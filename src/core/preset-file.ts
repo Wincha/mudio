@@ -4,7 +4,7 @@ import { EFFECT_IDS, number, type EffectId } from './effects.ts';
 import { DEFAULTS } from './instrument.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
 import { readPresets, type UserPreset } from './presets.ts';
-import type { StoredSample } from './project-file.ts';
+import { infoOf, type StoredSample } from './project-file.ts';
 import { packCut, readCut, type PackedCut } from './sample-loop.ts';
 import { SAMPLER } from './sampler-preset.ts';
 import { SYNTHS, type SynthId } from './synth.ts';
@@ -56,7 +56,19 @@ export function encodePreset({ sample, ...preset }: PresetFile, compression: Com
   return pack(FORMAT, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document, null, 2)) },
     ...(path ? [{ name: path, bytes: new Uint8Array(bytes!) }] : []),
-  ], { compression }, PRESET_TYPE);
+  ], { compression, info: { kind: preset.kind } }, PRESET_TYPE);
+}
+
+/** Hasta cuánto se abre uno de antes, que no lo dice delante, solo para saber de qué es. */
+const SMALL = 1 << 20;
+/** De qué es un archivo de preset, para enseñarlo sin ponerlo. */
+export async function presetKind(file: Blob): Promise<string | undefined> {
+  const { kind } = await infoOf(FORMAT, file);
+  if (typeof kind === 'string') return kind;
+  if (file.size > SMALL) return undefined;
+  const { files } = await openContainer(await file.arrayBuffer(), FORMAT);
+  const document = await readJson(files, DOCUMENT);
+  return typeof document.kind === 'string' ? document.kind : undefined;
 }
 
 /** Lee un archivo de preset. Lanza si no lo es. Que los valores quepan es cosa de quien los use. */

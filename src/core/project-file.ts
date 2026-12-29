@@ -45,28 +45,40 @@ export interface ProjectFile {
 export function encodeProject(
   project: ProjectState, samples: StoredSample[], external: SampleRef[], options: PackOptions,
 ): Promise<Blob> {
+  // Lo que enseña el navegador de archivos va también delante, donde se lee sin abrir lo demás.
+  const { title, author, genre } = project.info;
+  const info = Object.fromEntries(Object.entries({ title, author, genre }).filter(([, v]) => v)) as Record<string, string>;
+  return encodeDocument(FORMAT, FILE_TYPE, project, samples, external, { ...options, info });
+}
+
+/** Lo mismo, para otra clase de archivo que lleve un proyecto dentro. */
+export function encodeDocument(
+  format: Format, type: string, project: ProjectState, samples: StoredSample[], external: SampleRef[], options: PackOptions,
+): Promise<Blob> {
   // El número evita que dos se llamen igual; hay caracteres que Windows no admite en un nombre.
   const paths = samples.map(({ name }, i) => `samples/${i + 1} ${name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`);
   const document = {
     project, external, tables: tablesIn(project),
     samples: samples.map(({ id, name, bytes }, i) => ({ id, name, size: bytes.byteLength, path: paths[i] })),
   };
-  // Lo que enseña el navegador de archivos va también delante, donde se lee sin abrir lo demás.
-  const { title, author, genre } = project.info;
-  const info = Object.fromEntries(Object.entries({ title, author, genre }).filter(([, v]) => v)) as Record<string, string>;
-  return pack(FORMAT, [
+  return pack(format, [
     { name: DOCUMENT, bytes: new TextEncoder().encode(JSON.stringify(document)) },
     ...samples.map(({ bytes }, i) => ({ name: paths[i], bytes: new Uint8Array(bytes) })),
-  ], { ...options, info }, FILE_TYPE);
+  ], options, type);
 }
 
-/** Lo que hay que leer de un proyecto para saber su título, su autor y su género. */
+/** Lo que hay que leer de un archivo para saber lo que dice de sí. */
 export const SONG_HEAD = 8192;
+
+/** Lo que dice de sí un archivo de ese formato, leyendo solo su principio. */
+export async function infoOf(format: Format, file: Blob): Promise<Record<string, unknown>> {
+  const { info } = peekManifest(new Uint8Array(await file.slice(0, SONG_HEAD).arrayBuffer()), format) ?? {};
+  return typeof info === 'object' && info !== null ? info as Record<string, unknown> : {};
+}
 
 /** Título, autor y género de un proyecto, leyendo solo su principio. Los de antes no lo dicen. */
 export async function songInfo(file: Blob): Promise<Pick<ProjectInfo, 'title' | 'author' | 'genre'>> {
-  const head = new Uint8Array(await file.slice(0, SONG_HEAD).arrayBuffer());
-  const { title, author, genre } = readInfo(peekManifest(head, FORMAT)?.info);
+  const { title, author, genre } = readInfo(await infoOf(FORMAT, file));
   return { ...(title && { title }), ...(author && { author }), ...(genre && { genre }) };
 }
 
@@ -78,7 +90,12 @@ const readRef = ({ id, name, size }: Record<keyof SampleRef, unknown>): SampleRe
 
 export async function decodeProject(file: ArrayBuffer): Promise<ProjectFile> {
   if (new TextDecoder().decode(file.slice(0, OLD_MAGIC.length)) === OLD_MAGIC) return decodeOld(file);
-  const { manifest, files, newer } = await openContainer(file, FORMAT);
+  return decodeDocument(FORMAT, file);
+}
+
+/** Lo que escribe `encodeDocument`. */
+export async function decodeDocument(format: Format, file: ArrayBuffer): Promise<ProjectFile> {
+  const { manifest, files, newer } = await openContainer(file, format);
   const { project, samples, external, tables } = await readJson(files, DOCUMENT);
   if (!Array.isArray(samples) || !Array.isArray(external)) throw new Error('El proyecto está dañado');
   keepTables(tables);

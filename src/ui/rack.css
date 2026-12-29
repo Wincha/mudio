@@ -253,7 +253,9 @@ pre { white-space: pre-wrap; }
 .bring .check { width: 100%; }
 .bring .check span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bring .check small { flex: none; color: var(--dim); }
-.bring-end { display: flex; justify-content: flex-end; gap: 8px; }
+.to-sample label { justify-content: space-between; }
+.to-sample :is(select, input) { width: 110px; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunk); color: var(--ink); font: inherit; }
+.bring-end { flex-wrap: wrap; display: flex; justify-content: flex-end; gap: 8px; }
 .form p { flex: 1 0 100%; margin: 0; max-width: 260px; color: var(--hot); font-size: 12px; }
 .form p:empty { display: none; }
 .form:has(p:not(:empty)) { flex-wrap: wrap; }
