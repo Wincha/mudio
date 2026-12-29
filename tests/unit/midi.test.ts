@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { BleClock, createBleDecoder, encodeBle } from '../../src/core/midi/ble.ts';
 import { Midi, type MidiEvent } from '../../src/core/midi/midi.ts';
 import { controlChange, noteOff, noteOn, parseMidi, pitchBend } from '../../src/core/midi/messages.ts';
-import { LivePlayer, type Playable } from '../../src/core/midi/live-player.ts';
+import { LivePlayer, touched, type Playable } from '../../src/core/midi/live-player.ts';
 import { installFakeMidi } from '../midi/fake-midi.ts';
 
 test('los mensajes se entienden, y lo que no es nuestro se ignora', () => {
@@ -171,6 +171,34 @@ test('tocar: el pedal aguanta lo que se suelta, y la rueda mueve el tono', () =>
   expect(a.wheel).toBe(0.5);
   live.receive({ type: 'control', channel: 0, control: 123, value: 0 }, 0);
   expect(log.slice(5)).toEqual([['a', 'off', 62]]);
+});
+
+test('tocar: la sensibilidad cambia la fuerza, y el transporte, la nota; lo pulsado se suelta donde sonó', () => {
+  const { log, a } = player();
+  const feel = { touch: 'normal' as Parameters<typeof touched>[1], transpose: 0 };
+  const live = new LivePlayer(() => a, () => feel);
+  const press = (note: number, velocity: number) => live.receive({ type: 'on', channel: 0, note, velocity }, 0);
+  feel.transpose = 12;
+  press(60, 99);
+  // Cambiado con la tecla pulsada: se suelta la que sonaba.
+  feel.transpose = -3;
+  live.receive({ type: 'off', channel: 0, note: 60 }, 0);
+  press(60, 99);
+  expect(log).toEqual([['a', 'on', 72, 1], ['a', 'off', 72], ['a', 'on', 57, 1]]);
+  // Lo que se sale del teclado no suena, ni se suelta.
+  press(1, 99);
+  live.receive({ type: 'off', channel: 0, note: 1 }, 0);
+  expect(log).toHaveLength(3);
+
+  // Los extremos no se mueven, y en medio, cada una a su lado.
+  for (const kind of ['soft', 'normal', 'hard'] as const) {
+    expect(touched(127, kind)).toBe(127);
+    expect(touched(1, kind)).toBeGreaterThanOrEqual(1);
+  }
+  expect(touched(50, 'normal')).toBe(50);
+  expect(touched(50, 'soft')).toBeGreaterThan(65);
+  expect(touched(50, 'hard')).toBeLessThan(35);
+  expect([1, 60, 127].map((v) => touched(v, 'fixed'))).toEqual([99, 99, 99]);
 });
 
 test('tocar: cada canal MIDI va por su cuenta, a quien le toque, con su pedal y su rueda', () => {

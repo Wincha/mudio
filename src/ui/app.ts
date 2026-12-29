@@ -440,6 +440,7 @@ export async function startApp(): Promise<void> {
     channel.id = id;
     channel.onChange(tint);
     channel.onChange(groups.refresh);
+    channel.layers = () => entries.flatMap((e) => (e.channel.receives === id && e.channel !== channel ? [e.channel] : []));
     channel.onPlay = (note, velocity, at) => {
       recording?.play(channel, note, velocity, at);
       if (!transport.playing) roll?.pressed(channel, note, velocity);
@@ -771,7 +772,7 @@ export async function startApp(): Promise<void> {
   document.addEventListener('visibilitychange', sendAhead);
   /** Para avisar a las ventanas de los canales cuando se conecta o se va un equipo. */
   let known = '';
-  const player = new LivePlayer((heard) => (entries.find((e) => e.channel.midiIn === heard) ?? selected)?.channel);
+  const player = new LivePlayer((heard) => (entries.find((e) => e.channel.midiIn === heard) ?? selected)?.channel, () => env.midi);
   const resting = new Map<string, ReturnType<typeof setTimeout>>();
   links.onMove = (id, value) => {
     knobs.move(id, value);

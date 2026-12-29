@@ -122,6 +122,10 @@ export class Channel {
   /** Lo que se toca, para grabarlo: la nota, su fuerza y la hora, como en `noteOn`. */
   onPlay: (note: number, velocity: number, at: number) => void = () => {};
   onRelease: (note: number, at: number) => void = () => {};
+  /** Los canales que reciben sus notas: en vivo suenan con él, y no se graban aparte. */
+  layers: () => readonly Channel[] = () => [];
+  /** Con quién suena cada tecla pulsada: se suelta ahí, aunque ya no las reciba. */
+  private readonly layered = new Map<number, readonly Channel[]>();
   /** La rueda de tono de un teclado, para grabarla. */
   onWheel: (turned: number) => void = () => {};
   /** Los últimos tramos del transporte, para dárselos a otro instrumento. Más de uno si cambia el tempo. */
@@ -452,6 +456,10 @@ export class Channel {
   /** La rueda de tono de un teclado, de -1 a 1 del mismo rango. Es de tocar: no se guarda con el canal. */
   get wheel(): number { return this.turned; }
   set wheel(v: number) {
+    // Dos canales pueden recibir el uno del otro: solo se pasa una vez.
+    for (const c of [this, ...this.layers()]) c.turn(v);
+  }
+  private turn(v: number): void {
     this.turned = v;
     this.instrument.setWheel(v * this.range);
     this.sendKnob('pitch', this.bend + v);
@@ -744,6 +752,17 @@ export class Channel {
   }
 
   noteOn(note: number, options?: NoteOptions): void {
+    this.sound(note, options);
+    if (options?.preview) return;
+    if (options?.duration === undefined) {
+      const layers = this.layers().filter((c) => !c.muted);
+      for (const layer of layers) layer.sound(note, options);
+      if (layers.length) this.layered.set(note, layers);
+    }
+    this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
+  }
+  /** Suena, sin decir a nadie que se ha tocado. */
+  private sound(note: number, options?: NoteOptions): void {
     const velocity = options?.velocity ?? 1;
     // Lo que toca la página con su duración, y lo que solo se oye al editar, van tal cual.
     const live = !options?.preview && options?.duration === undefined;
@@ -760,15 +779,19 @@ export class Channel {
       else this.instrument.noteOn(note, options);
       this.onLiveNote();
     }
-    if (!options?.preview) this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
   }
   noteOff(note: number, releasedAt?: number): void {
+    this.hush(note, releasedAt);
+    for (const layer of this.layered.get(note) ?? []) layer.hush(note, releasedAt);
+    this.layered.delete(note);
+    this.onRelease(note, releasedAt ?? performance.now());
+  }
+  private hush(note: number, releasedAt?: number): void {
     this.liveEcho.release(note, this.ctx.currentTime);
     if (this.liveArp.release(note)) {
       // Era del arpegio: sus notas ya se sueltan solas.
     } else if (this.midi) this.onSend(this.midi, noteOff(this.midi.channel, note));
     else this.instrument.noteOff(note, releasedAt);
-    this.onRelease(note, releasedAt ?? performance.now());
   }
   /** Corta todo lo que suene en el canal. */
   silence(): void {

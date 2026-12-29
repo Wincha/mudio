@@ -102,8 +102,8 @@
     > **Key zone**: drag on the channel keyboard's ruler to choose which notes it plays.
   - Grupos de corte (el charles cerrado calla al abierto) y máximo de voces.
     > Cut groups (closed hi-hat chokes the open one) and voice limit.
-  - **Capas** (menú del canal, «Recibir notas de…»): un canal toca, además de las suyas, las notas de otro, con su propio sonido, tiempo y arpegio.
-    > **Layers** (channel menu, "Receive notes from…"): a channel plays another one's notes on top of its own, with its own sound, timing and arpeggio.
+  - **Capas** (menú del canal, «Recibir notas de…»): un canal toca, además de las suyas, las notas de otro, con su propio sonido, tiempo y arpegio. También al tocar en vivo: así se suman sonidos o se parte el teclado por zonas.
+    > **Layers** (channel menu, "Receive notes from…"): a channel plays another one's notes on top of its own, with its own sound, timing and arpeggio. Also when playing live: that's how to stack sounds or split the keyboard into zones.
   - **Canal MIDI propio** (menú del canal, «Tocar con el canal MIDI…»): lo que llegue por él toca siempre ese canal, aunque no esté elegido. Así, dos teclados o un teclado partido tocan cosas distintas a la vez.
     > **Its own MIDI channel** (channel menu, "Play from MIDI channel…"): whatever arrives on it always plays that channel, even when it is not selected. So two keyboards, or a split one, can play different things at once.
 - **Efectos del sample**: pogo, al revés, normalizar, recortar, fundidos, saturación, filtro, modulación en anillo, reverb y retardo. Se calculan una vez y no gastan al tocar.

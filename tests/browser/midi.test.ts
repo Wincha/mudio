@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Channel } from '../../src/core/channel.ts';
 import { installFakeMidi, type FakeMidi } from '../midi/fake-midi.ts';
 import { environmentHas } from './stored.ts';
 
@@ -58,6 +59,67 @@ test('la rueda de tono mueve lo que suena, y no es un ajuste del canal', async (
   expect(Math.abs(r[0].n - 132)).toBeLessThanOrEqual(1);
   expect(Math.abs(r[1].n - 264)).toBeLessThanOrEqual(2);
   expect(r[3].n / r[2].n).toBeCloseTo(2, 1);
+});
+
+test('en vivo suenan también los canales que reciben sus notas, cada uno en su zona, y solo se graba el que se toca', async ({ page }) => {
+  await page.goto('/bench.html');
+  const r = await page.evaluate(async () => {
+    const { Channel } = window.studio;
+    const run = async (act: (main: Channel, layer: Channel) => void) => {
+      const ctx = new OfflineAudioContext(2, 48000, 48000);
+      const heard: [string, string, number][] = [];
+      const make = async (name: string, shape: Record<string, number>) => {
+        const channel = await Channel.create(ctx, name, { channels: [new Float32Array(1)], sampleRate: 48000 }, ctx.destination);
+        channel.setSynth({ level2: 0, filter: 0, ampSustain: 1, ampRelease: 0.01, ...shape }, 'trio');
+        channel.onPlay = (note) => heard.push([name, 'on', note]);
+        channel.onRelease = (note) => heard.push([name, 'off', note]);
+        return channel;
+      };
+      const [main, layer] = [await make('main', { level1: 0 }), await make('layer', { level1: 1 })];
+      // El uno del otro: no da vueltas.
+      main.layers = () => [layer];
+      layer.layers = () => [main];
+      act(main, layer);
+      await Promise.all([main.flush(), layer.flush()]);
+      const x = (await ctx.startRendering()).getChannelData(0).subarray(24000);
+      return { heard, wheel: layer.wheel, rms: Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length) };
+    };
+    return {
+      plain: await run((main) => main.noteOn(60)),
+      released: await run((main) => { main.noteOn(60); main.noteOff(60); }),
+      gone: await run((main) => { main.noteOn(60); main.layers = () => []; main.noteOff(60); }),
+      muted: await run((main, layer) => { layer.muted = true; main.noteOn(60); }),
+      zone: await run((main, layer) => { layer.setParams({ keyTo: 59 }); main.noteOn(60); }),
+      preview: await run((main) => main.noteOn(60, { preview: true })),
+      wheel: await run((main) => { main.noteOn(60); main.wheel = 0.5; }),
+    };
+  });
+  expect(r.plain.rms).toBeGreaterThan(0.01);
+  expect(r.plain.heard).toEqual([['main', 'on', 60]]);
+  expect(r.released.rms).toBeLessThan(1e-4);
+  expect(r.released.heard).toEqual([['main', 'on', 60], ['main', 'off', 60]]);
+  // Quitada con la tecla pulsada, se suelta igual.
+  expect(r.gone.rms).toBeLessThan(1e-4);
+  expect(r.muted.rms).toBe(0);
+  expect(r.zone.rms).toBe(0);
+  expect(r.preview.rms).toBe(0);
+  expect(r.wheel.wheel).toBe(0.5);
+});
+
+test('el teclado se transporta y se le cambia la sensibilidad, y se recuerda', async ({ page }) => {
+  await open(page, 'Teclado');
+  await addSynth(page);
+  await connect(page);
+  await page.locator('#settings').click();
+  await page.locator('#settings-midi').click();
+  const pick = async (name: string, option: string) => {
+    await section(page).getByRole('button', { name }).click();
+    await page.getByRole('menu').getByText(option, { exact: true }).click();
+  };
+  await pick('Transportar', '+12');
+  await pick('Sensibilidad de las teclas', 'Siempre igual');
+  await environmentHas(page, '"touch":"fixed"');
+  await environmentHas(page, '"transpose":12');
 });
 
 test('un teclado por cable toca el canal elegido, con pedal, y se recuerda al volver', async ({ page }) => {

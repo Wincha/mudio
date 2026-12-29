@@ -7,6 +7,10 @@
    > In **Settings › MIDI**, press "Connect" (USB) or "Search…" (Bluetooth). The browser asks for permission the first time, and only allows MIDI on `https` or `localhost`.
 2. Elige un canal en el rack: es el que toca el teclado.
    > Pick a channel in the rack: that's what the keyboard plays.
+   - Debajo de los equipos eliges la **sensibilidad de las teclas** (suave, normal, dura o siempre igual) y cuántos semitonos se **transporta**.
+     > Below the devices, choose the **key sensitivity** (light, normal, heavy or always the same) and how many semitones to **transpose**.
+   - Para tocar **varios sonidos a la vez**, haz que otros canales reciban las notas del elegido (menú del canal, «Recibir notas de…»). Para **partir el teclado**, dale a cada uno su zona, en la regla de su teclado: el bajo a la izquierda y el piano a la derecha.
+     > To play **several sounds at once**, make other channels receive the notes of the selected one (channel menu, "Receive notes from…"). To **split the keyboard**, give each one its zone, on the ruler of its keyboard: bass on the left, piano on the right.
 3. Pulsa grabar y elige qué se graba: notas y mandos, solo notas o solo mandos. En modo canción, las notas van a un patrón nuevo, donde tocaste.
    > Press record and choose what to record: notes and knobs, notes only or knobs only. In song mode, notes go to a new pattern, where you played them.
 

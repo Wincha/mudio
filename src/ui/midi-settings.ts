@@ -1,11 +1,17 @@
 import type { Environment } from '../core/environment.ts';
 import type { Midi, MidiPort } from '../core/midi/midi.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
+import { TOUCHES, type Touch } from '../core/midi/live-player.ts';
 import type { Control } from './drag-value.ts';
 import type { Linking } from './linking.ts';
+import { createSelect } from './select.ts';
 import { button, make, text } from './settings.ts';
 
 const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Lo que se ofrece para transportar: una octava arriba y abajo, y dos enteras. */
+const SHIFTS = [24, ...Array.from({ length: 25 }, (_, i) => 12 - i), -24];
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
 
 /** Cuánto se queda encendida la luz de un equipo, en ms. */
 const LIGHT = 150;
@@ -22,6 +28,14 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
     env.midi = { ...env.midi, clock: clock.checked };
     changed();
   };
+  const touch = createSelect<Touch>('midi.touch', TOUCHES.map((value) => ({ value, label: `midi.touch.${value}` })), () => env.midi.touch, (touch) => {
+    env.midi = { ...env.midi, touch };
+    changed();
+  });
+  const transpose = createSelect<number>('midi.transpose', SHIFTS.map((value) => ({ value, label: 'midi.transpose', name: signed(value) })), () => env.midi.transpose, (transpose) => {
+    env.midi = { ...env.midi, transpose };
+    changed();
+  });
   const cable = button('midi.connect', () => report((async () => {
     try {
       await midi.connectCable();
@@ -86,6 +100,8 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
     list.replaceChildren(...rows);
     list.hidden = rows.length === 0;
     clock.checked = env.midi.clock;
+    touch.refresh();
+    transpose.refresh();
     const linked = linking.rows();
     links.replaceChildren(...linked);
     links.hidden = linked.length === 0;
@@ -99,7 +115,7 @@ export function createMidiSettings(env: Environment, midi: Midi, linking: Linkin
     el: make('section', 'box midi', make('h3', '', text('midi')), text('midi.tip', 'dim'),
       row('midi.cable', ...(supports.cable ? [cable, nothing, ready] : [text(why('midi.cable.no'), 'dim')])),
       row('midi.bluetooth', ...(supports.bluetooth ? [search] : [text(why('midi.bluetooth.no'), 'dim')])), list,
-      ...(supports.cable || supports.bluetooth ? [make('label', 'line midi-clock', clock, text('midi.clock')), row('links', link, text('links.tip', 'dim')), links] : [])),
+      ...(supports.cable || supports.bluetooth ? [row('midi.touch', touch.el), row('midi.transpose', transpose.el, text('midi.transpose.tip', 'dim')), make('label', 'line midi-clock', clock, text('midi.clock')), row('links', link, text('links.tip', 'dim')), links] : [])),
     refresh,
   };
 }

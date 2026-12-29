@@ -3,6 +3,7 @@ import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
 import { QUANTA } from './launcher.ts';
 import { readLinks, type Link } from './midi/links.ts';
+import { TOUCHES, TRANSPOSE, type Touch } from './midi/live-player.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
 import type { SampleRef } from './project-file.ts';
 import { idsIn, keepTables, packTables } from './own-tables.ts';
@@ -53,6 +54,9 @@ export interface MidiOptions {
   cable: boolean;
   /** Si se les manda el tempo mientras suena. */
   clock: boolean;
+  /** Cómo responden las teclas a la fuerza, y cuántos semitonos se transportan. */
+  touch: Touch;
+  transpose: number;
   /** Las órdenes enlazadas a un equipo: reproducir, grabar… Los mandos enlazados van con cada canción. */
   links: Link[];
 }
@@ -208,6 +212,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 24: cómo se llaman las notas. Sin ello, con letras y el Do central en C5.
   (p) => p,
+  // 25: la sensibilidad del teclado MIDI y cuánto se transporta. Sin ello, tal cual llega.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -273,8 +279,11 @@ function readAudio(raw: unknown): AudioOptions {
 }
 
 function readMidi(raw: unknown): MidiOptions {
-  const { cable, clock, links } = (raw ?? {}) as Partial<MidiOptions>;
-  return { cable: cable === true, clock: clock === true, links: readLinks(links, true) };
+  const { cable, clock, touch, transpose, links } = (raw ?? {}) as Partial<MidiOptions>;
+  return {
+    cable: cable === true, clock: clock === true, touch: TOUCHES.find((v) => v === touch) ?? 'normal',
+    transpose: Number.isInteger(transpose) && Math.abs(transpose!) <= TRANSPOSE ? transpose! : 0, links: readLinks(links, true),
+  };
 }
 
 function readLauncher(raw: unknown): LauncherOptions {

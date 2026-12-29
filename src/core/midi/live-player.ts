@@ -9,6 +9,17 @@ export interface Playable {
   wheel: number;
 }
 
+/** Cómo responde a la fuerza: con menos ya suena fuerte, tal cual, hay que darle más, o siempre igual. Se guarda por nombre: solo se añade. */
+export const TOUCHES = ['normal', 'soft', 'hard', 'fixed'] as const;
+export type Touch = (typeof TOUCHES)[number];
+/** Lo que se puede transportar el teclado, en semitonos. */
+export const TRANSPOSE = 24;
+export interface Feel { touch: Touch; transpose: number }
+
+/** La fuerza que suena, de 1 a 127, con la que se ha pulsado. */
+export const touched = (velocity: number, touch: Touch) => (touch === 'fixed' ? Math.round(DEFAULT_VELOCITY * 127)
+  : Math.max(1, Math.round((velocity / 127) ** { soft: 0.6, normal: 1, hard: 1.6 }[touch] * 127)));
+
 const SUSTAIN = 64;
 /** Los dos que piden callar. */
 const [ALL_SOUND_OFF, ALL_NOTES_OFF] = [120, 123];
@@ -18,12 +29,12 @@ export class LivePlayer {
   private readonly parts = new Map<number, Part>();
 
   /** `target`, a quién toca un canal MIDI, de 0 a 15. */
-  constructor(private readonly target: (channel: number) => Playable | undefined) {}
+  constructor(private readonly target: (channel: number) => Playable | undefined, private readonly feel: () => Feel = () => ({ touch: 'normal', transpose: 0 })) {}
 
   receive(message: MidiMessage, time: number): void {
     const { channel } = message;
     let part = this.parts.get(channel);
-    if (!part) this.parts.set(channel, part = new Part(() => this.target(channel)));
+    if (!part) this.parts.set(channel, part = new Part(() => this.target(channel), this.feel));
     part.receive(message, time);
   }
   /** Suelta todo lo pulsado. */
@@ -32,23 +43,25 @@ export class LivePlayer {
   reset(): void { for (const p of this.parts.values()) p.reset(); }
 }
 
-/** Uno de esos canales. Cada nota se suelta en el canal de mudio donde se pulsó. */
+/** Uno de esos canales. Cada nota se suelta en el canal de mudio donde se pulsó, y con la nota que sonó. */
 class Part {
-  private readonly held = new Map<number, { on: Playable; down: boolean }>();
+  private readonly held = new Map<number, { on: Playable; note: number; down: boolean }>();
   private pedal = false;
   private wheel = 0;
   private bent?: Playable;
 
-  constructor(private readonly target: () => Playable | undefined) {}
+  constructor(private readonly target: () => Playable | undefined, private readonly feel: () => Feel) {}
 
   receive(message: MidiMessage, time: number): void {
     if (message.type === 'on') {
       this.off(message.note, time);
       const on = this.target();
-      if (!on) return;
+      const { touch, transpose } = this.feel();
+      const note = message.note + transpose;
+      if (!on || note < 0 || note > 127) return;
       this.bend(on);
-      on.noteOn(message.note, { velocity: message.velocity / 127 / DEFAULT_VELOCITY, pressedAt: time });
-      this.held.set(message.note, { on, down: true });
+      on.noteOn(note, { velocity: touched(message.velocity, touch) / 127 / DEFAULT_VELOCITY, pressedAt: time });
+      this.held.set(message.note, { on, note, down: true });
     } else if (message.type === 'off') {
       const note = this.held.get(message.note);
       if (!note) return;
@@ -79,7 +92,7 @@ class Part {
   private off(note: number, time?: number): void {
     const held = this.held.get(note);
     this.held.delete(note);
-    held?.on.noteOff(note, time);
+    held?.on.noteOff(held.note, time);
   }
 
   /** La rueda solo mueve el canal que se toca: el de antes vuelve a su tono. */
