@@ -203,7 +203,7 @@ withFiles('con el selector nativo, guardar otra vez escribe en el mismo archivo,
   // Con un tipo genérico, Chrome ofrecería también .exe y .bin.
   const { types, excludeAcceptAllOption } = await page.evaluate('options') as
     { types: { accept: object }[]; excludeAcceptAllOption: boolean };
-  expect(types.map((x) => x.accept)).toEqual([{ 'application/x-web-studio': ['.mudio', '.wstudio', '.mid', '.midi'] }]);
+  expect(types.map((x) => x.accept)).toEqual([{ 'application/x-web-studio': ['.mudio', '.wstudio', '.mid', '.midi', '.musicxml', '.mxl'] }]);
   expect(excludeAcceptAllOption).toBe(true);
 });
 
