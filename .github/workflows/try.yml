@@ -8,7 +8,7 @@ on:
       os:
         description: Sistema / system
         type: choice
-        options: [macos-latest, ubuntu-24.04, windows-latest]
+        options: [macos-latest, macos-15-intel, ubuntu-24.04, windows-latest]
         required: true
       build:
         description: La ejecución de «desktop» que hizo el instalador, para tenerlo en «out/app» / the "desktop" run that built the installer, to get it in "out/app"
