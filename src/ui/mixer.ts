@@ -4,7 +4,7 @@ import type { Channel } from '../core/channel.ts';
 import type { Compression } from '../core/codecs.ts';
 import { isMixer } from '../core/folders.ts';
 import { FLOOR, MeterChannel } from '../core/meter.ts';
-import { gainOf, INPUTS, MASTER, MAX_VOLUME, TRACKS, type Mixer, type TrackInput } from '../core/mixer.ts';
+import { gainOf, INPUTS, MASTER, MAX_VOLUME, TRACKS, type Mixer, type TrackInput, type TrackState } from '../core/mixer.ts';
 import { t, tag } from '../i18n/index.ts';
 import { formatPan } from './channel-controls.ts';
 import { div } from './dom.ts';
@@ -16,6 +16,7 @@ import { dropFrame, nextFrame } from './frames.ts';
 import { createMover } from './mover.ts';
 import { moveIn } from './keyboard.ts';
 import { movingLed } from './knobs.ts';
+import { isMod } from './keys.ts';
 import { onMenu } from './long-press.ts';
 import { followLevels, formatDb, place } from './meter.ts';
 import { trackName } from './names.ts';
@@ -49,6 +50,8 @@ const THUMB = 24;
 type PageId = 'effects' | 'output';
 /** La última pestaña vista, para la próxima vez. */
 let lastPage: PageId = 'effects';
+/** Los efectos copiados de una pista, para ponerlos en otras, también de otra canción. */
+let copied: { name: string; effects: TrackState['effects'] } | undefined;
 
 /** Mezclador: una tira por pista, con la general fija a la izquierda, y los efectos y la salida de la elegida. */
 export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, freeze, compression }: MixerHost): MixerView {
@@ -90,7 +93,14 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       title: t(`chains.${group}`), items: (Object.keys(CHAINS[group]) as ChainId[]).map((id) => ({ label: t(`chain.${id}`), run: () => put(id) })),
     }))]);
   };
-  const title = div('slots-title', heading, chains, more);
+  // Con todos los efectos de la pista y sin ellos, para comparar.
+  const bypass = document.createElement('button');
+  bypass.type = 'button';
+  bypass.className = 'led';
+  tag(tag(bypass, 'label', 'mixer.fx.on'), 'title', 'mixer.fx.on');
+  const turnEffects = (tracks: readonly number[], on: boolean) => { for (const i of tracks) mixer.change(i, { bypassed: on ? undefined : true }); };
+  bypass.onclick = () => turnEffects([current], mixer.tracks[current].bypassed === true);
+  const title = div('slots-title', bypass, heading, chains, more);
   const pages = { effects: effects.el, output: div('slots-list', routing.el) };
   const tabs = ([['effects', 'effects'], ['output', 'mixer.output']] as const).map(([id, label]) => {
     const tab = document.createElement('button');
@@ -106,7 +116,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
   const el = div('mixer', area, div('slots', title, tabList, pages.effects, pages.output));
   function showPage(id: PageId): void {
     lastPage = id;
-    chains.hidden = id !== 'effects';
+    chains.hidden = bypass.hidden = id !== 'effects';
     for (const { id: own, tab } of tabs) {
       tab.setAttribute('aria-selected', String(own === id));
       pages[own].hidden = own !== id;
@@ -115,11 +125,39 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
   }
   function showTitle(): void {
     heading.textContent = `${t(tabs.find((x) => x.id === lastPage)!.label)}: ${trackName(current, mixer.tracks[current].name)}`;
-    tabs[0].tab.classList.toggle('used', mixer.tracks[current].effects.some(Boolean));
+    const { effects: own, bypassed } = mixer.tracks[current];
+    bypass.setAttribute('aria-pressed', String(!bypassed));
+    pages.effects.classList.toggle('bypassed', bypassed === true);
+    tabs[0].tab.classList.toggle('used', own.some(Boolean));
     tabs[1].tab.classList.toggle('used', routing.changed());
   }
   /** La pista cuyos efectos se ven. Va detrás del canal elegido mientras no se elija otra. */
   let current = MASTER;
+  /** Las marcadas para moverlas juntas. La general no entra. */
+  const marked = new Set<number>();
+  /** A quién le toca lo que se haga en una: a todas las marcadas, si es una de ellas. */
+  const together = (i: number): number[] => (marked.has(i) ? [...marked].sort((a, b) => a - b) : [i]);
+  const mark = (tracks: readonly number[], on = true) => {
+    for (const i of tracks) {
+      if (i === MASTER) continue;
+      if (on) marked.add(i);
+      else marked.delete(i);
+    }
+    if (marked.size > 1) hint(t('mixer.marked', { count: marked.size }));
+    later();
+  };
+  const group = (i: number, x: number, y: number) => {
+    const tracks = together(i);
+    const to = freeTrack(mixer, channels());
+    if (to === MASTER) return hint(t('mixer.group.full'));
+    mixer.tracks[to].name = t('mixer.group.name');
+    mixer.group(tracks, to);
+    marked.clear();
+    current = to;
+    refresh();
+    strips[to].strip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    openRename({ name: mixer.tracks[to].name }, x, y, (name, color) => mixer.change(to, { name, color }));
+  };
   let followed: number | undefined;
   // Lo que entra en la pista del micro o de la tarjeta, arriba de sus efectos.
   const inputChoices: Choice<TrackInput | 'none'>[] = [
@@ -144,6 +182,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       const from = current;
       const sender = { name: trackName(from, mixer.tracks[from].name) };
       const sent = mixer.tracks[from].sends.some((s) => s.track === i);
+      const all = together(i);
+      const several = all.length > 1 ? ` (${all.length})` : '';
       openMenu(x, y, title(), [[
         [{
           label: t('menu.rename'),
@@ -152,7 +192,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
             mixer.change(i, { name: next === title() ? track.name : next, color })),
         }],
         [
-          ...(i === MASTER ? [] : [{ label: t('mixer.solo'), run: () => mixer.solo(i) },
+          ...(i === MASTER ? [] : [{ label: t('mixer.mark'), checked: marked.has(i), run: () => mark([i], !marked.has(i)) },
+            { label: t('mixer.group') + several, run: () => group(i, x, y) },
+            { label: t(several ? 'mixer.soloAll' : 'mixer.solo') + several, run: () => mixer.solo(all) },
             { label: t('menu.freeze'), disabled: !channels().some((c) => c.mixerTrack === i && !c.muted && !c.midi && !c.visual), run: () => freeze(i, title()) }]),
           {
             label: t('mixer.route', { name: channel?.name ?? '' }), disabled: !channel || channel.mixerTrack === i,
@@ -166,12 +208,29 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
           },
           { label: t('mixer.only', sender), disabled: !mixer.canSend(from, i), run: () => mixer.sendOnly(from, i) },
         ]]),
+        [
+          { label: t('mixer.fx.on'), checked: !track.bypassed, run: () => turnEffects(all, track.bypassed === true) },
+          { label: t('mixer.fx.copy'), disabled: !track.effects.some(Boolean), run: () => { copied = { name: title(), effects: mixer.trackState(i).effects }; } },
+          {
+            label: (copied ? t('mixer.fx.pasteFrom', { name: copied.name }) : t('mixer.fx.paste')) + several, disabled: !copied,
+            run: () => { for (const to of all) mixer.pasteEffects(to, copied!.effects); },
+          },
+        ],
         files.track(i),
         [{ label: t('reset'), run: () => mixer.change(i, { volume: 1, pan: 0, muted: false, separation: 0, swapped: false, inverted: false }) }],
       ]]);
     };
     onMenu(name, menu);
-    name.onclick = () => {
+    name.onclick = (e) => {
+      if (i !== MASTER && isMod(e)) {
+        // La que se estaba viendo es la primera del grupo.
+        if (marked.size === 0 && current !== i) mark([current]);
+        mark([i], !marked.has(i));
+      } else if (i !== MASTER && e.shiftKey) {
+        const [from, to] = [Math.min(current, i), Math.max(current, i)];
+        marked.clear();
+        return mark(Array.from({ length: to - from + 1 }, (_, n) => from + n));
+      } else marked.clear();
       current = i;
       later();
     };
@@ -179,8 +238,8 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     const led = document.createElement('button');
     led.type = 'button';
     led.className = 'led';
-    const on = movingLed(led, () => track.muted, (muted) => mixer.change(i, { muted }), () => trackTarget(i, 'muted'));
-    if (i !== MASTER) onMenu(led, () => mixer.solo(i));
+    const on = movingLed(led, () => track.muted, (muted) => { for (const x of together(i)) mixer.change(x, { muted }); }, () => trackTarget(i, 'muted'));
+    if (i !== MASTER) onMenu(led, () => mixer.solo(together(i)));
 
     const pan = knob({
       label: 'pan', min: -100, max: 100, reset: 0, hint, format: formatPan,
@@ -188,13 +247,18 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
     });
 
     const fader = div('fader');
+    /** Cómo estaban los faders de las marcadas al coger este. */
+    let held: Map<number, number> | undefined;
+    const faders = () => new Map(together(i).map((x) => [x, mixer.tracks[x].volume]));
+    fader.addEventListener('pointerdown', () => { held = faders(); });
+    fader.addEventListener('lostpointercapture', () => { held = undefined; });
     const thumb = fader.appendChild(div('fader-thumb'));
     thumb.style.height = `${THUMB}px`;
     const value = div('strip-value');
     const inDb = (v: number) => formatDb(20 * Math.log10(gainOf(v / 100)));
     const volume = dragValue(fader, {
       label: 'volume', min: 0, max: MAX_VOLUME * 100, reset: 100, hint, format: (v) => `${v} % (${inDb(v)} dB)`,
-      get: () => Math.round(track.volume * 100), change: (v) => mixer.change(i, { volume: v / 100 }), target: () => trackTarget(i, 'volume'),
+      get: () => Math.round(track.volume * 100), change: (v) => mixer.shift(held ?? faders(), i, v / 100), target: () => trackTarget(i, 'volume'),
       // El mando va pegado al puntero.
       travel: () => fader.clientHeight - THUMB,
       paint(f, v, fraction) {
@@ -236,7 +300,7 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       const inward = i === MASTER ? '' : inside.get(i) || (from.get(i) ?? []).map((x) => `← ${x}`).join(' ');
       const [target, source] = [mixer.tracks[current].sends.some((s) => s.track === i), current !== MASTER && track.sends.some((s) => s.track === current)];
       // Casi siempre ha cambiado una, y son 126.
-      const now = JSON.stringify([own, t('master'), track.name, inward, track.muted, i === current, target, source, track.effects.some(Boolean), track.color]);
+      const now = JSON.stringify([own, t('master'), track.name, inward, track.muted, i === current, marked.has(i), track.bypassed, target, source, track.effects.some(Boolean), track.color]);
       if (now === written) return;
       written = now;
       strip.setAttribute('aria-label', own);
@@ -248,6 +312,9 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
       led.setAttribute('aria-label', led.title);
       strip.classList.toggle('off', track.muted);
       strip.classList.toggle('selected', i === current);
+      strip.classList.toggle('marked', marked.has(i));
+      name.setAttribute('aria-pressed', String(marked.has(i)));
+      strip.classList.toggle('bypassed', track.bypassed === true);
       strip.classList.toggle('target', target);
       strip.classList.toggle('source', source);
       strip.classList.toggle('fx', track.effects.some(Boolean));
@@ -299,7 +366,10 @@ export function createMixerView(mixer: Mixer, { ctx, channels, selected, hint, f
   let frame = 0;
   const refresh = () => {
     const routed = selected()?.mixerTrack;
-    if (routed !== undefined && routed !== followed) current = routed;
+    if (routed !== undefined && routed !== followed) {
+      current = routed;
+      marked.clear();
+    }
     followed = routed;
     const inside = new Map<number, string>();
     for (const c of channels()) inside.set(c.mixerTrack, inside.has(c.mixerTrack) ? `${inside.get(c.mixerTrack)}, ${c.name}` : c.name);

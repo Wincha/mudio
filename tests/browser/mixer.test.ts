@@ -252,3 +252,58 @@ test('al abrir el mezclador o un compresor con todo parado, los medidores no ens
   expect(await most('.slot .slot-name', '.reduction-bar')).toBeLessThan(0.1);
   await mixer.click();
 });
+
+test('varias pistas marcadas se mueven, se apagan y se agrupan a la vez', async ({ page }) => {
+  await page.keyboard.press('F9');
+  const name = (i: number) => strip(page, i).locator('.strip-name');
+  await name(1).click();
+  await name(3).click({ modifiers: ['Shift'] });
+  await expect(page.locator('.strip.marked')).toHaveCount(3);
+  await name(2).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.locator('.strip.marked')).toHaveCount(2);
+  await volume(page, 1).press('PageDown');
+  const at = (i: number) => volume(page, i).getAttribute('aria-valuenow');
+  await expect.poll(async () => await at(3) === await at(1)).toBe(true);
+  expect([Number(await at(1)) < 100, await at(2)]).toEqual([true, '100']);
+  await led(page, 3).click();
+  await expect(led(page, 1)).toHaveAttribute('aria-pressed', 'false');
+  await expect(led(page, 2)).toHaveAttribute('aria-pressed', 'true');
+  await led(page, 3).click();
+  await name(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Agrupar en una pista nueva… (2)' }).click();
+  await page.getByLabel('Nombre').fill('Batería');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.strip.selected .strip-label')).toHaveText('Batería');
+  await expect(page.locator('.strip.source')).toHaveCount(2);
+  await expect(page.locator('.strip.marked')).toHaveCount(0);
+  // Todo eso se deshace.
+  for (let i = 0; i < 6 && await page.locator('.strip.source').count() > 0; i++) await page.keyboard.press('Control+z');
+  await expect(page.locator('.strip-label', { hasText: 'Batería' })).toHaveCount(0);
+});
+
+test('los efectos de una pista se copian a otras, y se apagan todos a la vez para comparar', async ({ page }) => {
+  await page.keyboard.press('F9');
+  const name = (i: number) => strip(page, i).locator('.strip-name');
+  const choose = async (i: number, label: string | RegExp) => {
+    await name(i).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: label }).or(page.getByRole('menuitemcheckbox', { name: label })).click();
+  };
+  await name(1).click();
+  await page.locator('.slot-name').first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'Reverb', exact: true }).or(page.getByRole('menuitem', { name: 'Reverb', exact: true })).click();
+  await choose(1, 'Copiar los efectos');
+  await name(2).click();
+  await name(3).click({ modifiers: ['Shift'] });
+  await choose(3, /^Pegar los efectos de .*\(2\)$/);
+  await expect(page.locator('.strip.fx')).toHaveCount(3);
+  const power = page.locator('.slots-title .led');
+  await name(1).click();
+  await expect(power).toHaveAttribute('aria-pressed', 'true');
+  await power.click();
+  await expect(strip(page, 1)).toHaveClass(/bypassed/);
+  await expect(strip(page, 2)).not.toHaveClass(/bypassed/);
+  await saved(page);
+  await reload(page);
+  await page.keyboard.press('F9');
+  await expect(strip(page, 1)).toHaveClass(/bypassed/);
+});

@@ -397,6 +397,7 @@ button.preset-name { cursor: pointer; }
 .strip:first-child { position: sticky; z-index: 1; left: 0; width: 76px; border-right: 2px solid var(--edge); background: var(--title); }
 .strip.selected { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .strip:first-child.selected { background: color-mix(in srgb, var(--accent) 16%, var(--title)); }
+.strip.marked { box-shadow: inset 0 0 0 2px var(--accent); }
 .strip-name { align-self: stretch; height: 40px; margin: 0 -4px; padding: 3px 5px 0; border: 0; border-top: 4px solid var(--tint, #0000); background: none; cursor: pointer; -webkit-touch-callout: none; }
 .strip-name:hover { background: var(--hover); }
 .strip-name div { overflow: hidden; font-size: 11px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
@@ -438,6 +439,9 @@ button.preset-name { cursor: pointer; }
 .send .knob { flex: none; width: 22px; height: 22px; }
 .send > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A dónde va la pista elegida y de cuáles recibe. */
+.strip.fx.bypassed .strip-number::after { opacity: 0.4; text-decoration: line-through; }
+.slots-list.bypassed .slot { opacity: 0.5; }
+.slots-title .led { flex: none; margin-left: -6px; margin-right: 4px; }
 .strip.target::after, .strip.source::after { content: ''; position: absolute; right: 4px; bottom: 1px; left: 4px; height: 3px; border-radius: 2px; background: var(--hot); }
 .strip.source::after { background: var(--accent); }
 .slots-list { flex: 1; min-height: 0; padding: 4px 0; overflow: hidden auto; }

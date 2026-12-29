@@ -208,6 +208,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 85: si una ventana asoma por el borde a propósito (`out`). Las versiones anteriores la dejan donde esté.
   (p) => p,
+  // 86: los efectos de una pista, apagados todos a la vez (`bypassed`). Las versiones anteriores los tocan.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**

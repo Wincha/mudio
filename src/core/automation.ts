@@ -200,7 +200,7 @@ export function compileMixer(tracks: readonly MixerTrack[], bpm: number, lanes: 
       else {
         const both = new Map([[param, points]]);
         wets.set(effect, both);
-        effects.push(() => together(both, { mix: effect.mix, on: Number(effect.on) }, (step, { mix, on }) => out.push([step, OPS.wet, track * SLOTS + slot, on >= 0.5 ? mix : 0, 0])));
+        effects.push(() => together(both, { mix: effect.mix, on: Number(effect.on) }, (step, { mix, on }) => out.push([step, OPS.wet, track * SLOTS + slot, on >= 0.5 && !tracks[track].bypassed ? mix : 0, 0])));
       }
     } else effects.push(() => compileEffect(out, tracks[track].effects[slot], track * SLOTS + slot, param, points, bpm));
   }

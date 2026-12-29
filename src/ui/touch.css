@@ -99,6 +99,7 @@
 [data-touch] .strip .led { width: 26px; height: 34px; }
 [data-touch] .strip .knob { width: 30px; height: 30px; }
 [data-touch] .fader { width: 34px; }
+[data-touch] .slots-title .led { width: 36px; height: 36px; margin: 0; }
 [data-touch] .slots-files { width: 44px; height: 36px; padding: 9px 13px; }
 [data-touch] .slots .fx-tab { height: 38px; }
 [data-touch] .slot { height: 36px; }

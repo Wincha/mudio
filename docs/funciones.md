@@ -142,6 +142,10 @@
   > **Mixer** with 125 tracks and Master: volume, pan, stereo separation, phase, solo and meters. Limiter on the output.
 - **Envíos**: una pista va a varias, cada una con su nivel, para agrupar una batería o compartir una reverb.
   > **Sends**: a track can feed several others, each at its own level, to group drums or share a reverb.
+- **Varias pistas a la vez**: márcalas con `Ctrl` + clic (o con `Mayús`, todas las que haya entre dos; con el dedo, desde su menú) y sus faders, sus luces y el solo van juntos, sin perder lo que las distingue. Desde el menú se agrupan en una pista nueva, que hereda a dónde iban.
+  > **Several tracks at once**: mark them with `Ctrl` + click (or `Shift` for all those in between; by touch, from their menu) and their faders, lights and solo go together, keeping their balance. The menu groups them into a new track, which goes where they went.
+- **Copiar y comparar efectos**: los de una pista se pegan en otra, o en todas las marcadas, también de otra canción. Y el botón que hay junto a «Efectos» los apaga y los enciende todos, para oírla con ellos y sin ellos.
+  > **Copy and compare effects**: paste one track’s effects onto another, or onto every marked one, even in another song. The button next to “Effects” turns them all off and on, to hear the track with and without them.
 - **Entrada de audio** en cualquier pista: el micro o la entrada de la tarjeta (los dos lados o uno) suena por ella con sus efectos. El equipo se elige en los ajustes de audio.
   > **Audio input** on any track: the microphone or the sound card input (both sides or one) plays through it with its effects. Pick the device in the audio settings.
 - **Acordes de la canción**: con clic derecho en la regla del playlist, uno a uno o una progresión entera (pop, jazz, cadencia andaluza…) en la tónica que elijas. El piano roll sombrea sus notas, el generador de melodías los sigue, y desde sus herramientas se escriben como notas o se ajusta a ellos lo que ya hay.

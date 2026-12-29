@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { gainOf, Mixer, type MixerNode, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
+import { gainOf, MAX_VOLUME, Mixer, type MixerNode, readSends, readTrack, TRACKS, type TrackState } from '../../src/core/mixer.ts';
 
 const create = () => {
   const sent: unknown[] = [];
@@ -147,4 +147,99 @@ test('una pista escucha la entrada de audio, entera o un lado; se guarda, y el h
   expect(readTrack({ track: 3, input: 'left' }).input).toBe('left');
   expect(readTrack({ track: 3, input: 'mic' }).input).toBeUndefined();
   expect(readTrack({ track: 3 }).input).toBeUndefined();
+});
+
+test('el solo de varias a la vez deja abiertas todas ellas, y repetirlo las deja como estaban', () => {
+  const { mixer } = create();
+  mixer.sendOnly(1, 5);
+  mixer.change(3, { muted: true });
+  const on = () => mixer.tracks.flatMap((t, i) => (t.muted ? [] : [i]));
+  mixer.solo([1, 3]);
+  expect(on()).toEqual([0, 1, 3, 5]);
+  mixer.solo([3, 1]);
+  expect(on()).toHaveLength(TRACKS - 1);
+  mixer.solo([1, 3]);
+  mixer.solo(3);
+  expect(on()).toEqual([0, 3]);
+});
+
+test('apagar los efectos de una pista los deja sin mezcla, con sus ajustes, y se guarda', () => {
+  const { mixer, sent } = create();
+  mixer.setEffect(2, 0, 'reverb');
+  mixer.setEffect(2, 1, 'delay');
+  mixer.changeEffect(2, 1, { on: false });
+  const wets = () => sent.flatMap((m) => ((m as { type: string }).type === 'effect' ? [[(m as { slot: number }).slot, (m as { wet: number }).wet]] : []));
+  const { mix } = mixer.tracks[2].effects[0]!;
+  sent.length = 0;
+  mixer.change(2, { bypassed: true });
+  expect(wets()).toEqual([[0, 0], [1, 0]]);
+  expect(mixer.tracks[2].effects.slice(0, 2).map((e) => e!.on)).toEqual([true, false]);
+  // Los que se mueven solos tampoco suenan.
+  mixer.setAutomation(new Map([['t2.fx0.on', [[0, 1] as const]]]), 16, 0);
+  expect((sent.at(-1) as { sequence: { events: Float64Array } }).sequence.events[3]).toBe(0);
+  const saved = readTrack(mixer.state[0]);
+  expect(saved.bypassed).toBe(true);
+  sent.length = 0;
+  mixer.change(2, { bypassed: undefined });
+  expect(wets()).toEqual([[0, mix], [1, 0]]);
+  sent.length = 0;
+  mixer.restore([saved]);
+  expect(wets()).toEqual([[0, 0], [1, 0]]);
+  mixer.restore([]);
+  expect(mixer.state).toEqual([]);
+});
+
+test('una pista con los efectos apagados se guarda aunque no tenga nada más', () => {
+  const { mixer } = create();
+  mixer.change(4, { bypassed: true });
+  expect(mixer.state.map((t) => t.track)).toEqual([4]);
+});
+
+test('subir varias a la vez conserva lo que las distingue', () => {
+  const { mixer } = create();
+  mixer.change(1, { volume: 0.8 });
+  mixer.change(2, { volume: 0.4 });
+  mixer.change(3, { volume: 0 });
+  const before = new Map([1, 2, 3].map((i) => [i, mixer.tracks[i].volume]));
+  mixer.shift(before, 1, 1);
+  expect([1, 2, 3].map((i) => mixer.tracks[i].volume)).toEqual([1, 0.5, 0]);
+  // Llegar al tope y volver no las descuadra.
+  mixer.shift(before, 2, MAX_VOLUME);
+  mixer.shift(before, 1, 0.8);
+  expect([1, 2, 3].map((i) => mixer.tracks[i].volume)).toEqual([0.8, 0.4, 0]);
+  mixer.shift(before, 1, 0);
+  mixer.shift(before, 1, 0.4);
+  expect(mixer.tracks[2].volume).toBeCloseTo(0.2, 9);
+});
+
+test('los efectos de una pista pasan a otra, y lo demás de esa se queda como estaba', () => {
+  const { mixer } = create();
+  mixer.setEffect(1, 2, 'reverb');
+  mixer.changeEffect(1, 2, { mix: 0.31 });
+  mixer.change(6, { name: 'Voz', volume: 0.7 });
+  mixer.sendOnly(6, 9);
+  mixer.setEffect(6, 0, 'delay');
+  const copied = mixer.trackState(1).effects;
+  mixer.pasteEffects(6, copied);
+  mixer.changeEffect(1, 2, { mix: 0.9 });
+  const t = mixer.tracks[6];
+  expect([t.name, t.volume, t.sends[0].track]).toEqual(['Voz', 0.7, 9]);
+  expect(t.effects.map((e) => e?.id)).toEqual([undefined, undefined, 'reverb', ...Array(7).fill(undefined)]);
+  expect(t.effects[2]!.mix).toBe(0.31);
+});
+
+test('agrupar lleva varias a una pista nueva, que va a donde iban ellas, y respeta los demás envíos', () => {
+  const { mixer } = create();
+  mixer.setSend(1, 9, 0.3);
+  mixer.setSend(2, 0, 0.5);
+  mixer.group([1, 2], 4);
+  const to = (i: number) => mixer.tracks[i].sends.map((s) => [s.track, s.level]);
+  expect([to(1), to(2), to(4)]).toEqual([[[9, 0.3], [4, 1]], [[4, 0.5]], [[0, 1]]]);
+  // Un grupo dentro de otro.
+  mixer.tracks[1].sends = [{ track: 4, level: 1 }];
+  mixer.group([1, 2], 6);
+  expect([to(1), to(2), to(6), to(4)]).toEqual([[[6, 1]], [[6, 0.5]], [[4, 1]], [[0, 1]]]);
+  // Con el propio grupo entre las marcadas no se cierra un círculo.
+  mixer.group([6, 4], 7);
+  expect([to(6), to(4), to(7)]).toEqual([[[7, 1]], [[7, 1]], [[0, 1]]]);
 });
