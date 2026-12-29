@@ -6,12 +6,13 @@ import type { SampleData } from './types.ts';
 const BEAT = 4;
 const BAR = 16;
 const [ACCENT, PLAIN] = [72, 60];
-const LEVEL = { [ACCENT]: 1, [PLAIN]: 0.6 };
+/** Lo fuertes que suenan los golpes que no son el primero del compás. */
+export const PLAIN_LEVEL = 0.6;
+const LEVEL = { [ACCENT]: 1, [PLAIN]: PLAIN_LEVEL };
 
 /** Un golpe corto y agudo, que se distingue entre cualquier batería. */
-function click(): SampleData {
-  const sampleRate = 48000;
-  const length = 0.05 * sampleRate;
+export function clickSound(sampleRate = 48000): SampleData {
+  const length = Math.round(0.05 * sampleRate);
   return { sampleRate, channels: [Float32Array.from({ length }, (_, i) =>
     0.7 * Math.sin(2 * Math.PI * 1000 * i / sampleRate) * Math.exp(-90 * i / sampleRate) * Math.min(1, (length - i) / 200))] };
 }
@@ -27,7 +28,7 @@ export class Metronome {
   }
 
   static async create(ctx: { readonly currentTime: number }, output: Master): Promise<Metronome> {
-    return new Metronome(await Channel.create(ctx, '', click(), output));
+    return new Metronome(await Channel.create(ctx, '', clickSound(), output));
   }
 
   get on(): boolean { return !this.channel.muted; }

@@ -62,6 +62,18 @@ test('la lista se ordena, se guarda, y abrir otra canción por su cuenta lo term
   await expect(songs).toHaveText(['1. Dos', '2. Uno']);
   await box(page).getByRole('button', { name: 'Añadir la abierta' }).click();
   await expect(songs).toHaveText(['1. Dos', '2. Uno', '3. Sin título']);
+  await expect.poll(() => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+    const opening = indexedDB.open('web-studio');
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction('session').objectStore('session').get('setlist');
+      reading.onerror = () => reject(reading.error);
+      reading.onsuccess = () => {
+        opening.result.close();
+        resolve(((reading.result?.songs ?? []) as { name: string }[]).map((s) => s.name));
+      };
+    };
+  }))).toEqual(['Dos', 'Uno', 'Sin título']);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('.browser').getByRole('button', { name: 'Repertorio…' }).click();

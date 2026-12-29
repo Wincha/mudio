@@ -328,7 +328,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     list.type = 'button';
     list.onclick = host.setlist.open;
     const own = make('div', '');
-    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [instruments.el, factory.el] : [list, demos.el]), own, add);
+    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [instruments.el, factory.el] : [demos.el, list]), own, add);
     return { kind, own, el };
   });
   const tree = make('div', 'tree', ...sections.map(({ el }) => el), pluginSection);

@@ -28,7 +28,14 @@ export async function loadSetlist(): Promise<Setlist> {
     db.close();
   }
 }
-export async function saveSetlist(list: Setlist): Promise<void> {
+/** De uno en uno: dos seguidos, cada uno con su conexión, podrían llegar al revés. */
+let saving = Promise.resolve();
+export function saveSetlist(list: Setlist): Promise<void> {
+  const next = saving.then(() => write(list));
+  saving = next.catch(() => {});
+  return next;
+}
+async function write(list: Setlist): Promise<void> {
   const db = await connect();
   try {
     await done(db.transaction('session', 'readwrite').objectStore('session').put(list, KEY));

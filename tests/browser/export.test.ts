@@ -445,6 +445,48 @@ test('cada pista aparte sale en un zip, un archivo por pista con su nombre, y to
   expect(heard.map(([, loud]) => loud)).toEqual([true, true]);
 });
 
+test('con claqueta: por un lado ella y por el otro la canción, tras un compás de entrada; con pistas sueltas, en su archivo', async ({ page }) => {
+  test.slow();
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.channel').first().locator('.step').first().click();
+  await openExport(page);
+  const option = async (name: string, pick: string) => {
+    await win(page).getByRole('button', { name, exact: true }).click();
+    await page.getByRole('menu').getByText(pick, { exact: true }).click();
+  };
+  const save = async () => {
+    const download = page.waitForEvent('download');
+    await win(page).getByRole('button', { name: 'Exportar', exact: true }).click();
+    return new Uint8Array(await readFile(await (await download).path()));
+  };
+  await option('Formato', 'WAV de 16 bits');
+  await option('Claqueta', 'A la izquierda; la canción, a la derecha');
+  const bar = 16 * 15 / 130;
+  /** El primer segundo en que suena cada lado, y lo que dura. */
+  const starts = (file: Uint8Array) => page.evaluate(async (bytes) => {
+    const audio = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(new Uint8Array(bytes).buffer);
+    return [0, audio.numberOfChannels - 1].map((c) => audio.getChannelData(c).findIndex((v) => Math.abs(v) > 0.02) / 48000).concat(audio.duration);
+  }, [...file]);
+  const [click, song] = await starts(await save());
+  expect(click).toBeLessThan(0.01);
+  expect(Math.abs(song - bar)).toBeLessThan(0.01);
+
+  await option('Pistas', 'Cada pista aparte (.zip)');
+  await expect(win(page).getByRole('button', { name: 'Claqueta', exact: true })).toHaveText('En otro archivo');
+  const inside = openZip(await save());
+  expect([...inside.keys()]).toEqual(['Claqueta.wav', '001 Kick.wav']);
+  const [own, kick] = await Promise.all([...inside.values()].map(async (read) => starts(new Uint8Array(await read()))));
+  expect(own[0]).toBeLessThan(0.01);
+  expect(Math.abs(kick[0] - bar)).toBeLessThan(0.01);
+  expect(own[2]).toBe(kick[2]);
+
+  // Un bucle no tiene un principio donde contar.
+  await option('Al final', 'Unir con el principio, para bucles');
+  await expect(win(page).getByRole('button', { name: 'Claqueta', exact: true })).toBeHidden();
+});
+
 test('para ensayar, en cada archivo suena todo, con lo de esa pista por delante', async ({ page }) => {
   test.slow();
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });

@@ -24,6 +24,7 @@ import { shell } from './shell.ts';
 import { SYNTHS, synthSeconds } from './synth.ts';
 import { eventsIn, STRIDE, type Segment, type Sequence } from './step-sequencer.ts';
 import { bpmOf, secondsUntil, stepAfter, stepSecondsOf, tempoAt, tempoSegments, type TempoMap } from './tempo.ts';
+import { clickTrack, type ClickTrack } from './click-track.ts';
 import { loopRegion } from './markers.ts';
 import type { SampleData } from './types.ts';
 import type { LoopPoints } from './wav.ts';
@@ -207,6 +208,13 @@ function longestVoice({ events }: Sequence, { params, synth, stretch }: ChannelS
 export function lapSeconds(state: ProjectState, pattern?: number): number {
   const { song, moves } = arrange(state, pattern, true);
   return secondsUntil(tempoMap(state, moves), song.length);
+}
+
+/** La claqueta de la canción o de un patrón, con su compás de entrada. */
+export function clicksOf(state: ProjectState, pattern?: number): ClickTrack {
+  const { song, moves } = arrange(state, pattern, false);
+  const map = tempoMap(state, moves);
+  return clickTrack(pattern === undefined ? state.markers ?? [] : [], song.length, (step) => secondsUntil(map, step), stepSecondsOf(tempoAt(map, 0)));
 }
 
 /** El tempo de la canción con sus cambios. */

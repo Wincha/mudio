@@ -1,5 +1,5 @@
 import type { Precision } from '../core/precision.ts';
-import { cropProject, ENDINGS, introLoop, isSilent, lapSeconds, pluginsIn, rehearse, renderProject, stemTracks, type Ending } from '../core/export.ts';
+import { clicksOf, cropProject, ENDINGS, introLoop, isSilent, lapSeconds, pluginsIn, rehearse, renderProject, stemTracks, type Ending } from '../core/export.ts';
 import { zip, type ZipFile } from '../core/zip.ts';
 import { bitrate, renderVideo, videoCodec, VIDEO_SIZES, type VideoSize } from '../core/video-export.ts';
 import { plugins } from '../core/plugins.ts';
@@ -12,6 +12,7 @@ import { encodeMp3, mp3Rate } from '../core/mp3.ts';
 import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
+import { afterLead, besideClick, clickAudio } from '../core/click-track.ts';
 import { hasGuitar, hasTab, projectToScore } from '../core/score.ts';
 import { CAPO_MAX, TUNINGS, type Tablature } from '../core/tablature.ts';
 import type { SampleData } from '../core/types.ts';
@@ -83,6 +84,7 @@ export function createExport(host: ExportHost) {
   let sound = true;
   let tab: Tablature['tuning'] | 'off' = 'normal';
   let capo = 0;
+  let click = false;
   let level: (typeof LEVELS)[number] = 0;
   let running: AbortController | undefined;
   let refresh = () => {};
@@ -130,6 +132,10 @@ export function createExport(host: ExportHost) {
       () => tab, (v) => { tab = v; refresh(); });
     const capos = createSelect<number>('sheet.capo', Array.from({ length: CAPO_MAX + 1 }, (_, value) => ({ value, label: 'sheet.capo.none' as const, ...(value > 0 && { name: `${value}` }) })),
       () => capo, (v) => { capo = v; refresh(); });
+    // Lo que se repite no tiene un principio donde contar.
+    const withClick = () => ending === 'tail' || ending === 'cut';
+    const clicking = createSelect<boolean>('export.click', () => [{ value: false, label: 'export.click.off' }, { value: true, label: split === 'mix' ? 'export.click.left' : 'export.click.own' }],
+      () => click, (v) => { click = v; refresh(); });
     const levels = createSelect<(typeof LEVELS)[number]>('export.level', LEVELS.map((value) => ({ value, label: value === 0 ? 'export.level.none' : `export.level.${-value}` as Key })),
       () => level, (v) => { level = v; refresh(); });
     const precision = precisionSelect('precision.export', host.precision.get, host.precision.set);
@@ -137,6 +143,7 @@ export function createExport(host: ExportHost) {
     const levelRow = row('export.level', levels.el);
     const endRow = row('export.end', end.el);
     const splitRow = row('export.split', parts.el);
+    const clickRow = row('export.click', clicking.el);
     const videoRows = [row('export.size', sizes.el), row('export.sound', audio.el)];
     const tabRow = row('export.tab', tabs.el);
     const capoRow = row('sheet.capo', capos.el);
@@ -167,6 +174,7 @@ export function createExport(host: ExportHost) {
       if (source === 'range' && !host.range()) source = 'song';
       if (ending === 'intro' && !withIntro()) ending = 'loop';
       end.refresh();
+      clicking.refresh();
       const state = chosen();
       const pattern = host.pattern();
       // Un bucle que empieza con la canción no tiene intro, pero vale.
@@ -187,6 +195,7 @@ export function createExport(host: ExportHost) {
       splitRow.hidden = video || notes;
       // Las pistas sueltas tienen que seguir sumando lo mismo.
       levelRow.hidden = video || notes || split !== 'mix';
+      clickRow.hidden = video || notes || !withClick();
       endRow.hidden = precisionRow.hidden = notes;
       tabRow.hidden = format !== 'score' || !hasTab(state);
       capoRow.hidden = tabRow.hidden || tab === 'off' || !hasGuitar(state);
@@ -204,7 +213,7 @@ export function createExport(host: ExportHost) {
       go.disabled = empty || (unmarked && !notes);
       cancel.hidden = bar.hidden = !busy;
       share.hidden = busy || !done;
-      for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio, tabs, capos]) (el as HTMLButtonElement).disabled = busy;
+      for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio, tabs, capos, clicking]) (el as HTMLButtonElement).disabled = busy;
     };
     const say = (text: string) => {
       status.textContent = text;
@@ -267,6 +276,7 @@ export function createExport(host: ExportHost) {
             frames.close();
           }
         } else if (split !== 'mix') {
+          const count = click && withClick() ? clicksOf(state, pattern?.id) : undefined;
           const tracks = stemTracks(state);
           const stems: ZipFile[] = [];
           const options = { pattern: pattern?.id, ending, sampleRate, precision: host.precision.get(), signal };
@@ -278,10 +288,11 @@ export function createExport(host: ExportHost) {
           loop = mix?.loop;
           const length = ending === 'tail' ? mix?.channels[0].length : undefined;
           const pack = async (audio: SampleData, track: number, label: string): Promise<ZipFile> => (
-            { name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes: new Uint8Array(await (await encode(audio)).arrayBuffer()) });
+            { name: clean(`${String(track).padStart(3, '0')} ${label}${each.extension}`), bytes: new Uint8Array(await (await encode(count ? afterLead(audio, count) : audio)).arrayBuffer()) });
           // Varias a la vez, si el equipo da para ello. Con plugins, de una en una: cada cálculo abre los suyos.
           const width = plugins.split(pluginsIn(state)).ready.length > 0 ? 1 : host.lanes();
           const parts = tracks.map(() => 0);
+          let longest = mix?.channels[0].length ?? 0;
           const made = await inLanes(width, tracks, async (track, i) => {
             const audio = await renderProject(state, host.sample, {
               ...options, solo: track, length, loop, progress(done) {
@@ -290,6 +301,7 @@ export function createExport(host: ExportHost) {
               },
             });
             loop ??= audio.loop;
+            longest = Math.max(longest, audio.channels[0].length);
             const silent = audio.channels.every(isSilent);
             // Con su nombre, o el de lo que lleva, como en el mixer.
             const inside = state.channels.filter((c) => c.mixerTrack === track).map((c) => c.name).join(', ');
@@ -300,6 +312,8 @@ export function createExport(host: ExportHost) {
           // Las que no suenan no se llevan, salvo que no suene ninguna.
           const heard = made.filter((s) => !s.silent);
           stems.push(...(heard.length > 0 ? heard : made.slice(-1)));
+          // La primera, para encontrarla.
+          if (count) stems.unshift({ name: clean(`${t('export.click')}${each.extension}`), bytes: new Uint8Array(await (await encode(clickAudio(count, longest, sampleRate))).arrayBuffer()) });
           // El audio apenas se comprime: se guarda tal cual, y así se abre deprisa.
           file = await zip(stems, 'store');
         } else {
@@ -318,6 +332,7 @@ export function createExport(host: ExportHost) {
             audio = amplify(audio, gain);
             loud = { integrated: loud.integrated + gain, loudest: loud.loudest + gain, peak: loud.peak + gain };
           }
+          if (click && withClick()) audio = besideClick(audio, clicksOf(state, pattern?.id));
           file = await encode(audio, (done) => { bar.value = sounding + done * (1 - sounding); });
           loud ??= await heard;
         }
@@ -351,7 +366,7 @@ export function createExport(host: ExportHost) {
 
     refresh();
     return div('export',
-      row('export.what', what.el), endRow, row('export.format', quality.el), precisionRow, splitRow, levelRow, ...videoRows, tabRow, capoRow,
+      row('export.what', what.el), endRow, row('export.format', quality.el), precisionRow, splitRow, clickRow, levelRow, ...videoRows, tabRow, capoRow,
       about, info, div('line', go, share, bar, cancel), status);
   }
 
