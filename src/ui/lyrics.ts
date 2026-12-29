@@ -24,6 +24,8 @@ export interface LyricsHost {
   stepOf(seconds: number): number;
   /** La letra de lo que cantan los canales de voz, con sus tiempos. Sin ninguno que cante, ninguna línea. */
   sung(): LyricLine[];
+  /** La letra con los acordes de la canción encima. */
+  sheet(): void;
   info(): ProjectInfo;
   name(): string;
 }
@@ -110,7 +112,7 @@ export function createLyricsEditor(host: LyricsHost, hint: Hint): { el: HTMLElem
   const list = document.createElement('ol');
   list.className = 'lyrics-lines';
   tag(list, 'label', 'lyrics.lines');
-  el.append(text, row(tap, wordsLabel), list, row(open, voice, save, clear));
+  el.append(text, row(tap, wordsLabel), list, row(open, voice, save, key('sheet.short', host.sheet), clear));
 
   const clock = (step: number) => {
     const tenths = Math.round(host.secondsOf(step) * 10);

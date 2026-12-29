@@ -897,7 +897,15 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .tap-pad span { color: var(--dim); font-size: 12px; }
 .tap-pad:active { background: var(--accent); color: var(--on-accent); }
 .tap-pad:active span { color: inherit; }
-.window:has(:is(.tab-feel, .tab-tap)) { min-width: 0; }
+.window:has(:is(.tab-feel, .tab-tap, .tab-sheet)) { min-width: 0; }
+/* La letra con los acordes. */
+.tab-sheet { display: grid; gap: 10px; box-sizing: border-box; width: min(620px, var(--room) - 24px); padding: 12px; }
+.tab-sheet p { margin: 0; }
+.tab-sheet pre { box-sizing: border-box; max-height: calc(100vh - 300px); min-height: 80px; margin: 0; padding: 12px 14px; overflow: auto; border-radius: 4px; background: var(--sunk); font: 13px/1.5 ui-monospace, monospace; white-space: pre; user-select: text; }
+.tab-sheet [hidden] { display: none; }
+.sheet-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.sheet-row .key { padding: 6px 12px; }
+.sheet-row .key:disabled { opacity: 0.45; }
 /* Sigue a un modulador. */
 [data-follows]:not(:focus-visible) { outline: 1.5px dashed var(--good); outline-offset: 2px; }
 .follow-list { display: grid; flex: 1 1 100%; gap: 6px; justify-items: start; }

@@ -45,6 +45,7 @@ import { openBring } from './bring.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
 import { renameFollows } from '../core/followers.ts';
+import { openSheet } from './song-sheet.ts';
 import { openTap } from './tap.ts';
 import { createChannelRow } from './channel-row.ts';
 import { createChannelSounds, type Entry } from './channel-sounds.ts';
@@ -559,6 +560,19 @@ export async function startApp(): Promise<void> {
   /** La letra, y quien la enseña. */
   let lyrics: LyricLine[] = [];
   const lyricsShown = new Set<() => void>();
+  /** Lo que lee la canción entera, si hay algo abierto que lo haga. */
+  let songMoved = () => {};
+  const showSheet = () => openSheet({
+    song, lyrics: () => lyrics, info: () => info, name: lyricsHost.name, bpm: () => Math.round(transport.bpm * 100) / 100,
+    onChange(listener) {
+      songMoved = listener;
+      lyricsShown.add(listener);
+      return () => {
+        songMoved = () => {};
+        lyricsShown.delete(listener);
+      };
+    },
+  });
   const setLyrics = (lines: LyricLine[]) => {
     lyrics = lines;
     for (const show of lyricsShown) show();
@@ -586,6 +600,7 @@ export async function startApp(): Promise<void> {
     stepOf: (seconds) => stepAfter(songMap(), seconds),
     info: () => info, name: () => project.name || t('file.untitled'),
     sung: () => song.sung(),
+    sheet: showSheet,
   };
   function capture(): ProjectState {
     return {
@@ -1602,7 +1617,7 @@ export async function startApp(): Promise<void> {
                 report(saveEnvironment(env));
               },
             },
-            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range),
+            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range), sheet: showSheet,
           });
           waves.on = wantsWaves();
           return playlist.el;
@@ -1739,6 +1754,7 @@ export async function startApp(): Promise<void> {
       for (const { row } of entries) row.scrollTo(first);
     }
     metronome.syncTo(song);
+    songMoved();
     refreshCurves();
     groups.refresh();
     launcher?.refresh();

@@ -29,6 +29,8 @@ export interface MarkersHost {
   setBpm(bpm: number): void;
   /** Vuelve a grabar la entrada de audio en ese tramo. */
   redo(range: readonly [number, number]): void;
+  /** La letra con los acordes encima. */
+  sheet(): void;
 }
 
 /** Lo que dice un marcador: su nombre, o lo que es. */
@@ -39,7 +41,7 @@ export function markerLabel(m: Marker): string {
 }
 
 /** Los marcadores del playlist sobre su regla: se ponen y se cambian con el menú, y se salta a ellos con un clic. */
-export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted, timeOf, setBpm, redo }: MarkersHost): { refresh(): void; cut(): boolean } {
+export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, barAt, shifted, timeOf, setBpm, redo, sheet }: MarkersHost): { refresh(): void; cut(): boolean } {
   const set = (markers: readonly Marker[]) => { song.markers = markers; };
   const add = (kind: MarkerKind, step: number, more: Partial<Marker> = {}) =>
     set([...song.markers.filter((m) => !(m.kind === kind && m.step === step)), { step, kind, name: '', ...more }]);
@@ -122,6 +124,7 @@ export function createMarkers(song: Song, { marks, ruler, stepAt, seek, hint, ba
     ], [
       { label: t('chords.add'), run: () => askChord('C', x, y, (name) => add('chord', step, { name })) },
       { label: t('chords.progression'), run: () => progressionMenu(x, y, step) },
+      { label: t('sheet.open'), run: sheet },
     ]]]);
   });
 
