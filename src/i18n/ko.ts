@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': '저장됨: {file}',
   'file.bad': '{file} 파일을 열 수 없습니다. 프로젝트가 아니거나 손상되었습니다.',
   'file.badMidi': '“{file}”은(는) 음이 있는 MIDI 파일이 아닙니다',
+  'file.badScore': '“{file}”은(는) 음이 있는 MusicXML 악보가 아닙니다',
   'file.saveFailed': '{file} 파일을 저장할 수 없습니다. ‘다른 이름으로 저장…’을 사용해 보세요.',
   browser: '브라우저',
   'browser.tip': '브라우저: 파일, 사운드, 곡',

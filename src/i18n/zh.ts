@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': '已保存:{file}',
   'file.bad': '无法打开 {file}:它不是工程文件或已损坏。',
   'file.badMidi': '“{file}”不是含有音符的 MIDI 文件',
+  'file.badScore': '“{file}”不是含有音符的 MusicXML 乐谱',
   'file.saveFailed': '无法保存 {file}。请尝试“另存为…”。',
   browser: '浏览器',
   'browser.tip': '浏览器:文件、声音和歌曲',

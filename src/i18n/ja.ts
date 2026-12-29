@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': '保存しました:{file}',
   'file.bad': '{file} を開けませんでした。プロジェクトではないか、壊れています。',
   'file.badMidi': '「{file}」は音符を含む MIDI ファイルではありません',
+  'file.badScore': '「{file}」は音符を含む MusicXML の楽譜ではありません',
   'file.saveFailed': '{file} を保存できませんでした。「名前を付けて保存…」を試してください。',
   browser: 'ブラウザー',
   'browser.tip': 'ブラウザー:ファイル、サウンド、ソング',

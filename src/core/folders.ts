@@ -11,10 +11,14 @@ const endsWith = (name: string, ...extensions: string[]) => extensions.some((x) 
 export const isSound = (name: string) => endsWith(name, ...AUDIO_EXTENSIONS);
 export const MIDI_EXTENSIONS = ['.mid', '.midi'];
 export const isMidi = (name: string) => endsWith(name, ...MIDI_EXTENSIONS);
+export const SCORE_EXTENSIONS = ['.musicxml', '.mxl'];
+export const isScore = (name: string) => endsWith(name, ...SCORE_EXTENSIONS);
+/** Lo que trae notas y no sonidos. */
+export const hasNotes = (name: string) => isMidi(name) || isScore(name);
 export const isFont = (name: string) => endsWith(name, '.sf2');
 export const isSfz = (name: string) => endsWith(name, '.sfz');
-/** Un archivo MIDI se abre como una canción más. */
-export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION) || isMidi(name);
+/** Un archivo MIDI o una partitura se abren como una canción más. */
+export const isSong = (name: string) => endsWith(name, EXTENSION, OLD_EXTENSION) || hasNotes(name);
 export const isMixer = (name: string) => endsWith(name, MIXER_EXTENSION);
 export const isTheme = (name: string) => endsWith(name, THEME_EXTENSION, OLD_THEME_EXTENSION);
 export const isEnvironment = (name: string) => endsWith(name, ENVIRONMENT_EXTENSION, OLD_ENVIRONMENT_EXTENSION);

@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': 'Salvato: {file}',
   'file.bad': 'Impossibile aprire {file}: non è un progetto o è danneggiato.',
   'file.badMidi': '«{file}» non è un file MIDI con note',
+  'file.badScore': '«{file}» non è uno spartito MusicXML con note',
   'file.saveFailed': 'Impossibile salvare {file}. Prova con «Salva con nome…».',
   browser: 'Browser',
   'browser.tip': 'Browser: file, suoni e brani',

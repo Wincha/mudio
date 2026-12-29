@@ -3,8 +3,8 @@ import { History } from '../core/history.ts';
 import { isBankFile } from '../core/bank.ts';
 import { forgetRecent, loadRecent, rememberRecent, type Recent } from '../core/recent.ts';
 import { keepTables } from '../core/own-tables.ts';
-import { isMidi, MIDI_EXTENSIONS } from '../core/folders.ts';
-import { readMidiFile } from '../core/midi/file.ts';
+import { hasNotes, isScore, MIDI_EXTENSIONS, SCORE_EXTENSIONS } from '../core/folders.ts';
+import { readNotesFile } from '../core/score-read.ts';
 import { midiToProject } from '../core/midi/song.ts';
 import { isCurrent } from '../core/agreement.ts';
 import { decodeProject, encodeProject, EXTENSION, FILE_TYPE, OLD_EXTENSION, tablesIn, type ProjectFile } from '../core/project-file.ts';
@@ -88,7 +88,7 @@ export interface ProjectHost {
   hint(text: string): void;
 }
 
-const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, also: [OLD_EXTENSION, ...MIDI_EXTENSIONS], type: FILE_TYPE };
+const KIND: FileKind = { name: () => t('file.kind'), extension: EXTENSION, also: [OLD_EXTENSION, ...MIDI_EXTENSIONS, ...SCORE_EXTENSIONS], type: FILE_TYPE };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const withoutExtension = (file: string) => file.replace(/\.[^.]+$/, '');
@@ -304,26 +304,26 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
 
   /** Lo que hay en un archivo de canción, sin abrirla. */
   async function decode(file: File): Promise<ProjectFile> {
-    const midi = isMidi(file.name);
+    const notes = hasNotes(file.name);
     try {
       const bytes = await file.arrayBuffer();
-      return midi ? { project: midiToProject(readMidiFile(new Uint8Array(bytes)), withoutExtension(file.name)), samples: [], external: [], newer: false } : await decodeProject(bytes);
+      return notes ? { project: midiToProject(await readNotesFile(file.name, new Uint8Array(bytes)), withoutExtension(file.name), language()), samples: [], external: [], newer: false } : await decodeProject(bytes);
     } catch (e) {
       console.error(e);
-      throw new Error(explain(e, file.name, midi ? 'file.badMidi' : 'file.bad'));
+      throw new Error(explain(e, file.name, isScore(file.name) ? 'file.badScore' : notes ? 'file.badMidi' : 'file.bad'));
     }
   }
 
   async function read(file: File, from?: FileSystemFileHandle, after?: () => void): Promise<void> {
-    const midi = isMidi(file.name);
+    const notes = hasNotes(file.name);
     const content = await decode(file);
     discard(async () => {
       library.store(content.samples, content.external);
-      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || midi ? undefined : from });
+      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || notes ? undefined : from });
       store();
       if (from && !content.newer) remember(from);
       host.opened();
-      if (midi) host.arranged();
+      if (notes) host.arranged();
       // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
       if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
       after?.();

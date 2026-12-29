@@ -1,7 +1,10 @@
 import { guessRole, type Role } from '../session.ts';
 import { channelTarget, mainTarget, packLanes, type Point } from '../automation.ts';
 import { arrange } from '../export.ts';
-import { COMMON, UNITS, barSteps, MAX_BEATS, type Marker } from '../markers.ts';
+import { LANGUAGES, type Language } from '../languages.ts';
+import { hold, MAX_SYLLABLE } from '../speech.ts';
+import type { SynthState } from '../synth.ts';
+import { COMMON, UNITS, barSteps, MAX_BEATS, sortMarkers, type Marker } from '../markers.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE, type PatternNote } from '../notes.ts';
 import { defaultProject, type ChannelState, type ClipState, type PackedNote, type PatternState, type ProjectState } from '../project-state.ts';
 import { EMPTY } from '../sample-library.ts';
@@ -34,11 +37,26 @@ const round = (x: number) => Math.round(x * 1e4) / 1e4;
 
 interface Voice { name: string; sound: ChannelSound; program?: number; volume: number; levels?: MidiLevel[]; pan: number; hat?: boolean; notes: PackedNote[] }
 
-function voicesOf(part: MidiPart, title: string): Voice[] {
+/** Con qué voz se canta, según lo alta que vaya. */
+const singerOf = (notes: readonly MidiFileNote[]): SynthPresetName => {
+  const middle = notes.map((n) => n.note).sort((a, b) => a - b)[notes.length >> 1];
+  return middle >= 67 ? 'voice.soprano' : middle >= 60 ? 'voice.ballad' : middle >= 53 ? 'voice.tenor' : 'voice.baritone';
+};
+
+function voicesOf(part: MidiPart, title: string, language: Language): Voice[] {
   const { volume = 100, pan = 64, levels } = part;
   const look = { volume: levels?.[0].step === 0 ? levels[0].value : volume / 127, levels, pan: Math.max(-1, (pan - 64) / 63) };
-  const pack = ({ start, velocity }: MidiFileNote, length: number, note: number): PackedNote =>
-    [round(start), length, note, 0, Math.round((velocity / 127) * 1000) / 1000, 0];
+  const pack = ({ start, velocity, text }: MidiFileNote, length: number, note: number): PackedNote =>
+    [round(start), length, note, 0, Math.round((velocity / 127) * 1000) / 1000, 0, ...(text ? [1, text] as [number, string] : [] as [])];
+  if (part.notes.some((n) => n.text)) {
+    // La nota sin sílaba sostiene la vocal de la de antes.
+    let last = '';
+    const notes = part.notes.map((n) => {
+      if (n.text) last = hold(n.text, language);
+      return { ...n, text: n.text?.slice(0, MAX_SYLLABLE) ?? (last || undefined) };
+    });
+    return [{ ...look, name: part.name || title, sound: singerOf(part.notes), notes: notes.map((n) => pack(n, Math.max(0.05, round(n.length)), n.note)) }];
+  }
   if (part.channel !== DRUMS) {
     return [{ ...look, name: part.name || title, sound: soundOf(part.program), program: part.program, notes: part.notes.map((n) => pack(n, Math.max(0.05, round(n.length)), n.note)) }];
   }
@@ -47,6 +65,12 @@ function voicesOf(part: MidiPart, title: string): Voice[] {
     ...look, name: piece, sound: piece === 'Toms' ? 'kit:Kick' : `kit:${piece}`, hat: piece.endsWith('Hat'),
     notes: notes.map((n) => pack(n, 0, piece === 'Toms' ? n.note + TOM : STEP_NOTE)),
   }));
+}
+
+/** Ese sonido; si canta, en su idioma. */
+function soundIn(name: SynthPresetName, language: number): SynthState {
+  const synth = synthPreset(name);
+  return synth.id === 'voice' ? { ...synth, params: { ...synth.params, language } } : synth;
 }
 
 /** Lo que tocan esas partes, para un canal y un patrón. `cut`: había más de lo que cabe. */
@@ -73,11 +97,13 @@ export function notesOf(parts: readonly MidiPart[]): { notes: PatternNote[]; cut
  * La canción de un archivo MIDI: un canal por pista, o por pieza en la batería, con el sonido que más se le parece, y
  * sus notas en patrones de los compases que quepan. El tempo y los compases van donde cambian.
  */
-export function midiToProject(file: MidiFile, title: string): ProjectState {
+export function midiToProject(file: MidiFile, title: string, language: string = 'es'): ProjectState {
+  // En un idioma que la voz no sabe, en castellano.
+  const spoken = Math.max(0, LANGUAGES.indexOf(language as Language));
   const base = defaultProject();
   const [template] = base.channels;
   // Uno por pista del playlist.
-  const voices = file.parts.flatMap((part, i) => voicesOf(part, `MIDI ${i + 1}`)).slice(0, 100);
+  const voices = file.parts.flatMap((part, i) => voicesOf(part, `MIDI ${i + 1}`, LANGUAGES[spoken])).slice(0, 100);
   if (voices.length === 0) throw new Error('El archivo MIDI no tiene notas');
 
   const meters = file.meters.filter(({ beats, unit }) => beats >= 1 && beats <= MAX_BEATS && UNITS.some((u) => u === unit));
@@ -88,7 +114,7 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
 
   const channels = voices.map(({ name, sound, program, volume, pan, hat }, i): ChannelState => ({
     ...template, id: i + 1, name, volume, pan, mixerTrack: i + 1,
-    ...(sound.startsWith('kit:') ? { sample: sound } : { sample: EMPTY, synth: synthPreset(sound as SynthPresetName), preset: { ...markOf(sound as SynthPresetName), program } }),
+    ...(sound.startsWith('kit:') ? { sample: sound } : { sample: EMPTY, synth: soundIn(sound as SynthPresetName, spoken), preset: { ...markOf(sound as SynthPresetName), ...(program !== undefined && { program }) } }),
     // El charles cerrado calla al abierto.
     ...(hat && { params: { ...template.params, cutGroup: 1, cutBy: 1 } }),
   }));
@@ -112,7 +138,8 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
   const bpm = tempos.findLast((x) => x.step === 0)?.bpm ?? 120;
   const later = tempos.filter((x) => x.step > 0);
   const points: Point[] = [[0, fractionOfBpm(bpm)], ...later.map(({ step, bpm }): Point => [round(step), fractionOfBpm(bpm)])];
-  const markers: Marker[] = plain ? [] : meters.map(({ step, beats, unit }) => ({ step: round(step), kind: 'meter', name: '', beats, unit }));
+  const markers = sortMarkers([...(plain ? [] : meters.map(({ step, beats, unit }): Marker => ({ step: Math.round(step), kind: 'meter', name: '', beats, unit }))),
+    ...(file.markers ?? []).map((m) => ({ ...m, step: Math.round(m.step) }))]);
   return {
     ...base, bpm, volume: Math.min(1, Math.sqrt(ROOM / voices.length)), channels, patterns, clips, lastPattern: patterns.length,
     lanes: packLanes(new Map([
@@ -120,7 +147,8 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
       ...voices.flatMap(({ levels }, i) => (levels ? [[channelTarget(i + 1, 'volume'), levels.map(({ step, value }): Point => [round(step), value])] as const] : [])),
     ])),
     ...(markers.length > 0 && { markers }),
-    info: { title: file.title || title },
+    ...(file.key && { key: file.key }),
+    info: { title: file.title || title, ...(file.author && { author: file.author }) },
   };
 }
 

@@ -2,6 +2,9 @@ import { dataLength } from './messages.ts';
 
 /** Archivos MIDI (`.mid`), a mano: leerlos y escribirlos. Solo el formato; de canción a MIDI y al revés, `midi/song.ts`. Puro. */
 
+import type { Marker } from '../markers.ts';
+import type { SongKey } from '../song-key.ts';
+
 export interface MidiFileNote {
   /** En pasos (semicorcheas). */
   start: number;
@@ -9,6 +12,8 @@ export interface MidiFileNote {
   note: number;
   /** De 1 a 127. */
   velocity: number;
+  /** Lo que canta. Solo lo traen las partituras. */
+  text?: string;
 }
 /** Volumen y expresión juntos, de 0 a 1, desde un paso. */
 export interface MidiLevel { step: number; value: number }
@@ -32,6 +37,10 @@ export interface MidiFile {
   tempos: { step: number; bpm: number }[];
   meters: { step: number; beats: number; unit: number }[];
   parts: MidiPart[];
+  /** Lo que un archivo MIDI no dice y una partitura sí: los acordes y las secciones, la tonalidad y quién la escribió. */
+  markers?: Marker[];
+  key?: SongKey;
+  author?: string;
 }
 export const DRUMS = 9;
 

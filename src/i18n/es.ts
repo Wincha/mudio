@@ -35,6 +35,7 @@ export const es = {
   'file.saved': 'Guardado: {file}',
   'file.bad': 'No se pudo abrir {file}: no es un proyecto o está dañado.',
   'file.badMidi': '«{file}» no es un archivo MIDI con notas',
+  'file.badScore': '«{file}» no es una partitura MusicXML con notas',
   'file.saveFailed': 'No se pudo guardar {file}. Prueba con «Guardar como…».',
   browser: 'Navegador',
   'browser.tip': 'Navegador: archivos, sonidos y canciones',

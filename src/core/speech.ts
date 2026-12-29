@@ -94,7 +94,7 @@ export function syllablesOf(word: string, language: Language = 'es'): string[] {
 }
 
 /** Lo que canta una nota que sostiene la vocal de esa sílaba. Con su símbolo: lo que se sostiene en «love» no es lo que se escribe. */
-const hold = (syllable: string, language: Language) => `-${phonemesOf(syllable, language).find((p) => SUNG.has(p)) ?? 'a'}${HOLD}`;
+export const hold = (syllable: string, language: Language) => `-${phonemesOf(syllable, language).find((p) => SUNG.has(p)) ?? 'a'}${HOLD}`;
 
 /** Las sílabas de un texto y de qué letras sale cada una. Un guion suelto, «so - le», sostiene la de antes una nota más. */
 function piecesOf(text: string, language: Language): { syllable: string; from: number; to: number }[] {

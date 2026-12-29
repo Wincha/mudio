@@ -1,8 +1,9 @@
 import type { Channel } from '../core/channel.ts';
-import { isMidi, MIDI_EXTENSIONS } from '../core/folders.ts';
-import { readMidiFile, type MidiPart } from '../core/midi/file.ts';
+import { hasNotes, isScore, MIDI_EXTENSIONS, SCORE_EXTENSIONS } from '../core/folders.ts';
+import type { MidiPart } from '../core/midi/file.ts';
 import { notesOf } from '../core/midi/song.ts';
 import { MAX_STEPS, STEPS } from '../core/notes.ts';
+import { readNotesFile } from '../core/score-read.ts';
 import type { Song } from '../core/song.ts';
 import { t } from '../i18n/index.ts';
 import { explain, pickAny } from './files.ts';
@@ -14,15 +15,15 @@ export interface MidiNotesHost {
   hold(on: boolean): void;
 }
 
-/** Pone en un canal, en el patrón elegido, las notas de un archivo MIDI. Si trae varias partes, pregunta cuál. */
+/** Pone en un canal, en el patrón elegido, las notas de un archivo MIDI o de una partitura. Si trae varias partes, pregunta cuál. */
 export async function midiToNotes(file: File, channel: Channel, { song, hint, hold }: MidiNotesHost, x: number, y: number): Promise<void> {
   let parts: MidiPart[];
   try {
-    parts = readMidiFile(new Uint8Array(await file.arrayBuffer())).parts.filter((p) => p.notes.length > 0);
+    parts = (await readNotesFile(file.name, new Uint8Array(await file.arrayBuffer()))).parts.filter((p) => p.notes.length > 0);
     if (parts.length === 0) throw new Error('El archivo MIDI no tiene notas');
   } catch (e) {
     console.error(e);
-    throw new Error(explain(e, file.name, 'file.badMidi'));
+    throw new Error(explain(e, file.name, isScore(file.name) ? 'file.badScore' : 'file.badMidi'));
   }
   function put(some: MidiPart[]): void {
     const { notes, cut } = notesOf(some);
@@ -47,15 +48,15 @@ export async function midiToNotes(file: File, channel: Channel, { song, hint, ho
 }
 
 export async function pickMidiNotes(channel: Channel, host: MidiNotesHost, x: number, y: number): Promise<void> {
-  const file = await pickAny(MIDI_EXTENSIONS.join(','));
+  const file = await pickAny([...MIDI_EXTENSIONS, ...SCORE_EXTENSIONS].join(','));
   if (file) await midiToNotes(file, channel, host, x, y);
 }
 
-/** Un archivo MIDI soltado aquí es para `take`, en vez de abrirse como una canción. */
+/** Un archivo MIDI o una partitura soltados aquí es para `take`, en vez de abrirse como una canción. */
 export function dropMidi(el: HTMLElement, take: (file: File, x: number, y: number) => void): void {
   el.addEventListener('drop', (e) => {
     const file = e.dataTransfer?.files[0];
-    if (e.defaultPrevented || !file || !isMidi(file.name)) return;
+    if (e.defaultPrevented || !file || !hasNotes(file.name)) return;
     e.preventDefault();
     take(file, e.clientX, e.clientY);
   });

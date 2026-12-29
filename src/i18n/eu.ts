@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': 'Gordeta: {file}',
   'file.bad': 'Ezin izan da {file} ireki: ez da proiektu bat edo hondatuta dago.',
   'file.badMidi': '«{file}» ez da nota duen MIDI fitxategi bat',
+  'file.badScore': '«{file}» ez da nota duen MusicXML partitura bat',
   'file.saveFailed': 'Ezin izan da {file} gorde. Saiatu «Gorde honela…» aukerarekin.',
   browser: 'Nabigatzailea',
   'browser.tip': 'Nabigatzailea: fitxategiak, soinuak eta abestiak',

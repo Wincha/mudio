@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': 'Desat: {file}',
   'file.bad': 'No s’ha pogut obrir {file}: no és un projecte o està malmès.',
   'file.badMidi': '«{file}» no és un fitxer MIDI amb notes',
+  'file.badScore': '«{file}» no és una partitura MusicXML amb notes',
   'file.saveFailed': 'No s’ha pogut desar {file}. Prova amb «Anomena i desa…».',
   browser: 'Navegador',
   'browser.tip': 'Navegador: fitxers, sons i cançons',

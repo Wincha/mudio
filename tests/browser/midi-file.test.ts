@@ -70,6 +70,28 @@ test('una canción sale como partitura, y se elige sin nada que no le toque', as
   expect(doc.match(/<unpitched>/g)).toHaveLength(1);
 });
 
+test('una partitura con letra se abre como canción, y la canta una voz', async ({ page }) => {
+  const doc = `<score-partwise><part-list><score-part id="P1"><part-name>Soprano</part-name></score-part></part-list><part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><lyric><syllabic>single</syllabic><text>sol</text></lyric></note></measure></part></score-partwise>`;
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.items.add(new File([text], 'coro.musicxml'));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, doc);
+  await expect(page.locator('.channel')).toHaveCount(1);
+  expect(await names(page)).toEqual(['Soprano']);
+  await expect(page.locator('.playlist .clip')).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => Number((await page.locator('.playlist .playhead').getAttribute('data-step')))).toBeGreaterThan(2);
+  await page.keyboard.press('Space');
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['nada'], 'rota.mxl'));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByRole('alert')).toContainText('«rota.mxl» no es una partitura');
+});
+
 test('uno que no es MIDI lo dice y no toca lo que había', async ({ page }) => {
   await page.evaluate(() => {
     const data = new DataTransfer();

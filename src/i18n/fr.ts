@@ -32,6 +32,7 @@ export const messages: Messages = {
   'file.saved': 'Enregistré : {file}',
   'file.bad': 'Impossible d’ouvrir {file} : ce n’est pas un projet ou il est endommagé.',
   'file.badMidi': '« {file} » n’est pas un fichier MIDI avec des notes',
+  'file.badScore': '« {file} » n’est pas une partition MusicXML avec des notes',
   'file.saveFailed': 'Impossible d’enregistrer {file}. Essayez « Enregistrer sous… ».',
   browser: 'Explorateur',
   'browser.tip': 'Explorateur : fichiers, sons et chansons',
