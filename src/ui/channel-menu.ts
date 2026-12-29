@@ -50,6 +50,8 @@ export interface ChannelActions {
   transcribe?: () => void;
   /** Pone aquí las notas de un archivo MIDI. */
   midiNotes(): void;
+  /** Con qué pads se toca. */
+  pads(): void;
   /** Separa en pistas la canción que hay en su sample. Sin sample, nada. */
   separate?: () => void;
   /** Quita las pausas de sus clips de audio. Sin ninguno, nada. */
@@ -142,6 +144,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
           ...[0, 8].map((from) => [Array.from({ length: 8 }, (_, i) => from + i).map((n) => (
             { label: String(n + 1), checked: channel.midiIn === n, run: () => { channel.midiIn = n; } }))])], true),
       },
+      { label: t('pads.menu'), checked: channel.pads.length > 0, disabled: channel.visual !== undefined, run: actions.pads },
       {
         label: t('menu.cutSelf'), checked: channel.params.cutSelf,
         run: () => channel.setParams({ cutSelf: !channel.params.cutSelf }),

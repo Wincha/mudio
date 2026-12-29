@@ -40,7 +40,16 @@ export class NoteRecorder<C> {
     const pressed = notes?.get(note);
     if (!pressed) return;
     notes!.delete(note);
-    const { at, velocity } = pressed;
+    this.put(channel, note, pressed.at, pressed.velocity, Math.max(step - pressed.at, SHORTEST));
+  }
+
+  /** Un golpe, que no se suelta: un paso del rack. */
+  hit(channel: C, note: number, velocity: number, step: number): void {
+    if (step < this.o.from - EARLY) return;
+    this.put(channel, note, Math.max(step, this.o.from), Math.min(1, velocity), 0);
+  }
+
+  private put(channel: C, note: number, at: number, velocity: number, held: number): void {
     const { snap } = this.o;
     const index = this.o.index(at);
     const length = this.o.length();
@@ -48,8 +57,8 @@ export class NoteRecorder<C> {
     // El sitio en el que sonará, que con el ajuste puede estar todavía por llegar.
     const place = at + start - index;
     if (start >= length) start -= length;
-    const lasts = Math.min(Math.max(step - at, SHORTEST), length - start);
-    this.waiting.push({ channel, at: place, note: { start, length: Math.max(lasts, SHORTEST), note, fine: 0, velocity, pan: 0 } });
+    const lasts = held > 0 ? Math.max(SHORTEST, Math.min(held, length - start)) : 0;
+    this.waiting.push({ channel, at: place, note: { start, length: lasts, note, fine: 0, velocity, pan: 0 } });
   }
 
   /** Apunta lo que ya ha quedado atrás. Antes, volvería a sonar en esta misma vuelta. */

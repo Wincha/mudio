@@ -102,7 +102,7 @@ export function bringChannels(into: ProjectState, from: ProjectState, { channels
 
   return {
     ...into,
-    channels: [...into.channels, ...chosen.map(({ receives, midiIn: _, ...c }): ChannelState => ({
+    channels: [...into.channels, ...chosen.map(({ receives, midiIn: _, pads: __, ...c }): ChannelState => ({
       ...c, id: ids.get(c.id)!, mixerTrack: tracks.get(c.mixerTrack) ?? 0,
       ...(receives !== undefined && ids.has(receives) && { receives: ids.get(receives)! }),
       ...(c.synth?.plugin && { synth: { ...c.synth, plugin: copyPlugin(c.synth.plugin) } }),

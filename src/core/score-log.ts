@@ -5,7 +5,7 @@ import { MAX_STEPS, STEPS, type PatternNote } from './notes.ts';
 /** Por dónde va el transporte al tocar: su paso, y el lugar que tiene en la vuelta. */
 export interface Place { step: number; index: number }
 
-interface Played<C> { channel: C; note: number; velocity: number; at: number; end?: number; place?: Place }
+interface Played<C> { channel: C; note: number; velocity: number; at: number; end?: number; place?: Place; hit?: boolean }
 
 /** Una frase seguida. */
 export interface PlayedTake<C> {
@@ -53,6 +53,12 @@ export class ScoreLog<C> {
     if (take.length > MOST) take.shift();
   }
 
+  /** Un golpe, que no se suelta: un paso del rack. */
+  hit(channel: C, note: number, velocity: number, at: number, place?: Place): void {
+    this.on(channel, note, velocity, at, place);
+    Object.assign(this.all.at(-1)!.at(-1)!, { end: at, hit: true });
+  }
+
   off(channel: C, note: number, at: number): void {
     // Puede venir de antes de que el transporte arrancara: de una toma anterior.
     for (const take of this.all) for (const n of take) if (n.end === undefined && n.note === note && n.channel === channel) n.end = at;
@@ -69,14 +75,14 @@ export class ScoreLog<C> {
         lap: (first.place?.index ?? 0) - inBar,
         notes(stepMs, snap) {
           const out = new Map<C, PatternNote[]>();
-          for (const { channel, note, velocity, at, end = Math.max(now, at), place } of take) {
+          for (const { channel, note, velocity, at, end = Math.max(now, at), place, hit } of take) {
             let start = (at - first.at) / stepMs;
             if (place) {
               start = place.step - first.place!.step + inBar;
               if (snap > 0) start = Math.round(start / snap) * snap;
             }
             if (!out.has(channel)) out.set(channel, []);
-            out.get(channel)!.push({ start: Math.max(0, start), length: Math.max(SHORTEST, (end - at) / stepMs), note, fine: 0, velocity, pan: 0 });
+            out.get(channel)!.push({ start: Math.max(0, start), length: hit ? 0 : Math.max(SHORTEST, (end - at) / stepMs), note, fine: 0, velocity, pan: 0 });
           }
           return lastSteps(out);
         },

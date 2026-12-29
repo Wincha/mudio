@@ -13,6 +13,8 @@ import { createKit } from '../core/kit.ts';
 import { Links, orderOf, type Order } from '../core/midi/links.ts';
 import { LivePlayer } from '../core/midi/live-player.ts';
 import { MidiSender } from '../core/midi/sender.ts';
+import { generalPads } from '../core/midi/song.ts';
+import { hitBy } from '../core/pads.ts';
 import { MidiLog } from '../core/midi/log.ts';
 import { Midi } from '../core/midi/midi.ts';
 import { tapTempo } from '../core/tempo-detect.ts';
@@ -47,6 +49,7 @@ import { CHANNEL_FILE, createChannelExport } from './channel-export.ts';
 import { openAddMenu, openChannelMenu } from './channel-menu.ts';
 import { openDetectTempo } from './detect-tempo.ts';
 import { renameFollows } from '../core/followers.ts';
+import { openPads, type PadsWindow } from './pads.ts';
 import { openPractice, type Practice } from './practice.ts';
 import { openSheet } from './song-sheet.ts';
 import { openTap } from './tap.ts';
@@ -432,6 +435,7 @@ export async function startApp(): Promise<void> {
               : () => openSilences(channel, { song, hint, hold: project.hold }),
             transcribe: !channel.visual && channel.clipSeconds > 0 && !isEmpty(channel)
               ? () => openTranscribe(channel, { song, hint, report, hold: project.hold, tempo: () => transport.pace, create: newChannel }, x, y) : undefined,
+            pads: () => showPads(channel),
             midiNotes: () => report(pickMidiNotes(channel, { song, hint: showDone, hold: project.hold }, x, y)),
             detectTempo: channel.synth || channel.midi || channel.visual || isEmpty(channel) ? undefined : () => openDetectTempo(channel, { hint, setBpm: putBpm }, x, y),
             openRoll: () => toggleRoll(true),
@@ -470,6 +474,12 @@ export async function startApp(): Promise<void> {
     };
     channel.onSend = (to, data, time) => sender.send(to, data, time);
     channel.onWheel = (turned) => recording?.wheel(channel, turned);
+    channel.onHit = (note, velocity, at) => {
+      recording?.hit(channel, note, velocity, at);
+      if (transport.playing) return;
+      roll?.pressed(channel, note, velocity);
+      roll?.released(channel, note);
+    };
     channel.onRelease = (note, at) => {
       recording?.release(channel, note, at);
       roll?.released(channel, note);
@@ -689,6 +699,7 @@ export async function startApp(): Promise<void> {
     // Al deshacer un cambio de orden, las filas que ya estaban vuelven a su puesto.
     entries.sort((a, b) => channels.indexOf(a.channel) - channels.indexOf(b.channel));
     arrange();
+    padsWindow?.refresh();
     created = Math.max(created, ...state.channels.map((c) => c.id));
 
     mixer.restore(state.mixer);
@@ -810,7 +821,8 @@ export async function startApp(): Promise<void> {
   document.addEventListener('visibilitychange', sendAhead);
   /** Para avisar a las ventanas de los canales cuando se conecta o se va un equipo. */
   let known = '';
-  const player = new LivePlayer((heard) => (entries.find((e) => e.channel.midiIn === heard) ?? selected)?.channel, () => env.midi);
+  const player = new LivePlayer((heard) => (entries.find((e) => e.channel.midiIn === heard) ?? selected)?.channel, () => env.midi,
+    (channel, note) => entries.filter((e) => hitBy(e.channel.pads, { channel, note })).map((e) => e.channel));
   const resting = new Map<string, ReturnType<typeof setTimeout>>();
   links.onMove = (id, value) => {
     knobs.move(id, value);
@@ -861,6 +873,11 @@ export async function startApp(): Promise<void> {
     if (message.type === 'on' && ctx.state !== 'running') {
       wake();
       hint(t('midi.click'));
+    }
+    // Mientras se eligen los pads, un golpe es para eso.
+    if (padsWindow && message.type === 'on') {
+      padsWindow.learn({ channel: message.channel, note: message.note });
+      return player.receive(message, time);
     }
     if (links.receive(message, time)) return;
     if (message.type === 'on' && launcher?.hit(message.note)) return;
@@ -1358,6 +1375,17 @@ export async function startApp(): Promise<void> {
   }
   let practice: Practice | undefined;
   /** Practicar: más despacio o más deprisa, sin tocar la canción. */
+  let padsWindow: PadsWindow | undefined;
+  function showPads(channel: Channel): void {
+    padsWindow ??= openPads({
+      hold: project.hold, ready: () => midi.inputs.length > 0,
+      channels: () => entries.filter((e) => !e.channel.visual).map((e) => ({ channel: e.channel, color: colorOf(e) })),
+      general: (channels) => generalPads(channels.map((c) => ({ name: c.name, synth: c.synth, sample: '', pads: c.pads }))),
+      closed: () => { padsWindow = undefined; },
+    }, channel);
+    padsWindow.choose(channel);
+    findWindow('pads')?.raise();
+  }
   function practise(): void {
     practice ??= openPractice({
       hint, report, setRate, prepare: prepareRate, bpm: () => transport.bpm,

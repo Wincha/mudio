@@ -240,7 +240,7 @@ export function createRecording(host: RecordingHost) {
     const empty = !current.curve && current.lanes.size === 0 && own.every((n) => n.length === 0);
     // Encima de lo demás del patrón, en el compás en que se tocó.
     const lap = !empty && song.mode === 'pattern' ? take.lap : 0;
-    const end = lap + Math.max(...[...played.values()].flat().map((n) => n.start + n.length));
+    const end = lap + Math.max(...[...played.values()].flat().map((n) => n.start + (n.length || 1 / 24)));
     const room = current.length ?? (empty ? MAX_STEPS : song.patternLength(current));
     const fits = !current.curve && end <= room && [...played.keys()].every((c) => c.notes.length === 0);
     host.hold(true);
@@ -362,6 +362,12 @@ export function createRecording(host: RecordingHost) {
       if (notes) return notes.on(channel, note, velocity * DEFAULT_VELOCITY, now(at));
       const step = transport.playing ? now(at) : undefined;
       log.on(channel, note, velocity * DEFAULT_VELOCITY, at, step === undefined ? undefined : { step, index: song.indexAt(step) });
+    },
+    /** Un golpe en un pad: no se suelta. */
+    hit(channel: Channel, note: number, velocity: number, at: number) {
+      if (notes) return notes.hit(channel, note, velocity * DEFAULT_VELOCITY, now(at));
+      const step = transport.playing ? now(at) : undefined;
+      log.hit(channel, note, velocity * DEFAULT_VELOCITY, at, step === undefined ? undefined : { step, index: song.indexAt(step) });
     },
     release(channel: Channel, note: number, at: number) {
       notes?.off(channel, note, now(at));

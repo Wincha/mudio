@@ -64,11 +64,11 @@ export function putChannel(into: ProjectState, id: number, from: ProjectState): 
   return {
     ...rest, channels: channels.slice(0, -1).map((c) => {
       if (c.id !== id) return c;
-      const { muted, receives, midiIn, group } = c;
+      const { muted, receives, midiIn, pads, group } = c;
       const { group: _, ...own } = came;
       return {
         ...own, id, muted, mixerTrack: from.mixer.length > 0 ? came.mixerTrack : c.mixerTrack,
-        ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(group && { group }),
+        ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(pads && { pads }), ...(group && { group }),
       };
     }),
   };

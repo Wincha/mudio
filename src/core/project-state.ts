@@ -23,6 +23,7 @@ import { readSynth } from './synth.ts';
 import { readVisual } from './visual.ts';
 import { NO_NOTE_FX, readNoteFx } from './note-fx.ts';
 import { readMark } from './presets.ts';
+import { readPads } from './pads.ts';
 import { MAX_SYLLABLE } from './speech.ts';
 import { readJam, type Jam } from './jam.ts';
 import { MAX_STEPS, type PatternNote } from './notes.ts';
@@ -211,6 +212,8 @@ const STEPS: Step[] = [
   // 86: los efectos de una pista, apagados todos a la vez (`bypassed`). Las versiones anteriores los tocan.
   (p) => p,
   // 87: el grupo del rack de cada canal (`group`). Las versiones anteriores los enseñan todos.
+  (p) => p,
+  // 88: los pads que golpean a cada canal (`pads`). Las versiones anteriores solo tocan el elegido.
   (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
@@ -471,6 +474,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       pitch: number(c.pitch, -1, 1, 0), pitchRange: number(c.pitchRange, 1, 48, 2), fineTune: number(c.fineTune, -100, 100, 0),
       fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), ...(readTuned(c.tuned) && { tuned: readTuned(c.tuned) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       ...(Number.isInteger(c.midiIn) && (c.midiIn as number) >= 0 && (c.midiIn as number) < 16 && { midiIn: c.midiIn as number }),
+      ...(readPads(c.pads).length > 0 && { pads: readPads(c.pads) }),
       ...(readMark(c.preset) && { preset: readMark(c.preset) }),
       ...(text(c.group ?? '') && { group: text(c.group) }),
       ...(typeof c.receives === 'number' && Number.isSafeInteger(c.receives) && { receives: c.receives }),

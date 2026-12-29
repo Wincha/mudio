@@ -9,6 +9,9 @@ export interface Playable {
   wheel: number;
 }
 
+/** Lo que se golpea: no hay que soltarlo. */
+export interface Hittable { hit(velocity: number, at?: number): void }
+
 /** Cómo responde a la fuerza: con menos ya suena fuerte, tal cual, hay que darle más, o siempre igual. Se guarda por nombre: solo se añade. */
 export const TOUCHES = ['normal', 'soft', 'hard', 'fixed'] as const;
 export type Touch = (typeof TOUCHES)[number];
@@ -28,11 +31,17 @@ const [ALL_SOUND_OFF, ALL_NOTES_OFF] = [120, 123];
 export class LivePlayer {
   private readonly parts = new Map<number, Part>();
 
-  /** `target`, a quién toca un canal MIDI, de 0 a 15. */
-  constructor(private readonly target: (channel: number) => Playable | undefined, private readonly feel: () => Feel = () => ({ touch: 'normal', transpose: 0 })) {}
+  /** `target`, a quién toca un canal MIDI, de 0 a 15; `pads`, a quién golpea una nota suya. Si golpea a alguien, no toca nada más. */
+  constructor(private readonly target: (channel: number) => Playable | undefined, private readonly feel: () => Feel = () => ({ touch: 'normal', transpose: 0 }),
+    private readonly pads: (channel: number, note: number) => readonly Hittable[] = () => []) {}
 
   receive(message: MidiMessage, time: number): void {
     const { channel } = message;
+    if (message.type === 'on') {
+      const hits = this.pads(channel, message.note);
+      for (const h of hits) h.hit(touched(message.velocity, this.feel().touch) / 127 / DEFAULT_VELOCITY, time);
+      if (hits.length > 0) return;
+    }
     let part = this.parts.get(channel);
     if (!part) this.parts.set(channel, part = new Part(() => this.target(channel), this.feel));
     part.receive(message, time);

@@ -5,6 +5,7 @@ import { LANGUAGES, type Language } from '../languages.ts';
 import { hold, MAX_SYLLABLE } from '../speech.ts';
 import type { SynthState } from '../synth.ts';
 import { COMMON, UNITS, barSteps, MAX_BEATS, sortMarkers, type Marker } from '../markers.ts';
+import type { Pad } from '../pads.ts';
 import { DEFAULT_VELOCITY, MAX_STEPS, STEP_NOTE, type PatternNote } from '../notes.ts';
 import { defaultProject, type ChannelState, type ClipState, type PackedNote, type PatternState, type ProjectState } from '../project-state.ts';
 import { EMPTY } from '../sample-library.ts';
@@ -162,6 +163,24 @@ const drumOf = ({ synth, sample, name }: Drums) => (synth
 export function drumNote(c: Drums, note: number): number | undefined {
   const drum = drumOf(c);
   return drum !== undefined && c.sample === 'kit:Kick' && note !== STEP_NOTE ? note - TOM : drum;
+}
+
+/** Las notas que manda una batería por cada pieza, en General MIDI: con el borde de la caja y el pedal del charles. */
+const KIT: readonly (readonly [RegExp | Role, readonly number[]])[] = [
+  [/crash|splash|china/i, [49, 52, 55, 57]], [/ride/i, [51, 53, 59]], [/\btoms?\b/i, [41, 43, 45, 47, 48, 50]],
+  ['kick', [35, 36]], ['snare', [37, 38, 40]], ['clap', [39]], ['hat', [42, 44]], ['open', [26, 46]], ['perc', [54, 56, 69, 70]],
+];
+/** Los pads de cada canal con una batería que siga General MIDI. Cada pieza, al primero que la toque; lo que no es batería no cambia. */
+export function generalPads(channels: readonly (Drums & { pads?: readonly Pad[] })[], channel = DRUMS): Pad[][] {
+  const taken = new Set<unknown>();
+  return channels.map(({ name, synth, pads = [] }) => {
+    const role = guessRole(name, synth?.id);
+    const piece = synth && synth.id !== 'kick' && synth.id !== 'drum' ? undefined : KIT.find(([is]) => (typeof is === 'string' ? is === role : is.test(name)));
+    if (!piece) return [...pads];
+    if (taken.has(piece)) return [];
+    taken.add(piece);
+    return piece[1].map((note) => ({ channel, note }));
+  });
 }
 
 /** Lo que tocan los canales en la canción, o en un patrón, para un archivo MIDI. Lo silenciado y lo que no son notas, no. */

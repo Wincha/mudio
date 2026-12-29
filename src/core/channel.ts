@@ -13,6 +13,7 @@ import { renderSample, stretchSample } from './sample-renderer.ts';
 import { sameTuned, type TunedNote } from './retune.ts';
 import { NO_STRETCH, ratioOf, type Stretch } from './stretch.ts';
 import { noteEvent, patternLength, STEP_NOTE, stepNote, stepOf, STEPS, type PatternNote } from './notes.ts';
+import type { Pad } from './pads.ts';
 import type { PluginState } from './plugins.ts';
 import { createSynth, type SynthId, type SynthParams, type SynthState } from './synth.ts';
 import { eventsIn, pack, type Segment, type Sequence } from './step-sequencer.ts';
@@ -62,6 +63,8 @@ export interface ChannelSettings {
   group?: string;
   /** El canal de los equipos MIDI (de 0 a 15) que lo toca aunque no esté elegido. */
   midiIn?: number;
+  /** Las notas de los equipos MIDI que lo golpean aunque no esté elegido. */
+  pads?: readonly Pad[];
   /** El preset que se eligió. */
   preset?: PresetMark;
 }
@@ -126,6 +129,8 @@ export class Channel {
   /** Lo que se toca, para grabarlo: la nota, su fuerza y la hora, como en `noteOn`. */
   onPlay: (note: number, velocity: number, at: number) => void = () => {};
   onRelease: (note: number, at: number) => void = () => {};
+  /** Un golpe en uno de sus pads, para grabarlo. */
+  onHit: (note: number, velocity: number, at: number) => void = () => {};
   /** Los canales que reciben sus notas: en vivo suenan con él, y no se graban aparte. */
   layers: () => readonly Channel[] = () => [];
   /** Con quién suena cada tecla pulsada: se suelta ahí, aunque ya no las reciba. */
@@ -381,8 +386,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn, preset, group } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(preset && { preset }), ...(group && { group }) };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn, pads, preset, group } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(pads.length > 0 && { pads }), ...(preset && { preset }), ...(group && { group }) };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -407,6 +412,7 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.hears = to.midiIn;
+    this.struck = to.pads ?? [];
     this.within = to.group;
     this.preset = to.preset;
     this.midi = to.midi;
@@ -538,6 +544,12 @@ export class Channel {
   get midiIn(): number | undefined { return this.hears; }
   set midiIn(channel: number | undefined) {
     this.hears = channel;
+    this.changed();
+  }
+  private struck: readonly Pad[] = [];
+  get pads(): readonly Pad[] { return this.struck; }
+  set pads(to: readonly Pad[]) {
+    this.struck = to;
     this.changed();
   }
   /** En qué idioma canta. Si no canta, nada. */
@@ -805,6 +817,19 @@ export class Channel {
       if (layers.length) this.layered.set(note, layers);
     }
     this.onPlay(note, options?.velocity ?? 1, options?.pressedAt ?? performance.now());
+  }
+  /** Un golpe: suena como un paso del rack, dure lo que dure el toque. */
+  hit(velocity = 1, at = performance.now()): void {
+    for (const c of [this, ...this.layers().filter((c) => !c.muted)]) c.strike(velocity, at);
+    this.onHit(STEP_NOTE, velocity, at);
+  }
+  private strike(velocity: number, pressedAt: number): void {
+    const seconds = this.segments.at(-1)?.stepSeconds ?? this.stepSeconds ?? 15 / 130;
+    // Sin envolvente, un sample suena entero, como en el patrón.
+    const duration = this.synth || this.params.envelopeOn ? seconds : Math.max(seconds, this.seconds);
+    if (this.midi) this.toMidi(STEP_NOTE, velocity, undefined, seconds);
+    else this.instrument.noteOn(STEP_NOTE, { velocity, pressedAt, duration });
+    this.onLiveNote();
   }
   /** Suena, sin decir a nadie que se ha tocado. */
   private sound(note: number, options?: NoteOptions): void {

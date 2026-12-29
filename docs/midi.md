@@ -11,6 +11,8 @@
      > Below the devices, choose the **key sensitivity** (light, normal, heavy or always the same) and how many semitones to **transpose**.
    - Para tocar **varios sonidos a la vez**, haz que otros canales reciban las notas del elegido (menú del canal, «Recibir notas de…»). Para **partir el teclado**, dale a cada uno su zona, en la regla de su teclado: el bajo a la izquierda y el piano a la derecha.
      > To play **several sounds at once**, make other channels receive the notes of the selected one (channel menu, "Receive notes from…"). To **split the keyboard**, give each one its zone, on the ruler of its keyboard: bass on the left, piano on the right.
+   - Con una **batería electrónica** o unos pads, cada parche toca su canal sin tener que elegirlo: menú del canal, «Tocar con un pad o una batería…», elige el canal y golpea. Si tu batería sigue General MIDI, un botón los reparte todos. Cada golpe se graba como un paso del rack.
+     > With an **electronic drum kit** or pads, each one plays its own channel without selecting it: channel menu, "Play with a pad or a drum kit…", pick the channel and hit. If your kit follows General MIDI, one button fills them all in. Each hit is recorded as a rack step.
 3. Pulsa grabar y elige qué se graba: notas y mandos, solo notas o solo mandos. En modo canción, las notas van a un patrón nuevo, donde tocaste.
    > Press record and choose what to record: notes and knobs, notes only or knobs only. In song mode, notes go to a new pattern, where you played them.
 
