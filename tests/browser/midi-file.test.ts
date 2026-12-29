@@ -49,6 +49,27 @@ test('soltar un archivo MIDI lo abre como una canción, y exportarla en MIDI da 
   expect(back.parts.map((p) => p.notes.map((n) => [n.start, n.note]))).toEqual([[[0, 60], [16, 67]], [[0, 36]], [[4, 38]]]);
 });
 
+test('una canción sale como partitura, y se elige sin nada que no le toque', async ({ page }) => {
+  await page.locator('.channel').first().getByRole('button', { name: 'Paso 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
+  const win = page.getByRole('dialog', { name: /^Exportar/ });
+  await expect(win).toBeVisible();
+  await win.getByRole('button', { name: 'Qué', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: /patrón/i }).click();
+  await win.getByRole('button', { name: 'Formato', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Partitura (MusicXML)' }).click();
+  for (const name of ['Al final', 'Precisión']) await expect(win.getByRole('button', { name, exact: true })).toBeHidden();
+  await expect(win).toContainText('programa de partituras');
+  const download = page.waitForEvent('download');
+  await win.locator('button.primary').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.musicxml$/);
+  const doc = await readFile(await file.path(), 'utf8');
+  expect(doc).toContain('<score-partwise version="4.0">');
+  expect(doc.match(/<unpitched>/g)).toHaveLength(1);
+});
+
 test('uno que no es MIDI lo dice y no toca lo que había', async ({ page }) => {
   await page.evaluate(() => {
     const data = new DataTransfer();

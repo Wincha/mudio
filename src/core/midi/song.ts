@@ -126,6 +126,16 @@ export function midiToProject(file: MidiFile, title: string): ProjectState {
 
 const seven = (x: number) => Math.min(127, Math.max(0, Math.round(x)));
 
+type Drums = Pick<ChannelState, 'synth' | 'sample' | 'name'>;
+/** La pieza de batería que es un canal, en General MIDI. Nada si toca notas. */
+const drumOf = ({ synth, sample, name }: Drums) => (synth
+  ? (synth.id === 'kick' || synth.id === 'drum' ? ROLE_NOTES[guessRole(name, synth.id) ?? 'perc'] : undefined) : DRUM_NOTES[sample.replace(/^kit:/, '')]);
+/** Y la que suena con esa nota: el bombo de fábrica, a otra altura, es un timbal. */
+export function drumNote(c: Drums, note: number): number | undefined {
+  const drum = drumOf(c);
+  return drum !== undefined && c.sample === 'kit:Kick' && note !== STEP_NOTE ? note - TOM : drum;
+}
+
 /** Lo que tocan los canales en la canción, o en un patrón, para un archivo MIDI. Lo silenciado y lo que no son notas, no. */
 export function projectToMidi(state: ProjectState, title: string, pattern?: number): MidiFile {
   const { song, parts, moves } = arrange(state, pattern, false);
@@ -139,13 +149,13 @@ export function projectToMidi(state: ProjectState, title: string, pattern?: numb
   const played = state.channels.flatMap((c, i): MidiPart[] => {
     if (c.muted || c.visual) return [];
     const { sequence } = parts[i];
-    const drum = c.synth ? (c.synth.id === 'kick' || c.synth.id === 'drum' ? ROLE_NOTES[guessRole(c.name, c.synth.id) ?? 'perc'] : undefined) : DRUM_NOTES[c.sample.replace(/^kit:/, '')];
+    const drum = drumOf(c);
     const notes: MidiFileNote[] = [];
     eventsIn(sequence, 0, song.length, (start, at) => {
       const [, length, note, gain, , , , slide] = sequence.events.subarray(at);
       if (slide) return;
       notes.push({
-        start, length: length || 1, note: seven(drum === undefined ? note : c.sample === 'kit:Kick' && note !== STEP_NOTE ? note - TOM : drum),
+        start, length: length || 1, note: seven(drumNote(c, note) ?? note),
         velocity: Math.max(1, seven(gain * DEFAULT_VELOCITY * 127)),
       });
     });

@@ -85,8 +85,8 @@ Lo mismo, con una ventana cada vez y pestañas abajo.
 
 - Teclados MIDI, por cable y por Bluetooth, y grabar el micro o la tarjeta. [Cómo](docs/midi.md)
   > MIDI keyboards, over USB and Bluetooth, and recording from the mic or sound card. [How](docs/midi.md)
-- Exportar a WAV, FLAC, MP3, MIDI, vídeo y pistas sueltas, con la sonoridad medida.
-  > Export to WAV, FLAC, MP3, MIDI, video and separate tracks, with loudness measured.
+- Exportar a WAV, FLAC, MP3, MIDI, partitura, vídeo y pistas sueltas, con la sonoridad medida.
+  > Export to WAV, FLAC, MP3, MIDI, sheet music, video and separate tracks, with loudness measured.
 - Separar una canción en voz, batería, bajo y lo demás, y corregir el tono de una voz.
   > Split a song into vocals, drums, bass and the rest, and fix the pitch of a voice.
 - En 11 idiomas, sin conexión, y se maneja sin ratón y con lector de pantalla.

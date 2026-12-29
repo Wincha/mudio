@@ -12,6 +12,7 @@ import { encodeMp3, mp3Rate } from '../core/mp3.ts';
 import { amplify, gainTo, type Loudness } from '../core/loudness.ts';
 import { writeMidiFile } from '../core/midi/file.ts';
 import { projectToMidi } from '../core/midi/song.ts';
+import { projectToScore } from '../core/score.ts';
 import type { SampleData } from '../core/types.ts';
 import { encodeWav, WAV_FORMATS, wavSize, type LoopPoints, type WavFormat } from '../core/wav.ts';
 import type { MediaFiles } from './media.ts';
@@ -47,6 +48,7 @@ const FLAC: FileKind = { name: () => 'FLAC', extension: '.flac', type: 'audio/fl
 const MP3: FileKind = { name: () => 'MP3', extension: '.mp3', type: 'audio/mpeg' };
 const ZIP: FileKind = { name: () => 'ZIP', extension: '.zip', type: 'application/zip' };
 const MIDI: FileKind = { name: () => 'MIDI', extension: '.mid', type: 'audio/midi' };
+const SCORE: FileKind = { name: () => 'MusicXML', extension: '.musicxml', type: 'application/vnd.recordare.musicxml+xml' };
 const WEBM: FileKind = { name: () => 'WebM', extension: '.webm', type: 'video/webm' };
 /** Lo que lleva el audio de un vídeo, en bits por segundo. */
 const SOUND = 192000;
@@ -58,7 +60,7 @@ const AUDIBLE = 1;
 /** Los LUFS a los que se puede llevar: nada, música para bailar, la red, voz y televisión. */
 const LEVELS = [0, -9, -14, -16, -23] as const;
 const clean = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_');
-const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'mp3320', 'mp3192', 'mp3128', 'video', 'midi'] as const;
+const FORMATS = [...WAV_FORMATS, 'flac16', 'flac24', 'mp3320', 'mp3192', 'mp3128', 'video', 'midi', 'score'] as const;
 type Format = (typeof FORMATS)[number];
 /** Los bits de un FLAC; nada si es WAV. */
 const flacBits = (format: Format) => (format === 'flac16' ? 16 : format === 'flac24' ? 24 : undefined);
@@ -167,27 +169,28 @@ export function createExport(host: ExportHost) {
       const kbps = mp3Kbps(format);
       const rate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
       const video = format === 'video';
-      const midi = format === 'midi';
-      const files = split !== 'mix' && !video && !midi ? Math.max(1, stemTracks(state).length) + Number(split === 'practice') : 1;
+      /** Solo notas: no hay nada que calcular ni que elegir. */
+      const notes = format === 'midi' || format === 'score';
+      const files = split !== 'mix' && !video && !notes ? Math.max(1, stemTracks(state).length) + Number(split === 'practice') : 1;
       // Lo que ocupe un vídeo depende de la imagen: se da lo que se espera.
       const megas = (video ? seconds * (bitrate(size) + (sound ? SOUND : 0)) / 8 : kbps ? files * seconds * kbps * 125
         : files * wavSize(seconds * host.sampleRate, 2, bits ? `${bits}` : format as WavFormat)) / 1e6;
-      splitRow.hidden = video || midi;
+      splitRow.hidden = video || notes;
       // Las pistas sueltas tienen que seguir sumando lo mismo.
-      levelRow.hidden = video || midi || split !== 'mix';
-      endRow.hidden = precisionRow.hidden = midi;
+      levelRow.hidden = video || notes || split !== 'mix';
+      endRow.hidden = precisionRow.hidden = notes;
       about.hidden = video;
-      tag(about, 'text', midi ? 'export.format.midi.tip' : kbps && (ending === 'loop' || ending === 'intro') ? 'export.loop.mp3' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
+      tag(about, 'text', format === 'score' ? 'export.format.score.tip' : notes ? 'export.format.midi.tip' : kbps && (ending === 'loop' || ending === 'intro') ? 'export.loop.mp3' : kbps ? 'export.format.mp3.tip' : 'export.format.tip');
       for (const r of videoRows) r.hidden = !video;
-      info.textContent = empty ? t('export.empty') : unmarked && !midi ? t('export.loop.none') : [
+      info.textContent = empty ? t('export.empty') : unmarked && !notes ? t('export.loop.none') : [
         ...(source === 'pattern' ? [pattern.name] : []), ...(files > 1 ? [t('export.split.count', { n: files })] : []), clock(seconds),
         // Lo que ocupe un FLAC depende de la música: solo se sabe que será menos.
-        ...(midi ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${rate / 1000} kHz`,
+        ...(notes ? [] : [video ? VIDEO_SIZES[size].join(' × ') : `${rate / 1000} kHz`,
         `${bits ? '< ' : video ? '≈ ' : ''}${megas < 10 ? megas.toFixed(1) : Math.round(megas)} MB`]),
       ].join(' · ');
       const busy = running !== undefined;
       go.hidden = busy;
-      go.disabled = empty || (unmarked && !midi);
+      go.disabled = empty || (unmarked && !notes);
       cancel.hidden = bar.hidden = !busy;
       share.hidden = busy || !done;
       for (const { el } of [what, end, parts, levels, quality, precision, sizes, audio]) (el as HTMLButtonElement).disabled = busy;
@@ -213,7 +216,7 @@ export function createExport(host: ExportHost) {
       const sampleRate = kbps ? mp3Rate(host.sampleRate) : host.sampleRate;
       const each = kbps ? MP3 : bits ? FLAC : WAV;
       const video = format === 'video';
-      const kind = video ? WEBM : format === 'midi' ? MIDI : split !== 'mix' ? ZIP : each;
+      const kind = video ? WEBM : format === 'midi' ? MIDI : format === 'score' ? SCORE : split !== 'mix' ? ZIP : each;
       let to: FileSystemFileHandle | undefined;
       let written = false;
       /** Lo que suena de fuerte lo que se ha exportado. */
@@ -238,6 +241,10 @@ export function createExport(host: ExportHost) {
           const song = projectToMidi(state, state.info.title || name, pattern?.id);
           if (song.parts.length === 0) throw new Error(t('export.noNotes'));
           file = new Blob([writeMidiFile(song)], { type: MIDI.type });
+        } else if (format === 'score') {
+          const score = projectToScore(state, state.info.title || name, pattern?.id);
+          if (!score) throw new Error(t('export.noNotes'));
+          file = new Blob([score], { type: SCORE.type });
         } else if (video) {
           if (!await videoCodec(size)) throw new Error(t('export.noVideo'));
           const frames = host.media.frames();
@@ -317,7 +324,7 @@ export function createExport(host: ExportHost) {
           ...(loop && loop.start > 0 ? [t('export.looped', { from: (loop.start / sampleRate).toFixed(3), to: (loop.end / sampleRate).toFixed(3), start: loop.start, end: loop.end })] : []),
           ...(over > AUDIBLE ? [t('export.over', { db: db(over) })] : []),
           ...(host.missing() > 0 ? [t('export.missing', { n: host.missing() })] : []),
-          ...(format !== 'midi' && silent.length > 0 ? [t('export.noPlugins', { names: silent.join(', ') })] : [])].join(' '));
+          ...(format !== 'midi' && format !== 'score' && silent.length > 0 ? [t('export.noPlugins', { names: silent.join(', ') })] : [])].join(' '));
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
           console.error(e);
