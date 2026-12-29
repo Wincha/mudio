@@ -136,3 +136,28 @@ test('soltado en un canal o en el piano roll, o desde su menú, sus notas entran
   await expect(page.locator('#hint')).toContainText('«Hat»');
   await expect(page.locator('.channel')).toHaveCount(4);
 });
+
+test('con una guitarra, se puede pedir la tablatura', async ({ page }) => {
+  const save = async () => {
+    const download = page.waitForEvent('download');
+    await win.locator('button.primary').click();
+    return readFile(await (await download).path(), 'utf8');
+  };
+  await page.locator('#add').click();
+  await page.getByRole('menu').getByText('Guitar Synth').click();
+  await expect(page.locator('.channel')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  await page.locator('.channel').last().getByRole('button', { name: 'Paso 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Navegador' }).click();
+  await page.getByRole('button', { name: 'Exportar…' }).click();
+  const win = page.getByRole('dialog', { name: /^Exportar/ });
+  await win.getByRole('button', { name: 'Qué', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: /patrón/i }).click();
+  await expect(win.getByRole('button', { name: 'Tablatura', exact: true })).toBeHidden();
+  await win.getByRole('button', { name: 'Formato', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Partitura (MusicXML)' }).click();
+  expect(await save()).toContain('<sign>TAB</sign>');
+  await win.getByRole('button', { name: 'Tablatura', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'No', exact: true }).click();
+  expect(await save()).not.toContain('TAB');
+});

@@ -200,6 +200,11 @@ function partsOf(head: Tag | undefined, measures: readonly Tag[], played: readon
   const sounds = all(head, 'midi-instrument');
   const pieces = new Map(sounds.map((s) => [s.at.id, count(s, 'midi-unpitched')]));
   const notes: Read[] = [];
+  // Una tablatura con su pentagrama al lado repite lo mismo.
+  const clefs = measures.flatMap((m) => all(m, 'attributes')).flatMap((a) => all(a, 'clef')).map((c) => ({ staff: c.at.number ?? '1', tab: said(c, 'sign') === 'TAB' }));
+  const tabs = new Set(clefs.filter((c) => c.tab).map((c) => c.staff));
+  if (tabs.size > 0 && count(sounds[0], 'volume') === 0) return [];
+  const repeated = clefs.some((c) => !c.tab) ? tabs : new Set<string>();
   /** Las que siguen ligadas, y la última sílaba de cada voz. */
   const tied = new Map<string, Read>();
   let [divisions, transpose, strength] = [1, 0, 82];
@@ -239,7 +244,7 @@ function partsOf(head: Tag | undefined, measures: readonly Tag[], played: readon
         if (!find(x, 'chord')) [before, at] = [at, at + long];
         const pitch = find(x, 'pitch');
         const drawn = find(x, 'unpitched');
-        if ((!pitch && !drawn) || long <= 0) continue;
+        if ((!pitch && !drawn) || long <= 0 || repeated.has(said(x, 'staff') || '1')) continue;
         const piece = drawn && (pieces.get(find(x, 'instrument')?.at.id ?? '') ?? (DRAWN[said(drawn, 'display-step') + said(drawn, 'display-octave')] ?? 42) + 1) - 1;
         const note = piece ?? (LETTERS[said(pitch, 'step')] ?? 0) + (count(pitch, 'alter') ?? 0) + 12 * ((count(pitch, 'octave') ?? 4) + 1) + transpose;
         const voice = said(x, 'voice') || '1';

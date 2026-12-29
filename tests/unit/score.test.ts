@@ -3,7 +3,8 @@ import { createKit } from '../../src/core/kit.ts';
 const KIT = createKit().map((k) => k.name);
 import { buildDemo, DEMOS } from '../../src/core/demos.ts';
 import { defaultProject, type PackedNote, type ProjectState } from '../../src/core/project-state.ts';
-import { keyOf, projectToScore, spell } from '../../src/core/score.ts';
+import { readScore } from '../../src/core/score-read.ts';
+import { hasTab, keyOf, projectToScore, spell } from '../../src/core/score.ts';
 
 /** Un proyecto con esas notas (paso, duración, nota) en un canal melódico y el patrón puesto en la canción. */
 function song(notes: [number, number, number][], more: Partial<ProjectState> = {}): ProjectState {
@@ -128,6 +129,21 @@ describe('partitura', () => {
     const doc = xml(p);
     expect(doc.match(/<syllabic>\w+<\/syllabic><text>\w+<\/text>/g)).toEqual([
       '<syllabic>begin</syllabic><text>ca</text>', '<syllabic>end</syllabic><text>sa</text>', '<syllabic>single</syllabic><text>sol</text>']);
+  });
+
+  test('una guitarra lleva debajo su tablatura, muda, y al volver a abrirla no sale dos veces', () => {
+    const p = song([[0, 8, 40], [0, 8, 47], [0, 8, 52], [8, 8, 64], [16, 4, 66]]);
+    p.channels[0] = { ...p.channels[0], name: 'Guitarra', synth: { id: 'guitar', params: {} } as never };
+    expect(hasTab(p)).toBe(true);
+    expect(xml(p)).not.toContain('TAB');
+    const doc = projectToScore(p, 'Prueba', undefined, 'es', true)!;
+    const tab = doc.slice(doc.indexOf('<part id="P2">'));
+    expect(doc).toContain('<part-name>Guitarra (TAB)</part-name>');
+    expect(tab).toContain('<clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines><staff-tuning line="1"><tuning-step>E</tuning-step><tuning-octave>2</tuning-octave>');
+    expect([...tab.matchAll(/<string>(\d)<\/string><fret>(\d+)</g)].map(([, s, f]) => `${s}:${f}`)).toEqual(['6:0', '5:2', '4:2', '1:0', '1:2']);
+    expect(tab).not.toContain('<accidental>');
+    checkBars(doc);
+    expect(readScore(doc).parts.map((x) => [x.name, x.notes.length])).toEqual([['Guitarra', 5]]);
   });
 
   test('la letra del karaoke va debajo de su melodía', () => {

@@ -11,6 +11,7 @@ import { type SongKey } from './song-key.ts';
 import { LANGUAGES, type Language } from './languages.ts';
 import { lyricsOnNotes, type LyricLine } from './lyrics.ts';
 import { eventsIn } from './step-sequencer.ts';
+import { fingerings, tuningFor } from './tablature.ts';
 
 /** Partes de una negra y de un paso: caben fusas y tresillos de semicorchea. */
 const QUARTER = 24;
@@ -238,6 +239,8 @@ interface Part {
   /** El de General MIDI. Sin él, es la batería. */
   program?: number;
   raw: { start: number; end: number; note: number; text?: string }[];
+  /** Si es la tablatura de la anterior, lo que suena cada cuerda. */
+  tab?: readonly number[];
 }
 
 /** Con qué claves: dos pentagramas, si va de un lado a otro del teclado. */
@@ -253,8 +256,11 @@ function clefsOf({ program = 0, raw }: Part): Clef[] {
   return [middle < 57 ? BASS : TREBLE];
 }
 
+/** Si algo de lo que suena se toca con trastes. */
+export const hasTab = (state: ProjectState) => state.channels.some((c) => !c.muted && !c.visual && tuningFor(programOf(c), [60]) !== undefined);
+
 /** La partitura de la canción, o de un patrón. Nada si no hay notas. Se escribe derecho: ni el swing ni los efectos de nota. */
-export function projectToScore(state: ProjectState, title: string, pattern?: number, language: string = 'es'): string | undefined {
+export function projectToScore(state: ProjectState, title: string, pattern?: number, language: string = 'es', tabs = false): string | undefined {
   // La que se eligió en el karaoke; si no, el único canal que se llame como una.
   const named = state.channels.filter((c) => !c.muted && !c.visual && /\b(voz|veu|voice|vocals?|voix|voce|ahots\w*|canto?|melod\w*|mélod\w*|lead)\b/i.test(c.name));
   const chosen = state.channels.find((c) => c.visual?.id === 'karaoke' && c.visual.params.melody)?.visual!.params.melody;
@@ -291,6 +297,8 @@ export function projectToScore(state: ProjectState, title: string, pattern?: num
       }
     });
     if (part.raw.length > 0) parts.push(part);
+    const tab = tabs && part.raw.length > 0 ? tuningFor(part.program!, part.raw.map((n) => n.note)) : undefined;
+    if (tab) parts.push({ ...part, name: `${c.name} (TAB)`, raw: part.raw.map(({ start, end, note }) => ({ start, end, note })), tab });
     if (c.id === melody && lines.length > 0 && !part.raw.some((n) => n.text)) putLyrics(part.raw, lines, c.synth?.id === 'voice' ? LANGUAGES[c.synth.params.language ?? 0] ?? spoken : spoken);
   });
   if (drums.raw.length > 0) parts.push(drums);
@@ -319,13 +327,13 @@ function putLyrics(raw: Part['raw'], lines: readonly LyricLine[], language: Lang
   lyricsOnNotes(lines, tops.map((n) => ({ start: n.start / STEP })), language).forEach((text, i) => { if (text) tops[i].text = text; });
 }
 
-function scorePart({ name, program, raw }: Part, i: number): string {
+function scorePart({ name, program, raw, tab }: Part, i: number): string {
   const id = `P${i + 1}`;
   if (program !== undefined) {
     // El canal 10 es el de la batería.
     const channel = i % 15 < 9 ? i % 15 + 1 : i % 15 + 2;
     return `<score-part id="${id}"><part-name>${escape(name)}</part-name><score-instrument id="${id}-I1"><instrument-name>${escape(name)}</instrument-name></score-instrument>`
-      + `<midi-instrument id="${id}-I1"><midi-channel>${channel}</midi-channel><midi-program>${program + 1}</midi-program></midi-instrument></score-part>`;
+      + `<midi-instrument id="${id}-I1"><midi-channel>${channel}</midi-channel><midi-program>${program + 1}</midi-program>${tab ? '<volume>0</volume>' : ''}</midi-instrument></score-part>`;
   }
   const pieces = [...new Set(raw.map((n) => n.note))].sort((a, b) => a - b);
   return `<score-part id="${id}"><part-name>${escape(name)}</part-name>${pieces.map((n) => `<score-instrument id="${id}-I${n}"><instrument-name>${PIECES[n] ?? 'Tom'}</instrument-name></score-instrument>`).join('')}`
@@ -337,14 +345,18 @@ interface Whole { measures: readonly Measure[]; key: Key; bpm: readonly number[]
 function writePart(part: Part, index: number, { measures, key: { fifths, minor }, bpm, markers }: Whole): string {
   const drum = part.program === undefined;
   const beats = beatsOf(measures, part.raw.map((n) => n.start).sort((a, b) => a - b));
-  const clefs = drum ? [{ sign: 'percussion', line: 2 }] : clefsOf(part);
+  const { tab } = part;
+  const clefs: Clef[] = tab ? [{ sign: 'TAB', line: 5 }] : drum ? [{ sign: 'percussion', line: 2 }] : clefsOf(part);
   const staves = clefs.map((_, s) => part.raw.filter((n) => clefs.length === 1 || (n.note < 60) === (s === 1)));
   const voices = staves.flatMap((raw, staff) => {
     // En la batería, los pies abajo y las manos arriba; cada golpe llega al siguiente, sin pasar de su tiempo.
     const lines = drum ? [raw.filter((n) => n.note !== 36), raw.filter((n) => n.note === 36)].filter((l) => l.length > 0) : [raw];
-    return lines.flatMap((line, at) => (drum ? [hits(settle(line, beats), beats)] : voicesOf(settle(line, beats)))
+    return lines.flatMap((line, at) => (tab ? [strums(settle(line, beats))] : drum ? [hits(settle(line, beats), beats)] : voicesOf(settle(line, beats)))
       .map((groups, v) => ({ groups, staff: staff + 1, number: staff * VOICES + at + v + 1, up: drum ? line[0].note !== 36 : undefined, next: 0 })));
   });
+
+  const found = tab && fingerings(voices[0].groups.map((g) => g.notes.map((n) => n.note)), tab);
+  const places = found && new Map(voices[0].groups.map((g, i) => [g, found[i]]));
 
   let before = '';
   const written = measures.map((m, i) => {
@@ -354,7 +366,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
     const attributes = [
       i === 0 ? `<divisions>${QUARTER}</divisions><key><fifths>${drum ? 0 : fifths}</fifths></key>` : '',
       meter !== before ? `<time><beats>${count}</beats><beat-type>${unit}</beat-type></time>` : '',
-      i === 0 ? `${clefs.length > 1 ? `<staves>${clefs.length}</staves>` : ''}${clefs.map((c, n) => `<clef${clefs.length > 1 ? ` number="${n + 1}"` : ''}><sign>${c.sign}</sign><line>${c.line}</line>${c.octave ? `<clef-octave-change>${c.octave}</clef-octave-change>` : ''}</clef>`).join('')}` : '',
+      i === 0 ? `${clefs.length > 1 ? `<staves>${clefs.length}</staves>` : ''}${clefs.map((c, n) => `<clef${clefs.length > 1 ? ` number="${n + 1}"` : ''}><sign>${c.sign}</sign><line>${c.line}</line>${c.octave ? `<clef-octave-change>${c.octave}</clef-octave-change>` : ''}</clef>`).join('')}${tab ? staffDetails(tab) : ''}` : '',
     ].join('');
     before = meter;
     const here = markers.filter(({ step }) => step * STEP >= m.from && step * STEP < end);
@@ -381,7 +393,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
     }).filter(({ voice, mine }, n, all) => mine.length > 0 || all.findIndex((x) => x.voice.staff === voice.staff) === n);
     /** Las alteraciones que ya se han escrito en el compás, por pentagrama y sitio. Van en el orden en que se leen. */
     const marks = new Map<string, string>();
-    if (!drum) {
+    if (!drum && !tab) {
       const shown = new Map<string, number>();
       const order = lines.flatMap(({ voice, mine }) => mine.map((g) => ({ g, staff: voice.staff }))).sort((a, b) => a.g.start - b.g.start);
       for (const { g, staff } of order) {
@@ -423,7 +435,9 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
         for (const p of drawn[n]) {
           const [stop, start] = [p.from > g.start, p.from + p.long < g.end];
           const group = tuplet(p);
-          g.notes.forEach(({ note, text }, k) => {
+          const strings = places?.get(g);
+          g.notes.map((n, i) => ({ ...n, on: strings?.[i] })).filter((n) => !strings || n.on).forEach(({ note: said, text, on }, k) => {
+            const note = on ? tab![on.string - 1] + on.fret : said;
             const ties = `${stop ? '<tie type="stop"/>' : ''}${start ? '<tie type="start"/>' : ''}`;
             const tied = `${stop ? '<tied type="stop"/>' : ''}${start ? '<tied type="start"/>' : ''}`;
             const place = drum ? PLACES[note] ?? tomPlace(note) : undefined;
@@ -432,7 +446,7 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
             body.push(`<note>${k > 0 ? '<chord/>' : ''}${place ? `<unpitched><display-step>${place[0]}</display-step><display-octave>${place[1]}</display-octave></unpitched>`
               : `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octave}</octave></pitch>`}<duration>${p.long}</duration>${ties}`
               + `${drum ? `<instrument id="P${index + 1}-I${note}"/>` : ''}<voice>${voice.number}</voice>${figure(p, mark)}${voice.up === undefined ? '' : `<stem>${voice.up ? 'up' : 'down'}</stem>`}`
-              + `${place?.[2] ? `<notehead>${place[2]}</notehead>` : ''}${staff}${k === 0 ? joined.get(p) ?? '' : ''}${notations(tied + (k === 0 ? group : ''))}${text && p.from === g.start ? lyric(text, voice.groups, g) : ''}</note>`);
+              + `${place?.[2] ? `<notehead>${place[2]}</notehead>` : ''}${staff}${k === 0 ? joined.get(p) ?? '' : ''}${notations(tied + (k === 0 ? group : '') + (on ? `<technical><string>${on.string}</string><fret>${on.fret}</fret></technical>` : ''))}${text && p.from === g.start ? lyric(text, voice.groups, g) : ''}</note>`);
           });
         }
         at = to;
@@ -444,6 +458,20 @@ function writePart(part: Part, index: number, { measures, key: { fifths, minor }
   });
   return `<part id="P${index + 1}">\n${written.join('\n')}\n</part>`;
 }
+
+/** En una tablatura, lo que empieza a la vez es un acorde, y suena hasta el siguiente. */
+function strums(groups: readonly Written[]): Written[] {
+  const all = [...Map.groupBy(groups, (g) => g.start).values()].map((same) => ({
+    start: same[0].start, end: Math.max(...same.map((g) => g.end)), notes: same.flatMap((g) => g.notes).sort((a, b) => a.note - b.note),
+  })).sort((a, b) => a.start - b.start);
+  return all.map((g, i) => ({ ...g, end: Math.min(g.end, all[i + 1]?.start ?? Infinity) }));
+}
+
+/** Las cuerdas, de abajo arriba. */
+const staffDetails = (tuning: readonly number[]) => `<staff-details><staff-lines>${tuning.length}</staff-lines>${[...tuning].reverse().map((note, i) => {
+  const { step, octave } = spell(note, 0);
+  return `<staff-tuning line="${i + 1}"><tuning-step>${step}</tuning-step><tuning-octave>${octave}</tuning-octave></staff-tuning>`;
+}).join('')}</staff-details>`;
 
 /** Los golpes duran hasta el siguiente, o lo que quede de su tiempo: un silencio detrás de cada uno no se lee. */
 function hits(groups: readonly Written[], beats: readonly Beat[]): Written[] {
