@@ -88,6 +88,7 @@ import { createRecording, type Recording } from './recording.ts';
 import { askAgreement } from './agreement.ts';
 import { dropSound, soundOf } from './sound-drag.ts';
 import { createStepScroll } from './step-scroll.ts';
+import { createRackGroups } from './rack-groups.ts';
 import { createRackEdge } from './rack-edge.ts';
 import { shapeParamName } from './envelope-tab.ts';
 import { synthParamName } from './synth.ts';
@@ -340,6 +341,7 @@ export async function startApp(): Promise<void> {
 
   /** Pone el canal en el rack, en esa posición. */
   function add(channel: Channel, at = entries.length, id = ++created): void {
+    channel.group ??= groups.current;
     channel.setTempo(applied);
     channel.songTempo = transport.bpm;
     channel.mainPitch = pitch;
@@ -368,6 +370,7 @@ export async function startApp(): Promise<void> {
             },
             clone: () => report(channel.clone().then((copy) => add(copy, entries.indexOf(entry) + 1))),
             remove: () => remove(entry),
+            group: () => groups.choose(channel, x, y),
             up: entries.indexOf(entry) > 0 ? () => move(entry, -1) : undefined,
             down: entries.indexOf(entry) < entries.length - 1 ? () => move(entry, 1) : undefined,
             fill: () => openFill(channel, { hint, hold: project.hold, color: colorOf(entry) }),
@@ -414,6 +417,7 @@ export async function startApp(): Promise<void> {
     };
     channel.id = id;
     channel.onChange(tint);
+    channel.onChange(groups.refresh);
     channel.onPlay = (note, velocity, at) => {
       recording?.play(channel, note, velocity, at);
       if (!transport.playing) roll?.pressed(channel, note, velocity);
@@ -446,9 +450,14 @@ export async function startApp(): Promise<void> {
     arrange();
     project.touch();
   }
+  const groups = createRackGroups({ rows: () => entries, selected: () => selected?.channel, song });
+  $('rack-title').querySelector('span')!.after(groups.el);
   function move(entry: Entry, by: number): void {
     const focused = entry.row.el.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
-    moveTo(entry, entries.indexOf(entry) + by);
+    // Entre los que se ven: con un grupo elegido, los demás no cuentan.
+    let at = entries.indexOf(entry) + by;
+    while (entries[at]?.row.el.hidden) at += by;
+    moveTo(entry, at);
     focused?.focus();
     entry.row.el.scrollIntoView({ block: 'nearest' });
     say(t('channel.moved', { name: entry.channel.name, n: entries.indexOf(entry) + 1, all: entries.length }));
@@ -482,6 +491,7 @@ export async function startApp(): Promise<void> {
     for (const { channel } of entries) if (channel.receives === entry.id) channel.receives = undefined;
     entry.channel.dispose();
     tint();
+    groups.refresh();
     graph?.refresh();
     mixerView?.refresh();
   }
@@ -496,6 +506,7 @@ export async function startApp(): Promise<void> {
     releaseKeys();
     selected = entry;
     for (const e of entries) e.row.setSelected(e === entry);
+    groups.refresh();
     // Donde se ve una cosa cada vez, el elegido puede quedar fuera de la pantalla: también el que se acaba de crear.
     if (isCompact() || !grows()) entry?.row.el.scrollIntoView({ block: 'nearest' });
     tint();
@@ -631,6 +642,7 @@ export async function startApp(): Promise<void> {
     if (fresh) {
       song.start = 0;
       patternStart = 0;
+      groups.reset();
       playlist?.setPosition(0);
       select(entries[0]);
       // En pantallas pequeñas, lo abierto se enseña.
@@ -990,9 +1002,16 @@ export async function startApp(): Promise<void> {
   const rack = makeMovable($('rack'), $('rack-title'), () => project.keepLayout());
   let placed = false;
   function layOut(): void {
-    // Sin título, el botón del graph editor va en el pie.
-    if (isCompact()) $('add').after($('open-graph'));
-    else $('rack-title').append($('open-graph'));
+    // Sin título, sus botones van en el pie.
+    if (isCompact()) {
+      $('add').after($('open-graph'));
+      // En vertical, el pie va lleno.
+      if (document.documentElement.dataset.compact === 'tall') $('channels').before(groups.el);
+      else $('add').after(groups.el);
+    } else {
+      $('rack-title').querySelector('span')!.after(groups.el);
+      $('rack-title').append($('open-graph'));
+    }
     placeSwing();
     widen();
     // Sin botón de parar, reproducir para: su ayuda lo dice.
@@ -1673,6 +1692,7 @@ export async function startApp(): Promise<void> {
     }
     metronome.syncTo(song);
     refreshCurves();
+    groups.refresh();
     launcher?.refresh();
     jamView?.refresh();
     // Parado, un bucle nuevo mueve dónde se empezará.
@@ -1694,6 +1714,7 @@ export async function startApp(): Promise<void> {
   };
 
   const readAgain = () => {
+    groups.refresh();
     mixerView?.refresh();
     // Elegir otra vez el mismo patrón hace que canales, ventanas y playlist se vuelvan a leer.
     song.select(song.current);

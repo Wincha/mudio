@@ -58,6 +58,8 @@ export interface ChannelSettings {
   noteFx: NoteFx;
   /** Si está, toca también las notas de ese canal. */
   receives?: number;
+  /** El grupo del rack en el que va, por su nombre. Solo es para ver menos a la vez. */
+  group?: string;
   /** El canal de los equipos MIDI (de 0 a 15) que lo toca aunque no esté elegido. */
   midiIn?: number;
   /** El preset que se eligió. */
@@ -340,8 +342,8 @@ export class Channel {
   }
 
   get settings(): ChannelSettings {
-    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn, preset } = this;
-    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(preset && { preset }) };
+    const { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, stretch, tuned, params, synth, midi, visual, time, noteFx, receives, midiIn, preset, group } = this;
+    return { name, color, volume, pan, muted, mixerTrack, pitch, pitchRange, fineTune, fx, ...(stretch && { stretch }), ...(tuned && { tuned }), params, synth, midi, visual, time, noteFx, ...(receives !== undefined && { receives }), ...(midiIn !== undefined && { midiIn }), ...(preset && { preset }), ...(group && { group }) };
   }
 
   /** Pone todos los ajustes a la vez. */
@@ -366,6 +368,7 @@ export class Channel {
       this.instrument.setSynth(this.synth);
     }
     this.hears = to.midiIn;
+    this.within = to.group;
     this.preset = to.preset;
     this.midi = to.midi;
     this.visual = to.visual;
@@ -496,6 +499,12 @@ export class Channel {
   }
   /** En qué idioma canta. Si no canta, nada. */
   get language(): Language | undefined { return this.synth?.id === 'voice' ? LANGUAGES[this.synth.params.language ?? 0] : undefined; }
+  private within?: string;
+  get group(): string | undefined { return this.within; }
+  set group(name: string | undefined) {
+    this.within = name;
+    this.changed();
+  }
   get receives(): number | undefined { return this.from; }
   set receives(id: number | undefined) {
     this.from = id;

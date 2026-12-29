@@ -59,6 +59,8 @@ export interface ChannelActions {
   /** Si el graph editor está abierto. */
   graph: boolean;
   remove(): void;
+  /** Elige en qué grupo del rack va. */
+  group(): void;
   /** Lo sube o lo baja un puesto. Sin ello, ya está en ese extremo. */
   up?(): void;
   down?(): void;
@@ -95,6 +97,7 @@ export function openChannelMenu(channel: Channel, x: number, y: number, actions:
       { label: t('menu.rename'), run: () => openRename(channel, x, y, (name, color) => channel.describe(name, color)) },
       { label: t('menu.up'), shortcut: shortcut('Alt+↑'), disabled: !actions.up, run: () => actions.up?.() },
       { label: t('menu.down'), shortcut: shortcut('Alt+↓'), disabled: !actions.down, run: () => actions.down?.() },
+      { label: t('menu.group'), checked: channel.group !== undefined, run: actions.group },
       { label: t('menu.newTrack'), disabled: !actions.newTrack, run: () => actions.newTrack?.() },
     ],
     [

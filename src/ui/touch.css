@@ -28,6 +28,7 @@
 /* --- rack --- */
 [data-touch] .rack-title { height: 40px; }
 [data-touch] .rack-title .knob { width: 30px; height: 30px; }
+[data-touch] .rack-title #rack-filter { width: auto; height: 34px; padding: 0 12px; }
 [data-touch] .rack-title button { width: 40px; height: 34px; padding: 8px 11px; }
 [data-touch] .channel .led { width: 28px; height: 36px; }
 /* La raya es fina: se acierta también al lado. */

@@ -210,6 +210,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 86: los efectos de una pista, apagados todos a la vez (`bypassed`). Las versiones anteriores los tocan.
   (p) => p,
+  // 87: el grupo del rack de cada canal (`group`). Las versiones anteriores los enseñan todos.
+  (p) => p,
 ];
 export const PROJECT_VERSION = STEPS.length + 1;
 /**
@@ -470,6 +472,7 @@ export function readProject(raw: unknown, version = object(raw).version): Projec
       fx: readSampleFx(c.fx), ...(readStretch(c.stretch) && { stretch: readStretch(c.stretch) }), ...(readTuned(c.tuned) && { tuned: readTuned(c.tuned) }), synth: readSynth(c.synth), visual: readVisual(c.visual), midi: readMidiOut(c.midi), time: readTime(c.time), noteFx: readNoteFx(c.noteFx),
       ...(Number.isInteger(c.midiIn) && (c.midiIn as number) >= 0 && (c.midiIn as number) < 16 && { midiIn: c.midiIn as number }),
       ...(readMark(c.preset) && { preset: readMark(c.preset) }),
+      ...(text(c.group ?? '') && { group: text(c.group) }),
       ...(typeof c.receives === 'number' && Number.isSafeInteger(c.receives) && { receives: c.receives }),
       params: {
         root: number(params.root, 0, 127, DEFAULTS.root),
