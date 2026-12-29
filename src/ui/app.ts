@@ -53,6 +53,7 @@ import { openPads, type PadsWindow } from './pads.ts';
 import { openPractice, type Practice } from './practice.ts';
 import { openSheet } from './song-sheet.ts';
 import { openTap } from './tap.ts';
+import { openTranspose } from './transpose.ts';
 import { createChannelRow } from './channel-row.ts';
 import { createChannelSounds, type Entry } from './channel-sounds.ts';
 import { toggleChannelWindow } from './channel-window.ts';
@@ -1395,6 +1396,10 @@ export async function startApp(): Promise<void> {
     });
     findWindow('practice')?.raise();
   }
+  const transpose = () => openTranspose({
+    hint, report, hold: project.hold, capture, change: (state) => project.change(state, song.current.id), of: song,
+    play: () => { if (!transport.playing) void resume(); },
+  });
   play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
   $('stop').onclick = () => {
     // Ya parado, olvida dónde se había puesto a empezar: vuelve al principio del todo.
@@ -1547,7 +1552,7 @@ export async function startApp(): Promise<void> {
             if (selected) openMelody(selected.channel, { hint, hold: project.hold, chords: patternChords, key: song.key });
           };
           roll = createPianoRoll(selected!.channel, {
-            hint, chords: patternChords, bars: patternBars, song, hold: project.hold,
+            hint, chords: patternChords, bars: patternBars, song, hold: project.hold, transpose,
             channels: () => entries.map((e) => ({ channel: e.channel, color: colorOf(e) })),
             ghosts: {
               get: () => env.ghosts,
@@ -1703,7 +1708,7 @@ export async function startApp(): Promise<void> {
                 report(saveEnvironment(env));
               },
             },
-            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range), practise, sheet: showSheet,
+            seek: seekSong, timeOf: songSeconds, setBpm: putBpm, redo: (range) => recording!.redo(range), practise, sheet: showSheet, transpose,
           });
           waves.on = wantsWaves();
           return playlist.el;

@@ -908,6 +908,7 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .practice-now strong { font-size: 19px; font-variant-numeric: tabular-nums; }
 .practice-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .practice-quick .key { padding: 5px 9px; }
+.tab-transpose .bring-list { max-height: min(240px, 34dvh); }
 .tab-practice p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
 .tab-pads { display: grid; gap: 12px; width: 380px; max-width: 100%; box-sizing: border-box; padding: 14px; }
 .tab-pads p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
@@ -918,7 +919,7 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .pads-channel[aria-pressed=true] { border-color: var(--own); background: color-mix(in srgb, var(--own) 22%, transparent); }
 .pads-note { padding: 4px 8px; font-variant-numeric: tabular-nums; }
 .tab-pads .melody-foot { flex-wrap: wrap; }
-.window:has(:is(.tab-feel, .tab-tap, .tab-sheet, .tab-practice, .tab-pads)) { min-width: 0; }
+.window:has(:is(.tab-feel, .tab-tap, .tab-sheet, .tab-practice, .tab-transpose, .tab-pads)) { min-width: 0; }
 /* La letra con los acordes. */
 .tab-sheet { display: grid; gap: 10px; box-sizing: border-box; width: min(620px, var(--room) - 24px); padding: 12px; }
 .tab-sheet p { margin: 0; }

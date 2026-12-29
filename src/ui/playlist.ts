@@ -71,6 +71,7 @@ export interface PlaylistEvents {
   redo(range: readonly [number, number]): void;
   practise(): void;
   sheet(): void;
+  transpose(): void;
   follow: Following;
   /** La onda de los patrones: la de cada uno, si está calculada, y si se quieren ver. */
   waves: { get(): boolean; set(on: boolean): void; of(pattern: Pattern): PatternWave | undefined };
@@ -162,7 +163,7 @@ function numberOf(x: object): number {
 }
 
 /** Playlist: lista de patrones, regla, pistas y clips. */
-export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, dropAll, shifted, timeOf, setBpm, redo, practise, sheet, heard, waves }: PlaylistEvents): Playlist {
+export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve, newCurve, launch, follow, audio, audioMenu, drop, dropAll, shifted, timeOf, setBpm, redo, practise, sheet, transpose, heard, waves }: PlaylistEvents): Playlist {
   /** El canal que se coloca al dibujar, en vez del patrón elegido: el del último clip de audio pulsado. */
   let brush: Player | undefined;
   const loudness = (gain: number) => (gain > 0 ? `${gain > 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB` : '−∞ dB');
@@ -697,7 +698,7 @@ export function createPlaylist(song: Song, { hint, seek, patternMenu, editCurve,
   ruler.onpointerleave = () => hint('');
 
   const markers = createMarkers(song, {
-    marks, ruler, hint, seek, shifted, timeOf, setBpm, redo, practise, sheet,
+    marks, ruler, hint, seek, shifted, timeOf, setBpm, redo, practise, sheet, transpose,
     barAt(step) {
       const bars = barsUntil(song.markers, step + 1);
       const { step: from, beats, unit } = bars[bars.length - 1];

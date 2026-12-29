@@ -44,6 +44,8 @@ export interface RollHost {
   bars(until: number): readonly Bar[];
   /** De donde sale su tonalidad, que se elige aquí. */
   song: { key: SongKey | undefined };
+  /** Sube o baja la canción entera. */
+  transpose(): void;
 }
 
 /** Cuánto se retrasa cada nota de un acorde al rasguearlo: cuatro «ticks», que no llegan a medio paso. */
@@ -231,6 +233,7 @@ export function createPianoRoll(start: Channel, host: RollHost, ...extra: HTMLEl
         { label: t(`scale.${scale}`), checked: key?.scale === scale, run: () => { host.song.key = { ...key!, scale }; } }))) },
       { label: t('key.lock'), checked: key?.lock === true, disabled: !key, run: () => { host.song.key = { root: key!.root, scale: key!.scale, ...(!key!.lock && { lock: true }) }; } },
       { label: t('key.fit'), disabled: !key, run: () => change((notes) => fitToKey(notes, key!)) },
+      { label: t('transpose.menu'), run: host.transpose },
     ];
     openMenu(left, bottom, t('roll.tools'), [left_, [{ title: t('key'), items: scales }, { title: t('chords'), items: song }, { title: t('roll.chord'), items: chords }]]);
   }
