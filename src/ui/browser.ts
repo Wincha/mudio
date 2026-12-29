@@ -36,6 +36,8 @@ export interface BrowserHost {
   toSample(sound: Sound, x: number, y: number): void;
   /** `opened`, cuando ya está puesta: se puede cancelar para no perder lo de antes. */
   openSong(file: FileNode, opened: () => void): void;
+  /** La lista de canciones para un concierto, y ponerle una. */
+  setlist: { open(): void; add(file: FileNode): void };
   /** Trae canales de esa canción a la que hay abierta. */
   bringFrom(file: FileNode, x: number, y: number): void;
   addFolder(kind: FolderKind): Promise<UserFolder | undefined>;
@@ -66,6 +68,7 @@ const ICONS = {
   plugin: '<svg viewBox="0 0 16 16"><path d="M5.5 2v3.5M10.5 2v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5V15"/></svg>',
   find: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
   star: '<svg viewBox="0 0 16 16"><path d="M8 1.8l1.9 4 4.4.5-3.3 3 .9 4.4L8 11.5l-3.9 2.2.9-4.4-3.3-3 4.4-.5z"/></svg>',
+  setlist: '<svg viewBox="0 0 16 16"><path d="M6 3.5h8.5M6 8h8.5M6 12.5h8.5M1.5 2l2.5 1.5L1.5 5zM2 8h1M2 12.5h1"/></svg>',
   add: '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
 };
 
@@ -131,6 +134,7 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     tag(name, 'title', 'browser.song.tip', { name: file.name });
     placed(name, 'song', path);
     name.onclick = () => host.openSong(file, () => mark('song', path));
+    onMenu(name, (x, y) => openMenu(x, y, file.name, [[[{ label: t('setlist.addOne'), run: () => host.setlist.add(file) }]]]));
     // Lo que dice de sí, en cuanto se lea. Se lee solo el principio del archivo.
     void file.open().then(songInfo).then(({ title, author, genre }) => {
       if (genre) name.append(genreOf(genre));
@@ -320,8 +324,11 @@ export function createBrowser(env: Environment, host: BrowserHost): Browser {
     const add = label(make('button', 'entry add'), 'add', known('folders.add'));
     add.type = 'button';
     add.onclick = () => report(host.addFolder(kind).then((folder) => { if (folder) root(kind, folder, true).open(); }));
+    const list = label(make('button', 'entry'), 'setlist', known('setlist.menu'));
+    list.type = 'button';
+    list.onclick = host.setlist.open;
     const own = make('div', '');
-    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [instruments.el, factory.el] : [demos.el]), own, add);
+    const el = make('section', '', tag(make('h3', ''), 'text', kind), ...(kind === 'folders' ? [instruments.el, factory.el] : [list, demos.el]), own, add);
     return { kind, own, el };
   });
   const tree = make('div', 'tree', ...sections.map(({ el }) => el), pluginSection);

@@ -910,6 +910,22 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .practice-quick .key { padding: 5px 9px; }
 .tab-transpose .bring-list { max-height: min(240px, 34dvh); }
 .tab-practice p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
+.tab-setlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 400px; max-width: 100%; box-sizing: border-box; padding: 14px; }
+.tab-setlist .line { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tab-setlist [hidden] { display: none; }
+.tab-setlist .line .key { min-height: 34px; padding: 6px 12px; }
+.setlist-now { display: grid; gap: 4px; }
+.setlist-now strong { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.setlist-now p { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.setlist-songs { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; max-height: min(320px, 40dvh); overflow-y: auto; overscroll-behavior: contain; }
+.setlist-row { display: flex; gap: 4px; }
+.setlist-row button { min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.setlist-row button:disabled { opacity: .35; cursor: default; }
+.setlist-song { flex: 1; min-width: 0; padding: 4px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.setlist-row .setlist-song[aria-current] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.setlist-icon { display: grid; flex: 0 0 34px; place-items: center; padding: 0; }
+.setlist-icon svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.setlist-row .setlist-icon[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .tab-pads { display: grid; gap: 12px; width: 380px; max-width: 100%; box-sizing: border-box; padding: 14px; }
 .tab-pads p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
 .pads-list { display: grid; gap: 4px; max-height: 320px; overflow-y: auto; }
@@ -919,7 +935,7 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .pads-channel[aria-pressed=true] { border-color: var(--own); background: color-mix(in srgb, var(--own) 22%, transparent); }
 .pads-note { padding: 4px 8px; font-variant-numeric: tabular-nums; }
 .tab-pads .melody-foot { flex-wrap: wrap; }
-.window:has(:is(.tab-feel, .tab-tap, .tab-sheet, .tab-practice, .tab-transpose, .tab-pads)) { min-width: 0; }
+.window:has(:is(.tab-feel, .tab-tap, .tab-sheet, .tab-practice, .tab-transpose, .tab-setlist, .tab-pads)) { min-width: 0; }
 /* La letra con los acordes. */
 .tab-sheet { display: grid; gap: 10px; box-sizing: border-box; width: min(620px, var(--room) - 24px); padding: 12px; }
 .tab-sheet p { margin: 0; }

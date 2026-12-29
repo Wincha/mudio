@@ -71,7 +71,7 @@
 [data-touch] .handle { width: 28px; }
 [data-touch] .handle.end { margin-left: -28px; }
 [data-touch] .piano .white, [data-touch] .piano .black { -webkit-touch-callout: none; }
-[data-touch] :is(.melody-foot .key, .practice-quick .key, .pads-row button, .lyrics-row .key, .lyrics-lines button, .tuner-mic, .curve-row .key) { min-height: 38px; }
+[data-touch] :is(.melody-foot .key, .practice-quick .key, .pads-row button, .setlist-row button, .lyrics-row .key, .lyrics-lines button, .tuner-mic, .curve-row .key) { min-height: 38px; }
 [data-touch] .sheet-row .key { min-height: 38px; }
 [data-touch] .tool.join { display: none; }
 [data-touch] :is(.tab-reference .line .key, .track-compare) { min-height: 36px; padding: 0 14px; }

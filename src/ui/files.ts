@@ -109,6 +109,21 @@ export async function pickFile(kind: FileKind): Promise<{ file: File; handle?: F
   }
 }
 
+/** Varios de una vez, donde se pueda. Ninguno si se cancela. */
+export async function pickFiles(kind: FileKind): Promise<{ file: File; handle?: FileSystemFileHandle }[]> {
+  if (!canSave() || !native.showOpenFilePicker) {
+    const accept = matchMedia('(pointer: coarse)').matches ? '' : extensions(kind).join(',');
+    return (await input({ accept, multiple: true })).map((file) => ({ file }));
+  }
+  try {
+    const handles = await native.showOpenFilePicker({ ...only(kind, extensions(kind)), multiple: true });
+    return await Promise.all(handles.map(async (handle) => ({ file: await handle.getFile(), handle })));
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return [];
+    throw e;
+  }
+}
+
 /** Una carpeta, con permiso para leerla. Nada si se cancela. */
 export async function pickFolder(kind: FolderKind): Promise<UserFolder | undefined> {
   if (!native.showDirectoryPicker) {

@@ -15,7 +15,7 @@ import { adoptTabs, claimSession, keepCopy, listCopies, loadSession, saveSession
 import type { Environment } from '../core/environment.ts';
 import { language, t, type Key } from '../i18n/index.ts';
 import { say } from './keyboard.ts';
-import { canSave, download, explain, pickDestination, pickFile, writeFile, type FileKind } from './files.ts';
+import { canSave, download, explain, pickDestination, pickFile, pickFiles, writeFile, type FileKind } from './files.ts';
 import { openChoice, openName } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { patternName, trackName } from './names.ts';
@@ -314,15 +314,20 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
     }
   }
 
+  /** Lo leído de un archivo, en lugar de lo que haya. */
+  async function put(file: File, content: ProjectFile, from?: FileSystemFileHandle): Promise<void> {
+    library.store(content.samples, content.external);
+    await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || hasNotes(file.name) ? undefined : from });
+    store();
+    host.opened();
+  }
+
   async function read(file: File, from?: FileSystemFileHandle, after?: () => void): Promise<void> {
     const notes = hasNotes(file.name);
     const content = await decode(file);
     discard(async () => {
-      library.store(content.samples, content.external);
-      await replace(content.project, { name: withoutExtension(file.name), handle: content.newer || notes ? undefined : from });
-      store();
+      await put(file, content, from);
       if (from && !content.newer) remember(from);
-      host.opened();
       if (notes) host.arranged();
       // Sin `handle`, guardar pregunta dónde: no se pisa el original con una copia incompleta.
       if (content.newer) host.hint(t('file.newer', { file: file.name, version: content.app ?? '?' }));
@@ -553,6 +558,29 @@ export function createProject(host: ProjectHost, library: SampleLibrary, env: En
       after?.();
     }),
     decode,
+    /** Lo abre sin preguntar, para no parar un concierto: si había algo sin guardar, queda en «Recientes». Rechaza si no se puede. */
+    openNow: (file: File, from?: FileSystemFileHandle) => new Promise<void>((resolve, reject) => enqueue(async () => {
+      try {
+        host.settle();
+        commit();
+        const content = await decode(file);
+        if (unsaved()) await copy(sessionOf(history.state), samplesOf(history.state)).catch(console.error);
+        await put(file, content, from);
+        resolve();
+      } catch (e) {
+        reject(e as Error);
+      }
+    })),
+    /** Pide archivos de canciones, sin abrirlas. */
+    pickSeveral: () => pickFiles(KIND),
+    /** Lo que hay abierto, para volver a abrirlo: su archivo o, si no tiene, una copia. */
+    async source(): Promise<{ name: string; source: FileSystemFileHandle | File }> {
+      host.settle();
+      await host.beforeSave();
+      commit();
+      const title = name || t('file.untitled');
+      return { name: title, source: handle ?? new File([await encode(history.state)], title + EXTENSION) };
+    },
     /** Pide el archivo de una canción, sin abrirla. */
     pick: async () => (await pickFile(KIND))?.file,
     /** Nombre del archivo, sin extensión. Vacío si no tiene. */

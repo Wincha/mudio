@@ -42,6 +42,7 @@ import { language, onLanguage, setLanguage, t, tag, type Key } from '../i18n/ind
 import { openAudio } from './audio-settings.ts';
 import { createBrowser, type Browser } from './browser.ts';
 import { bringChannels } from '../core/bring.ts';
+import { loadSetlist, saveSetlist, Stage, type SetSong } from '../core/setlist.ts';
 import { putChannel } from '../core/channel-file.ts';
 import type { ProjectFile } from '../core/project-file.ts';
 import { openBring } from './bring.ts';
@@ -52,6 +53,7 @@ import { renameFollows } from '../core/followers.ts';
 import { openPads, type PadsWindow } from './pads.ts';
 import { openPractice, type Practice } from './practice.ts';
 import { openSheet } from './song-sheet.ts';
+import { addToSetlist, openSetlist, refreshSetlist, type SetlistHost } from './setlist.ts';
 import { openTap } from './tap.ts';
 import { openTranspose } from './transpose.ts';
 import { createChannelRow } from './channel-row.ts';
@@ -152,7 +154,7 @@ const isBox = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && ['ch
 
 /** Lo que se puede pedir desde un equipo MIDI, menos los bancos del JAM y las escenas, que llevan letra o número. */
 const ORDER_NAMES = { play: 'play', stop: 'stop', record: 'record', silence: 'launcher.stopAll', previous: 'pattern.previous', next: 'pattern.next',
-  undo: 'undo', redo: 'redo', metronome: 'metronome', mode: 'mode', tap: 'tap' } as const;
+  undo: 'undo', redo: 'redo', metronome: 'metronome', mode: 'mode', tap: 'tap', setNext: 'setlist.nextOrder', setBack: 'setlist.backOrder' } as const;
 
 const windowOf = (entry: Entry) => `channel-${entry.id}`;
 
@@ -688,6 +690,8 @@ export async function startApp(): Promise<void> {
       closeWindowsOf(song);
       findWindow('practice')?.close();
       halt();
+      // Se ha abierto otra por su cuenta: se acabó el concierto.
+      if (!stage.loading) stage.stop();
       opened++;
     findWindow('reference')?.close();
     }
@@ -761,7 +765,7 @@ export async function startApp(): Promise<void> {
   };
   const missingNow = () => library.missingOf([...entries.flatMap(({ channel }) => filesOf(channel)), ...impulsesOf(mixer.state).map((i) => i.id)]);
   const project = createProject({
-    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), rested: () => waves.touch(), busy: () => (recording?.capturing ?? false) || tape.on || song.live !== undefined, pattern: () => song.current.id, isTyping, hint,
+    capture, apply, beforeSave: () => plugins.capture(), settle: () => recording?.stop(), rested: () => waves.touch(), busy: () => (recording?.capturing ?? false) || tape.on || song.live !== undefined || stage.on, pattern: () => song.current.id, isTyping, hint,
     opened() {
       // Abrir algo ya es empezar por algún sitio.
       findWindow('welcome')?.close();
@@ -837,6 +841,7 @@ export async function startApp(): Promise<void> {
   let taps: number[] = [];
   /** Lo que se pide desde un equipo: lo mismo que con su botón. */
   const orders: Record<Order, () => void> = {
+    setNext: () => void stage.advance(performance.now() / 1000), setBack: () => void stage.back(),
     play: () => $('play').click(), stop: () => $('stop').click(), previous: () => $('pattern-previous').click(), next: () => $('pattern-next').click(),
     // Con el JAM a la vista, graba una vuelta suya. Si no, se empieza sin preguntar cómo.
     record: () => (jamView?.el.checkVisibility() ? jamView.record() : recording?.toggle()),
@@ -1180,6 +1185,11 @@ export async function startApp(): Promise<void> {
     toSample: (sound, x, y) => report(trial(sound).then((found) => {
       if (found) channelExport.toSample(sound.name.replace(/\.md\w+$/, ''), found.notes[0], found.seconds, async () => found, x, y);
     })),
+    setlist: { open: () => openSetlist(setlist), add: ({ name, open, handle }) => report((async () => {
+      const title = name.replace(/\.[^.]+$/, '');
+      await addToSetlist(setlist, [{ name: title, source: handle ?? await open() }]);
+      showDone(t('setlist.added', { name: title }));
+    })()) },
     openSong: ({ open, handle }, opened) => project.openFile(open, handle, opened),
     bringFrom: ({ open }, x, y) => report(open().then((file) => bringFile(file, x, y))),
     demos: DEMOS.map((id) => ({
@@ -1285,7 +1295,7 @@ export async function startApp(): Promise<void> {
     sender.follow(segment);
     sendAhead();
   };
-  const screen = keepAwake(() => transport.playing);
+  const screen = keepAwake(() => transport.playing || stage.on);
   const awake = () => {
     screen();
     tellPlaying(transport.playing);
@@ -1396,6 +1406,55 @@ export async function startApp(): Promise<void> {
     });
     findWindow('practice')?.raise();
   }
+  const stage = new Stage({
+    async load({ source }) {
+      const shown = findWindow('setlist') !== undefined;
+      await project.openNow(source instanceof File ? source : await source.getFile(), source instanceof File ? undefined : source);
+      // Un patrón no se acaba nunca: suena la canción, si la hay.
+      if (song.clips.length > 0) setMode('song');
+      // Las ventanas que trae la canción pueden taparlo.
+      if (shown) openSetlist(setlist);
+    },
+    play: resume, playing: () => transport.playing, ended: () => song.mode === 'song' && heardPosition() >= song.end,
+    changed() {
+      if (song.loops === stage.on) {
+        song.loops = !stage.on;
+        song.edited();
+      }
+      clearInterval(staging);
+      if (stage.on) staging = window.setInterval(tickStage, 100);
+      awake();
+      refreshSetlist();
+    },
+    failed: (e) => showError(e.message),
+  });
+  let staging = 0;
+  function tickStage(): void {
+    stage.tick(performance.now() / 1000);
+    // La última ha acabado.
+    if (!stage.on) halt();
+  }
+  const setlist: SetlistHost = {
+    stage, hint, report, save: saveSetlist,
+    pick: async () => (await project.pickSeveral()).map(({ file, handle }): SetSong => ({ name: file.name.replace(/\.[^.]+$/, ''), source: handle ?? file })),
+    current: project.source,
+    async allow(songs) {
+      for (const { source } of songs) {
+        const asked = source as { requestPermission?(options: object): Promise<PermissionState> };
+        // Si no lo da, ya se dirá al ponerla.
+        await asked.requestPermission?.({ mode: 'read' }).catch(() => {});
+      }
+    },
+    advance: () => stage.advance(performance.now() / 1000),
+  };
+  loadSetlist().then((list) => { stage.list = list; refreshSetlist(); }, (e: Error) => console.error(e));
+  // Los pedales de pasar página son un teclado con estas dos teclas.
+  addEventListener('keydown', (e) => {
+    if (!stage.on || (e.key !== 'PageDown' && e.key !== 'PageUp') || isTyping(e) || isMod(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) orders[e.key === 'PageDown' ? 'setNext' : 'setBack']();
+  }, true);
   const transpose = () => openTranspose({
     hint, report, hold: project.hold, capture, change: (state) => project.change(state, song.current.id), of: song,
     play: () => { if (!transport.playing) void resume(); },

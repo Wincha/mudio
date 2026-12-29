@@ -15,6 +15,7 @@
 | Abrir · guardar · guardar como | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Mayús` + `S` |
 | Grabar · metrónomo | `Alt` + `R` · `Ctrl` + `M` |
 | Recuperar lo tocado sin grabar | `Alt` + `Mayús` + `R` |
+| En un repertorio: empezar o siguiente canción · volver atrás | `AvPág` · `RePág` |
 | Ver todos los atajos | `?` |
 | Ir a la ventana siguiente o al rack · menú de lo que tiene el foco | `Ctrl` + `F6` · `Mayús` + `F10` |
 | En el rack: de paso en paso · de canal en canal | `←` `→` · `↑` `↓` |
@@ -37,6 +38,7 @@
 > | Open · save · save as | `Ctrl` + `O` · `Ctrl` + `S` · `Ctrl` + `Shift` + `S` |
 > | Record · metronome | `Alt` + `R` · `Ctrl` + `M` |
 > | Recover what you played without recording | `Alt` + `Shift` + `R` |
+> | In a setlist: start or next song · go back | `PageDown` · `PageUp` |
 > | See every shortcut | `?` |
 > | Go to the next window or the rack · menu of the focused item | `Ctrl` + `F6` · `Shift` + `F10` |
 > | In the rack: step by step · channel by channel | `←` `→` · `↑` `↓` |

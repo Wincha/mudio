@@ -45,7 +45,7 @@
 
 - **Luz MIDI** en la consola: se enciende con lo que entra y con lo que sale. Al pulsarla se abre la configuración de MIDI.
   > **MIDI light** in the console: it lights up with what comes in and what goes out. Click it to open the MIDI settings.
-- **Atajos**: une una tecla, un pad o un mando de tu equipo a reproducir, parar, grabar, cambiar de patrón y las demás órdenes. Se quedan en el programa, para todas tus canciones.
-  > **Shortcuts**: bind a key, pad or knob on your gear to play, stop, record, switch patterns and the other commands. They stay in the program, for all your songs.
+- **Atajos**: une una tecla, un pad o un mando de tu equipo a reproducir, parar, grabar, cambiar de patrón, pasar de canción en un repertorio y las demás órdenes. Se quedan en el programa, para todas tus canciones.
+  > **Shortcuts**: bind a key, pad or knob on your gear to play, stop, record, switch patterns, move through a setlist and the other commands. They stay in the program, for all your songs.
 - **Registro**: todo lo que entra y sale, con su hora, equipo, canal, valor y bytes, también lo que mudio no usa. Se filtra, se pausa y se guarda en un archivo. Sirve para saber qué manda cada tecla o por qué algo no suena.
   > **Log**: everything that comes in and goes out, with its time, device, channel, value and bytes, including what mudio does not use. Filter it, pause it and save it to a file. It tells you what each key sends, or why something makes no sound.

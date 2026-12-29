@@ -12,6 +12,7 @@ export const SHORTCUTS: readonly { title: Key; items: readonly (readonly [keys: 
   { title: 'shortcuts.general', items: [
     ['Space', 'shortcuts.play'], ['Ctrl+Space', 'play.tip'], ['L', 'shortcuts.mode'], ['Alt+R', 'record'], ['Alt+Shift+R', 'record.recover'], ['Ctrl+M', 'metronome'],
     ['Z…M Q…U', 'shortcuts.notes'], ['Esc', 'launcher.stopAll'],
+    ['PageDown', 'setlist.nextOrder'], ['PageUp', 'setlist.backOrder'],
     ['Ctrl+Z', 'undo'], ['Ctrl+Y', 'redo'], ['Ctrl+O', 'file.open'], ['Ctrl+S', 'file.save'], ['Ctrl+Shift+S', 'file.saveAs'], ['Ctrl+E', 'export.menu'], ['?', 'shortcuts'],
   ] },
   { title: 'shortcuts.windows', items: [

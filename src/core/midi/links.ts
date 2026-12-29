@@ -15,7 +15,7 @@ export interface Link {
 /** Lo que se puede pedir desde un equipo, además de mover mandos. Se guardan por nombre: solo se añade. */
 export const ORDERS = ['play', 'stop', 'record', 'silence', 'previous', 'next', 'bank1', 'bank2', 'bank3', 'bank4',
   'scene1', 'scene2', 'scene3', 'scene4', 'scene5', 'scene6', 'scene7', 'scene8',
-  'undo', 'redo', 'metronome', 'mode', 'tap'] as const;
+  'undo', 'redo', 'metronome', 'mode', 'tap', 'setNext', 'setBack'] as const;
 export type Order = (typeof ORDERS)[number];
 export const orderTarget = (order: Order) => `do.${order}`;
 export const orderOf = (target: string): Order | undefined => ORDERS.find((o) => orderTarget(o) === target);
