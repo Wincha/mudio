@@ -911,6 +911,8 @@ html:not([data-compact]) .drum-page .synth-controls { grid-template-columns: rep
 .tab-transpose .bring-list { max-height: min(240px, 34dvh); }
 .tab-practice p { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.4; }
 .tab-setlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 400px; max-width: 100%; box-sizing: border-box; padding: 14px; }
+.tab-setlist .select-box { min-width: 0; height: 32px; font-size: 14px; }
+.tab-setlist .select-box:disabled { opacity: .6; cursor: default; }
 .tab-setlist .line { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .tab-setlist [hidden] { display: none; }
 .tab-setlist .line .key { min-height: 34px; padding: 6px 12px; }

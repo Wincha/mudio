@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { moveSong, Stage, type SetSong } from '../../src/core/setlist.ts';
+import { allSetlists, chooseSetlist, copySetlist, moveSong, newSetlist, Stage, type SetSong } from '../../src/core/setlist.ts';
 
 const song = (name: string, auto?: true): SetSong => ({ name, source: new File([], name), ...(auto && { auto }) });
 function stage(...songs: SetSong[]) {
@@ -108,4 +108,22 @@ test('las canciones se mueven en la lista sin perder la que suena', async () => 
   expect(s.list.songs.map((x) => x.name)).toEqual(['a', 'c', 'b']);
   expect([s.at, s.next]).toEqual([2, undefined]);
   expect(moveSong(s.list.songs, 0, -1)).toEqual(s.list.songs);
+});
+
+test('varios repertorios: se elige uno, y los demás se quedan como estaban y en su puesto', () => {
+  const duo = { name: 'Dúo', songs: [song('a'), song('b', true)], gap: 2 };
+  let list = chooseSetlist([duo, newSetlist()], 1);
+  expect(list.songs).toEqual([]);
+  list = { ...list, name: 'Banda', songs: [song('c')] };
+  expect(allSetlists(list).map((l) => [l.name, l.songs.length])).toEqual([['Dúo', 2], ['Banda', 1]]);
+  list = chooseSetlist(allSetlists(list), 0);
+  expect([list.name, list.gap, list.songs]).toEqual(['Dúo', 2, duo.songs]);
+  expect(allSetlists(list)).toHaveLength(2);
+  // Lo guardado antes de haber varios es uno solo.
+  expect(allSetlists({ songs: [], gap: 3 })).toEqual([{ songs: [], gap: 3 }]);
+  // En la copia, lo que se cambie de una canción es solo suyo.
+  const copy = copySetlist(list);
+  delete copy.songs[1].auto;
+  expect(copy.name).toBeUndefined();
+  expect(duo.songs[1].auto).toBe(true);
 });

@@ -25,6 +25,22 @@ async function open(page: Page, ...names: string[]): Promise<void> {
   await expect(page.locator('.setlist-row')).toHaveCount(names.length);
 }
 
+/** Las canciones de cada repertorio guardado, el elegido el primero. */
+const stored = (page: Page) => page.evaluate(() => new Promise<string[][]>((resolve, reject) => {
+  type List = { songs: { name: string }[]; others?: List[] };
+  const opening = indexedDB.open('web-studio');
+  opening.onerror = () => reject(opening.error);
+  opening.onsuccess = () => {
+    const reading = opening.result.transaction('session').objectStore('session').get('setlist') as IDBRequest<List | undefined>;
+    reading.onerror = () => reject(reading.error);
+    reading.onsuccess = () => {
+      opening.result.close();
+      const list = reading.result;
+      resolve(list ? [list, ...list.others ?? []].map((l) => l.songs.map((s) => s.name)) : []);
+    };
+  };
+}));
+
 test('un concierto entero con un pedal: espera, encadena y acaba', async ({ page }) => {
   // Tres canciones con sus pausas, a su velocidad.
   test.setTimeout(60_000);
@@ -55,6 +71,7 @@ test('un concierto entero con un pedal: espera, encadena y acaba', async ({ page
 });
 
 test('la lista se ordena, se guarda, y abrir otra canción por su cuenta lo termina', async ({ page }) => {
+  test.slow();
   await open(page, 'Uno', 'Dos');
   const songs = page.locator('.setlist-song');
   await page.locator('.setlist-row').nth(1).getByRole('button', { name: 'Más' }).click();
@@ -62,18 +79,7 @@ test('la lista se ordena, se guarda, y abrir otra canción por su cuenta lo term
   await expect(songs).toHaveText(['1. Dos', '2. Uno']);
   await box(page).getByRole('button', { name: 'Añadir la abierta' }).click();
   await expect(songs).toHaveText(['1. Dos', '2. Uno', '3. Sin título']);
-  await expect.poll(() => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
-    const opening = indexedDB.open('web-studio');
-    opening.onerror = () => reject(opening.error);
-    opening.onsuccess = () => {
-      const reading = opening.result.transaction('session').objectStore('session').get('setlist');
-      reading.onerror = () => reject(reading.error);
-      reading.onsuccess = () => {
-        opening.result.close();
-        resolve(((reading.result?.songs ?? []) as { name: string }[]).map((s) => s.name));
-      };
-    };
-  }))).toEqual(['Dos', 'Uno', 'Sin título']);
+  await expect.poll(async () => (await stored(page))[0]).toEqual(['Dos', 'Uno', 'Sin título']);
   await page.reload();
   await expect(page.locator('.channel')).toHaveCount(4);
   await page.locator('.browser').getByRole('button', { name: 'Repertorio…' }).click();
@@ -104,4 +110,44 @@ test('en un móvil cabe, y sigue a la vista al cambiar de canción', async ({ pa
   await page.screenshot({ path: 'test-results/z-setlist.png' });
   await page.locator('.setlist-song').nth(1).click();
   await expect(now(page)).toHaveText('2/2 · Dos');
+});
+
+test('varios repertorios, cada uno con sus canciones, que se recuerdan', async ({ page }) => {
+  test.slow();
+  await open(page, 'Uno', 'Dos');
+  const chosen = page.locator('.setlist-chosen');
+  const songs = page.locator('.setlist-song');
+  const pick = async (item: string) => {
+    await chosen.click();
+    await page.getByRole('menu').getByText(item, { exact: true }).click();
+  };
+  await expect(chosen).toHaveText('Repertorio 1');
+  await pick('Cambiar el nombre');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('Dúo');
+  await page.keyboard.press('Enter');
+  await expect(chosen).toHaveText('Dúo');
+  await pick('Duplicar este');
+  await expect(chosen).toHaveText('Repertorio 2');
+  await expect(songs).toHaveText(['1. Uno', '2. Dos']);
+  await pick('Nuevo, vacío');
+  await expect(songs).toHaveCount(0);
+  await box(page).getByRole('button', { name: 'Añadir la abierta' }).click();
+  await expect(songs).toHaveText(['1. Sin título']);
+  await pick('Repertorio 2');
+  await pick('Eliminar…');
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(chosen).toHaveText('Dúo');
+  await chosen.click();
+  await expect(page.getByRole('menuitemcheckbox')).toHaveText(['Dúo', 'Repertorio 2']);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => stored(page)).toEqual([['Uno', 'Dos'], ['Sin título']]);
+  await page.reload();
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('.browser').getByRole('button', { name: 'Repertorio…' }).click();
+  await expect(chosen).toHaveText('Dúo');
+  await pick('Repertorio 2');
+  await expect(songs).toHaveText(['1. Sin título']);
+  await box(page).getByRole('button', { name: 'Empezar', exact: true }).click();
+  await expect(chosen).toBeDisabled();
 });

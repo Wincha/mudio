@@ -11,31 +11,47 @@ export interface SetSong {
   auto?: true;
 }
 export interface Setlist {
+  name?: string;
   songs: SetSong[];
   /** Segundos desde que acaba una hasta que se pone la siguiente: lo que aún resuena se corta entonces. */
   gap: number;
 }
+/** El elegido, con los demás detrás: así lo que se guardó con uno solo se lee igual. */
+export interface ChosenSetlist extends Setlist {
+  others?: Setlist[];
+  /** Su puesto entre todos. */
+  at?: number;
+}
 export const GAP_MAX = 30;
 export const newSetlist = (): Setlist => ({ songs: [], gap: 3 });
+/** Otro con las mismas canciones, sin nombre. */
+export const copySetlist = ({ songs, gap }: Setlist): Setlist => ({ songs: songs.map((s) => ({ ...s })), gap });
+
+/** Todos, en su orden. */
+export function allSetlists({ others = [], at = 0, ...chosen }: ChosenSetlist): Setlist[] {
+  return [...others.slice(0, at), chosen, ...others.slice(at)];
+}
+export const chooseSetlist = (all: readonly Setlist[], at: number): ChosenSetlist => ({ ...all[at], others: all.filter((_, i) => i !== at), at });
 
 const KEY = 'setlist';
-export async function loadSetlist(): Promise<Setlist> {
+export async function loadSetlist(): Promise<ChosenSetlist> {
   const db = await connect();
   try {
-    const saved = await done(db.transaction('session').objectStore('session').get(KEY) as IDBRequest<Setlist | undefined>);
-    return saved ? { ...saved, songs: saved.songs.map((s) => ({ ...s, source: s.source instanceof File ? s.source : revive(s.source)! })) } : newSetlist();
+    const saved = await done(db.transaction('session').objectStore('session').get(KEY) as IDBRequest<ChosenSetlist | undefined>);
+    const woken = (list: Setlist): Setlist => ({ ...list, songs: list.songs.map((s) => ({ ...s, source: s.source instanceof File ? s.source : revive(s.source)! })) });
+    return saved ? { ...woken(saved), ...(saved.others && { others: saved.others.map(woken) }) } : newSetlist();
   } finally {
     db.close();
   }
 }
 /** De uno en uno: dos seguidos, cada uno con su conexión, podrían llegar al revés. */
 let saving = Promise.resolve();
-export function saveSetlist(list: Setlist): Promise<void> {
+export function saveSetlist(list: ChosenSetlist): Promise<void> {
   const next = saving.then(() => write(list));
   saving = next.catch(() => {});
   return next;
 }
-async function write(list: Setlist): Promise<void> {
+async function write(list: ChosenSetlist): Promise<void> {
   const db = await connect();
   try {
     await done(db.transaction('session', 'readwrite').objectStore('session').put(list, KEY));
@@ -70,7 +86,7 @@ const CALM = 3;
 
 /** El concierto en marcha: qué canción está puesta y qué pasa al acabar. */
 export class Stage {
-  list: Setlist = newSetlist();
+  list: ChosenSetlist = newSetlist();
   /** La que está puesta. `undefined`, sin empezar. */
   now: SetSong | undefined;
   loading = false;

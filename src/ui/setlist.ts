@@ -1,7 +1,8 @@
-import { GAP_MAX, moveSong, type SetSong, type Setlist, type Stage } from '../core/setlist.ts';
+import { allSetlists, type ChosenSetlist, chooseSetlist, copySetlist, GAP_MAX, moveSong, newSetlist, type SetSong, type Setlist, type Stage } from '../core/setlist.ts';
 import { t, tag, type Key } from '../i18n/index.ts';
 import { div, keyButton } from './dom.ts';
 import { labelled, lcd } from './drag-value.ts';
+import { openConfirm, openName } from './forms.ts';
 import { onMenu } from './long-press.ts';
 import { openMenu } from './popup.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -16,7 +17,7 @@ export interface SetlistHost {
   current(): Promise<SetSong>;
   /** Pide permiso para leerlas todas, aún dentro del gesto: en pleno concierto no se puede preguntar. */
   allow(songs: readonly SetSong[]): Promise<void>;
-  save(list: Setlist): Promise<void>;
+  save(list: ChosenSetlist): Promise<void>;
   advance(): Promise<void>;
 }
 
@@ -36,10 +37,34 @@ export function openSetlist(host: SetlistHost): void {
   const opened = findWindow('setlist');
   if (opened) return opened.raise();
   const { stage, hint, report } = host;
-  const change = (list: Partial<Setlist>) => {
-    stage.list = { ...stage.list, ...list };
+  const put = (list: ChosenSetlist) => {
+    stage.list = list;
     show();
     report(host.save(stage.list));
+  };
+  const change = (list: Partial<Setlist>) => put({ ...stage.list, ...list });
+
+  const nameOf = (list: Setlist, i: number) => list.name || t('setlist.name', { n: i + 1 });
+  const chosen = document.createElement('button');
+  const called = document.createElement('span');
+  chosen.append(called);
+  chosen.type = 'button';
+  chosen.className = 'select-box setlist-chosen';
+  chosen.setAttribute('aria-haspopup', 'menu');
+  chosen.onclick = () => {
+    const { left, bottom } = chosen.getBoundingClientRect();
+    const all = allSetlists(stage.list);
+    const { at = 0 } = stage.list;
+    const name = nameOf(stage.list, at);
+    openMenu(left, bottom, t('setlist'), [[
+      all.map((l, i) => ({ label: nameOf(l, i), checked: i === at, run: () => put(chooseSetlist(all, i)) })),
+      [
+        { label: t('setlist.new'), run: () => put(chooseSetlist([...all, newSetlist()], all.length)) },
+        { label: t('setlist.copy'), run: () => put(chooseSetlist([...all, copySetlist(stage.list)], all.length)) },
+        { label: t('marker.rename'), run: () => openName(name, t('accept'), left, bottom, (next) => { if (next !== name) change({ name: next }); }) },
+        { label: t('menu.remove'), disabled: all.length === 1, run: () => openConfirm(t('setlist.remove', { name }), t('remove'), left, bottom, () => put(chooseSetlist(all.filter((_, i) => i !== at), Math.max(at - 1, 0)))) },
+      ],
+    ]]);
   };
 
   const now = document.createElement('strong');
@@ -108,6 +133,10 @@ export function openSetlist(host: SetlistHost): void {
   function show(): void {
     const { songs } = stage.list;
     const { next } = stage;
+    called.textContent = nameOf(stage.list, stage.list.at ?? 0);
+    chosen.setAttribute('aria-label', `${t('setlist')}: ${called.textContent}`);
+    // En pleno concierto no se cambia.
+    chosen.disabled = stage.on;
     now.textContent = stage.on ? `${stage.at + 1}/${songs.length} · ${stage.now!.name}` : t(songs.length > 0 ? 'setlist.ready' : 'setlist.empty');
     after.textContent = !stage.on ? t('setlist.tip') : next ? t(next.auto ? 'setlist.then' : 'setlist.thenWait', { name: next.name }) : t('setlist.last');
     const at = [...list.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
@@ -120,7 +149,7 @@ export function openSetlist(host: SetlistHost): void {
     go.disabled = songs.length === 0 || (stage.on && !stage.waiting && !next);
     tag(go, 'text', !stage.on ? 'setlist.start' : stage.waiting ? 'play' : 'setlist.next');
   }
-  const el = div('tab-setlist', status, list, div('line', gap.el, add, addThis), div('melody-foot', end, go));
+  const el = div('tab-setlist', chosen, status, list, div('line', gap.el, add, addThis), div('melody-foot', end, go));
   openWindow({
     id: 'setlist', title: () => t('setlist'),
     tabs: [{ id: 'setlist', label: () => t('setlist'), icon: '', createGui: () => el }],
