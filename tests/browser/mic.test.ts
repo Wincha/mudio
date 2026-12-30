@@ -101,3 +101,37 @@ test('si el micro no se puede conectar, se suelta y se dice', async ({ page }) =
   await expect(win.locator('.tuner-status')).toContainText('Sin micro');
   expect(await page.evaluate(() => (window as unknown as { given: MediaStream }).given.getTracks().map((x) => x.readyState))).toEqual(['ended']);
 });
+
+test('lo que alcanza una voz se mide cantando', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.channel')).toHaveCount(4);
+  await page.locator('#add').click();
+  await page.getByRole('menuitem', { name: '3 Osc', exact: true }).click();
+  await page.getByRole('dialog', { name: '3 Osc' }).getByRole('button', { name: 'Cerrar' }).click();
+  await page.locator('.channel').nth(4).locator('.step').first().click();
+  // Quien canta: un La de 220 y, un segundo después, uno de 440.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const voice = new OscillatorNode(ctx, { frequency: 220 });
+      voice.frequency.setValueAtTime(440, ctx.currentTime + 1.5);
+      const out = ctx.createMediaStreamDestination();
+      voice.connect(out);
+      voice.start();
+      return out.stream;
+    };
+  });
+  await page.locator('#open-roll').click();
+  await page.getByRole('dialog', { name: 'Piano roll' }).getByRole('button', { name: 'Herramientas' }).click();
+  await page.getByRole('menuitem', { name: 'Transportar la canción…' }).click();
+  const box = page.getByRole('dialog', { name: 'Transportar la canción' });
+  await box.getByRole('button', { name: 'Buscar el tono de tu voz' }).click();
+  const sing = box.getByRole('button', { name: 'Medir cantando' });
+  await sing.click();
+  await expect(sing).toHaveAttribute('aria-pressed', 'true');
+  await expect(box.getByRole('slider', { name: 'Tu más grave' })).toHaveAttribute('aria-valuetext', 'A4');
+  await expect(box.getByRole('slider', { name: 'Tu más aguda' })).toHaveAttribute('aria-valuetext', 'A5');
+  await sing.click();
+  await expect(sing).toHaveAttribute('aria-pressed', 'false');
+  await expect(box.locator('.transpose-voice p')).toHaveText('La melodía va de C5 a C5. Te va mejor en su tono.');
+});

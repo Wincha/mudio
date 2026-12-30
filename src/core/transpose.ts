@@ -12,7 +12,7 @@ export const TRANSPOSE_MAX = 12;
 /** Lo que no toca notas y no se llama como ninguna pieza de las de `guessRole`. */
 const NOISES = /drum|bater|\bcrash|\bride\b|\bsplash|\bchina\b|\bloops?\b|\bbreaks?\b|\bfx\b|noise|ruido/i;
 const PITCHED = new Set(['bass', 'chords']);
-const VOICES = /vo[zcx]|voice|vocal|canto|sing|cant/i;
+export const VOICES = /vo[zcx]|voice|vocal|canto|sing|cant/i;
 
 /** Si es batería o ruido, que suena mal a otro tono. */
 export function isDrums({ name, synth, midi }: Pick<ChannelState, 'name' | 'synth' | 'midi'>): boolean {

@@ -2,6 +2,7 @@ import { isLanguage, type Language } from '../i18n/index.ts';
 import { readAgreement, type Agreement } from './agreement.ts';
 import { isCompression, type Compression } from './codecs.ts';
 import { QUANTA } from './launcher.ts';
+import { readVoice, type VoiceRange } from './voice-range.ts';
 import { readLinks, type Link } from './midi/links.ts';
 import { TOUCHES, TRANSPOSE, type Touch } from './midi/live-player.ts';
 import { migrate, openContainer, pack, readJson, type Format, type Step } from './container.ts';
@@ -129,6 +130,8 @@ export interface Environment {
   performance: PerformanceOptions;
   midi: MidiOptions;
   launcher: LauncherOptions;
+  /** Lo que alcanza la voz de quien canta, si lo ha dicho. */
+  voice?: VoiceRange;
   record: RecordOptions;
   /** Cómo se ve la consola de arriba. */
   console: ConsoleOptions;
@@ -213,6 +216,8 @@ const STEPS: Step[] = [
   // 24: cómo se llaman las notas. Sin ello, con letras y el Do central en C5.
   (p) => p,
   // 25: la sensibilidad del teclado MIDI y cuánto se transporta. Sin ello, tal cual llega.
+  (p) => p,
+  // 26: lo que alcanza la voz de quien canta (`voice`).
   (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
@@ -336,6 +341,7 @@ function readEnvironment(from: object, version: number): Environment {
     performance: readPerformance(raw.performance),
     midi: readMidi(raw.midi),
     launcher: readLauncher(raw.launcher),
+    ...(readVoice(raw.voice) && { voice: readVoice(raw.voice) }),
     record: readRecord(raw.record),
     console: readConsole(raw.console),
     assistant: readAssistant(raw.assistant),

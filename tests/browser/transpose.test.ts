@@ -75,15 +75,48 @@ test('la canción sube sin la batería, se oye antes y queda en un solo paso', a
   await expect.poll(async () => { const { all, chords } = await notes(page); return [all[5][0][2], chords[0]]; }).toEqual([60, 'A']);
 });
 
+test('propone el tono para la voz de quien canta, y se acuerda de ella', async ({ page }) => {
+  await open(page);
+  await page.locator('#open-roll').click();
+  const roll = async () => {
+    await page.getByRole('dialog', { name: 'Piano roll' }).getByRole('button', { name: 'Herramientas' }).click();
+    await page.getByRole('menuitem', { name: 'Transportar la canción…' }).click();
+  };
+  await roll();
+  const box = page.getByRole('dialog', { name: 'Transportar la canción' });
+  await expect(box.getByRole('button', { name: 'Melodía' })).toBeHidden();
+  await box.getByRole('button', { name: 'Buscar el tono de tu voz' }).click();
+  await expect(box.getByRole('button', { name: 'Melodía' })).toHaveText('3 Osc');
+  const says = box.locator('.transpose-voice p');
+  await expect(says).toHaveText('La melodía va de C5 a C5. Te va mejor en su tono.');
+  const low = box.getByRole('slider', { name: 'Tu más grave' });
+  const high = box.getByRole('slider', { name: 'Tu más aguda' });
+  await expect(low).toHaveAttribute('aria-valuetext', 'F4');
+  // De F4 a F#4: subir cinco y cantarla una octava más abajo cambia menos que bajar seis.
+  for (let i = 0; i < 15; i++) await high.press('ArrowDown');
+  await expect(high).toHaveAttribute('aria-valuetext', 'F#4');
+  await expect(says).toContainText('Te va mejor a +5. La cantas más abajo');
+  await box.screenshot({ path: test.info().outputPath('voz.png') });
+  await box.getByRole('button', { name: 'Poner +5' }).click();
+  await expect(box.locator('.practice-now strong')).toHaveText('+5 semitonos');
+  await expect.poll(async () => (await notes(page)).all[5][0][2]).toBe(65);
+  // Con ello puesto propone lo mismo: siempre desde el tono de la canción.
+  await expect(box.getByRole('button', { name: 'Poner +5' })).toBeVisible();
+  await box.getByRole('button', { name: 'Cancelar' }).click();
+  await roll();
+  await expect(high).toHaveAttribute('aria-valuetext', 'F#4');
+  await expect(says).toContainText('La melodía va de C5 a C5.');
+});
+
 test('la ventana cabe en un móvil', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/');
-  await expect(page.locator('.channel')).toHaveCount(4);
+  await open(page);
   await page.locator('#tab-roll').click();
   await page.getByRole('button', { name: 'Herramientas' }).click();
   await page.getByRole('menuitem', { name: 'Transportar la canción…' }).click();
   const box = page.getByRole('dialog', { name: 'Transportar la canción' });
-  for (const name of ['Transportar +1', 'Cancelar', 'Aceptar']) {
+  await box.getByRole('button', { name: 'Buscar el tono de tu voz' }).click();
+  for (const name of ['Transportar +1', 'Melodía', 'Medir cantando', 'Poner', 'Cancelar', 'Aceptar']) {
     const button = box.getByRole('button', { name });
     await button.scrollIntoViewIfNeeded();
     const at = (await button.boundingBox())!;

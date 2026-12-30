@@ -1,10 +1,13 @@
-import { chordLabel, rootNames } from '../core/note-name.ts';
+import { chordLabel, noteName, rootNames } from '../core/note-name.ts';
 import { soundOfChannel } from '../core/channel-file.ts';
 import type { ProjectState } from '../core/project-state.ts';
+import { fitVoice, guessMelody, RangeFinder, singable, songMelody, TYPICAL, VOICE_MAX, VOICE_MIN, type VoiceRange } from '../core/voice-range.ts';
 import { movable, TRANSPOSE_MAX, transposeProject, tuneful } from '../core/transpose.ts';
-import { t } from '../i18n/index.ts';
+import { t, tag } from '../i18n/index.ts';
 import { checkButton, div, keyButton } from './dom.ts';
-import { knob, labelled, type Control } from './drag-value.ts';
+import { knob, labelled, lcd, type Control } from './drag-value.ts';
+import { listenPitch, MIC_ICON } from './mic.ts';
+import { createSelect } from './select.ts';
 import { soundLabel } from './sound-label.ts';
 import { createTrial } from './trial.ts';
 import { findWindow, openWindow } from './window.ts';
@@ -17,6 +20,11 @@ export interface TransposeHost {
   /** Deja la canción así. Acaba cuando ya suena. */
   change(state: ProjectState): Promise<void>;
   play(): void;
+  /** Lo que alcanza la voz de quien canta, si lo ha dicho. */
+  voice(): VoiceRange | undefined;
+  setVoice(voice: VoiceRange): void;
+  /** El micro elegido. */
+  device(): string;
   /** Lo que se cierra si se abre otra canción. */
   of: object;
 }
@@ -106,17 +114,121 @@ export function openTranspose(host: TransposeHost): void {
   const list = div('bring-list', ...rows);
   list.setAttribute('role', 'group');
   list.setAttribute('aria-label', t('transpose.channels'));
+  const singer = forVoice(host, () => before, set);
+  controls.push(singer);
   const what = document.createElement('p');
   what.textContent = t('transpose.what');
 
   const el = div('tab-practice tab-transpose bring', div('line', use(labelled('midi.transpose', knob({
     label: 'midi.transpose', min: -TRANSPOSE_MAX, max: TRANSPOSE_MAX, reset: 0, step: 1, hint, get: () => by, change: set, format: (n) => t('unit.semitones', { n: signed(Math.round(n)) }),
   }))), div('practice-now', value, div('practice-quick', ...[-1, 1].map(step), keyButton('play', host.play)))),
-    about, list, what, div('melody-foot', ...trial.buttons()));
+    about, singer.el, list, what, div('melody-foot', ...trial.buttons()));
   openWindow({
     id: 'transpose', of: host.of, title: () => t('transpose'),
     tabs: [{ id: 'transpose', label: () => t('transpose'), icon: '', createGui: () => el }],
-    onClose: trial.end,
+    onClose(gone) {
+      singer.close();
+      trial.end(gone);
+    },
   });
   show();
+}
+
+/** A qué tono le va bien la melodía a quien la canta: dice hasta dónde llega su voz, a mano o cantando, y mudio propone. */
+function forVoice(host: TransposeHost, song: () => ProjectState, put: (by: number) => void): Control & { close(): void } {
+  const { hint } = host;
+  let melody = guessMelody(song());
+  let voice = host.voice() ?? TYPICAL;
+  const save = (next: VoiceRange) => {
+    voice = next;
+    host.setVoice(voice);
+    refresh();
+  };
+  const channel = createSelect<number>('visual.param.melody', () => singable(song()).map((c) => ({ value: c.id, label: 'visual.param.melody', name: c.name })), () => melody ?? NaN, (id) => {
+    melody = id;
+    refresh();
+  });
+  const edge = (which: 'low' | 'high') => labelled(`transpose.${which}`, lcd({
+    label: `transpose.${which}`, min: which === 'low' ? VOICE_MIN : VOICE_MIN + 1, max: which === 'low' ? VOICE_MAX - 1 : VOICE_MAX, reset: TYPICAL[which], step: 1, hint,
+    get: () => voice[which], format: (n) => noteName(Math.round(n)), short: (n) => noteName(Math.round(n)),
+    // La otra se aparta: siempre queda una por debajo de la otra.
+    change(v) {
+      const n = Math.round(v);
+      save(which === 'low' ? { low: n, high: Math.max(voice.high, n + 1) } : { low: Math.min(voice.low, n - 1), high: n });
+    },
+  }, 'lcd'));
+  const [low, high] = [edge('low'), edge('high')];
+
+  const mic = document.createElement('button');
+  mic.type = 'button';
+  mic.className = 'tuner-mic';
+  mic.innerHTML = MIC_ICON;
+  mic.append(tag(document.createElement('span'), 'text', 'transpose.sing'));
+  mic.setAttribute('aria-pressed', 'false');
+  const says = document.createElement('p');
+  says.setAttribute('role', 'status');
+  let asked = 0;
+  let release = () => {};
+  const quiet = () => {
+    asked++;
+    release();
+    release = () => {};
+    mic.setAttribute('aria-pressed', 'false');
+  };
+  mic.onclick = async () => {
+    if (mic.getAttribute('aria-pressed') === 'true') {
+      quiet();
+      return refresh();
+    }
+    quiet();
+    const mine = asked;
+    mic.setAttribute('aria-pressed', 'true');
+    says.textContent = t('transpose.singing');
+    const finder = new RangeFinder();
+    let found = '';
+    try {
+      const leave = await listenPitch((hz) => {
+        finder.hear(hz, performance.now() / 1000);
+        const { range } = finder;
+        if (!range || range.low === range.high || found === `${range.low} ${range.high}`) return;
+        found = `${range.low} ${range.high}`;
+        save(range);
+      }, host.device());
+      if (mine !== asked) leave();
+      else release = leave;
+    } catch {
+      if (mine !== asked) return;
+      quiet();
+      says.textContent = t('tuner.denied');
+    }
+  };
+
+  let by = 0;
+  const go = keyButton('transpose.put', () => put(by));
+  function refresh(): void {
+    for (const c of [channel, low, high]) c.refresh();
+    const notes = melody === undefined ? [] : songMelody(song(), melody);
+    const fit = fitVoice(notes, voice);
+    by = fit?.by ?? 0;
+    tag(go, 'text', 'transpose.put', { n: signed(by) });
+    if (mic.getAttribute('aria-pressed') === 'true') return;
+    if (!fit) return;
+    const all = notes.map((n) => n.note);
+    const range = { low: noteName(Math.min(...all)), high: noteName(Math.max(...all)) };
+    says.textContent = [t('transpose.goes', range), t(fit.by === 0 ? 'transpose.fits' : 'transpose.better', { n: signed(fit.by) }),
+      ...(fit.octave !== 0 ? [t(fit.octave < 0 ? 'transpose.lower' : 'transpose.higher')] : []),
+      ...(fit.outside > 0 ? [t('transpose.outside', { n: Math.max(1, Math.round(fit.outside * 100)) })] : [])].join(' ');
+  }
+  const body = div('transpose-voice', div('line', channel.el, low.el, high.el), div('practice-quick', mic, go), says);
+  const open = keyButton('transpose.voice', () => {
+    body.hidden = !body.hidden;
+    open.setAttribute('aria-expanded', String(!body.hidden));
+    if (body.hidden) quiet();
+    else refresh();
+  });
+  body.hidden = host.voice() === undefined;
+  open.setAttribute('aria-expanded', String(!body.hidden));
+  const el = div('transpose-singer', open, body);
+  el.hidden = melody === undefined;
+  return { el, refresh: () => { if (!body.hidden) refresh(); }, close: quiet };
 }

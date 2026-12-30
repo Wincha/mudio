@@ -1473,6 +1473,12 @@ export async function startApp(): Promise<void> {
   const transpose = () => openTranspose({
     hint, report, hold: project.hold, capture, change: (state) => project.change(state, song.current.id), of: song,
     play: () => { if (!transport.playing) void resume(); },
+    voice: () => env.voice,
+    setVoice(voice) {
+      env.voice = voice;
+      report(saveEnvironment(env));
+    },
+    device: () => env.audio.input?.id ?? '',
   });
   play.onclick = () => void (!transport.playing ? resume() : noStop() ? halt() : pause());
   $('stop').onclick = () => {
