@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': '「{name}」의 이벤트 삭제',
   'record.roll': '이 채널의 노트 녹음',
   'record.countIn': '한 마디 카운트인',
+  'record.beside': '메트로놈은 왼쪽, 곡은 오른쪽',
   'record.snap': '노트 맞춤(스텝)',
   'record.bars': '루프 마디 수',
   'record.bars.auto': '그대로',

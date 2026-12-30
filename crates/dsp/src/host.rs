@@ -22,6 +22,7 @@ const CAPTURE: usize = 27;
 const TAPE: usize = 28;
 const PRECISION: usize = 29;
 const ASIDE: usize = 30;
+const SPLIT: usize = 31;
 
 /// Los partes, como `REPORT` de `mail.ts`.
 #[derive(Clone, Copy)]
@@ -164,6 +165,7 @@ impl Host {
             }
             PRECISION => crate::resample::choose(n(0)),
             ASIDE => crate::listen_aside(at(0) != 0.0),
+            SPLIT => crate::split_click(at(0) != 0.0),
             PING => {
                 self.tell_latency();
                 self.pong(-1.0);

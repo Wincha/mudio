@@ -607,6 +607,11 @@ fn listen_aside(on: bool) {
     engine().mixer.listen_aside(on);
 }
 
+/// La claqueta por la izquierda y la canción por la derecha.
+fn split_click(on: bool) {
+    engine().mixer.split_click(on);
+}
+
 /// Volumen general de la salida, de 0 a 1.
 fn set_main_volume(volume: f32) {
     engine().limiter.set_volume(volume);

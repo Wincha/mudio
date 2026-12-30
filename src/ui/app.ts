@@ -225,6 +225,7 @@ export async function startApp(): Promise<void> {
     mainPitch.refresh();
   };
   const metronome = await Metronome.create(ctx, master);
+  metronome.onSplit = (on) => mixer.splitClick(on);
   let recording: Recording | undefined;
   let mixerView: MixerView | undefined;
   $('meter').append(createMeter(ctx, mixer, hint));

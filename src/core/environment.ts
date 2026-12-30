@@ -83,6 +83,8 @@ export const RECORD_WHAT = ['all', 'notes', 'knobs', 'audio'] as const;
 export interface RecordOptions {
   what: (typeof RECORD_WHAT)[number];
   metronome: boolean;
+  /** El metrónomo por la izquierda y la canción por la derecha. */
+  beside: boolean;
   /** Un compás de cuenta atrás. */
   countIn: boolean;
   snap: (typeof RECORD_SNAPS)[number];
@@ -219,6 +221,8 @@ const STEPS: Step[] = [
   (p) => p,
   // 26: lo que alcanza la voz de quien canta (`voice`).
   (p) => p,
+  // 27: el metrónomo por su lado (`record.beside`). Sin ello, por los dos.
+  (p) => p,
 ];
 const FORMAT: Format = { name: 'mudio-environment', version: STEPS.length + 1, compatible: 1 };
 
@@ -297,10 +301,10 @@ function readLauncher(raw: unknown): LauncherOptions {
 }
 
 function readRecord(raw: unknown): RecordOptions {
-  const { what, metronome, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { what, metronome, beside, countIn, snap, bars, back } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
     what: RECORD_WHAT.find((v) => v === what) ?? 'all',
-    metronome: metronome === true, countIn: countIn !== false,
+    metronome: metronome === true, beside: beside === true, countIn: countIn !== false,
     snap: RECORD_SNAPS.find((v) => v === snap) ?? 0, bars: RECORD_BARS.find((v) => v === bars) ?? 0,
     back: BACKS.find((v) => v === back) ?? 'both',
   };

@@ -8,6 +8,8 @@ use crate::sampler::{GAIN_SMOOTH, apply_gain};
 pub const TRACKS: usize = 126;
 /// Un canal que va aquí no es de la canción: con `listen_aside`, suena en su lugar, detrás de los efectos de la general.
 pub const ASIDE: usize = TRACKS;
+/// Y aquí, la claqueta: con `split_click`, suena por la izquierda y la canción entera por la derecha.
+pub const CLICK: usize = TRACKS + 1;
 /// Lo que se tarda en pasar de lo uno a lo otro, en segundos.
 const ASIDE_FADE: f32 = 0.01;
 /// Efectos de cada pista.
@@ -71,6 +73,11 @@ pub struct Mixer {
     aside: [Vec<f32>; 2],
     aside_level: f32,
     aside_target: f32,
+    click: [Vec<f32>; 2],
+    /// Lo que espera a los efectos de la general, para sonar a la vez que la canción.
+    click_late: Line,
+    click_level: f32,
+    click_target: f32,
     /// Para las colas de las pistas en las que ya no entra nada.
     tail: [Vec<f32>; 2],
     scratch: [Vec<f32>; 2],
@@ -98,6 +105,7 @@ impl Mixer {
         Mixer {
             tracks: (0..TRACKS).map(|_| track()).collect(),
             aside: buffers(max_block), aside_level: 0.0, aside_target: 0.0,
+            click: buffers(max_block), click_late: Line::default(), click_level: 0.0, click_target: 0.0,
             sum: buffers(max_block), tail: buffers(max_block), scratch: buffers(max_block),
             order: (1..TRACKS).collect(), waiting: vec![0; TRACKS], stale: false,
             rate: out_rate,
@@ -260,6 +268,7 @@ impl Mixer {
         for t in &mut self.tracks {
             t.late.set(t.arrival);
         }
+        self.click_late.set(self.latency());
     }
 
     /// Muestras que tarda en salir por la general lo que toca un canal.
@@ -336,6 +345,9 @@ impl Mixer {
         if track == ASIDE {
             return mix(&mut self.aside, l, r);
         }
+        if track == CLICK {
+            return mix(&mut self.click, l, r);
+        }
         let size = self.sum[0].len();
         let t = &mut self.tracks[track];
         // La primera vez que le llega algo: no vuelve a reservar memoria.
@@ -360,6 +372,28 @@ impl Mixer {
         }
         al[..l.len()].fill(0.0);
         ar[..l.len()].fill(0.0);
+    }
+
+    /// La claqueta por un lado y la canción por el otro, o cada cosa en su sitio.
+    pub fn split_click(&mut self, on: bool) {
+        self.click_target = if on { 1.0 } else { 0.0 };
+    }
+
+    fn turn_click(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let step = 1.0 / (ASIDE_FADE * self.rate as f32);
+        let [cl, cr] = &mut self.click;
+        let (cl, cr) = (&mut cl[..l.len()], &mut cr[..l.len()]);
+        if self.click_level != 0.0 || self.click_target != 0.0 {
+            self.click_late.process(cl, cr);
+            for ((l, r), click) in l.iter_mut().zip(&mut *r).zip(&*cl) {
+                self.click_level += (self.click_target - self.click_level).clamp(-step, step);
+                let song = (*l + *r) * 0.5;
+                *l += (click - *l) * self.click_level;
+                *r += (song - *r) * self.click_level;
+            }
+        }
+        cl.fill(0.0);
+        cr.fill(0.0);
     }
 
     /// Da a los efectos de la pista lo que ha sonado en este bloque en las pistas que escuchan.
@@ -456,6 +490,7 @@ impl Mixer {
         self.listen(0, frames);
         self.tracks[0].apply(l, r, &mut self.scratch, self.gain_step, self.rate, self.clock);
         self.turn_aside(l, r);
+        self.turn_click(l, r);
         for t in &mut self.tracks {
             t.keyed = false;
         }
@@ -623,6 +658,42 @@ mod tests {
             run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]);
         }
         assert_eq!(run(&mut m, &[(1, 0.5, 0.5), (ASIDE, 0.75, 0.25)]), [vec![0.25; 128], vec![0.25; 128]]);
+    }
+
+    #[test]
+    fn the_click_goes_to_the_left_and_the_song_to_the_right() {
+        let mut m = Mixer::new(48000.0, 4096);
+        m.set_gains(0, [0.5, 0.0, 0.0, 0.5]);
+        // Sin pedirlo, no se oye ni se queda para después.
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.25), (CLICK, 0.75, 0.75)]), [vec![0.25; 128], vec![0.125; 128]]);
+        m.split_click(true);
+        let first = run(&mut m, &[(1, 0.5, 0.25), (CLICK, 0.75, 0.75)]);
+        assert!(first[0].windows(2).all(|w| (w[1] - w[0]).abs() < 0.01));
+        for _ in 0..4 {
+            run(&mut m, &[(1, 0.5, 0.25), (CLICK, 0.75, 0.75)]);
+        }
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.25), (CLICK, 0.75, 0.75)]), [vec![0.75; 128], vec![0.1875; 128]]);
+        m.split_click(false);
+        for _ in 0..5 {
+            run(&mut m, &[(1, 0.5, 0.25)]);
+        }
+        assert_eq!(run(&mut m, &[(1, 0.5, 0.25)]), [vec![0.25; 128], vec![0.125; 128]]);
+    }
+
+    #[test]
+    fn the_click_waits_for_the_effects_of_the_master() {
+        // El recortador (27) retrasa lo que pasa por él.
+        let mut m = Mixer::new(48000.0, 4096);
+        m.set_effect(0, 0, 27);
+        m.set_effect_wet(0, 0, 1.0);
+        m.split_click(true);
+        for _ in 0..8 {
+            run(&mut m, &[]);
+        }
+        let late = m.latency();
+        assert!(late > 0 && late < 128, "{late}");
+        let out = run(&mut m, &[(CLICK, 0.5, 0.5)]);
+        assert_eq!(out[0].iter().position(|v| *v != 0.0), Some(late));
     }
 
     #[test]

@@ -16,6 +16,8 @@ import type { Segment, Sequence } from './step-sequencer.ts';
 export const TRACKS = 126;
 /** Un canal que va aquí no es de la canción: solo suena con `listenAside`, en su lugar. */
 export const ASIDE = TRACKS;
+/** Y aquí, la claqueta cuando va por su lado (`splitClick`). */
+export const CLICK = TRACKS + 1;
 /** La pista general, por donde pasan las demás. */
 export const MASTER = 0;
 export const MAX_VOLUME = 1.25;
@@ -91,6 +93,8 @@ export type ToMixer =
   | { type: 'tape'; on: boolean }
   /** Que se oiga lo que va a `ASIDE`, en vez de la canción. */
   | { type: 'aside'; on: boolean }
+  /** Lo que va a `CLICK`, por la izquierda, y la canción, por la derecha. */
+  | { type: 'split'; on: boolean }
   /** Cómo se leen los samples: vale para todo el motor. */
   | { type: 'precision'; precision: Precision };
 /** Instante, los dos lados de la general y, de cada otra pista que suene, su número y sus dos lados. */
@@ -296,6 +300,8 @@ export class Mixer {
 
   /** Que suene lo que va a `ASIDE` en vez de la canción, que sigue su curso. No se guarda ni se exporta. */
   listenAside(on: boolean): void { this.post({ type: 'aside', on }); }
+  /** La claqueta por la izquierda y la canción entera por la derecha: para un batería, o para mandar cada lado a un sitio de la mesa. */
+  splitClick(on: boolean): void { this.post({ type: 'split', on }); }
 
   private taking: (chunk: InputChunk) => void = () => {};
   private captured: () => void = () => {};

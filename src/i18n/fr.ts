@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Supprimer les événements de « {name} »',
   'record.roll': 'Enregistrer les notes de ce canal',
   'record.countIn': 'Décompte d’une mesure',
+  'record.beside': 'Métronome à gauche, morceau à droite',
   'record.snap': 'Caler les notes (pas)',
   'record.bars': 'Mesures de la boucle',
   'record.bars.auto': 'Telle quelle',

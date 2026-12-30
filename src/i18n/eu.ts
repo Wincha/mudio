@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Kendu «{name}» aginteko gertaerak',
   'record.roll': 'Grabatu kanal honen notak',
   'record.countIn': 'Konpas bateko atzerako kontua',
+  'record.beside': 'Metronomoa ezkerrean eta abestia eskuinean',
   'record.snap': 'Notak doitu (pausoak)',
   'record.bars': 'Bueltaren konpasak',
   'record.bars.auto': 'Dituenak',

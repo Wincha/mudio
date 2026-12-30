@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Treu els esdeveniments de «{name}»',
   'record.roll': 'Grava les notes d’aquest canal',
   'record.countIn': 'Compte enrere d’un compàs',
+  'record.beside': 'Metrònom a l’esquerra i cançó a la dreta',
   'record.snap': 'Ajusta les notes (passos)',
   'record.bars': 'Compassos de la volta',
   'record.bars.auto': 'Els que tingui',

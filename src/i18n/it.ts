@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Togli gli eventi di «{name}»',
   'record.roll': 'Registra le note di questo canale',
   'record.countIn': 'Conto alla rovescia di una battuta',
+  'record.beside': 'Metronomo a sinistra e brano a destra',
   'record.snap': 'Aggancia note (passi)',
   'record.bars': 'Battute del ciclo',
   'record.bars.auto': 'Quante ne ha',

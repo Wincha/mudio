@@ -220,8 +220,8 @@
 
 - **Teclados MIDI** por cable y por Bluetooth, con fuerza, pedal y rueda de tono. Se conectan en marcha.
   > **MIDI keyboards** over USB and Bluetooth, with velocity, sustain pedal and pitch wheel. Hot-plug supported.
-- **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas.
-  > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording.
+- **Grabar lo que tocas** con el teclado MIDI, el del ordenador o el de la pantalla: metrónomo, cuenta atrás, ajuste a la rejilla y vueltas. El metrónomo puede ir por la izquierda con la canción por la derecha, para que solo lo oiga quien toca la batería.
+  > **Record what you play** with a MIDI keyboard, your computer keyboard or the on-screen one: metronome, count-in, snap to grid and loop recording. The metronome can go to the left with the song on the right, so only the drummer hears it.
 - **Escribir paso a paso**: con el botón del piano roll, cada nota o acorde que tocas se pone en la rejilla y se avanza al soltarlo.
   > **Step entry**: with the piano roll button, every note or chord you play goes onto the grid, moving on as you let go.
 - **Grabar lo que suena a un archivo** (panel de grabar): todo lo que sale, tal como se oye, en un wav de 24 bits. Para un directo con el lanzador o unos mandos movidos a mano. El tiempo va a la vista, con su botón para guardar.

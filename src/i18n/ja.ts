@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': '「{name}」のイベントを削除',
   'record.roll': 'このチャンネルのノートを録音',
   'record.countIn': '1小節のカウントイン',
+  'record.beside': 'メトロノームを左、曲を右',
   'record.snap': 'ノートの補正（ステップ）',
   'record.bars': 'ループの小節数',
   'record.bars.auto': 'そのまま',

@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Remove the events of “{name}”',
   'record.roll': 'Record this channel’s notes',
   'record.countIn': 'One bar count-in',
+  'record.beside': 'Metronome on the left, song on the right',
   'record.snap': 'Snap notes (steps)',
   'record.bars': 'Bars in the loop',
   'record.bars.auto': 'As is',

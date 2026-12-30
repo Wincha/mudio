@@ -125,6 +125,7 @@ export function createRecording(host: RecordingHost) {
       b.setAttribute('aria-pressed', String(on && solo));
     }
     click.setAttribute('aria-pressed', String(options.metronome));
+    metronome.beside = options.beside;
     metronome.on = on && solo ? options.back !== 'loop' : options.metronome;
     song.alone = on && solo && options.back === 'click' ? host.selected() : undefined;
   }
@@ -260,7 +261,7 @@ export function createRecording(host: RecordingHost) {
 
   const toggle = (inRoll = false) => (active ? stop() : void start(inRoll));
 
-  function check(label: Key, key: 'metronome' | 'countIn'): HTMLElement {
+  function check(label: Key, key: 'metronome' | 'beside' | 'countIn'): HTMLElement {
     const input = make('input', '');
     input.type = 'checkbox';
     input.checked = options[key];
@@ -307,7 +308,7 @@ export function createRecording(host: RecordingHost) {
         set('what')(v);
         fit();
       }), begin,
-      check('metronome', 'metronome'), check('record.countIn', 'countIn'),
+      check('metronome', 'metronome'), check('record.beside', 'beside'), check('record.countIn', 'countIn'),
       snap, bars, back, events, tape);
     fit();
     panel.setAttribute('role', 'dialog');

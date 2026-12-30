@@ -1,4 +1,5 @@
 import type { Master } from '../engines/audio-system.ts';
+import { CLICK } from './mixer.ts';
 import { Channel } from './channel.ts';
 import { pack, type Segment } from './step-sequencer.ts';
 import type { SampleData } from './types.ts';
@@ -31,8 +32,28 @@ export class Metronome {
     return new Metronome(await Channel.create(ctx, '', clickSound(), output));
   }
 
+  /** Ha cambiado si va por su lado. */
+  onSplit: (on: boolean) => void = () => {};
+  private apart = false;
+  private split = false;
+
   get on(): boolean { return !this.channel.muted; }
-  set on(v: boolean) { if (v !== this.on) this.channel.muted = !v; }
+  set on(v: boolean) {
+    if (v !== this.on) this.channel.muted = !v;
+    this.place();
+  }
+  /** Por la izquierda, con la canción por la derecha. Apagado, no cambia nada. */
+  set beside(v: boolean) {
+    this.apart = v;
+    this.place();
+  }
+  private place(): void {
+    const split = this.on && this.apart;
+    if (split === this.split) return;
+    this.split = split;
+    this.channel.mixerTrack = split ? CLICK : 0;
+    this.onSplit(split);
+  }
 
   /**
    * El paso del transporte en el que empieza un compás. Con `clicks` (si la canción cambia de compás), sus golpes en

@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': 'Quitar os eventos de «{name}»',
   'record.roll': 'Gravar as notas desta canle',
   'record.countIn': 'Conta atrás dun compás',
+  'record.beside': 'Metrónomo á esquerda e canción á dereita',
   'record.snap': 'Axustar notas (pasos)',
   'record.bars': 'Compases da volta',
   'record.bars.auto': 'Os que teña',

@@ -249,6 +249,7 @@ export const messages: Messages = {
   'events.remove': '删除“{name}”的事件',
   'record.roll': '录制此通道的音符',
   'record.countIn': '预备一小节',
+  'record.beside': '节拍器在左，歌曲在右',
   'record.snap': '音符对齐（步）',
   'record.bars': '循环小节数',
   'record.bars.auto': '保持不变',

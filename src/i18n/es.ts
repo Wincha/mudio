@@ -252,6 +252,7 @@ export const es = {
   'events.remove': 'Quitar los eventos de «{name}»',
   'record.roll': 'Grabar las notas de este canal',
   'record.countIn': 'Cuenta atrás de un compás',
+  'record.beside': 'Metrónomo a la izquierda y canción a la derecha',
   'record.snap': 'Ajustar notas (pasos)',
   'record.bars': 'Compases de la vuelta',
   'record.bars.auto': 'Los que tenga',
