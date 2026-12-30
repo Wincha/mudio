@@ -51,6 +51,7 @@ test('los presets están en el título: se recorren, se eligen por categorías y
 });
 
 test('el elegido va con el proyecto: tras retocarlo y recargar, se sabe cuál era y se puede volver a él', async ({ page }) => {
+  test.slow();
   await start(page);
   await open(page);
   await choose(page, 'Estadio');

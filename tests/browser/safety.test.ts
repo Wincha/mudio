@@ -51,6 +51,8 @@ test('se le pide al navegador que no borre lo guardado; a Firefox no, que lo pre
 });
 
 test('dos pestañas no se pisan, y lo que se cambia del programa en una lo sabe la otra', async ({ page, context }) => {
+  // Cuatro cargas de la página.
+  test.slow();
   await open(page);
   await step(page, 0, 1).click();
   await saved(page);
